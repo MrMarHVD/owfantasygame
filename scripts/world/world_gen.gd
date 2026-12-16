@@ -21,6 +21,7 @@ static var _hill_noise: FastNoiseLite
 static var _detail_noise: FastNoiseLite
 static var _warp_noise: FastNoiseLite
 static var _moisture_noise: FastNoiseLite
+static var _ridge_noise: FastNoiseLite
 
 
 static func get_height(x: float, z: float) -> float:
@@ -32,16 +33,20 @@ static func get_height(x: float, z: float) -> float:
 
 	# Broad rolling landforms: long, gentle swells across hundreds of metres.
 	var continent := _continent_noise.get_noise_2d(wx, wz)
-	var height := continent * 18.0
+	var height := continent * 24.0
 
 	# Hills: amplitude is modulated by the continent value so some areas are
 	# near-flat meadows and others become proper hill country.
-	var hilliness := clampf(0.35 + continent * 0.9, 0.1, 1.0)
+	var hilliness := clampf(0.3 + continent * 1.1, 0.05, 1.0)
 	var hills := _hill_noise.get_noise_2d(wx, wz)
-	height += hills * 10.0 * hilliness
+	height += hills * 13.0 * hilliness
+
+	# Ridges: sharp crests in hill country give steep, rocky slopes.
+	var ridge := 1.0 - absf(_ridge_noise.get_noise_2d(wx, wz))
+	height += ridge * ridge * ridge * 12.0 * smoothstep(0.35, 0.9, hilliness)
 
 	# Small surface undulation so nothing is perfectly smooth up close.
-	height += _detail_noise.get_noise_2d(x, z) * 0.6
+	height += _detail_noise.get_noise_2d(x, z) * 0.35
 	return height
 
 
@@ -87,9 +92,10 @@ static func _ensure_noises() -> void:
 		return
 	_continent_noise = _make_noise(world_seed, 0.0018, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_hill_noise = _make_noise(world_seed + 1, 0.009, 4, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
-	_detail_noise = _make_noise(world_seed + 2, 0.08, 2, FastNoiseLite.TYPE_SIMPLEX)
+	_detail_noise = _make_noise(world_seed + 2, 0.06, 2, FastNoiseLite.TYPE_SIMPLEX)
 	_warp_noise = _make_noise(world_seed + 3, 0.004, 2, FastNoiseLite.TYPE_SIMPLEX)
 	_moisture_noise = _make_noise(world_seed + 4, 0.003, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
+	_ridge_noise = _make_noise(world_seed + 5, 0.005, 2, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_noises_ready = true
 
 
