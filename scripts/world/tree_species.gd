@@ -37,12 +37,12 @@ const ASH := {
 const BIRCH := {
 	"height": Vector2(11.0, 15.0), "trunk_radius": Vector2(0.15, 0.21), "trunk_taper": 1.0,
 	"trunk_lean": 0.07, "root_flare": 0.35, "root_lobes": 4, "bark_tile": 0.45,
-	"levels": 2, "children": [30, 7], "branch_start": 0.3, "child_start": [0.0, 0.0, 0.2],
+	"levels": 2, "children": [36, 6], "branch_start": 0.2, "child_start": [0.0, 0.0, 0.2],
 	"profile": "oval",
-	"down_angle": [0.0, 48.0, 40.0], "length_ratio": [1.0, 0.3, 0.6],
-	"radius_ratio": [1.0, 0.35, 0.5], "up_attraction": [0.025, 0.07, 0.0],
-	"gravity": [0.0, 0.06, 0.18], "wobble": [0.02, 0.09, 0.12],
-	"leaf_levels_from": 1, "leaf_density": 3.6, "leaf_size": 1.25,
+	"down_angle": [0.0, 52.0, 45.0], "length_ratio": [1.0, 0.28, 0.6],
+	"radius_ratio": [1.0, 0.33, 0.5], "up_attraction": [0.025, 0.05, 0.0],
+	"gravity": [0.0, 0.1, 0.25], "wobble": [0.02, 0.1, 0.14],
+	"leaf_levels_from": 1, "leaf_density": 2.6, "leaf_size": 1.0,
 	"leaf": "birch", "bark": "birch",
 }
 
