@@ -1,2 +1,253 @@
 extends CharacterBody3D
-## STUB — owned by the player workstream.
+## Third-person player controller: camera-relative movement, walk/run/sprint,
+## sneaking with a crouched capsule, jumping, step-up on small ledges, and an
+## orbit camera on a SpringArm3D. Drives PlayerAnimator from the actual motion.
+##
+## Origin is at the feet. Physics layer 3 (player), collides with 1 and 2.
+
+const WALK_SPEED := 1.4
+const RUN_SPEED := 3.8
+const SPRINT_SPEED := 6.5
+const SNEAK_SPEED := 1.4
+const GROUND_ACCELERATION := 14.0
+const GROUND_DECELERATION := 16.0
+const AIR_ACCELERATION := 2.5
+const JUMP_VELOCITY := 4.6
+const TURN_SPEED := 10.0          ## how fast the model turns to face movement (1/s)
+const STEP_HEIGHT := 0.35
+const STAND_HEIGHT := 1.8
+const SNEAK_HEIGHT := 1.2
+const CAPSULE_RADIUS := 0.3
+
+const MOUSE_SENSITIVITY := 0.0025
+const PITCH_MIN := deg_to_rad(-70.0)
+const PITCH_MAX := deg_to_rad(50.0)
+const ZOOM_MIN := 1.2
+const ZOOM_MAX := 6.0
+const ZOOM_STEP := 0.4
+const CAMERA_HEIGHT_STANDING := 1.62
+const CAMERA_HEIGHT_SNEAKING := 1.15
+const SHOULDER_OFFSET := 0.45
+
+@onready var model: Node3D = $Model
+@onready var animation_player: AnimationPlayer = $Model/AnimationPlayer
+@onready var animator: PlayerAnimator = $Model/AnimationTree
+@onready var collision_shape: CollisionShape3D = $CollisionShape3D
+@onready var ceiling_check: ShapeCast3D = $CeilingCheck
+@onready var camera_rig: Node3D = $CameraRig
+@onready var camera_pitch: Node3D = $CameraRig/Pitch
+@onready var shoulder: Node3D = $CameraRig/Pitch/Shoulder
+@onready var spring_arm: SpringArm3D = $CameraRig/Pitch/Shoulder/SpringArm3D
+@onready var camera: Camera3D = $CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D
+
+var is_sneaking := false
+var is_walk_toggled := false
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+
+var _camera_yaw := 0.0
+var _camera_pitch := deg_to_rad(-12.0)
+var _target_zoom := 3.4
+var _camera_height := CAMERA_HEIGHT_STANDING
+var _model_yaw := 0.0
+var _turn_rate := 0.0
+var _air_time := 0.0
+var _was_on_floor := true
+var _capsule: CapsuleShape3D
+
+
+func _ready() -> void:
+	_capsule = collision_shape.shape.duplicate()
+	collision_shape.shape = _capsule
+	_set_capsule_height(STAND_HEIGHT)
+	animator.setup(animation_player)
+	camera_rig.top_level = true
+	camera_rig.global_position = global_position + Vector3.UP * _camera_height
+	_model_yaw = model.rotation.y
+	_camera_yaw = _model_yaw + PI
+	spring_arm.add_excluded_object(get_rid())
+	if not _is_headless():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	camera.make_current()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_mouse_capture"):
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion := event as InputEventMouseMotion
+		rotate_camera(-motion.relative.x * MOUSE_SENSITIVITY, -motion.relative.y * MOUSE_SENSITIVITY)
+	if event is InputEventMouseButton and event.pressed:
+		var button := (event as InputEventMouseButton).button_index
+		if button == MOUSE_BUTTON_WHEEL_UP:
+			_target_zoom = clampf(_target_zoom - ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+		elif button == MOUSE_BUTTON_WHEEL_DOWN:
+			_target_zoom = clampf(_target_zoom + ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+	if event.is_action_pressed("sneak"):
+		_toggle_sneak()
+	if event.is_action_pressed("walk_toggle"):
+		is_walk_toggled = not is_walk_toggled
+
+
+## Orbits the camera; yaw/pitch deltas in radians.
+func rotate_camera(yaw_delta: float, pitch_delta: float) -> void:
+	_camera_yaw = wrapf(_camera_yaw + yaw_delta, -PI, PI)
+	_camera_pitch = clampf(_camera_pitch + pitch_delta, PITCH_MIN, PITCH_MAX)
+
+
+func set_zoom(distance: float) -> void:
+	_target_zoom = clampf(distance, ZOOM_MIN, ZOOM_MAX)
+
+
+func _physics_process(delta: float) -> void:
+	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var camera_basis := Basis(Vector3.UP, _camera_yaw)
+	var move_direction := camera_basis * Vector3(input_vector.x, 0.0, input_vector.y)
+	move_direction.y = 0.0
+	if move_direction.length() > 1.0:
+		move_direction = move_direction.normalized()
+
+	var target_speed := _target_speed() * move_direction.length()
+	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	var target_velocity := move_direction.normalized() * target_speed if target_speed > 0.0 else Vector3.ZERO
+
+	if is_on_floor():
+		var rate := GROUND_ACCELERATION if target_velocity.length() > horizontal.length() else GROUND_DECELERATION
+		horizontal = horizontal.move_toward(target_velocity, rate * delta)
+		if Input.is_action_just_pressed("jump"):
+			if is_sneaking:
+				_toggle_sneak()
+			velocity.y = JUMP_VELOCITY
+			animator.play_jump()
+	else:
+		horizontal = horizontal.move_toward(target_velocity, AIR_ACCELERATION * delta)
+		velocity.y -= gravity * delta
+
+	velocity.x = horizontal.x
+	velocity.z = horizontal.z
+	var was_on_floor := is_on_floor()
+	_move_with_step_up(delta, was_on_floor)
+
+	_update_air_state(delta)
+	_update_facing(delta, move_direction)
+	var ground_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	if not is_on_floor():
+		ground_speed = Vector2(velocity.x, velocity.z).length()
+	animator.update_state(delta, ground_speed, is_sneaking, _air_time > 0.15, _turn_rate)
+
+
+func _process(delta: float) -> void:
+	_update_camera(delta)
+
+
+func _target_speed() -> float:
+	if is_sneaking:
+		return SNEAK_SPEED
+	if Input.is_action_pressed("sprint"):
+		return SPRINT_SPEED
+	if is_walk_toggled:
+		return WALK_SPEED
+	return RUN_SPEED
+
+
+## move_and_slide, plus a step-up attempt when a low obstacle blocks us on the ground.
+func _move_with_step_up(delta: float, was_on_floor: bool) -> void:
+	var start := global_transform
+	var horizontal_motion := Vector3(velocity.x, 0.0, velocity.z) * delta
+	move_and_slide()
+	if not was_on_floor or horizontal_motion.length() < 0.001:
+		return
+	var achieved := (global_position - start.origin) * Vector3(1.0, 0.0, 1.0)
+	if achieved.length() > horizontal_motion.length() * 0.6:
+		return
+	if not is_on_wall():
+		return
+	# Try: up by STEP_HEIGHT, forward, then back down onto the step.
+	var test_transform := start
+	var up := Vector3.UP * STEP_HEIGHT
+	if test_move(test_transform, up):
+		return
+	test_transform.origin += up
+	if test_move(test_transform, horizontal_motion):
+		return
+	test_transform.origin += horizontal_motion
+	var down_collision := KinematicCollision3D.new()
+	if not test_move(test_transform, -up, down_collision):
+		return
+	var floor_normal := down_collision.get_normal()
+	if floor_normal.angle_to(Vector3.UP) > floor_max_angle:
+		return
+	test_transform.origin += down_collision.get_travel()
+	global_transform = test_transform
+	apply_floor_snap()
+
+
+func _update_air_state(delta: float) -> void:
+	if is_on_floor():
+		if not _was_on_floor and _air_time > 0.35:
+			var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+			if horizontal_speed < 2.0:
+				animator.play_land()
+		_air_time = 0.0
+	else:
+		_air_time += delta
+	_was_on_floor = is_on_floor()
+
+
+func _update_facing(delta: float, move_direction: Vector3) -> void:
+	var previous_yaw := _model_yaw
+	if move_direction.length() > 0.1:
+		var target_yaw := atan2(move_direction.x, move_direction.z)
+		var turn_speed := TURN_SPEED if is_on_floor() else TURN_SPEED * 0.3
+		_model_yaw = lerp_angle(_model_yaw, target_yaw, 1.0 - exp(-turn_speed * delta))
+	model.rotation.y = _model_yaw
+	_turn_rate = lerpf(_turn_rate, angle_difference(previous_yaw, _model_yaw) / maxf(delta, 0.0001), 1.0 - exp(-delta * 8.0))
+
+
+func _toggle_sneak() -> void:
+	if is_sneaking:
+		if _is_blocked_overhead():
+			return
+		is_sneaking = false
+		_set_capsule_height(STAND_HEIGHT)
+	else:
+		is_sneaking = true
+		_set_capsule_height(SNEAK_HEIGHT)
+
+
+func _is_blocked_overhead() -> bool:
+	ceiling_check.force_shapecast_update()
+	return ceiling_check.is_colliding()
+
+
+func _set_capsule_height(height: float) -> void:
+	_capsule.radius = CAPSULE_RADIUS
+	_capsule.height = height
+	collision_shape.position = Vector3(0.0, height * 0.5, 0.0)
+
+
+func _update_camera(delta: float) -> void:
+	var target_height := CAMERA_HEIGHT_SNEAKING if is_sneaking else CAMERA_HEIGHT_STANDING
+	_camera_height = lerpf(_camera_height, target_height, 1.0 - exp(-delta * 5.0))
+	var target := global_position + Vector3.UP * _camera_height
+	var follow := camera_rig.global_position
+	# Follow horizontally quickly, vertically a little softer (smooths steps and bumps).
+	var horizontal_blend := 1.0 - exp(-delta * 18.0)
+	var vertical_blend := 1.0 - exp(-delta * 10.0)
+	follow.x = lerpf(follow.x, target.x, horizontal_blend)
+	follow.z = lerpf(follow.z, target.z, horizontal_blend)
+	follow.y = lerpf(follow.y, target.y, vertical_blend)
+	camera_rig.global_position = follow
+	camera_rig.rotation = Vector3(0.0, _camera_yaw, 0.0)
+	camera_pitch.rotation = Vector3(_camera_pitch, 0.0, 0.0)
+	shoulder.position = Vector3(SHOULDER_OFFSET * clampf(spring_arm.spring_length / 3.0, 0.4, 1.0), 0.0, 0.0)
+	spring_arm.spring_length = lerpf(spring_arm.spring_length, _target_zoom, 1.0 - exp(-delta * 10.0))
+
+
+func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"

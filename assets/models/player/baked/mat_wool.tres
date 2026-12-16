@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/character.gdshader" id="1_vsi52"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2_3qdf8"]
+
+[resource]
+resource_name = "wool"
+render_priority = 0
+shader = ExtResource("1_vsi52")
+shader_parameter/albedo = Color(0.27, 0.24, 0.2, 1)
+shader_parameter/roughness = 0.97
+shader_parameter/specular = 0.25
+shader_parameter/sss_strength = null
+shader_parameter/rim_strength = null
+shader_parameter/detail_noise = ExtResource("2_3qdf8")
+shader_parameter/variation_scale = 5.0
+shader_parameter/variation_strength = 0.08
+shader_parameter/grain_scale = 35.0
+shader_parameter/grain_bump = 1.0
+shader_parameter/weave_frequency = 250.0
+shader_parameter/weave_bump = 0.7
+shader_parameter/strand_bump = null
+shader_parameter/ao_strength = 0.25
