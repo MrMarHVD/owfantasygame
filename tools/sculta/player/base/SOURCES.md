@@ -1,0 +1,50 @@
+# MakeHuman base mesh and targets: source and licence
+
+All files here are unmodified data from the MakeHuman 1.x repository,
+https://github.com/makehumancommunity/makehuman (branch `master`), downloaded as data
+(nothing executed). MakeHuman's licence (`makehuman/license.txt`, section C) releases
+"the base mesh and proxies, targets and modifiers" under **CC0 1.0 Universal**; each
+file also carries the CC0 statement in its header ("This asset was explicitly released
+as CC0 in september 2020").
+
+| File | Origin (repository path) |
+|---|---|
+| `base.obj` | `makehuman/data/3dobjs/base.obj` (basemesh hm08) |
+| `targets/armslegs_l-lowerarm-muscle-incr.target` | `makehuman/data/targets/armslegs/l-lowerarm-muscle-incr.target` |
+| `targets/armslegs_l-lowerarm-scale-depth-incr.target` | `makehuman/data/targets/armslegs/l-lowerarm-scale-depth-incr.target` |
+| `targets/armslegs_l-upperleg-muscle-incr.target` | `makehuman/data/targets/armslegs/l-upperleg-muscle-incr.target` |
+| `targets/armslegs_r-lowerarm-muscle-incr.target` | `makehuman/data/targets/armslegs/r-lowerarm-muscle-incr.target` |
+| `targets/armslegs_r-lowerarm-scale-depth-incr.target` | `makehuman/data/targets/armslegs/r-lowerarm-scale-depth-incr.target` |
+| `targets/armslegs_r-upperleg-muscle-incr.target` | `makehuman/data/targets/armslegs/r-upperleg-muscle-incr.target` |
+| `targets/cheek_l-cheek-bones-incr.target` | `makehuman/data/targets/cheek/l-cheek-bones-incr.target` |
+| `targets/cheek_l-cheek-inner-decr.target` | `makehuman/data/targets/cheek/l-cheek-inner-decr.target` |
+| `targets/cheek_r-cheek-bones-incr.target` | `makehuman/data/targets/cheek/r-cheek-bones-incr.target` |
+| `targets/cheek_r-cheek-inner-decr.target` | `makehuman/data/targets/cheek/r-cheek-inner-decr.target` |
+| `targets/chin_chin-bones-incr.target` | `makehuman/data/targets/chin/chin-bones-incr.target` |
+| `targets/chin_chin-prominent-incr.target` | `makehuman/data/targets/chin/chin-prominent-incr.target` |
+| `targets/chin_chin-width-incr.target` | `makehuman/data/targets/chin/chin-width-incr.target` |
+| `targets/eyebrows_eyebrows-trans-down.target` | `makehuman/data/targets/eyebrows/eyebrows-trans-down.target` |
+| `targets/eyebrows_eyebrows-trans-forward.target` | `makehuman/data/targets/eyebrows/eyebrows-trans-forward.target` |
+| `targets/forehead_forehead-nubian-incr.target` | `makehuman/data/targets/forehead/forehead-nubian-incr.target` |
+| `targets/head_head-fat-decr.target` | `makehuman/data/targets/head/head-fat-decr.target` |
+| `targets/head_head-scale-horiz-incr.target` | `makehuman/data/targets/head/head-scale-horiz-incr.target` |
+| `targets/head_head-square.target` | `makehuman/data/targets/head/head-square.target` |
+| `targets/macrodetails_caucasian-male-young.target` | `makehuman/data/targets/macrodetails/caucasian-male-young.target` |
+| `targets/macrodetails_height_male-young-averagemuscle-averageweight-maxheight.target` | `makehuman/data/targets/macrodetails/height/male-young-averagemuscle-averageweight-maxheight.target` |
+| `targets/macrodetails_height_male-young-maxmuscle-averageweight-maxheight.target` | `makehuman/data/targets/macrodetails/height/male-young-maxmuscle-averageweight-maxheight.target` |
+| `targets/macrodetails_height_male-young-maxmuscle-maxweight-maxheight.target` | `makehuman/data/targets/macrodetails/height/male-young-maxmuscle-maxweight-maxheight.target` |
+| `targets/macrodetails_proportions_male-young-averagemuscle-averageweight-idealproportions.target` | `makehuman/data/targets/macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions.target` |
+| `targets/macrodetails_proportions_male-young-maxmuscle-averageweight-idealproportions.target` | `makehuman/data/targets/macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions.target` |
+| `targets/macrodetails_proportions_male-young-maxmuscle-maxweight-idealproportions.target` | `makehuman/data/targets/macrodetails/proportions/male-young-maxmuscle-maxweight-idealproportions.target` |
+| `targets/macrodetails_universal-male-young-maxmuscle-averageweight.target` | `makehuman/data/targets/macrodetails/universal-male-young-maxmuscle-averageweight.target` |
+| `targets/macrodetails_universal-male-young-maxmuscle-maxweight.target` | `makehuman/data/targets/macrodetails/universal-male-young-maxmuscle-maxweight.target` |
+| `targets/neck_neck-scale-horiz-incr.target` | `makehuman/data/targets/neck/neck-scale-horiz-incr.target` |
+| `targets/nose_nose-hump-incr.target` | `makehuman/data/targets/nose/nose-hump-incr.target` |
+| `targets/nose_nose-volume-incr.target` | `makehuman/data/targets/nose/nose-volume-incr.target` |
+| `targets/nose_nose-width2-incr.target` | `makehuman/data/targets/nose/nose-width2-incr.target` |
+| `targets/torso_torso-muscle-dorsi-incr.target` | `makehuman/data/targets/torso/torso-muscle-dorsi-incr.target` |
+| `targets/torso_torso-muscle-pectoral-incr.target` | `makehuman/data/targets/torso/torso-muscle-pectoral-incr.target` |
+| `targets/torso_torso-vshape-incr.target` | `makehuman/data/targets/torso/torso-vshape-incr.target` |
+
+Target file names here are the repository path below `targets/` with `/` replaced by `_`.
+`tools/sculta/player/makehuman.py` reads them; `gen_player.py` lists the weights used.

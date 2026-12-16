@@ -1,23 +1,24 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://assets/shaders/character.gdshader" id="1_6d8fc"]
+[ext_resource type="Shader" path="res://assets/shaders/character_cloth.gdshader" id="1_6d8fc"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2_oo7ch"]
 
 [resource]
 resource_name = "hair"
 render_priority = 0
 shader = ExtResource("1_6d8fc")
-shader_parameter/albedo = Color(0.21, 0.13, 0.075, 1)
-shader_parameter/roughness = 0.7
+shader_parameter/albedo = Color(0.22, 0.15, 0.095, 1)
+shader_parameter/roughness = 0.62
 shader_parameter/specular = 0.35
 shader_parameter/sss_strength = null
 shader_parameter/rim_strength = null
+shader_parameter/use_vertex_color = null
 shader_parameter/detail_noise = ExtResource("2_oo7ch")
-shader_parameter/variation_scale = null
-shader_parameter/variation_strength = 0.15
-shader_parameter/grain_scale = 40.0
-shader_parameter/grain_bump = 0.6
+shader_parameter/variation_scale = 9.0
+shader_parameter/variation_strength = 0.18
+shader_parameter/grain_scale = 70.0
+shader_parameter/grain_bump = 0.8
 shader_parameter/weave_frequency = null
 shader_parameter/weave_bump = null
-shader_parameter/strand_bump = 2.0
-shader_parameter/ao_strength = null
+shader_parameter/strand_bump = 1.2
+shader_parameter/ao_strength = 0.3

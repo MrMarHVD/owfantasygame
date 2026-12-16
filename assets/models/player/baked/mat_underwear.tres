@@ -1,6 +1,6 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://assets/shaders/character.gdshader" id="1_jjo1k"]
+[ext_resource type="Shader" path="res://assets/shaders/character_cloth.gdshader" id="1_jjo1k"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2_x80jh"]
 
 [resource]
@@ -12,6 +12,7 @@ shader_parameter/roughness = 0.92
 shader_parameter/specular = null
 shader_parameter/sss_strength = null
 shader_parameter/rim_strength = null
+shader_parameter/use_vertex_color = null
 shader_parameter/detail_noise = ExtResource("2_x80jh")
 shader_parameter/variation_scale = null
 shader_parameter/variation_strength = 0.12

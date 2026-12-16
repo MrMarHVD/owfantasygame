@@ -7,11 +7,12 @@
 resource_name = "eye_white"
 render_priority = 0
 shader = ExtResource("1_3mu76")
-shader_parameter/albedo = Color(0.85, 0.83, 0.78, 1)
-shader_parameter/roughness = 0.15
+shader_parameter/albedo = Color(0.7, 0.66, 0.61, 1)
+shader_parameter/roughness = 0.12
 shader_parameter/specular = 0.6
-shader_parameter/sss_strength = null
+shader_parameter/sss_strength = 0.3
 shader_parameter/rim_strength = null
+shader_parameter/use_vertex_color = null
 shader_parameter/detail_noise = ExtResource("2_d61a1")
 shader_parameter/variation_scale = null
 shader_parameter/variation_strength = 0.0

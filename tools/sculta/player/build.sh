@@ -1,6 +1,8 @@
 #!/bin/sh
-# Regenerates the player model: Python generator -> Sculta source -> GLB (+ preview render).
-# Run from the project root: sh tools/sculta/player/build.sh
+# Regenerates the player model: CC0 MakeHuman base mesh + morphs -> Python generator ->
+# Sculta source -> GLB (+ preview render). Run from the project root:
+#   sh tools/sculta/player/build.sh
+# Then bake in Godot (see scripts/player/README.md).
 set -e
 SCULTA=${SCULTA:-/Users/havardvd/git/clones/sculta/sculta/target/release/sculta}
 python3 tools/sculta/player/gen_player.py

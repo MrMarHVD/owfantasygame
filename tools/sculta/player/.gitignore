@@ -1,0 +1,3 @@
+# Intermediate OBJs written by gen_player.py (regenerate with build.sh).
+build/
+__pycache__/
