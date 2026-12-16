@@ -77,6 +77,13 @@ func is_ready() -> bool:
 	return true
 
 
+## Blocks until a running generation task has finished (used on exit).
+func wait_for_generation() -> void:
+	if _task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task_id)
+		_task_id = -1
+
+
 ## Blocking variant for tools and tests.
 func generate_now() -> void:
 	_generate_all_plants()

@@ -85,8 +85,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	for coord: Vector2i in _chunks:
 		var chunk: Dictionary = _chunks[coord]
-		if chunk["state"] == "computing":
+		if chunk["state"] == "computing" or chunk["state"] == "cancelled":
 			WorkerThreadPool.wait_for_task_completion(chunk["task"])
+	if _library:
+		_library.wait_for_generation()
 
 
 func _on_chunk_loaded(coord: Vector2i, chunk_root: Node3D) -> void:
