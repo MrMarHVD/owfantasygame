@@ -11,3 +11,4 @@ export/
 # Local Claude files
 CLAUDE.local.md
 .claude/settings.local.json
+override.cfg

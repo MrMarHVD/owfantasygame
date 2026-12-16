@@ -25,7 +25,7 @@ const TREE_NEAR_END := 120.0
 const TREE_FAR_END := 700.0
 const BUSH_NEAR_END := 80.0
 const BUSH_FAR_END := 260.0
-const FLOWER_END := 110.0
+const FLOWER_END := 90.0
 const BOULDER_END := 400.0
 const STONE_END := 110.0
 const LOD_FADE_MARGIN := 12.0
@@ -256,8 +256,8 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var world_z := origin.z + local.z
 			var grove := _grove_noise.get_noise_2d(world_x, world_z)
 			# Open meadow almost everywhere; groves where the noise peaks.
-			var grove_factor := smoothstep(0.18, 0.5, grove)
-			var probability := 0.035 + grove_factor * 0.75
+			var grove_factor := smoothstep(0.15, 0.45, grove)
+			var probability := 0.025 + grove_factor * 0.8
 			var roll := rng.randf()
 			var cluster_size := 1 + int(grove_factor * rng.randf_range(1.0, 5.0))
 			var species_roll := rng.randf()
@@ -329,7 +329,7 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 				var distance := rng.randf_range(2.5, 7.0)
 				positions.append(transform.origin + Vector3(cos(angle), 0.0, sin(angle)) * distance)
 	# Scattered shrubs in the open, a bit more where it is damp.
-	for candidate in 10:
+	for candidate in 6:
 		var local := Vector3(rng.randf() * WorldGen.CHUNK_SIZE, 0.0, rng.randf() * WorldGen.CHUNK_SIZE)
 		var moisture := WorldGen.get_moisture(origin.x + local.x, origin.z + local.z)
 		if rng.randf() < 0.12 + moisture * 0.25:
@@ -372,7 +372,7 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var world_z := origin.z + local.z
 			var drift := _flower_noise.get_noise_2d(world_x, world_z)
 			var moisture := WorldGen.get_moisture(world_x, world_z)
-			var density := smoothstep(0.05, 0.5, drift) * lerpf(0.55, 1.0, moisture)
+			var density := smoothstep(-0.05, 0.4, drift) * lerpf(0.55, 1.0, moisture)
 			# A thin sprinkle of flowers everywhere, dense in drifts.
 			density = maxf(density, 0.025)
 			var roll := rng.randf()
@@ -405,13 +405,13 @@ func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var local := Vector3((cell_x + rng.randf()) * cell_size, 0.0, (cell_z + rng.randf()) * cell_size)
 			var world_x := origin.x + local.x
 			var world_z := origin.z + local.z
-			var cluster := smoothstep(0.2, 0.65, _rock_noise.get_noise_2d(world_x, world_z))
+			var cluster := smoothstep(0.1, 0.55, _rock_noise.get_noise_2d(world_x, world_z))
 			var slope := WorldGen.get_slope_degrees(world_x, world_z)
 			var height := WorldGen.get_height(world_x, world_z)
 			var slope_factor := smoothstep(6.0, 25.0, slope)
 			# Flat lowland meadows are nearly stone-free.
 			var lowland_penalty := lerpf(0.35, 1.0, clampf(slope_factor + smoothstep(-6.0, 6.0, height), 0.0, 1.0))
-			var probability := (0.012 + cluster * 0.35 + slope_factor * 0.12) * lowland_penalty
+			var probability := (0.02 + cluster * 0.45 + slope_factor * 0.18) * lowland_penalty
 			var roll := rng.randf()
 			var stones_around := rng.randi_range(1, 5)
 			if roll > probability:
@@ -419,7 +419,7 @@ func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
 			# A main rock (boulder when the cluster is strong) plus loose stones around it.
 			var boulder := rng.randf() < 0.25 + cluster * 0.5
 			var main_name: String = LARGE_ROCKS[rng.randi_range(0, LARGE_ROCKS.size() - 1)] if boulder else SMALL_ROCKS[rng.randi_range(0, 1)]
-			var main_scale := rng.randf_range(0.35, 0.8) + (rng.randf() * rng.randf() * 1.1 if boulder else rng.randf() * 0.8)
+			var main_scale := rng.randf_range(0.45, 0.9) + (rng.randf() * rng.randf() * 1.6 if boulder else rng.randf() * 0.8)
 			_add_rock(result, main_name, origin, local, main_scale, rng)
 			var spread: float = _rock_info.get(main_name, {"radius": 1.0})["radius"] * main_scale + 0.8
 			for stone_index in stones_around:

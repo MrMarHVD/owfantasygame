@@ -14,6 +14,8 @@ signal chunk_unloaded(coord: Vector2i)
 @export var report_fps := false
 
 var _ground_material: StandardMaterial3D
+var _frames := 0
+var _worst_frame_ms := 0.0
 
 
 func _ready() -> void:
@@ -62,8 +64,16 @@ func _build_ground(coord: Vector2i) -> MeshInstance3D:
 	return mesh_instance
 
 
+func _process(delta: float) -> void:
+	# Track the worst frame while chunks are being populated (skip start-up frames).
+	_frames += 1
+	if report_fps and _frames > 20:
+		_worst_frame_ms = maxf(_worst_frame_ms, delta * 1000.0)
+
+
 func _report_fps_loop() -> void:
 	await get_tree().create_timer(6.0).timeout
+	print("vegetation test worst frame during population: %.1f ms" % _worst_frame_ms)
 	while true:
 		print("vegetation test FPS: ", Engine.get_frames_per_second(), "  draw calls: ",
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
