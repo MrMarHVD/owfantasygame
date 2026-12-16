@@ -220,10 +220,10 @@ def torso_loft(grow=0.0, z_min=-1.0, z_max=9.0, hem_flare=0.0, hang_below=None, 
 
 # ---------------------------------------------------------------- arms (local: shoulder at origin, arm along -Z)
 ARM = [  # local z, rx (side-to-side), yf, yb
-    (0.030, .036, .036, .040),
-    (0.018, .050, .050, .055),
-    (0.000, .058, .056, .060),
-    (-0.060, .056, .054, .055),
+    (0.026, .032, .034, .038),
+    (0.014, .045, .046, .050),
+    (0.000, .053, .052, .056),
+    (-0.060, .054, .052, .053),
     (-0.150, .046, .050, .046),
     (-0.240, .040, .044, .041),
     (-0.290, .037, .040, .040),
@@ -357,9 +357,9 @@ def build():
     s_linen = mat("linen", LINEN, 0.92)
     s_wool = mat("wool", WOOL, 0.95)
     s_leather = mat("leather", LEATHER, 0.62)
-    lines.append(f"chest_cloth__shirt = {torso_loft(grow=0.020, z_min=0.89, z_max=1.492, hem_flare=0.016, hang_below=0.97)} | subsurf(1) | smooth(80) | {s_linen}")
+    lines.append(f"chest_cloth__shirt = {torso_loft(grow=0.020, z_min=0.89, z_max=1.51, hem_flare=0.016, hang_below=0.97)} | subsurf(1) | smooth(80) | {s_linen}")
     for side, tag in [(1, "l"), (-1, "r")]:
-        lines.append(f"chest_cloth__sleeve_{tag} = {arm_loft(grow=0.014, z_min=-0.53, z_max=0.05, cuff=-0.004)} | subsurf(1) | smooth(80) | {arm_place(side)} | {s_linen}")
+        lines.append(f"chest_cloth__sleeve_{tag} = {arm_loft(grow=0.011, z_min=-0.53, z_max=0.05, cuff=-0.002)} | subsurf(1) | smooth(80) | {arm_place(side)} | {s_linen}")
         lines.append(f"legs_cloth__trouser_{tag} = {leg_loft(side, grow=0.016, z_min=0.25, z_max=1.0, taper_below=0.36)} | subsurf(1) | smooth(80) | {s_wool}")
         lines.append(f"feet_cloth__boot_{tag} = {foot_loft(side, grow=0.010, sole=0.008, top_grow=0.012)} | subsurf(1) | smooth(80) | {s_leather}")
         lines.append(f"feet_cloth__shaft_{tag} = {leg_loft(side, grow=0.014, z_min=0.07, z_max=0.40)} | subsurf(1) | smooth(80) | {s_leather}")

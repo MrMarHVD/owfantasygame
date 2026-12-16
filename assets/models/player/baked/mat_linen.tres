@@ -7,14 +7,14 @@
 resource_name = "linen"
 render_priority = 0
 shader = ExtResource("1_gat7g")
-shader_parameter/albedo = Color(0.74, 0.68, 0.56, 1)
+shader_parameter/albedo = Color(0.6, 0.54, 0.43, 1)
 shader_parameter/roughness = 0.93
 shader_parameter/specular = 0.3
 shader_parameter/sss_strength = null
 shader_parameter/rim_strength = null
 shader_parameter/detail_noise = ExtResource("2_0mhjf")
-shader_parameter/variation_scale = 2.5
-shader_parameter/variation_strength = 0.14
+shader_parameter/variation_scale = 5.0
+shader_parameter/variation_strength = 0.06
 shader_parameter/grain_scale = 25.0
 shader_parameter/grain_bump = 0.6
 shader_parameter/weave_frequency = 450.0

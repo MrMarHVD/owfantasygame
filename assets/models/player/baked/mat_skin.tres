@@ -7,7 +7,7 @@
 resource_name = "skin"
 render_priority = 0
 shader = ExtResource("1_yjysr")
-shader_parameter/albedo = Color(0.8, 0.6, 0.48, 1)
+shader_parameter/albedo = Color(0.68, 0.47, 0.36, 1)
 shader_parameter/roughness = 0.55
 shader_parameter/specular = 0.4
 shader_parameter/sss_strength = 0.35

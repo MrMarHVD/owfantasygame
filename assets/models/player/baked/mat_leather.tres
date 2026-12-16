@@ -7,7 +7,7 @@
 resource_name = "leather"
 render_priority = 0
 shader = ExtResource("1_etgga")
-shader_parameter/albedo = Color(0.34, 0.21, 0.12, 1)
+shader_parameter/albedo = Color(0.29, 0.18, 0.1, 1)
 shader_parameter/roughness = 0.58
 shader_parameter/specular = 0.45
 shader_parameter/sss_strength = null

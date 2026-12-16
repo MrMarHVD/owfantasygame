@@ -36,7 +36,7 @@ const REGION_NODES := {
 
 ## Material name (from Sculta) -> shader parameters.
 const MATERIALS := {
-	"skin": {"albedo": Color(0.80, 0.60, 0.48), "roughness": 0.55, "specular": 0.4, "sss_strength": 0.35,
+	"skin": {"albedo": Color(0.68, 0.47, 0.36), "roughness": 0.55, "specular": 0.4, "sss_strength": 0.35,
 		"variation_strength": 0.08, "variation_scale": 6.0, "grain_scale": 60.0, "grain_bump": 0.25},
 	"hair": {"albedo": Color(0.21, 0.13, 0.075), "roughness": 0.7, "specular": 0.35, "variation_strength": 0.15,
 		"grain_scale": 40.0, "grain_bump": 0.6, "strand_bump": 2.0},
@@ -44,13 +44,13 @@ const MATERIALS := {
 	"eye_iris": {"albedo": Color(0.20, 0.24, 0.28), "roughness": 0.1, "specular": 0.7, "variation_strength": 0.0, "grain_bump": 0.0},
 	"underwear": {"albedo": Color(0.62, 0.57, 0.48), "roughness": 0.92, "variation_strength": 0.12,
 		"weave_frequency": 500.0, "weave_bump": 0.5, "grain_bump": 0.4},
-	"linen": {"albedo": Color(0.74, 0.68, 0.56), "roughness": 0.93, "specular": 0.3, "variation_strength": 0.14,
-		"variation_scale": 2.5, "grain_scale": 25.0, "grain_bump": 0.6, "weave_frequency": 450.0, "weave_bump": 0.6,
+	"linen": {"albedo": Color(0.60, 0.54, 0.43), "roughness": 0.93, "specular": 0.3, "variation_strength": 0.06,
+		"variation_scale": 5.0, "grain_scale": 25.0, "grain_bump": 0.6, "weave_frequency": 450.0, "weave_bump": 0.6,
 		"ao_strength": 0.2},
-	"wool": {"albedo": Color(0.30, 0.27, 0.23), "roughness": 0.97, "specular": 0.25, "variation_strength": 0.16,
-		"variation_scale": 2.5, "grain_scale": 35.0, "grain_bump": 1.0, "weave_frequency": 250.0, "weave_bump": 0.7,
+	"wool": {"albedo": Color(0.27, 0.24, 0.20), "roughness": 0.97, "specular": 0.25, "variation_strength": 0.08,
+		"variation_scale": 5.0, "grain_scale": 35.0, "grain_bump": 1.0, "weave_frequency": 250.0, "weave_bump": 0.7,
 		"ao_strength": 0.25},
-	"leather": {"albedo": Color(0.34, 0.21, 0.12), "roughness": 0.58, "specular": 0.45, "variation_strength": 0.25,
+	"leather": {"albedo": Color(0.29, 0.18, 0.10), "roughness": 0.58, "specular": 0.45, "variation_strength": 0.25,
 		"variation_scale": 4.0, "grain_scale": 45.0, "grain_bump": 0.8, "ao_strength": 0.3},
 	"belt": {"albedo": Color(0.20, 0.12, 0.07), "roughness": 0.5, "specular": 0.45, "variation_strength": 0.2,
 		"grain_scale": 45.0, "grain_bump": 0.6},
