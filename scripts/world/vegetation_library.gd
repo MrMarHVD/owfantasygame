@@ -1,0 +1,177 @@
+class_name VegetationLibrary
+extends RefCounted
+## Shared vegetation resources: materials, generated tree/bush meshes (near
+## and far LOD), flower clump meshes and rock meshes.
+##
+## Plant meshes are grown on a worker thread (`start_generation()`); poll
+## `is_ready()` before using them. Everything is deterministic.
+
+const TEXTURE_DIR := "res://assets/textures/vegetation/"
+const MODEL_DIR := "res://assets/models/vegetation/"
+
+const BARK_TEXTURES := {
+	"oak": "Bark001_1K-JPG",
+	"ash": "Bark012_1K-JPG",
+	"birch": "Bark007_1K-JPG",
+	"spruce": "Bark012_1K-JPG",
+}
+const BARK_TINTS := {
+	"oak": Color(0.85, 0.82, 0.78),
+	"ash": Color(0.78, 0.8, 0.76),
+	"birch": Color(1.0, 1.0, 0.97),
+	"spruce": Color(0.62, 0.5, 0.42),
+}
+const LEAF_TINTS := {
+	"oak": Color(0.6, 0.7, 0.42),
+	"ash": Color(0.78, 0.86, 0.62),
+	"birch": Color(0.82, 0.92, 0.62),
+	"shrub": Color(0.9, 0.95, 0.8),
+	"hazel": Color(0.82, 0.9, 0.72),
+	"conifer": Color(0.9, 1.0, 0.85),
+}
+const ROCK_MODELS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round", "rock_stone_a", "rock_stone_b"]
+
+## name -> { "near": ArrayMesh, "far": ArrayMesh, "height", "trunk_radius", "crown_radius" }
+var trees: Dictionary = {}
+var bushes: Dictionary = {}
+## name -> Mesh
+var flowers: Dictionary = {}
+## name -> { "mesh": Mesh, "radius": float (bounding radius at scale 1) }
+var rocks: Dictionary = {}
+
+var bark_materials: Dictionary = {}
+var leaf_materials: Dictionary = {}
+var flower_material: ShaderMaterial
+var rock_material: ShaderMaterial
+
+var _task_id := -1
+var _generated: Dictionary = {}
+var _ready := false
+
+
+func _init() -> void:
+	_create_materials()
+	_load_rocks()
+	flowers = FloraGenerator.build_flower_clumps(flower_material)
+
+
+## Kicks off plant mesh generation on a worker thread.
+func start_generation() -> void:
+	_task_id = WorkerThreadPool.add_task(_generate_all_plants, false, "Vegetation plant generation")
+
+
+## True once plant meshes exist. Finalises them on the calling (main) thread.
+func is_ready() -> bool:
+	if _ready:
+		return true
+	if _task_id == -1 or not WorkerThreadPool.is_task_completed(_task_id):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_task_id)
+	_task_id = -1
+	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
+		trees[variant["name"]] = _finalize_plant(variant)
+	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
+		bushes[variant["name"]] = _finalize_plant(variant)
+	_generated.clear()
+	_ready = true
+	return true
+
+
+## Blocking variant for tools and tests.
+func generate_now() -> void:
+	_generate_all_plants()
+	_task_id = -2
+	_ready = false
+	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
+		trees[variant["name"]] = _finalize_plant(variant)
+	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
+		bushes[variant["name"]] = _finalize_plant(variant)
+	_generated.clear()
+	_ready = true
+
+
+func _generate_all_plants() -> void:
+	var all_variants: Array = TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
+	for variant: Dictionary in all_variants:
+		var generator := TreeGenerator.new()
+		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR)
+		var far := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.FAR)
+		_generated[variant["name"]] = {"near": near, "far": far}
+
+
+func _finalize_plant(variant: Dictionary) -> Dictionary:
+	var species: Dictionary = variant["species"]
+	var data: Dictionary = _generated[variant["name"]]
+	var bark_material: Material = bark_materials[species["bark"]]
+	var leaf_material: Material = leaf_materials[species["leaf"]]
+	var near_data: Dictionary = data["near"]
+	return {
+		"near": TreeGenerator.build_mesh(near_data, bark_material, leaf_material),
+		"far": TreeGenerator.build_mesh(data["far"], bark_material, leaf_material),
+		"height": near_data["height"],
+		"trunk_radius": near_data["trunk_radius"],
+		"crown_radius": near_data["crown_radius"],
+	}
+
+
+func _create_materials() -> void:
+	var bark_shader: Shader = load("res://assets/shaders/bark.gdshader")
+	for bark_name: String in BARK_TEXTURES:
+		var prefix: String = TEXTURE_DIR + BARK_TEXTURES[bark_name]
+		var material := ShaderMaterial.new()
+		material.shader = bark_shader
+		material.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
+		material.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
+		material.set_shader_parameter("bark_roughness", load(prefix + "_Roughness.jpg"))
+		material.set_shader_parameter("tint", BARK_TINTS[bark_name])
+		if bark_name == "birch":
+			material.set_shader_parameter("moss_amount", 0.15)
+		bark_materials[bark_name] = material
+
+	var foliage_shader: Shader = load("res://assets/shaders/foliage.gdshader")
+	for leaf_name: String in LEAF_TINTS:
+		var material := ShaderMaterial.new()
+		material.shader = foliage_shader
+		material.set_shader_parameter("leaf_texture", load(TEXTURE_DIR + "leaf_cluster_" + leaf_name + ".png"))
+		material.set_shader_parameter("tint", LEAF_TINTS[leaf_name])
+		leaf_materials[leaf_name] = material
+
+	flower_material = ShaderMaterial.new()
+	flower_material.shader = load("res://assets/shaders/foliage_flower.gdshader")
+
+	rock_material = ShaderMaterial.new()
+	rock_material.shader = load("res://assets/shaders/rock.gdshader")
+	rock_material.set_shader_parameter("rock_albedo", load(TEXTURE_DIR + "mossy_rock_diff_2k.jpg"))
+	rock_material.set_shader_parameter("rock_normal", load(TEXTURE_DIR + "mossy_rock_nor_gl_2k.jpg"))
+	rock_material.set_shader_parameter("rock_roughness", load(TEXTURE_DIR + "mossy_rock_rough_2k.jpg"))
+
+
+## Loads the Sculta-exported GLB rocks and swaps in the shared rock material.
+func _load_rocks() -> void:
+	for rock_name: String in ROCK_MODELS:
+		var path: String = MODEL_DIR + rock_name + ".glb"
+		if not ResourceLoader.exists(path):
+			push_warning("Missing rock model " + path)
+			continue
+		var scene: PackedScene = load(path)
+		var instance := scene.instantiate()
+		var mesh_instance := _find_mesh_instance(instance)
+		if mesh_instance == null:
+			instance.free()
+			continue
+		var mesh: Mesh = mesh_instance.mesh.duplicate()
+		for surface in mesh.get_surface_count():
+			mesh.surface_set_material(surface, rock_material)
+		var aabb := mesh.get_aabb()
+		rocks[rock_name] = {"mesh": mesh, "radius": maxf(aabb.size.x, aabb.size.z) * 0.5, "height": aabb.end.y}
+		instance.free()
+
+
+func _find_mesh_instance(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D:
+		return node
+	for child in node.get_children():
+		var found := _find_mesh_instance(child)
+		if found:
+			return found
+	return null

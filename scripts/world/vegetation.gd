@@ -1,5 +1,585 @@
 extends Node3D
-## STUB — owned by the vegetation workstream. Listens to the World node's
-## chunk signals and scatters trees, bushes, flowers and rocks per chunk.
+## Scatters trees, bushes, wildflowers and rocks over every terrain chunk the
+## World streams in.
+##
+## Listens to the World node's `chunk_loaded` / `chunk_unloaded` signals. For
+## each chunk, placement is computed deterministically (seeded with
+## `WorldGen.chunk_seed`) on a worker thread; the main thread then turns the
+## results into MultiMeshInstance3D nodes (one per variant and LOD) under the
+## chunk root, a few per frame within a small time budget, plus one
+## StaticBody3D with trunk and large-rock collision on layer 2.
+##
+## Biome: grassland with sparse trees — open meadow, occasional lone trees and
+## small groves, bushes near trees, flower drifts, clustered rocks that favour
+## slopes over flat lowland.
 
 @export var world_path: NodePath
+## Max chunk placement jobs running on worker threads at once.
+@export var max_parallel_jobs := 2
+## Main-thread budget per frame for creating nodes, in milliseconds.
+@export var build_budget_ms := 2.0
+
+const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZE * 0.5)
+
+const TREE_NEAR_END := 120.0
+const TREE_FAR_END := 700.0
+const BUSH_NEAR_END := 80.0
+const BUSH_FAR_END := 260.0
+const FLOWER_END := 110.0
+const BOULDER_END := 400.0
+const STONE_END := 110.0
+const LOD_FADE_MARGIN := 12.0
+
+const SALT_TREES := 1
+const SALT_BUSHES := 2
+const SALT_FLOWERS := 3
+const SALT_ROCKS := 4
+
+## Rocks wider than this (metres, after scaling) get collision.
+const LARGE_ROCK_RADIUS := 0.55
+const SMALL_ROCKS := ["rock_stone_a", "rock_stone_b"]
+const LARGE_ROCKS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round"]
+
+var _library: VegetationLibrary
+## coord -> { "root": Node3D, "state": "queued"|"computing"|"building", "task": int, "result": Dictionary }
+var _chunks: Dictionary = {}
+var _queue: Array[Vector2i] = []
+var _build_queue: Array[Vector2i] = []
+## Snapshot of plain numbers the worker threads need (no Resources).
+var _plant_info: Dictionary = {}
+var _rock_info: Dictionary = {}
+var _rock_shapes: Dictionary = {}
+
+var _grove_noise: FastNoiseLite
+var _flower_noise: FastNoiseLite
+var _flower_species_noise: FastNoiseLite
+var _rock_noise: FastNoiseLite
+
+
+func _ready() -> void:
+	# Initialise WorldGen's lazily-built noises on the main thread before any
+	# worker thread samples them.
+	WorldGen.get_height(0.0, 0.0)
+	WorldGen.get_moisture(0.0, 0.0)
+	_grove_noise = _make_noise(11, 0.0045, 3)
+	_flower_noise = _make_noise(12, 0.035, 3)
+	_flower_species_noise = _make_noise(13, 0.012, 2)
+	_rock_noise = _make_noise(14, 0.02, 3)
+
+	_library = VegetationLibrary.new()
+	_library.start_generation()
+	for rock_name: String in _library.rocks:
+		var rock: Dictionary = _library.rocks[rock_name]
+		_rock_info[rock_name] = {"radius": rock["radius"], "height": rock["height"]}
+		if rock_name in LARGE_ROCKS:
+			_rock_shapes[rock_name] = (rock["mesh"] as Mesh).create_convex_shape(true, true)
+
+	var world := get_node_or_null(world_path)
+	if world == null:
+		push_warning("Vegetation: world_path does not point to a node; nothing will be scattered.")
+		return
+	world.chunk_loaded.connect(_on_chunk_loaded)
+	world.chunk_unloaded.connect(_on_chunk_unloaded)
+
+
+func _exit_tree() -> void:
+	for coord: Vector2i in _chunks:
+		var chunk: Dictionary = _chunks[coord]
+		if chunk["state"] == "computing":
+			WorkerThreadPool.wait_for_task_completion(chunk["task"])
+
+
+func _on_chunk_loaded(coord: Vector2i, chunk_root: Node3D) -> void:
+	if _chunks.has(coord) and _chunks[coord]["state"] == "cancelled":
+		# Reloaded while its old job is still running: reuse that job.
+		_chunks[coord]["root"] = chunk_root
+		_chunks[coord]["state"] = "computing"
+		return
+	_chunks[coord] = {"root": chunk_root, "state": "queued", "task": -1, "result": {}}
+	_queue.append(coord)
+
+
+func _on_chunk_unloaded(coord: Vector2i) -> void:
+	if not _chunks.has(coord):
+		return
+	var chunk: Dictionary = _chunks[coord]
+	if chunk["state"] == "computing":
+		# Let the job finish; its result is dropped in _collect_finished_jobs.
+		chunk["state"] = "cancelled"
+		return
+	_chunks.erase(coord)
+	_queue.erase(coord)
+	_build_queue.erase(coord)
+
+
+func _process(_delta: float) -> void:
+	if not _library.is_ready():
+		return
+	if _plant_info.is_empty():
+		_snapshot_plant_info()
+	_collect_finished_jobs()
+	_start_jobs()
+	_build_within_budget()
+
+
+func _snapshot_plant_info() -> void:
+	for plant_name: String in _library.trees:
+		var tree: Dictionary = _library.trees[plant_name]
+		_plant_info[plant_name] = {"height": tree["height"], "trunk_radius": tree["trunk_radius"], "crown_radius": tree["crown_radius"]}
+	for plant_name: String in _library.bushes:
+		var bush: Dictionary = _library.bushes[plant_name]
+		_plant_info[plant_name] = {"height": bush["height"], "trunk_radius": bush["trunk_radius"], "crown_radius": bush["crown_radius"]}
+
+
+func _start_jobs() -> void:
+	var running := 0
+	for coord: Vector2i in _chunks:
+		if _chunks[coord]["state"] == "computing" or _chunks[coord]["state"] == "cancelled":
+			running += 1
+	while running < max_parallel_jobs and not _queue.is_empty():
+		var coord: Vector2i = _queue.pop_front()
+		var chunk: Dictionary = _chunks[coord]
+		chunk["state"] = "computing"
+		# The worker writes only into its own holder, never into shared state.
+		var holder := {}
+		chunk["result"] = holder
+		chunk["task"] = WorkerThreadPool.add_task(_compute_chunk.bind(coord, holder), false, "Vegetation chunk")
+		running += 1
+
+
+func _collect_finished_jobs() -> void:
+	var finished: Array[Vector2i] = []
+	for coord: Vector2i in _chunks:
+		var chunk: Dictionary = _chunks[coord]
+		if (chunk["state"] == "computing" or chunk["state"] == "cancelled") and WorkerThreadPool.is_task_completed(chunk["task"]):
+			finished.append(coord)
+	for coord in finished:
+		var chunk: Dictionary = _chunks[coord]
+		WorkerThreadPool.wait_for_task_completion(chunk["task"])
+		if chunk["state"] == "cancelled":
+			_chunks.erase(coord)
+			continue
+		chunk["state"] = "building"
+		_build_queue.append(coord)
+
+
+## Creates the nodes for queued chunk results, one batch item at a time,
+## until the frame budget is used up.
+func _build_within_budget() -> void:
+	var start_usec := Time.get_ticks_usec()
+	var budget_usec := int(build_budget_ms * 1000.0)
+	while not _build_queue.is_empty():
+		var coord: Vector2i = _build_queue[0]
+		var chunk: Dictionary = _chunks.get(coord, {})
+		var root: Node3D = chunk.get("root")
+		if chunk.is_empty() or not is_instance_valid(root):
+			_build_queue.pop_front()
+			_chunks.erase(coord)
+			continue
+		var pending: Array = chunk["result"]["items"]
+		if pending.is_empty():
+			_build_queue.pop_front()
+			_chunks.erase(coord)
+			continue
+		var item: Dictionary = pending.pop_back()
+		_build_item(root, item)
+		if Time.get_ticks_usec() - start_usec > budget_usec:
+			return
+
+
+# --- Worker thread: placement -------------------------------------------------
+
+## Runs on a worker thread. Writes holder["items"] = [...] where each item
+## describes one MultiMesh (or the collision body) to create.
+func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
+	var origin := WorldGen.chunk_origin(coord)
+	var items: Array = []
+	var collision_shapes: Array = []
+
+	var trees := _place_trees(coord, origin)
+	var bushes := _place_bushes(coord, origin, trees)
+	var flowers := _place_flowers(coord, origin)
+	var rocks := _place_rocks(coord, origin)
+
+	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
+		var name: String = variant["name"]
+		var transforms: Array = trees.get(name, [])
+		if transforms.is_empty():
+			continue
+		var buffer := _transforms_to_buffer(transforms)
+		items.append({"kind": "tree", "name": name, "lod": "near", "buffer": buffer, "count": transforms.size()})
+		items.append({"kind": "tree", "name": name, "lod": "far", "buffer": buffer, "count": transforms.size()})
+		var info: Dictionary = _plant_info[name]
+		for transform: Transform3D in transforms:
+			var scale := transform.basis.get_scale().x
+			collision_shapes.append({"type": "trunk", "radius": info["trunk_radius"] * scale * 1.05,
+				"height": minf(info["height"] * 0.35, 5.0) * scale, "position": transform.origin})
+	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
+		var name: String = variant["name"]
+		var transforms: Array = bushes.get(name, [])
+		if transforms.is_empty():
+			continue
+		var buffer := _transforms_to_buffer(transforms)
+		items.append({"kind": "bush", "name": name, "lod": "near", "buffer": buffer, "count": transforms.size()})
+		items.append({"kind": "bush", "name": name, "lod": "far", "buffer": buffer, "count": transforms.size()})
+	for flower_name: String in FloraGenerator.SPECIES:
+		var transforms: Array = flowers.get(flower_name, [])
+		if transforms.is_empty():
+			continue
+		items.append({"kind": "flower", "name": flower_name, "buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
+	for rock_name: String in rocks:
+		var transforms: Array = rocks[rock_name]
+		if transforms.is_empty():
+			continue
+		items.append({"kind": "rock", "name": rock_name, "buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
+		if rock_name in LARGE_ROCKS:
+			var radius: float = _rock_info[rock_name]["radius"]
+			for transform: Transform3D in transforms:
+				if radius * transform.basis.get_scale().x >= LARGE_ROCK_RADIUS:
+					collision_shapes.append({"type": "rock", "name": rock_name, "transform": transform})
+	if not collision_shapes.is_empty():
+		items.append({"kind": "collision", "shapes": collision_shapes})
+	holder["items"] = items
+
+
+func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(coord, SALT_TREES)
+	var result: Dictionary = {}
+	var placed: Array[Vector3] = []
+	var cell_size := 16.0
+	var cells := int(WorldGen.CHUNK_SIZE / cell_size)
+	for cell_z in cells:
+		for cell_x in cells:
+			var local := Vector3((cell_x + rng.randf()) * cell_size, 0.0, (cell_z + rng.randf()) * cell_size)
+			var world_x := origin.x + local.x
+			var world_z := origin.z + local.z
+			var grove := _grove_noise.get_noise_2d(world_x, world_z)
+			# Open meadow almost everywhere; groves where the noise peaks.
+			var grove_factor := smoothstep(0.18, 0.5, grove)
+			var probability := 0.035 + grove_factor * 0.75
+			var roll := rng.randf()
+			var cluster_size := 1 + int(grove_factor * rng.randf_range(1.0, 5.0))
+			var species_roll := rng.randf()
+			if roll > probability:
+				continue
+			for tree_index in cluster_size:
+				var offset := Vector3.ZERO
+				if tree_index > 0:
+					var angle := rng.randf() * TAU
+					offset = Vector3(cos(angle), 0.0, sin(angle)) * rng.randf_range(4.0, 9.0)
+				var position := local + offset
+				if position.x < 0.0 or position.z < 0.0 or position.x >= WorldGen.CHUNK_SIZE or position.z >= WorldGen.CHUNK_SIZE:
+					continue
+				if not _has_clearance(placed, position, 4.5):
+					continue
+				var tree_world_x := origin.x + position.x
+				var tree_world_z := origin.z + position.z
+				if WorldGen.get_slope_degrees(tree_world_x, tree_world_z) > 28.0:
+					continue
+				var variant_name := _pick_tree_variant(tree_world_x, tree_world_z, fposmod(species_roll + tree_index * 0.37, 1.0), rng)
+				var info: Dictionary = _plant_info[variant_name]
+				var scale := rng.randf_range(0.82, 1.18)
+				position.y = _lowest_ground(tree_world_x, tree_world_z, info["trunk_radius"] * scale * 1.5) - 0.05
+				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+				placed.append(position)
+				if not result.has(variant_name):
+					result[variant_name] = []
+				result[variant_name].append(Transform3D(basis, position))
+	return result
+
+
+## Moisture picks the species mix: birch in damp ground, oak on dry, ash in
+## between; the odd spruce on higher ground.
+func _pick_tree_variant(world_x: float, world_z: float, roll: float, rng: RandomNumberGenerator) -> String:
+	var moisture := WorldGen.get_moisture(world_x, world_z)
+	var height := WorldGen.get_height(world_x, world_z)
+	var spruce_chance := 0.06 + clampf((height - 6.0) / 20.0, 0.0, 0.3)
+	var species: String
+	if roll < spruce_chance:
+		species = "spruce"
+	else:
+		var remaining := (roll - spruce_chance) / (1.0 - spruce_chance)
+		var birch_share := lerpf(0.1, 0.55, moisture)
+		var oak_share := lerpf(0.55, 0.15, moisture)
+		if remaining < birch_share:
+			species = "birch"
+		elif remaining < birch_share + oak_share:
+			species = "oak"
+		else:
+			species = "ash"
+	var candidates: Array[String] = []
+	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
+		if (variant["name"] as String).begins_with(species):
+			candidates.append(variant["name"])
+	return candidates[rng.randi_range(0, candidates.size() - 1)]
+
+
+func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(coord, SALT_BUSHES)
+	var result: Dictionary = {}
+	var positions: Array[Vector3] = []
+	# Undergrowth around trees.
+	for tree_name: String in trees:
+		for transform: Transform3D in trees[tree_name]:
+			var count := rng.randi_range(0, 3)
+			for bush_index in count:
+				var angle := rng.randf() * TAU
+				var distance := rng.randf_range(2.5, 7.0)
+				positions.append(transform.origin + Vector3(cos(angle), 0.0, sin(angle)) * distance)
+	# Scattered shrubs in the open, a bit more where it is damp.
+	for candidate in 10:
+		var local := Vector3(rng.randf() * WorldGen.CHUNK_SIZE, 0.0, rng.randf() * WorldGen.CHUNK_SIZE)
+		var moisture := WorldGen.get_moisture(origin.x + local.x, origin.z + local.z)
+		if rng.randf() < 0.12 + moisture * 0.25:
+			positions.append(local)
+	var placed: Array[Vector3] = []
+	for position in positions:
+		if position.x < 0.0 or position.z < 0.0 or position.x >= WorldGen.CHUNK_SIZE or position.z >= WorldGen.CHUNK_SIZE:
+			continue
+		if not _has_clearance(placed, position, 1.8):
+			continue
+		var world_x := origin.x + position.x
+		var world_z := origin.z + position.z
+		if WorldGen.get_slope_degrees(world_x, world_z) > 35.0:
+			continue
+		var variant: Dictionary = TreeSpecies.BUSH_VARIANTS[rng.randi_range(0, TreeSpecies.BUSH_VARIANTS.size() - 1)]
+		var normal := WorldGen.get_normal(world_x, world_z)
+		var scale := rng.randf_range(0.75, 1.3)
+		var up := Vector3.UP.lerp(normal, 0.4).normalized()
+		var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+		position.y = WorldGen.get_height(world_x, world_z) - 0.05
+		placed.append(position)
+		var variant_name: String = variant["name"]
+		if not result.has(variant_name):
+			result[variant_name] = []
+		result[variant_name].append(Transform3D(basis, position))
+	return result
+
+
+func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(coord, SALT_FLOWERS)
+	var species_names: Array = FloraGenerator.SPECIES.keys()
+	var result: Dictionary = {}
+	var cell_size := 2.0
+	var cells := int(WorldGen.CHUNK_SIZE / cell_size)
+	for cell_z in cells:
+		for cell_x in cells:
+			var local := Vector3((cell_x + rng.randf()) * cell_size, 0.0, (cell_z + rng.randf()) * cell_size)
+			var world_x := origin.x + local.x
+			var world_z := origin.z + local.z
+			var drift := _flower_noise.get_noise_2d(world_x, world_z)
+			var moisture := WorldGen.get_moisture(world_x, world_z)
+			var density := smoothstep(0.05, 0.5, drift) * lerpf(0.55, 1.0, moisture)
+			# A thin sprinkle of flowers everywhere, dense in drifts.
+			density = maxf(density, 0.025)
+			var roll := rng.randf()
+			var scale := rng.randf_range(0.8, 1.3)
+			var angle := rng.randf() * TAU
+			var species_jitter := rng.randf_range(-0.12, 0.12)
+			if roll > density:
+				continue
+			# Each drift is dominated by one species; edges mix.
+			var species_value := (_flower_species_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5 + species_jitter
+			var species_index := clampi(int(species_value * species_names.size() * 1.6 - species_names.size() * 0.3), 0, species_names.size() - 1)
+			var species_name: String = species_names[species_index]
+			var normal := WorldGen.get_normal(world_x, world_z)
+			var basis := _basis_with_up(normal, angle).scaled(Vector3.ONE * scale)
+			var position := Vector3(local.x, WorldGen.get_height(world_x, world_z), local.z)
+			if not result.has(species_name):
+				result[species_name] = []
+			result[species_name].append(Transform3D(basis, position))
+	return result
+
+
+func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(coord, SALT_ROCKS)
+	var result: Dictionary = {}
+	var cell_size := 8.0
+	var cells := int(WorldGen.CHUNK_SIZE / cell_size)
+	for cell_z in cells:
+		for cell_x in cells:
+			var local := Vector3((cell_x + rng.randf()) * cell_size, 0.0, (cell_z + rng.randf()) * cell_size)
+			var world_x := origin.x + local.x
+			var world_z := origin.z + local.z
+			var cluster := smoothstep(0.2, 0.65, _rock_noise.get_noise_2d(world_x, world_z))
+			var slope := WorldGen.get_slope_degrees(world_x, world_z)
+			var height := WorldGen.get_height(world_x, world_z)
+			var slope_factor := smoothstep(6.0, 25.0, slope)
+			# Flat lowland meadows are nearly stone-free.
+			var lowland_penalty := lerpf(0.35, 1.0, clampf(slope_factor + smoothstep(-6.0, 6.0, height), 0.0, 1.0))
+			var probability := (0.012 + cluster * 0.35 + slope_factor * 0.12) * lowland_penalty
+			var roll := rng.randf()
+			var stones_around := rng.randi_range(1, 5)
+			if roll > probability:
+				continue
+			# A main rock (boulder when the cluster is strong) plus loose stones around it.
+			var boulder := rng.randf() < 0.25 + cluster * 0.5
+			var main_name: String = LARGE_ROCKS[rng.randi_range(0, LARGE_ROCKS.size() - 1)] if boulder else SMALL_ROCKS[rng.randi_range(0, 1)]
+			var main_scale := rng.randf_range(0.35, 0.8) + (rng.randf() * rng.randf() * 1.1 if boulder else rng.randf() * 0.8)
+			_add_rock(result, main_name, origin, local, main_scale, rng)
+			var spread: float = _rock_info.get(main_name, {"radius": 1.0})["radius"] * main_scale + 0.8
+			for stone_index in stones_around:
+				var angle := rng.randf() * TAU
+				var stone_local := local + Vector3(cos(angle), 0.0, sin(angle)) * spread * rng.randf_range(0.8, 2.2)
+				if stone_local.x < 0.0 or stone_local.z < 0.0 or stone_local.x >= WorldGen.CHUNK_SIZE or stone_local.z >= WorldGen.CHUNK_SIZE:
+					continue
+				_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, stone_local, rng.randf_range(0.4, 1.4), rng)
+	return result
+
+
+func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Vector3, scale: float, rng: RandomNumberGenerator) -> void:
+	if not _rock_info.has(rock_name):
+		return
+	var info: Dictionary = _rock_info[rock_name]
+	var world_x := origin.x + local.x
+	var world_z := origin.z + local.z
+	var normal := WorldGen.get_normal(world_x, world_z)
+	var tilt := Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25))
+	var up := (normal + tilt).normalized()
+	var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+	var footprint: float = info["radius"] * scale * 0.7
+	# Sit on the lowest ground under the footprint, then sink a little more so
+	# no edge floats; bigger rocks sink deeper.
+	var ground := _lowest_ground(world_x, world_z, footprint)
+	var sink: float = info["height"] * scale * rng.randf_range(0.05, 0.3)
+	var position := Vector3(local.x, ground - sink, local.z)
+	if not result.has(rock_name):
+		result[rock_name] = []
+	result[rock_name].append(Transform3D(basis, position))
+
+
+# --- Main thread: node creation -----------------------------------------------
+
+func _build_item(root: Node3D, item: Dictionary) -> void:
+	var kind: String = item["kind"]
+	if kind == "collision":
+		_build_collision(root, item["shapes"])
+		return
+	var mesh: Mesh
+	var range_begin := 0.0
+	var range_end := 0.0
+	var cast_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	match kind:
+		"tree":
+			var tree: Dictionary = _library.trees[item["name"]]
+			mesh = tree[item["lod"]]
+			if item["lod"] == "near":
+				range_end = TREE_NEAR_END
+			else:
+				range_begin = TREE_NEAR_END - LOD_FADE_MARGIN
+				range_end = TREE_FAR_END
+		"bush":
+			var bush: Dictionary = _library.bushes[item["name"]]
+			mesh = bush[item["lod"]]
+			if item["lod"] == "near":
+				range_end = BUSH_NEAR_END
+			else:
+				range_begin = BUSH_NEAR_END - LOD_FADE_MARGIN
+				range_end = BUSH_FAR_END
+		"flower":
+			mesh = _library.flowers[item["name"]]
+			range_end = FLOWER_END
+			cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"rock":
+			mesh = _library.rocks[item["name"]]["mesh"]
+			range_end = STONE_END if item["name"] in SMALL_ROCKS else BOULDER_END
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = item["count"]
+	multimesh.buffer = item["buffer"]
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "%s_%s" % [item["name"], item.get("lod", "")]
+	instance.multimesh = multimesh
+	instance.position = CHUNK_CENTER
+	instance.cast_shadow = cast_shadows
+	instance.visibility_range_begin = range_begin
+	instance.visibility_range_end = range_end
+	instance.visibility_range_begin_margin = LOD_FADE_MARGIN if range_begin > 0.0 else 0.0
+	instance.visibility_range_end_margin = LOD_FADE_MARGIN
+	instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	root.add_child(instance)
+
+
+func _build_collision(root: Node3D, shapes: Array) -> void:
+	var body := StaticBody3D.new()
+	body.name = "VegetationCollision"
+	body.collision_layer = 1 << 1  # layer 2: static_props
+	body.collision_mask = 0
+	for shape_data: Dictionary in shapes:
+		var collision := CollisionShape3D.new()
+		if shape_data["type"] == "trunk":
+			var cylinder := CylinderShape3D.new()
+			cylinder.radius = shape_data["radius"]
+			cylinder.height = shape_data["height"]
+			collision.shape = cylinder
+			collision.position = shape_data["position"] + Vector3(0.0, cylinder.height * 0.5, 0.0)
+		else:
+			collision.shape = _rock_shapes[shape_data["name"]]
+			collision.transform = shape_data["transform"]
+		body.add_child(collision)
+	root.add_child(body)
+
+
+# --- Helpers ------------------------------------------------------------------
+
+## Packs transforms (chunk-local) into a MultiMesh TRANSFORM_3D buffer,
+## relative to the MultiMeshInstance3D placed at the chunk centre.
+func _transforms_to_buffer(transforms: Array) -> PackedFloat32Array:
+	var buffer := PackedFloat32Array()
+	buffer.resize(transforms.size() * 12)
+	var index := 0
+	for transform: Transform3D in transforms:
+		var basis := transform.basis
+		var position := transform.origin - CHUNK_CENTER
+		buffer[index + 0] = basis.x.x
+		buffer[index + 1] = basis.y.x
+		buffer[index + 2] = basis.z.x
+		buffer[index + 3] = position.x
+		buffer[index + 4] = basis.x.y
+		buffer[index + 5] = basis.y.y
+		buffer[index + 6] = basis.z.y
+		buffer[index + 7] = position.y
+		buffer[index + 8] = basis.x.z
+		buffer[index + 9] = basis.y.z
+		buffer[index + 10] = basis.z.z
+		buffer[index + 11] = position.z
+		index += 12
+	return buffer
+
+
+func _has_clearance(placed: Array[Vector3], position: Vector3, min_distance: float) -> bool:
+	for other in placed:
+		if Vector2(other.x - position.x, other.z - position.z).length() < min_distance:
+			return false
+	return true
+
+
+## Lowest terrain height among the centre and four points at `radius`.
+func _lowest_ground(world_x: float, world_z: float, radius: float) -> float:
+	var lowest := WorldGen.get_height(world_x, world_z)
+	for offset in [Vector2(radius, 0), Vector2(-radius, 0), Vector2(0, radius), Vector2(0, -radius)]:
+		lowest = minf(lowest, WorldGen.get_height(world_x + offset.x, world_z + offset.y))
+	return lowest
+
+
+## Basis whose Y axis is `up`, rotated by `yaw` around it.
+func _basis_with_up(up: Vector3, yaw: float) -> Basis:
+	var reference := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT
+	var x_axis := reference.cross(up).normalized()
+	var z_axis := x_axis.cross(up).normalized()
+	return Basis(x_axis, up, z_axis) * Basis(Vector3.UP, yaw)
+
+
+func _make_noise(salt: int, frequency: float, octaves: int) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = WorldGen.world_seed * 31 + salt
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = frequency
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = octaves
+	return noise
