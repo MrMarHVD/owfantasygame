@@ -9,6 +9,7 @@ extends Node3D
 ## --size=WxH sets the image size, --zoom=full|upper|feet|head frames the shot.
 ## --sheet additionally combines every capture of one run into <out>_sheet.png
 ## (one row per animation+view, one column per time).
+## --unequip=chest,legs,feet removes those default clothing items (bare body check).
 
 const MODEL_SCENE := "res://scenes/player/player_model.tscn"
 const LIBRARY_PATH := "res://assets/models/player/player_animations.res"
@@ -58,6 +59,10 @@ func _ready() -> void:
 	_model.add_child(_player)
 	if ResourceLoader.exists(LIBRARY_PATH):
 		_player.add_animation_library("", load(LIBRARY_PATH))
+	if _options.has("unequip"):
+		await get_tree().process_frame  # let PlayerAppearance equip its defaults first
+		for slot_name in String(_options["unequip"]).split(","):
+			_model.unequip(PlayerAppearance.Slot[slot_name.to_upper()])
 	_run.call_deferred()
 
 
