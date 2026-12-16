@@ -32,10 +32,20 @@ var _shin_length := 0.0
 var _reach_violations := {}
 
 # Foot geometry relative to the ground point under the ankle (model space, flat foot).
-const ANKLE_ABOVE_GROUND := 0.085
+# (Measured on the MakeHuman-based model: ankle joint 7.5 cm up, heel 6.4 cm behind it,
+# ball of the foot 13.2 cm in front of it.)
+const ANKLE_ABOVE_GROUND := 0.075
 const HEEL_PIVOT := Vector3(0.0, 0.0, -0.045)
-const BALL_PIVOT := Vector3(0.0, 0.0, 0.135)
-const ANKLE_Z := -0.025
+const BALL_PIVOT := Vector3(0.0, 0.0, 0.132)
+const ANKLE_Z := 0.013
+
+## The clip parameters below were authored for a rig with hip joints at 0.925 m,
+## ankles at 0.085 m and the arms 45 degrees below horizontal at rest. Heights and
+## arm angles are mapped onto the current rig with these.
+const AUTHORED_HIP_HEIGHT := 0.925
+const AUTHORED_ANKLE_HEIGHT := 0.085
+const AUTHORED_ARM_ANGLE := 45.0
+var _arm_angle_offset := 0.0
 
 
 class Pose:
@@ -58,6 +68,7 @@ func _initialize() -> void:
 		_rest_local[bone_name] = PlayerRig.rest_local(bone_name)
 	_thigh_length = PlayerRig.bone_head("LeftUpperLeg").distance_to(PlayerRig.bone_head("LeftLowerLeg"))
 	_shin_length = PlayerRig.bone_head("LeftLowerLeg").distance_to(PlayerRig.bone_head("LeftFoot"))
+	_arm_angle_offset = PlayerRig.arm_angle_deg() - AUTHORED_ARM_ANGLE
 
 	var library := AnimationLibrary.new()
 	for gait_name in GAITS:
@@ -120,6 +131,14 @@ const GAITS := {
 }
 
 
+## Maps a height authored for the original rig's legs onto the current rig.
+func _rig_height(authored: float) -> float:
+	var hip := PlayerRig.bone_head("LeftUpperLeg").y
+	var ankle := PlayerRig.bone_head("LeftFoot").y
+	var scale := (hip - ankle) / (AUTHORED_HIP_HEIGHT - AUTHORED_ANKLE_HEIGHT)
+	return ankle + (authored - AUTHORED_ANKLE_HEIGHT) * scale
+
+
 func _gait_sampler(params: Dictionary) -> Callable:
 	return func(phase: float) -> Pose: return _gait_pose(phase, params)
 
@@ -142,10 +161,10 @@ func _gait_pose(phase: float, g: Dictionary) -> Pose:
 	if g["bob_phase"] < 0.0:
 		# Running: lowest at mid-stance of each foot, highest in flight.
 		var mid_stance: float = g["stance"] * 0.5
-		nominal_height = g["hip_height"] + joint_to_origin - g["bob"] * cos(2.0 * tau * (phase - mid_stance))
+		nominal_height = _rig_height(g["hip_height"]) + joint_to_origin - g["bob"] * cos(2.0 * tau * (phase - mid_stance))
 	else:
 		# Walking: highest at mid-stance (vaulting over the stance leg).
-		nominal_height = g["hip_height"] + joint_to_origin + g["bob"] * cos(2.0 * tau * (phase - g["bob_phase"]))
+		nominal_height = _rig_height(g["hip_height"]) + joint_to_origin + g["bob"] * cos(2.0 * tau * (phase - g["bob_phase"]))
 
 	for side in ["Left", "Right"]:
 		var foot_phase := fposmod(phase + (0.0 if side == "Left" else 0.5), 1.0)
@@ -185,7 +204,7 @@ func _gait_pose(phase: float, g: Dictionary) -> Pose:
 		var arm_phase := phase + (0.0 if side == "Left" else 0.5)
 		var forward_amount := -cos(tau * arm_phase)  # 1 = fully forward (left arm at right heel strike)
 		var swing: float = -deg_to_rad(g["arm_swing"] * forward_amount + g["arm_forward"])
-		var lower := deg_to_rad(g["arm_lower"])
+		var lower := deg_to_rad(g["arm_lower"] - _arm_angle_offset)
 		pose.rotate(side + "UpperArm", Basis(Vector3.RIGHT, swing) * Basis(Vector3.BACK, -sign * lower))
 		var elbow: float = g["elbow"] + g["elbow_swing"] * (forward_amount * 0.5 + 0.5)
 		pose.rotate(side + "LowerArm", _elbow_rotation(side, deg_to_rad(elbow)))
@@ -276,7 +295,7 @@ func _arm_rest_pose(pose: Pose, lower_deg: float, elbow_deg: float, forward_deg:
 	for side in ["Left", "Right"]:
 		var sign := 1.0 if side == "Left" else -1.0
 		pose.rotate(side + "UpperArm", Basis(Vector3.RIGHT, -deg_to_rad(forward_deg))
-			* Basis(Vector3.BACK, -sign * deg_to_rad(lower_deg)))
+			* Basis(Vector3.BACK, -sign * deg_to_rad(lower_deg - _arm_angle_offset)))
 		pose.rotate(side + "LowerArm", _elbow_rotation(side, deg_to_rad(elbow_deg)))
 		pose.rotate(side + "Hand", Basis(Vector3.RIGHT, deg_to_rad(-8.0)))
 
@@ -303,7 +322,7 @@ func _idle_pose(phase: float, sneaking: bool) -> Pose:
 	var drift := sin(tau * phase * 3.0 + 1.0)   # small extra variation
 	var rest_hips: Vector3 = _rest_global["Hips"].origin
 	if sneaking:
-		pose.hips_offset = Vector3(0.012 * shift, 0.73 - rest_hips.y + 0.006 * breath, -0.04)
+		pose.hips_offset = Vector3(0.012 * shift, _rig_height(0.73) - rest_hips.y + 0.006 * breath, -0.04)
 		pose.hips_rotation = Basis(Vector3.UP, deg_to_rad(2.0 * shift)) * Basis(Vector3.RIGHT, deg_to_rad(18.0))
 		pose.feet["Left"] = _planted_foot("Left", 0.10, 0.13, 12.0)
 		pose.feet["Right"] = _planted_foot("Right", -0.12, 0.13, 14.0)

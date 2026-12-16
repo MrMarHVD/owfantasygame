@@ -5,40 +5,57 @@ extends RefCounted
 ## animations can be retargeted later.
 ##
 ## Positions are in model space: metres, Y up, the character faces +Z, its left
-## side is +X, feet on y = 0. They match the Sculta model in
-## tools/sculta/player/gen_player.py (Sculta (x, y, z) -> Godot (x, z, -y)).
+## side is +X, feet on y = 0. They are derived from the joint centres that
+## tools/sculta/player/gen_player.py writes next to the model
+## (assets/models/player/player_joints.json, MakeHuman joint helpers after
+## morphing, re-posing and scaling), so the skeleton always matches the mesh.
 ##
 ## Every bone's rest basis has +Y pointing along the bone (towards its tail) and
 ## +Z as close to the character's forward (or up, for bones that point forward)
 ## as possible. Used by tools/player/bake_player.gd and bake_animations.gd.
 
-const ARM_ANGLE_DEG := 45.0
+const JOINTS_PATH := "res://assets/models/player/player_joints.json"
 
-## name -> [parent name, head position, tail position]
-const BONES := {
-	"Hips": ["", Vector3(0.0, 0.965, -0.01), Vector3(0.0, 1.065, -0.02)],
-	"Spine": ["Hips", Vector3(0.0, 1.065, -0.02), Vector3(0.0, 1.19, -0.02)],
-	"Chest": ["Spine", Vector3(0.0, 1.19, -0.02), Vector3(0.0, 1.31, -0.02)],
-	"UpperChest": ["Chest", Vector3(0.0, 1.31, -0.02), Vector3(0.0, 1.475, -0.025)],
-	"Neck": ["UpperChest", Vector3(0.0, 1.475, -0.025), Vector3(0.0, 1.585, -0.01)],
-	"Head": ["Neck", Vector3(0.0, 1.585, -0.01), Vector3(0.0, 1.80, -0.01)],
-	"LeftShoulder": ["UpperChest", Vector3(0.025, 1.42, -0.02), Vector3(0.18, 1.425, -0.02)],
-	"LeftUpperArm": ["LeftShoulder", Vector3(0.18, 1.425, -0.02), Vector3(0.38506, 1.21994, -0.02)],
-	"LeftLowerArm": ["LeftUpperArm", Vector3(0.38506, 1.21994, -0.02), Vector3(0.56537, 1.03963, -0.02)],
-	"LeftHand": ["LeftLowerArm", Vector3(0.56537, 1.03963, -0.02), Vector3(0.69972, 0.90528, -0.02)],
-	"RightShoulder": ["UpperChest", Vector3(-0.025, 1.42, -0.02), Vector3(-0.18, 1.425, -0.02)],
-	"RightUpperArm": ["RightShoulder", Vector3(-0.18, 1.425, -0.02), Vector3(-0.38506, 1.21994, -0.02)],
-	"RightLowerArm": ["RightUpperArm", Vector3(-0.38506, 1.21994, -0.02), Vector3(-0.56537, 1.03963, -0.02)],
-	"RightHand": ["RightLowerArm", Vector3(-0.56537, 1.03963, -0.02), Vector3(-0.69972, 0.90528, -0.02)],
-	"LeftUpperLeg": ["Hips", Vector3(0.088, 0.925, -0.008), Vector3(0.100, 0.505, 0.006)],
-	"LeftLowerLeg": ["LeftUpperLeg", Vector3(0.100, 0.505, 0.006), Vector3(0.105, 0.085, -0.025)],
-	"LeftFoot": ["LeftLowerLeg", Vector3(0.105, 0.085, -0.025), Vector3(0.110, 0.025, 0.11)],
-	"LeftToes": ["LeftFoot", Vector3(0.110, 0.025, 0.11), Vector3(0.112, 0.02, 0.195)],
-	"RightUpperLeg": ["Hips", Vector3(-0.088, 0.925, -0.008), Vector3(-0.100, 0.505, 0.006)],
-	"RightLowerLeg": ["RightUpperLeg", Vector3(-0.100, 0.505, 0.006), Vector3(-0.105, 0.085, -0.025)],
-	"RightFoot": ["RightLowerLeg", Vector3(-0.105, 0.085, -0.025), Vector3(-0.110, 0.025, 0.11)],
-	"RightToes": ["RightFoot", Vector3(-0.110, 0.025, 0.11), Vector3(-0.112, 0.02, 0.195)],
-}
+## Hip joint centres: MakeHuman puts them at the pelvis bone height; the femoral
+## heads sit lower (about 5 cm above the crotch) and closer together, which is
+## where the thighs actually pivot.
+const HIP_JOINT_HEIGHT := 0.955
+const HIP_JOINT_HALF_WIDTH := 0.095
+
+## name -> [parent name, head position, tail position]; built from the joints file.
+static var _bones := {}
+
+
+static func _joint(joints: Dictionary, joint_name: String) -> Vector3:
+	var values: Array = joints[joint_name]
+	return Vector3(values[0], values[1], values[2])
+
+
+static func _ensure_bones() -> void:
+	if not _bones.is_empty():
+		return
+	var joints: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(JOINTS_PATH))
+	var j := func(joint_name: String) -> Vector3: return _joint(joints, joint_name)
+	_bones["Hips"] = ["", j.call("pelvis"), j.call("spine-4")]
+	_bones["Spine"] = ["Hips", j.call("spine-4"), j.call("spine-2")]
+	_bones["Chest"] = ["Spine", j.call("spine-2"), j.call("spine-1")]
+	_bones["UpperChest"] = ["Chest", j.call("spine-1"), j.call("neck")]
+	_bones["Neck"] = ["UpperChest", j.call("neck"), j.call("head")]
+	_bones["Head"] = ["Neck", j.call("head"), j.call("head-2")]
+	for side in ["Left", "Right"]:
+		var s := "l-" if side == "Left" else "r-"
+		var sign := 1.0 if side == "Left" else -1.0
+		var upper_leg: Vector3 = j.call(s + "upper-leg")
+		var hip := Vector3(sign * HIP_JOINT_HALF_WIDTH, HIP_JOINT_HEIGHT, upper_leg.z)
+		_bones[side + "Shoulder"] = ["UpperChest", j.call(s + "clavicle"), j.call(s + "shoulder")]
+		_bones[side + "UpperArm"] = [side + "Shoulder", j.call(s + "shoulder"), j.call(s + "elbow")]
+		_bones[side + "LowerArm"] = [side + "UpperArm", j.call(s + "elbow"), j.call(s + "hand")]
+		_bones[side + "Hand"] = [side + "LowerArm", j.call(s + "hand"), j.call(s + "finger-3-4")]
+		_bones[side + "UpperLeg"] = ["Hips", hip, j.call(s + "knee")]
+		_bones[side + "LowerLeg"] = [side + "UpperLeg", j.call(s + "knee"), j.call(s + "ankle")]
+		_bones[side + "Foot"] = [side + "LowerLeg", j.call(s + "ankle"), j.call(s + "foot-1")]
+		_bones[side + "Toes"] = [side + "Foot", j.call(s + "foot-1"), j.call(s + "foot-2")]
+
 
 ## Order bones are added to the Skeleton3D (parents before children).
 const BONE_ORDER: Array[String] = [
@@ -51,15 +68,24 @@ const BONE_ORDER: Array[String] = [
 
 
 static func bone_head(bone_name: String) -> Vector3:
-	return BONES[bone_name][1]
+	_ensure_bones()
+	return _bones[bone_name][1]
 
 
 static func bone_tail(bone_name: String) -> Vector3:
-	return BONES[bone_name][2]
+	_ensure_bones()
+	return _bones[bone_name][2]
 
 
 static func bone_parent(bone_name: String) -> String:
-	return BONES[bone_name][0]
+	_ensure_bones()
+	return _bones[bone_name][0]
+
+
+## Angle of the rest-pose upper arm below horizontal, in degrees.
+static func arm_angle_deg() -> float:
+	var direction := bone_tail("LeftUpperArm") - bone_head("LeftUpperArm")
+	return rad_to_deg(atan2(-direction.y, direction.x))
 
 
 ## Global (model-space) rest transform of a bone: origin at its head, +Y along the bone.
