@@ -1,0 +1,55 @@
+class_name TerrainSurface
+extends RefCounted
+## Deterministic ground-cover queries shared by the terrain mesher (baked into
+## vertex colours for the terrain shader) and the grass field (to keep grass off
+## dirt patches and rock). Pure functions of (WorldGen.world_seed, x, z), safe to
+## call from worker threads once warmed up on the main thread.
+
+## Slope (degrees) where grass starts thinning and where it is fully gone.
+const GRASS_SLOPE_START := 24.0
+const GRASS_SLOPE_END := 32.0
+
+static var _noise_seed := -1
+static var _dirt_noise: FastNoiseLite
+static var _dirt_detail_noise: FastNoiseLite
+
+
+## Call once on the main thread before any worker thread queries.
+static func warm_up() -> void:
+	WorldGen.get_height(0.0, 0.0)
+	_ensure_noises()
+
+
+## Amount of bare dirt/soil in [0, 1]. Patches are larger and more common where
+## the ground is dry (low WorldGen moisture).
+static func get_dirt_amount(x: float, z: float) -> float:
+	_ensure_noises()
+	var dryness := 1.0 - WorldGen.get_moisture(x, z)
+	var patch := _dirt_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	var detail := _dirt_detail_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	var value := patch * 0.8 + detail * 0.2 + (dryness - 0.5) * 0.25
+	return smoothstep(0.62, 0.78, value)
+
+
+## Grass coverage in [0, 1] from slope (degrees) and dirt amount.
+static func get_grass_coverage(slope_degrees: float, dirt_amount: float) -> float:
+	var slope_factor := 1.0 - smoothstep(GRASS_SLOPE_START, GRASS_SLOPE_END, slope_degrees)
+	return slope_factor * (1.0 - dirt_amount)
+
+
+static func _ensure_noises() -> void:
+	if _noise_seed == WorldGen.world_seed:
+		return
+	_dirt_noise = FastNoiseLite.new()
+	_dirt_noise.seed = WorldGen.world_seed + 101
+	_dirt_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_dirt_noise.frequency = 0.012
+	_dirt_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_dirt_noise.fractal_octaves = 3
+
+	_dirt_detail_noise = FastNoiseLite.new()
+	_dirt_detail_noise.seed = WorldGen.world_seed + 102
+	_dirt_detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_dirt_detail_noise.frequency = 0.09
+	_dirt_detail_noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	_noise_seed = WorldGen.world_seed

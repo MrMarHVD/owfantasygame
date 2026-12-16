@@ -1,6 +1,201 @@
 extends Node3D
-## STUB — owned by the world/terrain workstream. Streams terrain chunks
-## around the node in group "player" and emits the signals below.
+## Streams the world around the player: LOD terrain (TerrainStreamer), grass
+## (GrassField), terrain collision and per-chunk content roots.
+##
+## Contract (see CLAUDE.md): emits chunk_loaded once for every 64 m chunk within
+## content_radius of the player, with a Node3D positioned at
+## WorldGen.chunk_origin(coord) that other systems parent content to, and
+## chunk_unloaded just before that root is freed. Terrain LOD and grass follow
+## the active camera; content and collision follow the player.
 
 signal chunk_loaded(coord: Vector2i, chunk_root: Node3D)
 signal chunk_unloaded(coord: Vector2i)
+
+## Chunks within this Chebyshev distance (in chunks) of the player get a content root.
+@export var content_radius := 3
+## Chunks within this Chebyshev distance of the player get terrain collision.
+@export var collision_radius := 1
+## At most this many chunk roots are created per frame (nearest first).
+@export var max_chunk_loads_per_frame := 4
+
+## HeightMapShape3D resolution: one sample per metre over a 64 m chunk.
+const COLLISION_SAMPLES := 65
+
+@onready var _terrain: TerrainStreamer = $Terrain
+@onready var _grass: Node = get_node_or_null("Grass")
+
+var _chunk_container: Node3D
+var _collision_container: Node3D
+## coord -> Node3D content root.
+var _chunk_roots := {}
+## coord -> StaticBody3D, or null while its heights are being built.
+var _collision_bodies := {}
+## coord -> WorkerThreadPool task id.
+var _collision_tasks := {}
+## coord -> PackedFloat32Array, written by workers.
+var _collision_results := {}
+var _collision_mutex := Mutex.new()
+
+
+func _ready() -> void:
+	TerrainSurface.warm_up()
+	_chunk_container = Node3D.new()
+	_chunk_container.name = "Chunks"
+	add_child(_chunk_container)
+	_collision_container = Node3D.new()
+	_collision_container.name = "Collision"
+	add_child(_collision_container)
+
+	# Build collision under the spawn synchronously so the player can never
+	# fall through before the first worker results arrive. Spawn is at the
+	# origin, a corner shared by four chunks, so cover a 3x3 block around it.
+	var spawn_coord := WorldGen.chunk_coord_for(_player_position())
+	for offset_z in range(-1, 2):
+		for offset_x in range(-1, 2):
+			var coord := spawn_coord + Vector2i(offset_x, offset_z)
+			_add_collision_body(coord, TerrainMesher.build_collision_heights(coord, COLLISION_SAMPLES))
+
+
+func _exit_tree() -> void:
+	for task_id: int in _collision_tasks.values():
+		WorkerThreadPool.wait_for_task_completion(task_id)
+	_collision_tasks.clear()
+
+
+func _process(_delta: float) -> void:
+	var view_position := _view_position()
+	_terrain.update_focus(view_position)
+	if _grass:
+		_grass.update_focus(view_position, _player_position())
+
+	var player_coord := WorldGen.chunk_coord_for(_player_position())
+	_update_chunk_roots(player_coord)
+	_update_collision(player_coord)
+
+
+## Content root for a loaded chunk, or null.
+func get_chunk_root(coord: Vector2i) -> Node3D:
+	return _chunk_roots.get(coord)
+
+
+func _player_node() -> Node3D:
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return null
+	return players[0] as Node3D
+
+
+func _player_position() -> Vector3:
+	var player := _player_node()
+	if player:
+		return player.global_position
+	return _view_position_or_origin()
+
+
+func _view_position() -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		return camera.global_position
+	var player := _player_node()
+	if player:
+		return player.global_position
+	return Vector3.ZERO
+
+
+func _view_position_or_origin() -> Vector3:
+	if not is_inside_tree():
+		return Vector3.ZERO
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		return camera.global_position
+	return Vector3.ZERO
+
+
+static func _chebyshev(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+func _update_chunk_roots(center: Vector2i) -> void:
+	# Unload with one chunk of hysteresis so walking along a border doesn't thrash.
+	for coord: Vector2i in _chunk_roots.keys():
+		if _chebyshev(coord, center) > content_radius + 1:
+			var root: Node3D = _chunk_roots[coord]
+			_chunk_roots.erase(coord)
+			chunk_unloaded.emit(coord)
+			root.queue_free()
+
+	var missing: Array[Vector2i] = []
+	for offset_z in range(-content_radius, content_radius + 1):
+		for offset_x in range(-content_radius, content_radius + 1):
+			var coord := center + Vector2i(offset_x, offset_z)
+			if not _chunk_roots.has(coord):
+				missing.append(coord)
+	if missing.is_empty():
+		return
+	missing.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - center).length_squared() < (b - center).length_squared())
+	for i in mini(missing.size(), max_chunk_loads_per_frame):
+		var coord := missing[i]
+		var root := Node3D.new()
+		root.name = "Chunk_%d_%d" % [coord.x, coord.y]
+		root.position = WorldGen.chunk_origin(coord)
+		_chunk_container.add_child(root)
+		_chunk_roots[coord] = root
+		chunk_loaded.emit(coord, root)
+
+
+func _update_collision(center: Vector2i) -> void:
+	for coord: Vector2i in _collision_bodies.keys():
+		if _chebyshev(coord, center) > collision_radius + 1 and not _collision_tasks.has(coord):
+			var body: Node3D = _collision_bodies[coord]
+			if body:
+				body.queue_free()
+			_collision_bodies.erase(coord)
+
+	for offset_z in range(-collision_radius, collision_radius + 1):
+		for offset_x in range(-collision_radius, collision_radius + 1):
+			var coord := center + Vector2i(offset_x, offset_z)
+			if not _collision_bodies.has(coord):
+				_collision_bodies[coord] = null
+				_collision_tasks[coord] = WorkerThreadPool.add_task(
+					_build_collision_task.bind(coord), false, "terrain collision")
+
+	for coord: Vector2i in _collision_tasks.keys():
+		var task_id: int = _collision_tasks[coord]
+		if not WorkerThreadPool.is_task_completed(task_id):
+			continue
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		_collision_tasks.erase(coord)
+		_collision_mutex.lock()
+		var heights: PackedFloat32Array = _collision_results[coord]
+		_collision_results.erase(coord)
+		_collision_mutex.unlock()
+		if _collision_bodies.has(coord) and _collision_bodies[coord] == null:
+			_add_collision_body(coord, heights)
+
+
+## Runs on a worker thread.
+func _build_collision_task(coord: Vector2i) -> void:
+	var heights := TerrainMesher.build_collision_heights(coord, COLLISION_SAMPLES)
+	_collision_mutex.lock()
+	_collision_results[coord] = heights
+	_collision_mutex.unlock()
+
+
+func _add_collision_body(coord: Vector2i, heights: PackedFloat32Array) -> void:
+	var shape := HeightMapShape3D.new()
+	shape.map_width = COLLISION_SAMPLES
+	shape.map_depth = COLLISION_SAMPLES
+	shape.map_data = heights
+	var collision_shape := CollisionShape3D.new()
+	collision_shape.shape = shape
+	var body := StaticBody3D.new()
+	body.name = "TerrainCollision_%d_%d" % [coord.x, coord.y]
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.add_child(collision_shape)
+	# HeightMapShape3D is centred on its origin; samples are 1 m apart.
+	var half_extent := (COLLISION_SAMPLES - 1) * 0.5
+	body.position = WorldGen.chunk_origin(coord) + Vector3(half_extent, 0.0, half_extent)
+	_collision_container.add_child(body)
+	_collision_bodies[coord] = body
