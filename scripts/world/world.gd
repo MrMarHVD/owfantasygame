@@ -22,7 +22,7 @@ signal chunk_unloaded(coord: Vector2i)
 const COLLISION_SAMPLES := 65
 
 @onready var _terrain: TerrainStreamer = $Terrain
-@onready var _grass: Node = get_node_or_null("Grass")
+@onready var _grass: GrassField = get_node_or_null("Grass")
 
 var _chunk_container: Node3D
 var _collision_container: Node3D

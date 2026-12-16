@@ -6,8 +6,8 @@ extends RefCounted
 ## call from worker threads once warmed up on the main thread.
 
 ## Slope (degrees) where grass starts thinning and where it is fully gone.
-const GRASS_SLOPE_START := 24.0
-const GRASS_SLOPE_END := 32.0
+const GRASS_SLOPE_START := 30.0
+const GRASS_SLOPE_END := 38.0
 
 static var _noise_seed := -1
 static var _dirt_noise: FastNoiseLite

@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/grass.gdshader" id="1"]
+
+[sub_resource type="FastNoiseLite" id="macro_noise_source"]
+noise_type = 3
+frequency = 0.012
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="macro_noise"]
+width = 512
+height = 512
+seamless = true
+generate_mipmaps = true
+noise = SubResource("macro_noise_source")
+
+[resource]
+render_priority = 0
+shader = ExtResource("1")
+shader_parameter/macro_noise = SubResource("macro_noise")
