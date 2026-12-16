@@ -98,7 +98,7 @@ const GAITS := {
 		"strike_ahead": 0.40, "lift": 0.20, "lift_peak": 0.38, "width": 0.07, "toe_out": 4.0,
 		"hip_height": 0.885, "bob": 0.028, "bob_phase": -1.0, "reach": 0.975, "sway": 0.010,
 		"yaw": 8.0, "roll": 4.0, "pelvis_pitch": 6.0, "lean": 6.0, "twist": 1.5,
-		"arm_lower": 34.0, "arm_swing": 30.0, "arm_forward": 3.0, "elbow": 75.0, "elbow_swing": 16.0,
+		"arm_lower": 28.0, "arm_swing": 30.0, "arm_forward": 3.0, "elbow": 68.0, "elbow_swing": 16.0,
 		"head_bob": 1.5,
 	},
 	"sprint": {
@@ -106,7 +106,7 @@ const GAITS := {
 		"strike_ahead": 0.36, "lift": 0.36, "lift_peak": 0.36, "width": 0.06, "toe_out": 3.0,
 		"hip_height": 0.875, "bob": 0.032, "bob_phase": -1.0, "reach": 0.975, "sway": 0.008,
 		"yaw": 11.0, "roll": 4.0, "pelvis_pitch": 10.0, "lean": 10.0, "twist": 1.5,
-		"arm_lower": 32.0, "arm_swing": 42.0, "arm_forward": 5.0, "elbow": 82.0, "elbow_swing": 18.0,
+		"arm_lower": 27.0, "arm_swing": 42.0, "arm_forward": 5.0, "elbow": 78.0, "elbow_swing": 18.0,
 		"head_bob": 2.0,
 	},
 	"sneak_walk": {
