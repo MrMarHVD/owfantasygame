@@ -18,7 +18,7 @@ const OAK := {
 	"down_angle": [0.0, 55.0, 48.0, 45.0], "length_ratio": [1.0, 0.6, 0.5, 0.42],
 	"radius_ratio": [1.0, 0.62, 0.55, 0.5], "up_attraction": [0.02, 0.05, 0.04, 0.02],
 	"gravity": [0.0, 0.03, 0.04, 0.02], "wobble": [0.035, 0.12, 0.16, 0.2],
-	"leaf_levels_from": 2, "leaf_density": 3.2, "leaf_size": 1.7,
+	"leaf_levels_from": 2, "leaf_density": 4.2, "leaf_size": 1.3,
 	"leaf": "oak", "bark": "oak",
 }
 
@@ -30,7 +30,7 @@ const ASH := {
 	"down_angle": [0.0, 42.0, 45.0, 40.0], "length_ratio": [1.0, 0.42, 0.5, 0.45],
 	"radius_ratio": [1.0, 0.55, 0.55, 0.5], "up_attraction": [0.02, 0.07, 0.04, 0.03],
 	"gravity": [0.0, 0.02, 0.05, 0.03], "wobble": [0.025, 0.08, 0.12, 0.15],
-	"leaf_levels_from": 2, "leaf_density": 3.0, "leaf_size": 1.6,
+	"leaf_levels_from": 2, "leaf_density": 4.0, "leaf_size": 1.25,
 	"leaf": "ash", "bark": "ash",
 }
 
@@ -42,7 +42,7 @@ const BIRCH := {
 	"down_angle": [0.0, 52.0, 45.0], "length_ratio": [1.0, 0.28, 0.6],
 	"radius_ratio": [1.0, 0.33, 0.5], "up_attraction": [0.025, 0.05, 0.0],
 	"gravity": [0.0, 0.1, 0.25], "wobble": [0.02, 0.1, 0.14],
-	"leaf_levels_from": 1, "leaf_density": 2.6, "leaf_size": 1.0,
+	"leaf_levels_from": 1, "leaf_density": 3.2, "leaf_size": 0.82,
 	"leaf": "birch", "bark": "birch",
 }
 
@@ -66,7 +66,7 @@ const SHRUB := {
 	"down_angle": [0.0, 45.0, 40.0], "length_ratio": [1.0, 0.45, 0.5],
 	"radius_ratio": [1.0, 0.6, 0.6], "up_attraction": [0.15, 0.1, 0.05],
 	"gravity": [0.05, 0.1, 0.1], "wobble": [0.1, 0.15, 0.2],
-	"leaf_levels_from": 0, "leaf_density": 4.5, "leaf_size": 0.75,
+	"leaf_levels_from": 0, "leaf_density": 5.5, "leaf_size": 0.6,
 	"leaf": "shrub", "bark": "ash",
 }
 
@@ -78,7 +78,7 @@ const HAZEL := {
 	"down_angle": [0.0, 40.0, 40.0], "length_ratio": [1.0, 0.38, 0.5],
 	"radius_ratio": [1.0, 0.6, 0.6], "up_attraction": [0.08, 0.06, 0.03],
 	"gravity": [0.08, 0.12, 0.12], "wobble": [0.06, 0.12, 0.18],
-	"leaf_levels_from": 0, "leaf_density": 3.6, "leaf_size": 0.9,
+	"leaf_levels_from": 0, "leaf_density": 4.4, "leaf_size": 0.72,
 	"leaf": "hazel", "bark": "oak",
 }
 

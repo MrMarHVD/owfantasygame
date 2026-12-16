@@ -8,23 +8,37 @@ extends Node3D
 ## stored in random-rank order, so lowering visible_instance_count thins a tile
 ## uniformly; the shader additionally shrinks clumps by rank and distance so the
 ## density fades out smoothly instead of popping.
+##
+## Clump attributes (Ghost of Tsushima style) are computed here per instance
+## rather than per vertex in the shader: low-frequency noise picks coherent
+## patches of taller/shorter grass (baked into the instance's vertical scale),
+## drier/lusher hue, and whether seed stalks or weed rosettes are shown.
 
 @export var material: Material
 @export var tile_size := 16.0
 ## Grass is drawn out to this distance; the shader fades it before this.
-@export var radius := 76.0
+@export var radius := 60.0
 ## Clumps per square metre at full density (close to the camera).
-@export var max_density := 12.0
+@export var max_density := 8.0
 ## Fraction of max density kept at the far edge.
-@export var far_density_fraction := 0.18
+@export var far_density_fraction := 0.1
 ## Distance where density starts dropping.
-@export var density_falloff_start := 14.0
+@export var density_falloff_start := 10.0
 ## Tiles closer than this use the detailed clump mesh.
-@export var high_detail_distance := 26.0
+@export var high_detail_distance := 11.0
 @export var max_concurrent_builds := 3
 @export var max_tiles_applied_per_frame := 4
 
 const FLOATS_PER_INSTANCE := 16  # 12 transform + 4 custom data.
+## Custom data .a flag values (summed): seed stalks shown, weed rosette shown.
+const FLAG_STALKS := 0.5
+const FLAG_WEEDS := 0.25
+
+static var _noise_seed := -1
+static var _clump_height_noise: FastNoiseLite
+static var _clump_hue_noise: FastNoiseLite
+static var _stalk_noise: FastNoiseLite
+static var _weed_noise: FastNoiseLite
 
 var _high_mesh: ArrayMesh
 var _low_mesh: ArrayMesh
@@ -40,8 +54,20 @@ var _focus := Vector3.ZERO
 
 func _ready() -> void:
 	TerrainSurface.warm_up()
-	_high_mesh = GrassMeshBuilder.build_clump(12, 4, 0.16, 0.045, 0.6, 11)
-	_low_mesh = GrassMeshBuilder.build_clump(6, 2, 0.2, 0.08, 0.6, 12)
+	_ensure_clump_noises()
+	var high := GrassMeshBuilder.PatchSettings.new()
+	high.seed_value = 11
+	_high_mesh = GrassMeshBuilder.build_patch(high)
+	# Far patches: fewer, wider, two-segment blades that keep the same coverage.
+	var low := GrassMeshBuilder.PatchSettings.new()
+	low.grass_blades = 8
+	low.grass_segments = 2
+	low.stalks = 1
+	low.stalk_segments = 3
+	low.weed_leaves = 0
+	low.blade_width = Vector2(0.02, 0.032)
+	low.seed_value = 12
+	_low_mesh = GrassMeshBuilder.build_patch(low)
 
 
 func _exit_tree() -> void:
@@ -157,7 +183,8 @@ func _build_tile_task(coord: Vector2i) -> void:
 
 
 ## Thread-safe. Instance transforms are relative to the tile origin.
-## Custom data: r = moisture, g = random, b = rank (0..1), a = dirt amount.
+## Custom data: r = dryness (0 lush .. 1 dry), g = random, b = rank (0..1),
+## a = FLAG_STALKS / FLAG_WEEDS sum.
 static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> PackedFloat32Array:
 	var origin_x := coord.x * size
 	var origin_z := coord.y * size
@@ -213,8 +240,12 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		var height := _bilinear(heights, row, grid_x + 1.0, grid_z + 1.0)
 		var local_moisture := _bilinear(moisture, grid_row, grid_x, grid_z)
 		var local_dirt := _bilinear(dirt, grid_row, grid_x, grid_z)
-		var scale := lerpf(0.65, 1.25, size_random) * lerpf(0.75, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, scale, scale))
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		var clump := _clump_attributes(world_x, world_z, local_moisture, local_dirt, colour_random)
+		var scale := lerpf(0.8, 1.15, size_random) * lerpf(0.85, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
+		var height_scale: float = scale * clump["height_scale"]
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, height_scale, scale))
 		var offset := written * FLOATS_PER_INSTANCE
 		buffer[offset + 0] = basis.x.x
 		buffer[offset + 1] = basis.y.x
@@ -228,13 +259,51 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		buffer[offset + 9] = basis.y.z
 		buffer[offset + 10] = basis.z.z
 		buffer[offset + 11] = local_z
-		buffer[offset + 12] = local_moisture
+		buffer[offset + 12] = clump["dryness"]
 		buffer[offset + 13] = colour_random
 		buffer[offset + 14] = float(i) / candidate_count
-		buffer[offset + 15] = local_dirt
+		buffer[offset + 15] = clump["flags"]
 		written += 1
 	buffer.resize(written * FLOATS_PER_INSTANCE)
 	return buffer
+
+
+## Per-instance clump look: { height_scale, dryness, flags }. Thread-safe once
+## `_ensure_clump_noises()` ran on the main thread.
+static func _clump_attributes(world_x: float, world_z: float, moisture: float, dirt: float, random_value: float) -> Dictionary:
+	var clump_height := _clump_height_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
+	var clump_hue := _clump_hue_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
+	var height_scale := lerpf(0.75, 1.3, smoothstep(0.25, 0.75, clump_height)) * lerpf(0.9, 1.1, random_value)
+	var dryness := 1.0 - smoothstep(0.2, 0.8, moisture)
+	dryness = clampf(dryness + (clump_hue - 0.5) * 1.1 + dirt * 0.4, 0.0, 1.0)
+	var flags := 0.0
+	var stalk_value := (_stalk_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5) * 0.75 + random_value * 0.25 + dryness * 0.15
+	if stalk_value > 0.58:
+		flags += FLAG_STALKS
+	var weed_value := (_weed_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5) * 0.85 + random_value * 0.15
+	if weed_value > 0.62:
+		flags += FLAG_WEEDS
+	return {"height_scale": height_scale, "dryness": dryness, "flags": flags}
+
+
+static func _ensure_clump_noises() -> void:
+	if _noise_seed == WorldGen.world_seed:
+		return
+	_clump_height_noise = _make_noise(WorldGen.world_seed + 201, 0.11)
+	_clump_hue_noise = _make_noise(WorldGen.world_seed + 202, 0.07)
+	_stalk_noise = _make_noise(WorldGen.world_seed + 203, 0.16)
+	_weed_noise = _make_noise(WorldGen.world_seed + 204, 0.22)
+	_noise_seed = WorldGen.world_seed
+
+
+static func _make_noise(noise_seed: int, frequency: float) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = frequency
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 2
+	return noise
 
 
 static func _bilinear(values: PackedFloat32Array, row: int, x: float, z: float) -> float:
