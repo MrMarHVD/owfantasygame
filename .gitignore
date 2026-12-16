@@ -1,0 +1,13 @@
+# Godot 4
+.godot/
+/android/
+*.translation
+export_presets.cfg
+export/
+
+# OS / editor
+.DS_Store
+
+# Local Claude files
+CLAUDE.local.md
+.claude/settings.local.json
