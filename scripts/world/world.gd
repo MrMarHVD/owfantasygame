@@ -85,30 +85,23 @@ func _player_node() -> Node3D:
 	return players[0] as Node3D
 
 
+## Player feet position; falls back to the active camera, then the origin.
 func _player_position() -> Vector3:
 	var player := _player_node()
 	if player:
 		return player.global_position
-	return _view_position_or_origin()
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		return camera.global_position
+	return Vector3.ZERO
 
 
+## Active camera position (drives terrain LOD and grass); falls back to the player.
 func _view_position() -> Vector3:
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		return camera.global_position
-	var player := _player_node()
-	if player:
-		return player.global_position
-	return Vector3.ZERO
-
-
-func _view_position_or_origin() -> Vector3:
-	if not is_inside_tree():
-		return Vector3.ZERO
-	var camera := get_viewport().get_camera_3d()
-	if camera:
-		return camera.global_position
-	return Vector3.ZERO
+	return _player_position()
 
 
 static func _chebyshev(a: Vector2i, b: Vector2i) -> int:

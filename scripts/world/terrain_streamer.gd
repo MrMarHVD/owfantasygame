@@ -72,12 +72,6 @@ func update_focus(focus: Vector3) -> void:
 		_cleanup_needed = _remove_replaced_nodes()
 
 
-## True once every desired node is built (useful for capture tools/tests).
-func is_settled() -> bool:
-	return _building.is_empty() and _finished.is_empty() and _desired_queue.is_empty() \
-		and _ready_nodes.size() == _desired.size()
-
-
 func node_size(level: int) -> float:
 	return leaf_size * pow(2.0, level)
 
