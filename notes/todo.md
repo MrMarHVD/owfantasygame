@@ -2,7 +2,7 @@
 
 ## Performance (reported 2026-12-16: game felt slow)
 
-Profile before optimising; do it after the foliage/grass rework lands (it changes the same costs).
+Profile before optimising. Foliage/grass rework has landed (2026-12-16); measured at 1080p, vsync off, M5: ~47–49 fps in meadow/tree views, ~39 fps at a bush close-up (was ~51–54 / 42 before the rework). Target: 60+ fps.
 
 - [ ] Profiling pass: measure frame time split (CPU vs GPU), draw calls, primitives, and streaming hitches in the real game window.
 - [ ] Check Retina/HiDPI rendering resolution; add resolution scaling (e.g. FSR/scale 3D) if rendering at native 4× pixels.
