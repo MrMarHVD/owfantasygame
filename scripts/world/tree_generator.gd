@@ -1,0 +1,466 @@
+class_name TreeGenerator
+extends RefCounted
+## Procedural tree and bush meshes.
+##
+## A plant is grown as a hierarchy of curved branches (trunk -> limbs ->
+## branches -> twigs) from a species parameter set (see `TreeSpecies`) and a
+## seed, then turned into two surfaces:
+##   * bark: tapered tubes with a root flare, UVs wrapping around the stem
+##   * leaves: folded leaf-cluster cards at the twigs, with normals bent away
+##     from the crown centre so the canopy shades like a soft volume.
+## Vertex colours / UV2 carry the wind weights described in
+## `assets/shaders/foliage_wind.gdshaderinc`.
+##
+## `generate()` only builds packed arrays (safe on a worker thread);
+## `build_mesh()` turns them into an ArrayMesh.
+
+## Detail level: LOD_NEAR is the full mesh, LOD_FAR drops the finest twigs,
+## uses fewer ring segments and fewer, larger leaf cards.
+enum Lod { NEAR, FAR }
+
+const GOLDEN_ANGLE := 2.39996
+
+
+class Branch:
+	var points := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var sway := PackedFloat32Array()
+	var depth := 0
+	var length := 0.0
+	var phase := 0.0
+
+
+## Packed arrays for one mesh surface.
+class SurfaceArrays:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func add_vertex(position: Vector3, normal: Vector3, tangent: Vector3, uv: Vector2, uv2: Vector2, color: Color) -> int:
+		vertices.append(position)
+		normals.append(normal)
+		tangents.append_array([tangent.x, tangent.y, tangent.z, 1.0])
+		uvs.append(uv)
+		uv2s.append(uv2)
+		colors.append(color)
+		return vertices.size() - 1
+
+	func to_mesh_arrays() -> Array:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+		return arrays
+
+
+var _params: Dictionary
+var _rng := RandomNumberGenerator.new()
+var _lod: Lod = Lod.NEAR
+var _height := 10.0
+var _branches: Array[Branch] = []
+var _crown_center := Vector3.ZERO
+var _crown_radii := Vector3.ONE
+
+
+## Grows one plant. Returns { "bark": Array, "leaves": Array (mesh arrays),
+## "height": float, "trunk_radius": float, "crown_radius": float }.
+func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
+	_params = params
+	_lod = lod
+	_rng.seed = seed_value
+	_branches.clear()
+	var height_range: Vector2 = params["height"]
+	_height = _rng.randf_range(height_range.x, height_range.y)
+	var trunk_radius_range: Vector2 = params["trunk_radius"]
+	var trunk_radius := _rng.randf_range(trunk_radius_range.x, trunk_radius_range.y)
+
+	var stem_count: int = params.get("stems", 1)
+	for stem_index in stem_count:
+		var direction := Vector3.UP
+		if stem_count > 1:
+			var spread := deg_to_rad(params.get("stem_spread_degrees", 30.0) * _rng.randf_range(0.5, 1.1))
+			var azimuth := TAU * (stem_index + _rng.randf_range(-0.3, 0.3)) / stem_count
+			direction = Vector3(sin(spread) * cos(azimuth), cos(spread), sin(spread) * sin(azimuth))
+		var lean: Vector3 = Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * float(params.get("trunk_lean", 0.04))
+		var stem_length := _height * (1.0 if stem_count == 1 else _rng.randf_range(0.75, 1.0))
+		var start := Vector3(0, -0.6, 0) if stem_count == 1 else Vector3(_rng.randf_range(-0.1, 0.1), -0.1, _rng.randf_range(-0.1, 0.1))
+		var stem := _grow_branch(start, (direction + lean).normalized(), stem_length + absf(start.y), trunk_radius, trunk_radius * 0.12, 0, 0.0, _rng.randf())
+		_branches.append(stem)
+		_spawn_children(stem)
+
+	var leaf_attachments := _collect_leaf_attachments()
+	_compute_crown(leaf_attachments)
+
+	var bark := SurfaceArrays.new()
+	for branch in _branches:
+		_emit_tube(bark, branch, trunk_radius)
+	var leaves := SurfaceArrays.new()
+	for attachment in leaf_attachments:
+		_emit_leaf_card(leaves, attachment)
+
+	return {
+		"bark": bark.to_mesh_arrays(),
+		"leaves": leaves.to_mesh_arrays(),
+		"height": _height,
+		"trunk_radius": trunk_radius,
+		"crown_radius": maxf(_crown_radii.x, _crown_radii.z),
+	}
+
+
+## Builds an ArrayMesh (surface 0 bark, surface 1 leaves) from `generate()` output.
+static func build_mesh(data: Dictionary, bark_material: Material, leaf_material: Material) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["bark"])
+	mesh.surface_set_material(0, bark_material)
+	var leaf_arrays: Array = data["leaves"]
+	if (leaf_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaf_arrays)
+		mesh.surface_set_material(1, leaf_material)
+	return mesh
+
+
+# --- Skeleton -----------------------------------------------------------------
+
+func _level_value(key: String, depth: int) -> float:
+	var values: Array = _params[key]
+	return float(values[clampi(depth, 0, values.size() - 1)])
+
+
+func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius: float, tip_radius: float,
+		depth: int, sway_start: float, phase: float) -> Branch:
+	var branch := Branch.new()
+	branch.depth = depth
+	branch.length = length
+	branch.phase = phase
+	var segment_length := clampf(length / 10.0, 0.18, 0.9) if depth > 0 else clampf(length / 18.0, 0.25, 0.8)
+	var segment_count := clampi(int(ceil(length / segment_length)), 3, 24)
+	if _lod == Lod.FAR:
+		segment_count = maxi(2, segment_count / 2)
+	var step := length / segment_count
+	var wobble := _level_value("wobble", depth)
+	var up_attraction := _level_value("up_attraction", depth)
+	var gravity := _level_value("gravity", depth) * clampf(length / (_height * 0.4), 0.2, 1.5)
+	var taper: float = _params.get("trunk_taper", 1.0) if depth == 0 else 1.0
+	var position := start
+	var current_direction := direction
+	# Each branch bends coherently (a slow random curve) plus small kinks.
+	var bend_axis := _random_unit_vector()
+	for index in segment_count + 1:
+		var t := float(index) / segment_count
+		branch.points.append(position)
+		var radius := lerpf(base_radius, tip_radius, pow(t, taper))
+		branch.radii.append(radius)
+		branch.sway.append(clampf(sway_start + (t * length) / (_height * 0.55), 0.0, 1.0) if depth > 0 else 0.0)
+		var kink := _random_unit_vector() * wobble
+		var curve := bend_axis.cross(current_direction) * wobble * 0.6
+		current_direction = (current_direction + kink + curve + Vector3.UP * up_attraction * step - Vector3.UP * gravity * t * step).normalized()
+		position += current_direction * step
+	return branch
+
+
+func _spawn_children(parent: Branch) -> void:
+	var depth := parent.depth + 1
+	var levels: int = _params["levels"]
+	if depth > levels:
+		return
+	if _lod == Lod.FAR and depth == levels and levels >= 3:
+		return
+	var children: Array = _params["children"]
+	var base_count: float = children[depth - 1]
+	var count := int(round(base_count * _rng.randf_range(0.8, 1.2)))
+	if depth >= 2:
+		# Short branches carry fewer children.
+		var typical_length := _height * _level_value("length_ratio", depth - 1) * 0.7
+		count = maxi(1, int(round(count * clampf(parent.length / typical_length, 0.3, 1.3))))
+	if _lod == Lod.FAR and depth >= 2:
+		count = maxi(1, int(round(count * 0.7)))
+	var start_t: float = _params["branch_start"] if depth == 1 else _level_value("child_start", depth)
+	var whorled: bool = _params.get("whorled", false) and depth == 1
+	var azimuth := _rng.randf() * TAU
+	var whorl_size := 4
+	for child_index in count:
+		var t: float
+		if whorled:
+			var whorl_count := maxi(1, count / whorl_size)
+			var whorl := child_index / whorl_size
+			t = lerpf(start_t, 0.97, (whorl + _rng.randf_range(-0.1, 0.1)) / maxf(whorl_count, 1.0))
+			azimuth += TAU / whorl_size + _rng.randf_range(-0.4, 0.4)
+		else:
+			t = lerpf(start_t, 0.97, (child_index + _rng.randf_range(0.0, 0.8)) / count)
+			azimuth += GOLDEN_ANGLE + _rng.randf_range(-0.35, 0.35)
+		t = clampf(t, 0.0, 0.98)
+		var sample := _sample_branch(parent, t)
+		var attach_point: Vector3 = sample["position"]
+		var tangent: Vector3 = sample["tangent"]
+		var parent_radius: float = sample["radius"]
+		var side := _perpendicular(tangent).rotated(tangent, azimuth)
+		var angle := deg_to_rad(_level_value("down_angle", depth) + _rng.randf_range(-12.0, 12.0))
+		var direction := (tangent * cos(angle) + side * sin(angle)).normalized()
+		var length := _child_length(parent, depth, t)
+		if length < 0.25:
+			continue
+		var base_radius := minf(parent_radius * _level_value("radius_ratio", depth), parent_radius * 0.85)
+		base_radius = maxf(base_radius, 0.008)
+		var phase := _rng.randf() if depth == 1 else fposmod(parent.phase + _rng.randf_range(-0.12, 0.12), 1.0)
+		var child := _grow_branch(attach_point, direction, length, base_radius, base_radius * 0.15, depth, parent.sway[int(t * (parent.sway.size() - 1))], phase)
+		_branches.append(child)
+		_spawn_children(child)
+
+
+func _child_length(parent: Branch, depth: int, t: float) -> float:
+	var ratio := _level_value("length_ratio", depth) * _rng.randf_range(0.8, 1.15)
+	if depth > 1:
+		# Child branches shorten toward the parent's tip.
+		return parent.length * ratio * lerpf(1.0, 0.55, t)
+	var start_t: float = _params["branch_start"]
+	var u := clampf((t - start_t) / maxf(1.0 - start_t, 0.01), 0.0, 1.0)
+	var profile: String = _params.get("profile", "broadleaf")
+	var shape := 1.0
+	match profile:
+		"broadleaf":
+			shape = sin(PI * lerpf(0.3, 0.95, u))
+		"oval":
+			shape = sin(PI * lerpf(0.15, 0.9, u)) * 0.9 + 0.1
+		"conical":
+			shape = lerpf(1.0, 0.08, pow(u, 0.9))
+		"bush":
+			shape = lerpf(1.0, 0.6, u)
+	return _height * ratio * shape
+
+
+func _sample_branch(branch: Branch, t: float) -> Dictionary:
+	var last := branch.points.size() - 1
+	var f := t * last
+	var index := mini(int(f), last - 1)
+	var local := f - index
+	var position := branch.points[index].lerp(branch.points[index + 1], local)
+	var tangent := (branch.points[index + 1] - branch.points[index]).normalized()
+	var radius := lerpf(branch.radii[index], branch.radii[index + 1], local)
+	return {"position": position, "tangent": tangent, "radius": radius}
+
+
+# --- Leaves -------------------------------------------------------------------
+
+func _collect_leaf_attachments() -> Array[Dictionary]:
+	var attachments: Array[Dictionary] = []
+	var leaf_from: int = _params["leaf_levels_from"]
+	var levels: int = _params["levels"]
+	var density: float = _params["leaf_density"]
+	var size: float = _params["leaf_size"]
+	if _lod == Lod.FAR:
+		density *= 0.4
+		size *= 1.55
+	for branch in _branches:
+		var effective_from := leaf_from
+		if _lod == Lod.FAR and levels >= 3:
+			effective_from = mini(leaf_from, levels - 1)
+		if branch.depth < effective_from:
+			continue
+		var count := maxi(1, int(round(branch.length * density * _rng.randf_range(0.8, 1.2))))
+		for leaf_index in count:
+			var t := lerpf(0.3, 1.0, (leaf_index + _rng.randf()) / count)
+			if leaf_index == count - 1:
+				t = 1.0
+			var sample := _sample_branch(branch, minf(t, 0.999))
+			attachments.append({
+				"position": sample["position"],
+				"tangent": sample["tangent"],
+				"sway": branch.sway[branch.sway.size() - 1] * t + branch.sway[0] * (1.0 - t),
+				"phase": branch.phase,
+				"size": size * _rng.randf_range(0.8, 1.2),
+			})
+	return attachments
+
+
+func _compute_crown(attachments: Array[Dictionary]) -> void:
+	if attachments.is_empty():
+		_crown_center = Vector3(0, _height * 0.6, 0)
+		_crown_radii = Vector3(_height * 0.3, _height * 0.3, _height * 0.3)
+		return
+	var bounds_min := Vector3(INF, INF, INF)
+	var bounds_max := -bounds_min
+	for attachment in attachments:
+		var position: Vector3 = attachment["position"]
+		bounds_min = bounds_min.min(position)
+		bounds_max = bounds_max.max(position)
+	_crown_center = (bounds_min + bounds_max) * 0.5
+	_crown_radii = ((bounds_max - bounds_min) * 0.5).max(Vector3(0.5, 0.5, 0.5))
+
+
+## 0 at the crown centre, 1 on its surface (ellipsoidal distance).
+func _crown_distance(position: Vector3) -> float:
+	return ((position - _crown_center) / _crown_radii).length()
+
+
+func _crown_outward(position: Vector3) -> Vector3:
+	var local := (position - _crown_center) / _crown_radii
+	if local.length_squared() < 0.0001:
+		return Vector3.UP
+	return (local / _crown_radii).normalized()
+
+
+func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
+	var position: Vector3 = attachment["position"]
+	var tangent: Vector3 = attachment["tangent"]
+	var size: float = attachment["size"]
+	var outward := _crown_outward(position)
+	# The card grows out of the twig: roughly along the branch, pushed outward
+	# and slightly upward, with random roll.
+	var up: Vector3
+	var side: Vector3
+	var card_normal: Vector3
+	if _params.get("flat_leaves", false):
+		# Conifer sprays lie roughly flat along their branch, giving tiers.
+		up = (tangent + _random_unit_vector() * 0.2 + Vector3.DOWN * 0.1).normalized()
+		side = up.cross(Vector3.UP).normalized().rotated(up, _rng.randf_range(-0.35, 0.35))
+		card_normal = up.cross(side).normalized()
+		if card_normal.y < 0.0:
+			card_normal = -card_normal
+			side = -side
+	else:
+		up = (tangent * 0.55 + outward * 0.6 + Vector3.UP * 0.15 + _random_unit_vector() * 0.35).normalized()
+		side = _perpendicular(up).rotated(up, _rng.randf() * TAU)
+		card_normal = up.cross(side).normalized()
+		if card_normal.dot(outward) < 0.0:
+			card_normal = -card_normal
+			side = -side
+	var fold := size * 0.12
+	var base := position - up * size * 0.06
+	var half_width := size * 0.5
+	var corners := [
+		base - side * half_width, base + card_normal * fold, base + side * half_width,
+		base - side * half_width + up * size, base + card_normal * fold + up * size, base + side * half_width + up * size,
+	]
+	var uvs := [Vector2(0, 1), Vector2(0.5, 1), Vector2(1, 1), Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0)]
+	var flip_u := _rng.randf() < 0.5
+	var brightness := _rng.randf()
+	var phase: float = attachment["phase"]
+	var sway: float = attachment["sway"]
+	var first := surface.vertices.size()
+	for corner_index in 6:
+		var corner: Vector3 = corners[corner_index]
+		var uv: Vector2 = uvs[corner_index]
+		if flip_u:
+			uv.x = 1.0 - uv.x
+		var is_top := corner_index >= 3
+		var bent := card_normal.lerp(_crown_outward(corner), 0.75).normalized()
+		var ao := clampf(lerpf(0.3, 1.05, smoothstep(0.15, 1.0, _crown_distance(corner))), 0.0, 1.0)
+		var vertex_sway := clampf(sway + (0.12 if is_top else 0.0), 0.0, 1.0)
+		var color := Color(vertex_sway, 1.0 if is_top else 0.25, fposmod(phase + brightness * 0.05, 1.0), ao)
+		# Per-card brightness is read from COLOR.b in the shader; keep phase coherent per limb.
+		color.b = fposmod(phase, 1.0) * 0.9 + brightness * 0.1
+		surface.add_vertex(corner, bent, side, uv, Vector2(_bend_weight(corner), 0.0), color)
+	# Two folded halves; clockwise winding = front face in Godot.
+	for half in 2:
+		var bottom_left := first + half
+		var bottom_right := first + half + 1
+		var top_left := first + half + 3
+		var top_right := first + half + 4
+		surface.indices.append_array([bottom_left, top_left, top_right, bottom_left, top_right, bottom_right])
+
+
+# --- Bark tubes ---------------------------------------------------------------
+
+func _ring_segments(depth: int, radius: float) -> int:
+	var segments: int
+	if depth == 0:
+		segments = 14 if radius > 0.15 else 10
+	elif depth == 1:
+		segments = 8
+	elif depth == 2:
+		segments = 6
+	else:
+		segments = 4
+	if _lod == Lod.FAR:
+		segments = maxi(3, segments / 2)
+	return segments
+
+
+func _bend_weight(position: Vector3) -> float:
+	var height_fraction := clampf(position.y / _height, 0.0, 1.2)
+	return height_fraction * height_fraction * _height * 0.018
+
+
+func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> void:
+	var point_count := branch.points.size()
+	var segments := _ring_segments(branch.depth, branch.radii[0])
+	var bark_tile: float = _params.get("bark_tile", 0.6)
+	var circumference := TAU * branch.radii[0]
+	var u_repeats := maxf(1.0, round(circumference / bark_tile))
+	var v_scale := u_repeats / maxf(circumference, 0.05)
+	var root_flare: float = _params.get("root_flare", 0.0) if branch.depth == 0 and _params.get("stems", 1) == 1 else 0.0
+	var root_lobes: int = _params.get("root_lobes", 5)
+	var lobe_offset := _rng.randf() * TAU
+
+	# Parallel-transport frame along the branch.
+	var tangents: Array[Vector3] = []
+	for index in point_count:
+		var previous := branch.points[maxi(index - 1, 0)]
+		var next := branch.points[mini(index + 1, point_count - 1)]
+		tangents.append((next - previous).normalized())
+	var normal := _perpendicular(tangents[0])
+	var distance_along := 0.0
+	var first_vertex := surface.vertices.size()
+	for index in point_count:
+		var tangent := tangents[index]
+		if index > 0:
+			distance_along += branch.points[index].distance_to(branch.points[index - 1])
+			var rotation_axis := tangents[index - 1].cross(tangent)
+			if rotation_axis.length_squared() > 1e-8:
+				normal = normal.rotated(rotation_axis.normalized(), tangents[index - 1].angle_to(tangent))
+			normal = (normal - tangent * normal.dot(tangent)).normalized()
+		var binormal := tangent.cross(normal)
+		var center := branch.points[index]
+		var radius := branch.radii[index]
+		var height_above_ground := center.y
+		for segment in segments + 1:
+			var angle := TAU * segment / segments
+			var radial := normal * cos(angle) + binormal * sin(angle)
+			var ring_radius := radius
+			if root_flare > 0.0:
+				var flare := exp(-maxf(height_above_ground, 0.0) / 0.55)
+				var lobes := pow(absf(sin(angle * root_lobes * 0.5 + lobe_offset)), 3.0)
+				ring_radius *= 1.0 + root_flare * flare * (0.45 + 0.9 * lobes)
+			var position := center + radial * ring_radius
+			var surface_normal := radial
+			if root_flare > 0.0 and height_above_ground < 1.2:
+				# Flared base faces partly upward.
+				surface_normal = (radial + Vector3.UP * root_flare * 0.5 * exp(-maxf(height_above_ground, 0.0) / 0.55)).normalized()
+			var ao := 1.0
+			if branch.depth > 0 or center.y > _crown_center.y - _crown_radii.y:
+				ao = clampf(lerpf(0.4, 1.0, smoothstep(0.2, 1.1, _crown_distance(position))), 0.0, 1.0)
+			var color := Color(branch.sway[index], 0.0, branch.phase, ao)
+			var uv := Vector2(u_repeats * segment / segments, distance_along * v_scale)
+			var ring_tangent := (-normal * sin(angle) + binormal * cos(angle)).normalized()
+			surface.add_vertex(position, surface_normal, ring_tangent, uv, Vector2(_bend_weight(center), 0.0), color)
+	var ring_size := segments + 1
+	for index in point_count - 1:
+		for segment in segments:
+			var a := first_vertex + index * ring_size + segment
+			var b := a + 1
+			var c := a + ring_size
+			var d := c + 1
+			surface.indices.append_array([a, b, d, a, d, c])
+
+
+# --- Math helpers -------------------------------------------------------------
+
+func _random_unit_vector() -> Vector3:
+	var z := _rng.randf_range(-1.0, 1.0)
+	var angle := _rng.randf() * TAU
+	var r := sqrt(1.0 - z * z)
+	return Vector3(r * cos(angle), r * sin(angle), z)
+
+
+static func _perpendicular(direction: Vector3) -> Vector3:
+	var reference := Vector3.UP if absf(direction.y) < 0.9 else Vector3.RIGHT
+	return direction.cross(reference).normalized()

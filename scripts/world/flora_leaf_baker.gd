@@ -1,0 +1,260 @@
+extends SceneTree
+## Offline tool: composes leaf-cluster card textures (a twig carrying many
+## leaves, with alpha) from the CC0 single-leaf scans in
+## `assets/textures/vegetation/leaf_sources/`. The output PNGs are what the
+## tree and bush leaf cards sample.
+##
+## Run from the project root:
+##   godot --headless --path . --script res://scripts/world/flora_leaf_baker.gd
+
+const SOURCE_DIR := "res://assets/textures/vegetation/leaf_sources/"
+const OUTPUT_DIR := "res://assets/textures/vegetation/"
+const CANVAS_SIZE := 1024
+
+## Per output texture: source leaf set, direction from leaf base to tip in the
+## source image, leaf length in output pixels, leaf count, and twig colour.
+const CLUSTERS := [
+	{"name": "leaf_cluster_oak", "source": "LeafSet016", "tip_dir": Vector2(0, -1),
+		"leaf_length": 150.0, "leaf_count": 60, "twig_color": Color(0.30, 0.24, 0.17), "seed": 11},
+	{"name": "leaf_cluster_ash", "source": "LeafSet022", "tip_dir": Vector2(0, -1),
+		"leaf_length": 135.0, "leaf_count": 70, "twig_color": Color(0.33, 0.30, 0.22), "seed": 23},
+	{"name": "leaf_cluster_birch", "source": "LeafSet024", "tip_dir": Vector2(0, -1),
+		"leaf_length": 110.0, "leaf_count": 85, "twig_color": Color(0.26, 0.17, 0.12), "seed": 37},
+	{"name": "leaf_cluster_shrub", "source": "LeafSet004", "tip_dir": Vector2(0, -1),
+		"leaf_length": 125.0, "leaf_count": 70, "twig_color": Color(0.28, 0.24, 0.16), "seed": 41},
+	{"name": "leaf_cluster_hazel", "source": "LeafSet026", "tip_dir": Vector2(1, 0),
+		"leaf_length": 130.0, "leaf_count": 66, "twig_color": Color(0.30, 0.22, 0.15), "seed": 53},
+	{"name": "leaf_cluster_conifer", "source": "LeafSet019", "tip_dir": Vector2(-1, 0),
+		"leaf_length": 300.0, "leaf_count": 30, "twig_color": Color(0.27, 0.19, 0.13), "seed": 67},
+]
+
+
+class LeafSprite:
+	## Pixel bounds of one leaf in the source image.
+	var rect: Rect2i
+
+
+func _init() -> void:
+	for cluster: Dictionary in CLUSTERS:
+		_bake_cluster(cluster)
+	quit()
+
+
+func _bake_cluster(cluster: Dictionary) -> void:
+	var color_image := Image.load_from_file(ProjectSettings.globalize_path(SOURCE_DIR + cluster["source"] + "_1K_Color.jpg"))
+	var opacity_image := Image.load_from_file(ProjectSettings.globalize_path(SOURCE_DIR + cluster["source"] + "_1K_Opacity.jpg"))
+	color_image.convert(Image.FORMAT_RGB8)
+	opacity_image.convert(Image.FORMAT_L8)
+	var sprites := _find_leaf_sprites(opacity_image)
+	if sprites.is_empty():
+		push_error("No leaves found in " + cluster["source"])
+		return
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = cluster["seed"]
+	var average_color := _average_leaf_color(color_image, opacity_image)
+	var canvas := Image.create(CANVAS_SIZE, CANVAS_SIZE, false, Image.FORMAT_RGBA8)
+	# Transparent texels carry the average leaf colour so mipmaps do not bleed
+	# a dark or white fringe into the card edges.
+	canvas.fill(Color(average_color.r, average_color.g, average_color.b, 0.0))
+
+	var attach_points := _draw_twigs(canvas, rng, cluster)
+	var leaf_count: int = cluster["leaf_count"]
+	for leaf_index in leaf_count:
+		var attach: Dictionary = attach_points[rng.randi_range(0, attach_points.size() - 1)]
+		var base_position: Vector2 = attach["position"]
+		var outward: Vector2 = attach["outward"]
+		var direction := outward.rotated(rng.randf_range(-0.55, 0.55))
+		var length: float = cluster["leaf_length"] * rng.randf_range(0.75, 1.15)
+		var brightness := rng.randf_range(0.82, 1.08)
+		var sprite: LeafSprite = sprites[rng.randi_range(0, sprites.size() - 1)]
+		_stamp_leaf(canvas, color_image, opacity_image, sprite, cluster["tip_dir"], base_position, direction, length, brightness, rng.randf() < 0.5)
+
+	canvas.generate_mipmaps()
+	canvas.clear_mipmaps()
+	var output_path := ProjectSettings.globalize_path(OUTPUT_DIR + cluster["name"] + ".png")
+	var error := canvas.save_png(output_path)
+	print("baked ", output_path, " (", sprites.size(), " source leaves, error ", error, ")")
+
+
+## Finds connected opaque regions (individual leaves) via flood fill on a
+## downsampled opacity mask.
+func _find_leaf_sprites(opacity_image: Image) -> Array[LeafSprite]:
+	var grid_size := 128
+	var cell := opacity_image.get_width() / grid_size
+	var small := opacity_image.duplicate() as Image
+	small.resize(grid_size, grid_size, Image.INTERPOLATE_BILINEAR)
+	var visited := PackedByteArray()
+	visited.resize(grid_size * grid_size)
+	var sprites: Array[LeafSprite] = []
+	for start_y in grid_size:
+		for start_x in grid_size:
+			var start_index := start_y * grid_size + start_x
+			if visited[start_index] == 1 or small.get_pixel(start_x, start_y).r < 0.5:
+				continue
+			var min_point := Vector2i(start_x, start_y)
+			var max_point := Vector2i(start_x, start_y)
+			var stack: Array[Vector2i] = [Vector2i(start_x, start_y)]
+			visited[start_index] = 1
+			var area := 0
+			while not stack.is_empty():
+				var point: Vector2i = stack.pop_back()
+				area += 1
+				min_point = min_point.min(point)
+				max_point = max_point.max(point)
+				for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var next: Vector2i = point + offset
+					if next.x < 0 or next.y < 0 or next.x >= grid_size or next.y >= grid_size:
+						continue
+					var next_index := next.y * grid_size + next.x
+					if visited[next_index] == 1 or small.get_pixel(next.x, next.y).r < 0.5:
+						continue
+					visited[next_index] = 1
+					stack.append(next)
+			if area < 60:
+				continue
+			var sprite := LeafSprite.new()
+			var padding := 2
+			var top_left := (min_point - Vector2i(padding, padding)).max(Vector2i.ZERO) * cell
+			var bottom_right := (max_point + Vector2i(padding + 1, padding + 1)).min(Vector2i(grid_size, grid_size)) * cell
+			sprite.rect = Rect2i(top_left, bottom_right - top_left)
+			sprites.append(sprite)
+	# Drop fragments: keep only regions at least 40% the size of the largest.
+	var largest_area := 0
+	for sprite in sprites:
+		largest_area = maxi(largest_area, sprite.rect.get_area())
+	var kept: Array[LeafSprite] = []
+	for sprite in sprites:
+		if sprite.rect.get_area() >= largest_area * 0.4:
+			kept.append(sprite)
+	return kept
+
+
+func _average_leaf_color(color_image: Image, opacity_image: Image) -> Color:
+	var total := Color(0, 0, 0)
+	var count := 0
+	for y in range(0, color_image.get_height(), 8):
+		for x in range(0, color_image.get_width(), 8):
+			if opacity_image.get_pixel(x, y).r > 0.9:
+				total += color_image.get_pixel(x, y)
+				count += 1
+	if count == 0:
+		return Color(0.2, 0.3, 0.1)
+	return Color(total.r / count, total.g / count, total.b / count)
+
+
+## Draws a main twig with alternating side twigs; returns leaf attach points
+## (position + outward direction) along them.
+func _draw_twigs(canvas: Image, rng: RandomNumberGenerator, cluster: Dictionary) -> Array[Dictionary]:
+	var attach_points: Array[Dictionary] = []
+	var twig_color: Color = cluster["twig_color"]
+	var is_conifer: bool = cluster["name"].ends_with("conifer")
+	var start := Vector2(CANVAS_SIZE * 0.5, CANVAS_SIZE - 8.0)
+	var end := Vector2(CANVAS_SIZE * 0.5 + rng.randf_range(-60, 60), CANVAS_SIZE * 0.26)
+	var bend := Vector2(rng.randf_range(-90, 90), 0)
+	var main_points: Array[Vector2] = []
+	var steps := 40
+	for step in steps + 1:
+		var t := float(step) / steps
+		main_points.append(start.lerp(end, t) + bend * sin(t * PI))
+	_draw_polyline(canvas, main_points, 9.0, 3.0, twig_color)
+
+	var side_count := 7 if not is_conifer else 9
+	for side_index in side_count:
+		var t := lerpf(0.22, 0.9, float(side_index) / (side_count - 1))
+		var point_index := int(t * steps)
+		var origin := main_points[point_index]
+		var tangent := (main_points[mini(point_index + 1, steps)] - main_points[maxi(point_index - 1, 0)]).normalized()
+		var side_sign := -1.0 if side_index % 2 == 0 else 1.0
+		var side_direction := tangent.rotated(side_sign * rng.randf_range(0.6, 1.0))
+		var side_length := lerpf(330.0, 150.0, t) * rng.randf_range(0.8, 1.2)
+		var side_points: Array[Vector2] = []
+		for step in 11:
+			var s := step / 10.0
+			var droop := side_direction.rotated(side_sign * s * 0.4)
+			side_points.append(origin + droop * side_length * s)
+		_draw_polyline(canvas, side_points, 4.5, 1.6, twig_color)
+		for leaf_slot in 4:
+			var s := lerpf(0.35, 1.0, leaf_slot / 3.0)
+			var position := origin + side_direction * side_length * s
+			var outward := side_direction.rotated(side_sign * 0.5 * (1.0 if leaf_slot % 2 == 0 else -1.0))
+			attach_points.append({"position": position, "outward": outward})
+	# Leaves along the upper main twig and at its tip.
+	for leaf_slot in 6:
+		var t := lerpf(0.5, 1.0, leaf_slot / 5.0)
+		var point_index := int(t * steps)
+		var tangent := (main_points[mini(point_index + 1, steps)] - main_points[maxi(point_index - 1, 0)]).normalized()
+		var side_sign := -1.0 if leaf_slot % 2 == 0 else 1.0
+		attach_points.append({"position": main_points[point_index], "outward": tangent.rotated(side_sign * 0.7 * (1.0 - t))})
+	return attach_points
+
+
+func _draw_polyline(canvas: Image, points: Array[Vector2], start_width: float, end_width: float, color: Color) -> void:
+	for index in points.size() - 1:
+		var t := float(index) / (points.size() - 1)
+		var width := lerpf(start_width, end_width, t)
+		var from := points[index]
+		var to := points[index + 1]
+		var samples := int(ceil(from.distance_to(to)))
+		for sample in samples + 1:
+			var center := from.lerp(to, float(sample) / maxi(samples, 1))
+			_draw_disc(canvas, center, width * 0.5, color)
+
+
+func _draw_disc(canvas: Image, center: Vector2, radius: float, color: Color) -> void:
+	var reach := int(ceil(radius)) + 1
+	for y in range(int(center.y) - reach, int(center.y) + reach + 1):
+		for x in range(int(center.x) - reach, int(center.x) + reach + 1):
+			if x < 0 or y < 0 or x >= CANVAS_SIZE or y >= CANVAS_SIZE:
+				continue
+			var distance := Vector2(x + 0.5, y + 0.5).distance_to(center)
+			if distance > radius + 0.5:
+				continue
+			# Simple cylindrical shading across the twig.
+			var shade := 1.0 - 0.45 * clampf(distance / maxf(radius, 0.01), 0.0, 1.0)
+			var coverage := clampf(radius + 0.5 - distance, 0.0, 1.0)
+			var existing := canvas.get_pixel(x, y)
+			if existing.a >= coverage:
+				continue
+			canvas.set_pixel(x, y, Color(color.r * shade, color.g * shade, color.b * shade, coverage))
+
+
+## Copies one source leaf onto the canvas, rotated so its base sits at
+## `base_position` and its tip points along `direction`.
+func _stamp_leaf(canvas: Image, color_image: Image, opacity_image: Image, sprite: LeafSprite,
+		source_tip_dir: Vector2, base_position: Vector2, direction: Vector2, length: float,
+		brightness: float, mirror: bool) -> void:
+	var rect := sprite.rect
+	var source_center := Vector2(rect.position) + Vector2(rect.size) * 0.5
+	# Leaf extent along its own axis in source pixels.
+	var source_length := absf(source_tip_dir.x) * rect.size.x + absf(source_tip_dir.y) * rect.size.y
+	var source_width := absf(source_tip_dir.y) * rect.size.x + absf(source_tip_dir.x) * rect.size.y
+	var scale := length / source_length
+	var source_side := Vector2(-source_tip_dir.y, source_tip_dir.x)
+	var destination_side := Vector2(-direction.y, direction.x)
+	if mirror:
+		destination_side = -destination_side
+	var destination_center := base_position + direction * length * 0.5
+	var half_extent := Vector2(length, source_width * scale).length() * 0.5 + 2.0
+	for y in range(int(destination_center.y - half_extent), int(destination_center.y + half_extent)):
+		if y < 0 or y >= CANVAS_SIZE:
+			continue
+		for x in range(int(destination_center.x - half_extent), int(destination_center.x + half_extent)):
+			if x < 0 or x >= CANVAS_SIZE:
+				continue
+			var offset := Vector2(x + 0.5, y + 0.5) - destination_center
+			var along := offset.dot(direction) / scale
+			var across := offset.dot(destination_side) / scale
+			var source_point := source_center + source_tip_dir * along + source_side * across
+			var source_x := int(source_point.x)
+			var source_y := int(source_point.y)
+			if source_x < rect.position.x or source_y < rect.position.y or source_x >= rect.end.x or source_y >= rect.end.y:
+				continue
+			var alpha := opacity_image.get_pixel(source_x, source_y).r
+			if alpha < 0.02:
+				continue
+			var leaf_color := color_image.get_pixel(source_x, source_y) * brightness
+			var existing := canvas.get_pixel(x, y)
+			var blended := existing.lerp(leaf_color, alpha)
+			blended.a = maxf(existing.a, alpha)
+			canvas.set_pixel(x, y, blended)
