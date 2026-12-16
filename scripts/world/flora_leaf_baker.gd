@@ -2,7 +2,13 @@ extends SceneTree
 ## Offline tool: composes leaf-cluster card textures (a twig carrying many
 ## leaves, with alpha) from the CC0 single-leaf scans in
 ## `assets/textures/vegetation/leaf_sources/`. The output PNGs are what the
-## tree and bush leaf cards sample.
+## tree and bush leaf cards sample: `<name>.png` (colour + alpha) and
+## `<name>_normal.png` (tangent-space normal map).
+##
+## Realism details baked in: leaves at true scale for the card size used by
+## `TreeSpecies` (~5-12 cm), a soft drop shadow under each leaf (depth inside
+## the cluster), and per-leaf normals with a random tilt plus edge curl so
+## every leaf catches light differently instead of the card shading flat.
 ##
 ## Run from the project root:
 ##   godot --headless --path . --script res://scripts/world/flora_leaf_baker.gd
@@ -15,23 +21,44 @@ const CANVAS_SIZE := 1024
 ## source image, leaf length in output pixels, leaf count, and twig colour.
 const CLUSTERS := [
 	{"name": "leaf_cluster_oak", "source": "LeafSet016", "tip_dir": Vector2(0, -1),
-		"leaf_length": 150.0, "leaf_count": 60, "twig_color": Color(0.30, 0.24, 0.17), "seed": 11},
+		"leaf_length": 92.0, "leaf_count": 150, "twig_color": Color(0.30, 0.24, 0.17), "seed": 11},
 	{"name": "leaf_cluster_ash", "source": "LeafSet022", "tip_dir": Vector2(0, -1),
-		"leaf_length": 135.0, "leaf_count": 70, "twig_color": Color(0.33, 0.30, 0.22), "seed": 23},
+		"leaf_length": 72.0, "leaf_count": 180, "twig_color": Color(0.33, 0.30, 0.22), "seed": 23},
 	{"name": "leaf_cluster_birch", "source": "LeafSet024", "tip_dir": Vector2(0, -1),
-		"leaf_length": 110.0, "leaf_count": 85, "twig_color": Color(0.26, 0.17, 0.12), "seed": 37},
+		"leaf_length": 70.0, "leaf_count": 170, "twig_color": Color(0.26, 0.17, 0.12), "seed": 37},
 	{"name": "leaf_cluster_shrub", "source": "LeafSet004", "tip_dir": Vector2(0, -1),
-		"leaf_length": 125.0, "leaf_count": 70, "twig_color": Color(0.28, 0.24, 0.16), "seed": 41},
+		"leaf_length": 82.0, "leaf_count": 140, "twig_color": Color(0.28, 0.24, 0.16), "seed": 41},
 	{"name": "leaf_cluster_hazel", "source": "LeafSet026", "tip_dir": Vector2(1, 0),
-		"leaf_length": 130.0, "leaf_count": 66, "twig_color": Color(0.30, 0.22, 0.15), "seed": 53},
+		"leaf_length": 105.0, "leaf_count": 95, "twig_color": Color(0.30, 0.22, 0.15), "seed": 53},
 	{"name": "leaf_cluster_conifer", "source": "LeafSet019", "tip_dir": Vector2(-1, 0),
 		"leaf_length": 300.0, "leaf_count": 30, "twig_color": Color(0.27, 0.19, 0.13), "seed": 67},
 ]
+
+## Offset (pixels) and strength of the drop shadow each leaf casts on the
+## leaves and twigs already drawn beneath it.
+const SHADOW_OFFSET := Vector2(5, 7)
+const SHADOW_STRENGTH := 0.35
 
 
 class LeafSprite:
 	## Pixel bounds of one leaf in the source image.
 	var rect: Rect2i
+
+
+## Placement of one leaf on the canvas.
+class LeafStamp:
+	var sprite: LeafSprite
+	## Direction from leaf base to tip in the source image.
+	var source_tip_dir: Vector2
+	var base_position: Vector2
+	var direction: Vector2
+	var length: float
+	var brightness: float
+	var mirror: bool
+	## Whole-leaf normal tilt (canvas x/y components).
+	var tilt: Vector2
+	## How strongly the leaf halves fold/curl away from the midrib.
+	var curl: float
 
 
 func _init() -> void:
@@ -57,6 +84,9 @@ func _bake_cluster(cluster: Dictionary) -> void:
 	# Transparent texels carry the average leaf colour so mipmaps do not bleed
 	# a dark or white fringe into the card edges.
 	canvas.fill(Color(average_color.r, average_color.g, average_color.b, 0.0))
+	# Flat (0, 0, 1) normal everywhere until leaves are stamped.
+	var normal_canvas := Image.create(CANVAS_SIZE, CANVAS_SIZE, false, Image.FORMAT_RGB8)
+	normal_canvas.fill(Color(0.5, 0.5, 1.0))
 
 	var attach_points := _draw_twigs(canvas, rng, cluster)
 	var leaf_count: int = cluster["leaf_count"]
@@ -68,13 +98,25 @@ func _bake_cluster(cluster: Dictionary) -> void:
 		var length: float = cluster["leaf_length"] * rng.randf_range(0.75, 1.15)
 		var brightness := rng.randf_range(0.82, 1.08)
 		var sprite: LeafSprite = sprites[rng.randi_range(0, sprites.size() - 1)]
-		_stamp_leaf(canvas, color_image, opacity_image, sprite, cluster["tip_dir"], base_position, direction, length, brightness, rng.randf() < 0.5)
+		var tilt := Vector2(rng.randf_range(-0.45, 0.45), rng.randf_range(-0.45, 0.45))
+		var stamp := LeafStamp.new()
+		stamp.sprite = sprite
+		stamp.source_tip_dir = cluster["tip_dir"]
+		stamp.base_position = base_position
+		stamp.direction = direction
+		stamp.length = length
+		stamp.brightness = brightness
+		stamp.mirror = rng.randf() < 0.5
+		stamp.tilt = tilt
+		stamp.curl = rng.randf_range(0.25, 0.6)
+		_stamp_leaf(canvas, normal_canvas, color_image, opacity_image, stamp, true)
+		_stamp_leaf(canvas, normal_canvas, color_image, opacity_image, stamp, false)
 
-	canvas.generate_mipmaps()
-	canvas.clear_mipmaps()
 	var output_path := ProjectSettings.globalize_path(OUTPUT_DIR + cluster["name"] + ".png")
 	var error := canvas.save_png(output_path)
-	print("baked ", output_path, " (", sprites.size(), " source leaves, error ", error, ")")
+	var normal_path := ProjectSettings.globalize_path(OUTPUT_DIR + cluster["name"] + "_normal.png")
+	var normal_error := normal_canvas.save_png(normal_path)
+	print("baked ", output_path, " (", sprites.size(), " source leaves, error ", error, "/", normal_error, ")")
 
 
 ## Finds connected opaque regions (individual leaves) via flood fill on a
@@ -174,14 +216,14 @@ func _draw_twigs(canvas: Image, rng: RandomNumberGenerator, cluster: Dictionary)
 			var droop := side_direction.rotated(side_sign * s * 0.4)
 			side_points.append(origin + droop * side_length * s)
 		_draw_polyline(canvas, side_points, 4.5, 1.6, twig_color)
-		for leaf_slot in 4:
-			var s := lerpf(0.35, 1.0, leaf_slot / 3.0)
+		for leaf_slot in 8:
+			var s := lerpf(0.25, 1.0, leaf_slot / 7.0)
 			var position := origin + side_direction * side_length * s
 			var outward := side_direction.rotated(side_sign * 0.5 * (1.0 if leaf_slot % 2 == 0 else -1.0))
 			attach_points.append({"position": position, "outward": outward})
 	# Leaves along the upper main twig and at its tip.
-	for leaf_slot in 6:
-		var t := lerpf(0.5, 1.0, leaf_slot / 5.0)
+	for leaf_slot in 10:
+		var t := lerpf(0.4, 1.0, leaf_slot / 9.0)
 		var point_index := int(t * steps)
 		var tangent := (main_points[mini(point_index + 1, steps)] - main_points[maxi(point_index - 1, 0)]).normalized()
 		var side_sign := -1.0 if leaf_slot % 2 == 0 else 1.0
@@ -220,11 +262,14 @@ func _draw_disc(canvas: Image, center: Vector2, radius: float, color: Color) -> 
 
 
 ## Copies one source leaf onto the canvas, rotated so its base sits at
-## `base_position` and its tip points along `direction`.
-func _stamp_leaf(canvas: Image, color_image: Image, opacity_image: Image, sprite: LeafSprite,
-		source_tip_dir: Vector2, base_position: Vector2, direction: Vector2, length: float,
-		brightness: float, mirror: bool) -> void:
-	var rect := sprite.rect
+## `base_position` and its tip points along `direction`. With `shadow_pass`
+## it only darkens what is already drawn under the (offset) leaf silhouette.
+func _stamp_leaf(canvas: Image, normal_canvas: Image, color_image: Image, opacity_image: Image,
+		stamp: LeafStamp, shadow_pass: bool) -> void:
+	var rect := stamp.sprite.rect
+	var source_tip_dir := stamp.source_tip_dir
+	var direction := stamp.direction
+	var length := stamp.length
 	var source_center := Vector2(rect.position) + Vector2(rect.size) * 0.5
 	# Leaf extent along its own axis in source pixels.
 	var source_length := absf(source_tip_dir.x) * rect.size.x + absf(source_tip_dir.y) * rect.size.y
@@ -232,10 +277,13 @@ func _stamp_leaf(canvas: Image, color_image: Image, opacity_image: Image, sprite
 	var scale := length / source_length
 	var source_side := Vector2(-source_tip_dir.y, source_tip_dir.x)
 	var destination_side := Vector2(-direction.y, direction.x)
-	if mirror:
+	if stamp.mirror:
 		destination_side = -destination_side
-	var destination_center := base_position + direction * length * 0.5
+	var destination_center := stamp.base_position + direction * length * 0.5
+	if shadow_pass:
+		destination_center += SHADOW_OFFSET
 	var half_extent := Vector2(length, source_width * scale).length() * 0.5 + 2.0
+	var half_width_pixels := maxf(source_width * scale * 0.5, 1.0)
 	for y in range(int(destination_center.y - half_extent), int(destination_center.y + half_extent)):
 		if y < 0 or y >= CANVAS_SIZE:
 			continue
@@ -253,8 +301,22 @@ func _stamp_leaf(canvas: Image, color_image: Image, opacity_image: Image, sprite
 			var alpha := opacity_image.get_pixel(source_x, source_y).r
 			if alpha < 0.02:
 				continue
-			var leaf_color := color_image.get_pixel(source_x, source_y) * brightness
 			var existing := canvas.get_pixel(x, y)
+			if shadow_pass:
+				if existing.a > 0.0:
+					var shade := 1.0 - SHADOW_STRENGTH * alpha
+					canvas.set_pixel(x, y, Color(existing.r * shade, existing.g * shade, existing.b * shade, existing.a))
+				continue
+			var leaf_color := color_image.get_pixel(source_x, source_y) * stamp.brightness
 			var blended := existing.lerp(leaf_color, alpha)
 			blended.a = maxf(existing.a, alpha)
 			canvas.set_pixel(x, y, blended)
+			# Normal: whole-leaf tilt, halves curling away from the midrib, tip
+			# drooping slightly.
+			var across_fraction := clampf(offset.dot(destination_side) / half_width_pixels, -1.0, 1.0)
+			var along_fraction := clampf(offset.dot(direction) / (length * 0.5), -1.0, 1.0)
+			var slope := stamp.tilt + destination_side * (across_fraction * stamp.curl) + direction * (along_fraction * 0.2)
+			var normal := Vector3(slope.x, slope.y, 1.0).normalized()
+			# Canvas y points down; OpenGL-style normal maps store +Y as up.
+			var encoded := Color(normal.x * 0.5 + 0.5, -normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5)
+			normal_canvas.set_pixel(x, y, normal_canvas.get_pixel(x, y).lerp(encoded, alpha))
