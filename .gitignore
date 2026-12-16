@@ -14,3 +14,6 @@ CLAUDE.local.md
 
 # Local dev-only Godot overrides (agents: off-screen, no-focus test windows)
 override.cfg
+
+# Screenshots (dev captures, not tracked)
+screenshots/
