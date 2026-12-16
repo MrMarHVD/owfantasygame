@@ -1,0 +1,44 @@
+# Fantasy World — Godot 4.8 project
+
+Third-person open-world fantasy game. GDScript only (no C#). Forward+ renderer, Jolt physics.
+Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
+
+## Tooling
+
+- Godot: `godot` (4.8, `/Applications/Godot.app`). Run all commands from the project root.
+- Re-import after adding assets: `perl -e 'alarm 120; exec @ARGV' godot --headless --path . --import`
+- Script/parse check: same import command, then grep the output for `ERROR`/`SCRIPT ERROR`.
+- Screenshot for visual review (needs a window, never `--headless`; always wrap in the perl alarm since a stuck window never exits):
+  `perl -e 'alarm 90; exec @ARGV' godot --path . res://scenes/dev/capture.tscn -- --out=/tmp/shot.png --frames=180 --cam=x,h,z --look=x,h,z`
+  `h` is height above ground. Omit `--cam` to use the player camera. See `scripts/dev/capture.gd`.
+- Sculta (3D modeling, our model source): `/Users/havardvd/git/clones/sculta/sculta/target/release/sculta`.
+  Read `/Users/havardvd/git/clones/sculta/sculta/SKILL.md` first. Sculta is Z-up; GLB export converts to Y-up.
+  Keep every `.sculta` source in `tools/sculta/` and export to `assets/models/`. Regenerate models from source, never hand-edit GLBs.
+
+## Layout and ownership
+
+| Path | Owner / purpose |
+|---|---|
+| `scripts/core/`, `scenes/main.tscn` | Shared glue (input actions, main scene). |
+| `scripts/world/world_gen.gd` | `WorldGen` — deterministic height/normal/slope/moisture/biome queries. Shared contract; change signatures only deliberately. |
+| `scripts/world/world.gd`, `scenes/world/world.tscn` | Terrain chunk streaming, terrain material, grass, sky, lighting, environment/post-processing. |
+| `scripts/world/vegetation*.gd`, `scenes/world/vegetation.tscn` | Trees, bushes, flowers, rocks: generation and per-chunk scattering. |
+| `scripts/player/`, `scenes/player/` | Player character: model, skeleton, animations, controller, camera. |
+| `assets/textures/<domain>/` | Textures per domain (`terrain`, `vegetation`, `player`). Each folder has a `SOURCES.md` listing origin + licence of every file (CC0 only). |
+| `scenes/dev/`, `scripts/dev/` | Dev tools (screenshot capture). |
+
+## Contracts between systems
+
+- World streams chunks (`WorldGen.CHUNK_SIZE` = 64 m) around the first node in group `player`.
+- World emits `chunk_loaded(coord: Vector2i, chunk_root: Node3D)` and `chunk_unloaded(coord: Vector2i)`. `chunk_root` is positioned at `WorldGen.chunk_origin(coord)`; other systems add their per-chunk content as children of it so it is freed with the chunk.
+- Vegetation lives in `scenes/world/vegetation.tscn` (sibling of World in `main.tscn`) and connects to World via its `world_path`.
+- All placement must be deterministic: use `WorldGen.chunk_seed(coord, salt)` for RNG.
+- Physics layers: 1 terrain, 2 static_props, 3 player, 4 characters.
+- Input actions (registered in `scripts/core/input_setup.gd`): `move_forward/back/left/right`, `sprint` (Shift), `sneak` (Ctrl/C, toggle), `walk_toggle` (Caps Lock), `jump` (Space), `toggle_mouse_capture` (Esc).
+- Player root is a `CharacterBody3D` in group `player`, origin at the feet. `main.gd` places it at spawn.
+
+## Conventions
+
+- Readable code: clear names, explicit conditions, typed GDScript, `##` doc comments on classes and non-obvious functions.
+- Units are metres; Y up. A human is ~1.8 m.
+- Commit in small, logical commits with descriptive messages (one concern per commit).
