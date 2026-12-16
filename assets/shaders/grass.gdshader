@@ -1,14 +1,28 @@
-// Instanced grass clumps (see GrassField / GrassMeshBuilder).
-// INSTANCE_CUSTOM: r = moisture, g = random, b = rank (0..1), a = dirt amount.
-// UV.y: 0 at blade root, 1 at tip. COLOR.r: per-blade random.
+// Instanced grass patches (see GrassField / GrassMeshBuilder).
+// INSTANCE_CUSTOM: r = dryness, g = random, b = rank (0..1), a = stalk/weed flags.
+// UV.y: 0 at blade root, 1 at tip. UV2.x: signed half-width. TANGENT: blade side.
+// COLOR: r = per-blade random, g = type (0 grass, 0.5 seed stalk, 1 weed leaf),
+//        b = root distance from patch centre.
+//
+// Look: clumps (CPU-side noise per instance) vary height, hue and dryness; a few
+// blades are dead straw; tips dry out; roots are dark (contact shadow / AO);
+// rounded mesh normals bent toward up for soft, volumetric shading; backlight
+// translucency; blades widen with distance and fade toward the terrain's far
+// field colour so the meadow stays a continuous carpet.
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 
-uniform vec3 color_lush : source_color = vec3(0.14, 0.3, 0.05);
-uniform vec3 color_dry : source_color = vec3(0.3, 0.33, 0.12);
-uniform vec3 color_tip : source_color = vec3(0.45, 0.5, 0.22);
-uniform vec3 color_root : source_color = vec3(0.07, 0.1, 0.03);
-uniform float tip_amount = 0.35;
+uniform vec3 color_lush : source_color = vec3(0.22, 0.34, 0.1);
+uniform vec3 color_dry : source_color = vec3(0.4, 0.4, 0.2);
+uniform vec3 color_tip : source_color = vec3(0.58, 0.55, 0.32);
+uniform vec3 color_straw : source_color = vec3(0.48, 0.44, 0.28);
+uniform vec3 color_root : source_color = vec3(0.1, 0.12, 0.05);
+uniform vec3 color_weed : source_color = vec3(0.18, 0.31, 0.09);
+uniform vec3 color_seed : source_color = vec3(0.42, 0.35, 0.22);
+// Matches the terrain's grass_field_color so distant grass melts into it.
+uniform vec3 far_color : source_color = vec3(0.16, 0.25, 0.07);
+uniform float tip_amount = 0.55;
+uniform float dead_blade_fraction = 0.04;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 
 uniform vec2 wind_direction = vec2(0.8, 0.6);
@@ -20,13 +34,19 @@ uniform vec3 player_position = vec3(0.0, -1000.0, 0.0);
 uniform float player_push_radius = 0.9;
 
 // Must match GrassField.density_at().
-uniform float density_falloff_start = 14.0;
-uniform float far_density_fraction = 0.18;
-uniform float fade_start = 55.0;
+uniform float density_falloff_start = 10.0;
+uniform float far_density_fraction = 0.1;
+uniform float fade_start = 50.0;
 uniform float fade_end = 74.0;
+// Blades widen with distance (sub-pixel blades would shimmer and thin out).
+uniform float widen_start = 6.0;
+uniform float widen_per_metre = 0.09;
+uniform float widen_max = 3.0;
 
 varying vec3 v_color;
 varying float v_height;
+varying float v_ao;
+varying float v_far;
 varying vec3 v_world_normal;
 
 void vertex() {
@@ -34,6 +54,24 @@ void vertex() {
 	vec3 camera_position = INV_VIEW_MATRIX[3].xyz;
 	float distance_to_camera = length(root.xz - camera_position.xz);
 	float height = UV.y;
+	float blade_type = COLOR.g;
+	float blade_random = COLOR.r;
+	float dryness = INSTANCE_CUSTOM.r;
+
+	// Seed stalks and weed rosettes only appear in flagged patches (clustered
+	// on the CPU by noise, see GrassField._clump_attributes()).
+	float flags = INSTANCE_CUSTOM.a;
+	float stalks_on = step(0.49, flags);
+	float weeds_on = step(0.24, flags - stalks_on * 0.5);
+	float type_visible = 1.0;
+	float height_scale = 1.0;
+	if (blade_type > 0.25 && blade_type < 0.75) {
+		type_visible = stalks_on;
+	} else if (blade_type > 0.75) {
+		type_visible = weeds_on;
+		// Weeds keep their size regardless of the clump's grass height.
+		height_scale = length(MODEL_MATRIX[0].xyz) / max(length(MODEL_MATRIX[1].xyz), 0.01);
+	}
 
 	// Distance-based thinning (by instance rank) and final fade-out by shrinking.
 	float t = clamp((distance_to_camera - density_falloff_start) / (fade_end - density_falloff_start), 0.0, 1.0);
@@ -41,15 +79,27 @@ void vertex() {
 	float rank = INSTANCE_CUSTOM.b;
 	float visibility = 1.0 - smoothstep(density - 0.06, density, rank);
 	visibility *= 1.0 - smoothstep(fade_start, fade_end, distance_to_camera);
-	vec3 offset = (VERTEX - root) * visibility;
+	visibility *= type_visible;
+
+	vec3 offset = VERTEX - root;
+	vec3 side = normalize(TANGENT);
+	// Widen with distance so far blades still cover the ground.
+	float widen = min(1.0 + max(distance_to_camera - widen_start, 0.0) * widen_per_metre, widen_max);
+	float instance_scale = length(MODEL_MATRIX[0].xyz);
+	offset += side * UV2.x * instance_scale * (widen - 1.0);
+	// Clump height: scale the vertical, keep blade roots in place.
+	offset.y *= height_scale;
+	offset *= visibility;
 
 	// Wind: large travelling gusts plus a faster per-instance flutter.
 	vec2 wind_dir = normalize(wind_direction);
 	float gust = texture(macro_noise, root.xz * wind_scale - wind_dir * TIME * wind_speed).r;
 	gust = smoothstep(0.25, 0.85, gust);
-	float flutter = sin(TIME * 2.6 + INSTANCE_CUSTOM.g * 6.2831 + root.x * 0.35) * 0.25 + sin(TIME * 4.3 + root.z * 0.6) * 0.1;
+	float flutter = sin(TIME * 2.6 + INSTANCE_CUSTOM.g * 6.2831 + root.x * 0.35 + blade_random * 1.5) * 0.25 + sin(TIME * 4.3 + root.z * 0.6) * 0.1;
 	float bend = (gust * 1.2 + 0.25 + flutter * (0.4 + gust)) * wind_strength;
 	vec3 wind_offset = vec3(wind_dir.x, 0.0, wind_dir.y) * bend;
+	// Low weed leaves barely move; tall stalks swing more.
+	wind_offset *= blade_type > 0.75 ? 0.15 : (blade_type > 0.25 ? 1.3 : 1.0);
 
 	// Push grass away from the player.
 	vec2 away = root.xz - player_position.xz;
@@ -58,7 +108,7 @@ void vertex() {
 	vec3 push_offset = vec3(away / max(away_length, 0.001), 0.0).xzy * 0.5 * push;
 	push_offset.y = 0.0;
 
-	float clump_scale = length(MODEL_MATRIX[1].xyz) * visibility;
+	float clump_scale = length(MODEL_MATRIX[1].xyz) * visibility * height_scale;
 	vec3 horizontal = (wind_offset + push_offset) * height * height * clump_scale;
 	vec3 displaced = offset + horizontal;
 	// Lower the tip as it bends so the blade keeps roughly its length.
@@ -66,25 +116,43 @@ void vertex() {
 	displaced.y -= min(dot(horizontal, horizontal) / (2.0 * vertex_height), vertex_height * 0.7);
 	VERTEX = root + displaced;
 
-	float moisture = clamp(INSTANCE_CUSTOM.r + (texture(macro_noise, root.xz / 75.0 + vec2(0.31, 0.17)).r - 0.5) * 0.5, 0.0, 1.0);
-	vec3 base = mix(color_dry, color_lush, smoothstep(0.2, 0.8, moisture));
-	base *= mix(0.8, 1.15, texture(macro_noise, root.xz / 420.0).r);
-	base *= mix(0.82, 1.12, INSTANCE_CUSTOM.g) * mix(0.9, 1.08, COLOR.r);
-	base = mix(base, color_dry, INSTANCE_CUSTOM.a * 0.5);
+	// Colour: clump dryness picks between lush and dry; per-instance and
+	// per-blade brightness jitter.
+	vec3 base = mix(color_lush, color_dry, dryness * 0.85);
+	base *= mix(0.86, 1.08, INSTANCE_CUSTOM.g) * mix(0.84, 1.12, blade_random);
+	// A few dead straw blades, more where it is dry.
+	if (blade_type < 0.25 && fract(blade_random * 7.13) < dead_blade_fraction * (0.5 + dryness * 1.5)) {
+		base = color_straw * mix(0.8, 1.1, blade_random);
+	}
+	if (blade_type > 0.75) {
+		base = color_weed * mix(0.8, 1.15, blade_random) * mix(1.0, 1.2, dryness);
+	}
 	v_color = base;
-	v_height = height;
-	// Normals lean strongly upward so clumps shade like a soft canopy.
-	v_world_normal = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.7));
+	v_height = blade_type > 0.75 ? 0.5 + height * 0.5 : height;
+	// Patch-centre blades and roots sit in each other's shade.
+	v_ao = mix(0.5, 1.0, smoothstep(0.0, 0.6, v_height)) * mix(0.85, 1.0, COLOR.b);
+	v_far = smoothstep(18.0, fade_end * 0.85, distance_to_camera);
+	// Rounded normals bent toward up: soft canopy-like shading, and fully up at
+	// distance to match the terrain's lighting.
+	v_world_normal = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), mix(0.6, 0.92, v_far)));
 }
 
 void fragment() {
-	vec3 albedo = mix(color_root, v_color, smoothstep(0.0, 0.55, v_height));
-	albedo = mix(albedo, color_tip * (v_color / color_lush) * 0.6 + color_tip * 0.4, smoothstep(0.65, 1.0, v_height) * tip_amount);
+	bool is_stalk = COLOR.g > 0.25 && COLOR.g < 0.75;
+	vec3 albedo = mix(color_root, v_color, smoothstep(0.0, 0.4, v_height));
+	// Sun-bleached, drier tips.
+	float tip = smoothstep(0.55, 1.0, v_height) * tip_amount;
+	albedo = mix(albedo, color_tip * mix(0.8, 1.05, COLOR.r), tip * (COLOR.g > 0.75 ? 0.0 : 1.0));
+	if (is_stalk && v_height > 0.76) {
+		albedo = color_seed * mix(0.8, 1.1, COLOR.r);
+	}
+	albedo = mix(albedo, far_color, v_far * 0.6);
 	ALBEDO = albedo;
-	ROUGHNESS = 0.75;
-	SPECULAR = 0.12;
-	BACKLIGHT = albedo * 0.6;
-	AO = mix(0.4, 1.0, v_height);
-	AO_LIGHT_AFFECT = 0.4;
+	ROUGHNESS = 0.7;
+	SPECULAR = 0.3;
+	// Thin blades transmit light: bright, warm-green glow when backlit.
+	BACKLIGHT = albedo * vec3(0.75, 0.85, 0.45) * (0.4 + 0.6 * v_height);
+	AO = v_ao;
+	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(v_world_normal, 0.0)).xyz);
 }
