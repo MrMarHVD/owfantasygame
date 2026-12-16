@@ -381,7 +381,7 @@ def main():
     for name, (piece_positions, piece_faces) in pieces.items():
         piece_positions, piece_faces, _ = mo.submesh(piece_positions, piece_faces, lambda f: True)
         mo.write_obj(os.path.join(BUILD, name + ".obj"), piece_positions, piece_faces)
-        refine = ""
+        refine = " | subsurf(1)" if name == "skin__body" else ""
         lines.append(f'{name} = load("{BUILD_REL}/{name}.obj"){refine} | smooth(180) | {materials[name]}')
     lines += eye_lines(mesh, positions, joints)
 

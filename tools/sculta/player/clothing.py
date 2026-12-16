@@ -429,12 +429,12 @@ class FaceFields:
     def beard(self, p):
         e, m, ear = self.eye, self.mouth, self.ear
         x = abs(p[0])
-        upper_line = e[2] - 0.022 - 0.03 * mo.smoothstep(0.068, 0.045, x) - 0.008 * mo.smoothstep(0.038, 0.02, x)
+        upper_line = e[2] - 0.012 - 0.04 * mo.smoothstep(0.068, 0.045, x) - 0.008 * mo.smoothstep(0.038, 0.02, x)
         rel_y = p[1] - self.hc[1]
         jaw_back = mo.smoothstep(-0.075, -0.01, rel_y)  # 1 near the jaw angle, 0 at the chin
         lower_line = self.lm.neck[2] - 0.004 + (e[2] - 0.08 - self.lm.neck[2]) * jaw_back
         mouth = math.hypot(p[0] / 0.025, (p[2] - (m[2] - 0.003)) / 0.0078) - 1.0
-        behind = (ear[1] - 0.012) - p[1]
+        behind = (ear[1] - 0.006) - p[1]
         return min(upper_line - p[2], p[2] - lower_line, mouth, behind)
 
     def brow(self, p):
