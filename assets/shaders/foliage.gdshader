@@ -1,19 +1,37 @@
 shader_type spatial;
 // Leaf-cluster cards for trees and bushes: alpha-scissored, double sided,
-// bent (canopy-spherical) normals kept on both faces, backlight translucency
-// and wind sway.
+// bent (canopy-spherical) normals kept on both faces and perturbed per leaf by
+// a baked normal map, canopy-depth AO, natural per-tree / per-card colour
+// variation, view-dependent translucency, mild waxy sheen and wind sway.
+//
+// Custom light(): bent normals point out of the crown, so Godot's BACKLIGHT
+// (which needs the light behind the normal) never fires for the underside of
+// a canopy. Instead, transmission is driven by how directly the camera looks
+// into the light through the leaves, and diffuse is wrapped for a soft,
+// volumetric falloff (SpeedTree-style leaf lighting).
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 
 uniform sampler2D leaf_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D leaf_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float normal_strength : hint_range(0.0, 2.0) = 0.6;
 uniform vec3 tint : source_color = vec3(1.0);
-uniform vec3 dry_tint : source_color = vec3(0.85, 0.8, 0.45);
-uniform float color_variation : hint_range(0.0, 1.0) = 0.35;
+// Per-tree variation pulls the hue toward these two ends.
+uniform vec3 warm_tint : source_color = vec3(1.08, 1.0, 0.7);
+uniform vec3 cool_tint : source_color = vec3(0.88, 0.97, 0.9);
+uniform float color_variation : hint_range(0.0, 1.0) = 0.6;
+uniform float saturation : hint_range(0.0, 1.5) = 0.92;
 uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.45;
-uniform float translucency : hint_range(0.0, 2.0) = 0.5;
-uniform float leaf_roughness : hint_range(0.0, 1.0) = 0.85;
-uniform float leaf_specular : hint_range(0.0, 1.0) = 0.12;
+uniform float translucency : hint_range(0.0, 4.0) = 1.15;
+uniform vec3 translucency_tint : source_color = vec3(0.95, 1.0, 0.55);
+// Fraction of transmission kept where the leaf is shadowed by other leaves.
+uniform float shadowed_translucency : hint_range(0.0, 1.0) = 0.3;
+uniform float diffuse_wrap : hint_range(0.0, 1.0) = 0.45;
+uniform float leaf_roughness : hint_range(0.0, 1.0) = 0.6;
+uniform float leaf_specular : hint_range(0.0, 1.0) = 0.25;
+
+varying float v_ao;
 
 varying float instance_variation;
 
@@ -25,28 +43,53 @@ void vertex() {
 
 void fragment() {
 	vec4 sample = texture(leaf_texture, UV);
-	// Keep coverage stable in lower mip levels (otherwise distant canopies thin out).
-	vec2 texel = UV * vec2(textureSize(leaf_texture, 0));
-	float lod = 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel))));
-	float alpha = sample.a * (1.0 + max(lod, 0.0) * 0.28);
-
 	vec3 albedo = sample.rgb * tint;
-	// Per-tree hue shift toward a drier yellow-green, plus per-card brightness.
-	float variation = instance_variation * color_variation;
-	albedo = mix(albedo, albedo * dry_tint * 1.2, variation);
-	albedo *= mix(0.85, 1.1, COLOR.b);
+	// Per-tree hue: some trees warmer / yellower, some cooler / bluer.
+	float tree_hue = (instance_variation - 0.5) * 2.0 * color_variation;
+	albedo *= tree_hue > 0.0 ? mix(vec3(1.0), warm_tint, tree_hue) : mix(vec3(1.0), cool_tint, -tree_hue);
+	// Per-card and per-limb brightness / hue jitter.
+	float card_random = UV2.y;
+	albedo *= mix(0.82, 1.1, card_random) * mix(0.9, 1.06, COLOR.b);
+	albedo = mix(albedo, albedo * vec3(1.06, 1.0, 0.8), step(0.85, card_random) * 0.6);
+	// Natural, slightly desaturated palette.
+	float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
+	albedo = mix(vec3(luma), albedo, saturation);
+	// Inner canopy: less light reaches it, also bounce is greener/darker.
+	float ao = COLOR.a;
+	albedo *= mix(0.8, 1.0, ao);
 
 	ALBEDO = albedo;
-	ALPHA = alpha;
+	ALPHA = sample.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;
 	// Godot flips the normal on back faces of double-sided materials; undo
 	// that so both faces use the bent canopy normal and shade softly.
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
+	NORMAL_MAP = texture(leaf_normal, UV).rgb;
+	NORMAL_MAP_DEPTH = normal_strength;
 	ROUGHNESS = leaf_roughness;
 	SPECULAR = leaf_specular;
-	AO = COLOR.a;
-	AO_LIGHT_AFFECT = 0.35;
-	BACKLIGHT = albedo * translucency * mix(0.5, 1.0, COLOR.a);
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.3;
+	v_ao = ao;
+}
+
+void light() {
+	float n_dot_l = dot(NORMAL, LIGHT);
+	float wrapped = clamp((n_dot_l + diffuse_wrap) / (1.0 + diffuse_wrap), 0.0, 1.0);
+	DIFFUSE_LIGHT += wrapped * ATTENUATION * LIGHT_COLOR / PI;
+
+	// Transmission: strongest looking straight into the light through a leaf.
+	float view_into_light = clamp(dot(-VIEW, LIGHT), 0.0, 1.0);
+	float transmission = pow(view_into_light, 3.0) * 0.8 + 0.2 * clamp(-n_dot_l, 0.0, 1.0);
+	float shadow = mix(shadowed_translucency, 1.0, ATTENUATION);
+	DIFFUSE_LIGHT += transmission * translucency * shadow * mix(0.5, 1.0, v_ao) * translucency_tint * LIGHT_COLOR / PI;
+
+	// Waxy sheen: normalised Blinn-Phong.
+	vec3 half_vector = normalize(VIEW + LIGHT);
+	float shininess = exp2(10.0 * (1.0 - leaf_roughness) + 1.0);
+	float highlight = pow(clamp(dot(NORMAL, half_vector), 0.0, 1.0), shininess) * (shininess + 8.0) / (8.0 * PI);
+	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(VIEW, half_vector), 0.0, 1.0), 5.0);
+	SPECULAR_LIGHT += highlight * fresnel * leaf_specular * 4.0 * clamp(n_dot_l, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR;
 }

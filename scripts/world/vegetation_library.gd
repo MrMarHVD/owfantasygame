@@ -21,13 +21,15 @@ const BARK_TINTS := {
 	"birch": Color(1.0, 1.0, 0.97),
 	"spruce": Color(0.62, 0.5, 0.42),
 }
+## Multiplied onto the (pale, photographic) leaf textures to reach natural,
+## fairly dark summer-foliage albedo per species.
 const LEAF_TINTS := {
-	"oak": Color(0.6, 0.7, 0.42),
-	"ash": Color(0.78, 0.86, 0.62),
-	"birch": Color(0.82, 0.92, 0.62),
-	"shrub": Color(0.9, 0.95, 0.8),
-	"hazel": Color(0.82, 0.9, 0.72),
-	"conifer": Color(0.9, 1.0, 0.85),
+	"oak": Color(0.66, 0.7, 0.5),
+	"ash": Color(0.72, 0.76, 0.56),
+	"birch": Color(0.78, 0.82, 0.58),
+	"shrub": Color(0.76, 0.78, 0.62),
+	"hazel": Color(0.74, 0.78, 0.6),
+	"conifer": Color(0.85, 0.9, 0.78),
 }
 const ROCK_MODELS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round", "rock_stone_a", "rock_stone_b"]
 
@@ -140,6 +142,7 @@ func _create_materials() -> void:
 		var material := ShaderMaterial.new()
 		material.shader = foliage_shader
 		material.set_shader_parameter("leaf_texture", load(TEXTURE_DIR + "leaf_cluster_" + leaf_name + ".png"))
+		material.set_shader_parameter("leaf_normal", load(TEXTURE_DIR + "leaf_cluster_" + leaf_name + "_normal.png"))
 		material.set_shader_parameter("tint", LEAF_TINTS[leaf_name])
 		leaf_materials[leaf_name] = material
 
