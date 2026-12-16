@@ -57,22 +57,22 @@ const DOUBLE_SIDED := ["linen", "wool", "leather", "underwear", "hair", "sole", 
 
 ## Material name (from Sculta) -> shader parameters.
 const MATERIALS := {
-	"skin": {"albedo": Color(0.64, 0.45, 0.35), "roughness": 0.52, "specular": 0.38, "sss_strength": 0.55,
+	"skin": {"albedo": Color(0.58, 0.40, 0.30), "roughness": 0.52, "specular": 0.38, "sss_strength": 0.4,
 		"variation_strength": 0.07, "variation_scale": 6.0, "grain_scale": 90.0, "grain_bump": 0.35,
 		"use_vertex_color": true, "rim_strength": 0.08},
-	"hair": {"albedo": Color(0.16, 0.105, 0.07), "roughness": 0.62, "specular": 0.35, "variation_strength": 0.18,
-		"variation_scale": 9.0, "grain_scale": 70.0, "grain_bump": 0.8, "strand_bump": 2.5, "ao_strength": 0.3},
-	"eye_white": {"albedo": Color(0.82, 0.79, 0.74), "roughness": 0.12, "specular": 0.6, "variation_strength": 0.0, "grain_bump": 0.0, "sss_strength": 0.3},
-	"eye_iris": {"albedo": Color(0.27, 0.34, 0.37), "roughness": 0.08, "specular": 0.7, "variation_strength": 0.3,
+	"hair": {"albedo": Color(0.22, 0.15, 0.095), "roughness": 0.62, "specular": 0.35, "variation_strength": 0.18,
+		"variation_scale": 9.0, "grain_scale": 70.0, "grain_bump": 0.8, "strand_bump": 1.2, "ao_strength": 0.3},
+	"eye_white": {"albedo": Color(0.70, 0.66, 0.61), "roughness": 0.12, "specular": 0.6, "variation_strength": 0.0, "grain_bump": 0.0, "sss_strength": 0.3},
+	"eye_iris": {"albedo": Color(0.24, 0.20, 0.14), "roughness": 0.08, "specular": 0.7, "variation_strength": 0.3,
 		"variation_scale": 400.0, "grain_bump": 0.0},
 	"eye_pupil": {"albedo": Color(0.02, 0.02, 0.02), "roughness": 0.05, "specular": 0.8, "variation_strength": 0.0, "grain_bump": 0.0},
 	"underwear": {"albedo": Color(0.62, 0.57, 0.48), "roughness": 0.92, "variation_strength": 0.12,
 		"weave_frequency": 500.0, "weave_bump": 0.5, "grain_bump": 0.4},
-	"linen": {"albedo": Color(0.62, 0.56, 0.45), "roughness": 0.93, "specular": 0.3, "variation_strength": 0.08,
+	"linen": {"albedo": Color(0.53, 0.47, 0.37), "roughness": 0.93, "specular": 0.3, "variation_strength": 0.08,
 		"variation_scale": 5.0, "grain_scale": 25.0, "grain_bump": 0.6, "weave_frequency": 450.0, "weave_bump": 0.6,
 		"ao_strength": 0.25, "sss_strength": 0.15},
 	"wool": {"albedo": Color(0.25, 0.22, 0.18), "roughness": 0.97, "specular": 0.25, "variation_strength": 0.1,
-		"variation_scale": 5.0, "grain_scale": 35.0, "grain_bump": 1.0, "weave_frequency": 250.0, "weave_bump": 0.7,
+		"variation_scale": 5.0, "grain_scale": 35.0, "grain_bump": 0.8, "weave_frequency": 700.0, "weave_bump": 0.35,
 		"ao_strength": 0.3},
 	"leather": {"albedo": Color(0.27, 0.165, 0.09), "roughness": 0.55, "specular": 0.45, "variation_strength": 0.28,
 		"variation_scale": 4.0, "grain_scale": 45.0, "grain_bump": 0.8, "ao_strength": 0.3},
@@ -462,7 +462,7 @@ func _append(regions: Dictionary, region: String, material_name: String, vertice
 
 ## Cloth regions are generated densely (fine folds) and reduced here with Godot's
 ## attribute-aware simplifier: the LOD closest to this fraction becomes LOD0.
-const DECIMATE := {"ChestCloth": 0.45, "LegsCloth": 0.5, "FeetCloth": 0.5}
+const DECIMATE := {"ChestCloth": 0.45, "LegsCloth": 0.5, "Head": 0.5, "Hands": 0.5, "Torso": 0.5, "Legs": 0.5, "Feet": 0.3}
 
 
 func _build_region_mesh(region: String, surfaces: Dictionary, materials: Dictionary) -> ArrayMesh:
@@ -508,7 +508,35 @@ func _decimate(surfaces: Dictionary, fraction: float) -> void:
 			var lod_indices := probe.get_surface_lod_indices(0, lod)
 			if absi(lod_indices.size() - target) < absi(best.size() - target):
 				best = lod_indices
-		surface["indices"] = best
+		_compact(surface, best)
+
+
+## Keeps only the vertices `indices` uses (all per-vertex arrays are remapped).
+func _compact(surface: Dictionary, indices: PackedInt32Array) -> void:
+	var remap := {}
+	var order := PackedInt32Array()
+	var new_indices := PackedInt32Array()
+	for index in indices:
+		if not remap.has(index):
+			remap[index] = order.size()
+			order.append(index)
+		new_indices.append(remap[index])
+	for key in ["vertices", "normals", "uv", "uv2", "colors"]:
+		var source = surface[key]
+		var packed = source.duplicate()
+		packed.resize(order.size())
+		for i in order.size():
+			packed[i] = source[order[i]]
+		surface[key] = packed
+	for key in ["bones", "weights"]:
+		var source = surface[key]
+		var packed = source.duplicate()
+		packed.resize(order.size() * MAX_INFLUENCES)
+		for i in order.size():
+			for slot in MAX_INFLUENCES:
+				packed[i * MAX_INFLUENCES + slot] = source[order[i] * MAX_INFLUENCES + slot]
+		surface[key] = packed
+	surface["indices"] = new_indices
 
 
 func _vertex_count(mesh: ArrayMesh) -> int:

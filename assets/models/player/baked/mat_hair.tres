@@ -7,7 +7,7 @@
 resource_name = "hair"
 render_priority = 0
 shader = ExtResource("1_6d8fc")
-shader_parameter/albedo = Color(0.16, 0.105, 0.07, 1)
+shader_parameter/albedo = Color(0.22, 0.15, 0.095, 1)
 shader_parameter/roughness = 0.62
 shader_parameter/specular = 0.35
 shader_parameter/sss_strength = null
@@ -20,5 +20,5 @@ shader_parameter/grain_scale = 70.0
 shader_parameter/grain_bump = 0.8
 shader_parameter/weave_frequency = null
 shader_parameter/weave_bump = null
-shader_parameter/strand_bump = 2.5
+shader_parameter/strand_bump = 1.2
 shader_parameter/ao_strength = 0.3
