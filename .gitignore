@@ -17,3 +17,4 @@ override.cfg
 
 # Screenshots (dev captures, not tracked)
 screenshots/
+.claude/worktrees/
