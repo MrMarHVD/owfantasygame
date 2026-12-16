@@ -10,3 +10,12 @@
 
 - Character models start from a CC0 human base mesh (e.g. MakeHuman), then are refined, clothed and processed in Sculta.
 - Animations will use motion-capture data (e.g. CMU mocap, CC0 libraries) retargeted to our humanoid skeleton instead of hand-written procedural animation. Planned as a separate pass after the remodel.
+
+## Status (2026-12-16, v2 merged)
+
+v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, draped clothing. Roughly Valheim level, short of Skyrim close-ups. Remaining gaps:
+- Hair/beard are painted solid shells — need alpha strand cards (biggest gap).
+- No texture maps: skin lacks pores/colour detail; cloth folds geometry-only.
+- Simple sphere eyes, no lashes/wet layer; slight squint from base lids.
+- No finger bones; tunic skirt doesn't follow legs (thighs clip through) — needs skirt bones or cloth sim.
+- Animations still procedural; mocap pass planned.
