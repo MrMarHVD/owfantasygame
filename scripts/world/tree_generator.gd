@@ -343,6 +343,9 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var uvs := [Vector2(0, 1), Vector2(0.5, 1), Vector2(1, 1), Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0)]
 	var flip_u := _rng.randf() < 0.5
 	var brightness := _rng.randf()
+	var card_random := _rng.randf()
+	# The normal map's +X follows +U; mirrored cards need a mirrored tangent.
+	var tangent_side := -side if flip_u else side
 	var phase: float = attachment["phase"]
 	var sway: float = attachment["sway"]
 	var first := surface.vertices.size()
@@ -353,12 +356,15 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 			uv.x = 1.0 - uv.x
 		var is_top := corner_index >= 3
 		var bent := card_normal.lerp(_crown_outward(corner), 0.75).normalized()
-		var ao := clampf(lerpf(0.3, 1.05, smoothstep(0.15, 1.0, _crown_distance(corner))), 0.0, 1.0)
+		# Canopy AO: deep inside the crown and on its underside is darker.
+		var ao := clampf(lerpf(0.25, 1.05, smoothstep(0.15, 1.0, _crown_distance(corner))), 0.0, 1.0)
+		var crown_height := clampf((corner.y - (_crown_center.y - _crown_radii.y)) / (2.0 * _crown_radii.y), 0.0, 1.0)
+		ao *= lerpf(0.7, 1.0, smoothstep(0.0, 0.7, crown_height))
 		var vertex_sway := clampf(sway + (0.12 if is_top else 0.0), 0.0, 1.0)
 		var color := Color(vertex_sway, 1.0 if is_top else 0.25, fposmod(phase + brightness * 0.05, 1.0), ao)
 		# Per-card brightness is read from COLOR.b in the shader; keep phase coherent per limb.
 		color.b = fposmod(phase, 1.0) * 0.9 + brightness * 0.1
-		surface.add_vertex(corner, bent, side, uv, Vector2(_bend_weight(corner), 0.0), color)
+		surface.add_vertex(corner, bent, tangent_side, uv, Vector2(_bend_weight(corner), card_random), color)
 	# Two folded halves; clockwise winding = front face in Godot.
 	for half in 2:
 		var bottom_left := first + half
