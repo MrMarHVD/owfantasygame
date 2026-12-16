@@ -13,15 +13,15 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 
 uniform vec3 color_lush : source_color = vec3(0.22, 0.34, 0.1);
-uniform vec3 color_dry : source_color = vec3(0.4, 0.4, 0.2);
-uniform vec3 color_tip : source_color = vec3(0.58, 0.55, 0.32);
+uniform vec3 color_dry : source_color = vec3(0.36, 0.36, 0.17);
+uniform vec3 color_tip : source_color = vec3(0.5, 0.48, 0.27);
 uniform vec3 color_straw : source_color = vec3(0.48, 0.44, 0.28);
 uniform vec3 color_root : source_color = vec3(0.1, 0.12, 0.05);
 uniform vec3 color_weed : source_color = vec3(0.18, 0.31, 0.09);
 uniform vec3 color_seed : source_color = vec3(0.42, 0.35, 0.22);
 // Matches the terrain's grass_field_color so distant grass melts into it.
 uniform vec3 far_color : source_color = vec3(0.16, 0.25, 0.07);
-uniform float tip_amount = 0.55;
+uniform float tip_amount = 0.45;
 uniform float dead_blade_fraction = 0.04;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 
@@ -36,7 +36,7 @@ uniform float player_push_radius = 0.9;
 // Must match GrassField.density_at().
 uniform float density_falloff_start = 10.0;
 uniform float far_density_fraction = 0.1;
-uniform float fade_start = 50.0;
+uniform float fade_start = 42.0;
 uniform float fade_end = 74.0;
 // Blades widen with distance (sub-pixel blades would shimmer and thin out).
 uniform float widen_start = 6.0;
@@ -149,7 +149,7 @@ void fragment() {
 	albedo = mix(albedo, far_color, v_far * 0.6);
 	ALBEDO = albedo;
 	ROUGHNESS = 0.7;
-	SPECULAR = 0.3;
+	SPECULAR = 0.2;
 	// Thin blades transmit light: bright, warm-green glow when backlit.
 	BACKLIGHT = albedo * vec3(0.75, 0.85, 0.45) * (0.4 + 0.6 * v_height);
 	AO = v_ao;

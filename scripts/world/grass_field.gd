@@ -17,9 +17,9 @@ extends Node3D
 @export var material: Material
 @export var tile_size := 16.0
 ## Grass is drawn out to this distance; the shader fades it before this.
-@export var radius := 70.0
+@export var radius := 60.0
 ## Clumps per square metre at full density (close to the camera).
-@export var max_density := 10.0
+@export var max_density := 8.0
 ## Fraction of max density kept at the far edge.
 @export var far_density_fraction := 0.1
 ## Distance where density starts dropping.
@@ -64,7 +64,7 @@ func _ready() -> void:
 	low.grass_segments = 2
 	low.stalks = 1
 	low.stalk_segments = 3
-	low.weed_leaves = 3
+	low.weed_leaves = 0
 	low.blade_width = Vector2(0.02, 0.032)
 	low.seed_value = 12
 	_low_mesh = GrassMeshBuilder.build_patch(low)
@@ -273,7 +273,7 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 static func _clump_attributes(world_x: float, world_z: float, moisture: float, dirt: float, random_value: float) -> Dictionary:
 	var clump_height := _clump_height_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var clump_hue := _clump_hue_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
-	var height_scale := lerpf(0.6, 1.3, smoothstep(0.25, 0.75, clump_height)) * lerpf(0.9, 1.1, random_value)
+	var height_scale := lerpf(0.75, 1.3, smoothstep(0.25, 0.75, clump_height)) * lerpf(0.9, 1.1, random_value)
 	var dryness := 1.0 - smoothstep(0.2, 0.8, moisture)
 	dryness = clampf(dryness + (clump_hue - 0.5) * 1.1 + dirt * 0.4, 0.0, 1.0)
 	var flags := 0.0
