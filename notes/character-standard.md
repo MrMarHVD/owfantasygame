@@ -5,3 +5,8 @@
 - Animations must be significantly realistic too, not stiff.
 - The default player character sets the standard all later characters must match (see [consistency](consistency.md)).
 - v1 Sculta character was rejected for these reasons; remodel in progress.
+
+## Decisions (2026-12-16)
+
+- Character models start from a CC0 human base mesh (e.g. MakeHuman), then are refined, clothed and processed in Sculta.
+- Animations will use motion-capture data (e.g. CMU mocap, CC0 libraries) retargeted to our humanoid skeleton instead of hand-written procedural animation. Planned as a separate pass after the remodel.
