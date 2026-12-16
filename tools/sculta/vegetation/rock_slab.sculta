@@ -1,0 +1,16 @@
+# Rock for the vegetation scatter. Z-up, metres; origin = intended ground
+# level (everything below z=0 ends up buried). Material is replaced in Godot
+# by the triplanar rock shader, so only the shape matters.
+# Recipe: union of lumpy icospheres -> voxel remesh (blend) -> planar facet
+# cuts (fractured faces) -> fine remesh (weathered edges) -> decimate.
+def facet(m, nx, ny, nz, d) = m | bisect(normal=(-nx, -ny, -nz), offset=-d, clear_inner=true)
+# Flat, layered outcrop slab: stratified top made of stepped, slightly tilted cuts.
+_lumps = union([icosphere(1.0, subdiv=3) | scale(1.6, 1.1, 0.55), icosphere(0.8, subdiv=3) | scale(1.2, 1.0, 0.5) | move(0.9, 0.5, 0.0), icosphere(0.7, subdiv=3) | scale(1.0, 1.0, 0.45) | move(-1.0, -0.3, -0.05)])
+_soft = _lumps | remesh(voxel_size=0.08) | decimate(ratio=0.35)
+_f1 = facet(_soft, 0.08, 0.05, 1.0, 0.38)
+_f2 = facet(_f1, 0.6, 0.05, 1.0, 0.42)
+_f3 = facet(_f2, 1.0, -0.2, 0.15, 1.75)
+_f4 = facet(_f3, -1.0, 0.3, 0.2, 1.6)
+_f5 = facet(_f4, 0.1, 1.0, 0.3, 1.2)
+_f6 = facet(_f5, -0.3, -1.0, 0.25, 1.0)
+rock_slab = facet(_f6, 0.0, 0.0, -1.0, 0.3) | remesh(voxel_size=0.04) | decimate(ratio=0.3) | smooth(angle=50) | unwrap() | mat("rock", color=(0.5, 0.5, 0.48), roughness=0.9)
