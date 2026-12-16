@@ -11,3 +11,6 @@ export/
 # Local Claude files
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Local dev-only Godot overrides (agents: off-screen, no-focus test windows)
+override.cfg
