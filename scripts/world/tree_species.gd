@@ -25,7 +25,7 @@ const OAK := {
 const ASH := {
 	"height": Vector2(11.0, 15.0), "trunk_radius": Vector2(0.3, 0.4), "trunk_taper": 0.85,
 	"trunk_lean": 0.04, "root_flare": 0.4, "root_lobes": 5, "bark_tile": 0.5,
-	"levels": 3, "children": [10, 5, 4], "branch_start": 0.38, "child_start": [0.0, 0.0, 0.2, 0.3],
+	"levels": 3, "children": [11, 5, 4], "branch_start": 0.3, "child_start": [0.0, 0.0, 0.2, 0.3],
 	"profile": "oval",
 	"down_angle": [0.0, 42.0, 45.0, 40.0], "length_ratio": [1.0, 0.42, 0.5, 0.45],
 	"radius_ratio": [1.0, 0.55, 0.55, 0.5], "up_attraction": [0.02, 0.07, 0.04, 0.03],
@@ -49,36 +49,36 @@ const BIRCH := {
 const SPRUCE := {
 	"height": Vector2(13.0, 18.0), "trunk_radius": Vector2(0.28, 0.36), "trunk_taper": 1.0,
 	"trunk_lean": 0.015, "root_flare": 0.5, "root_lobes": 5, "bark_tile": 0.5,
-	"levels": 2, "children": [64, 8], "branch_start": 0.1, "child_start": [0.0, 0.0, 0.15],
-	"profile": "conical", "whorled": true,
-	"down_angle": [0.0, 80.0, 55.0], "length_ratio": [1.0, 0.3, 0.42],
+	"levels": 2, "children": [52, 6], "branch_start": 0.12, "child_start": [0.0, 0.0, 0.15],
+	"profile": "conical", "whorled": true, "flat_leaves": true,
+	"down_angle": [0.0, 78.0, 55.0], "length_ratio": [1.0, 0.25, 0.42],
 	"radius_ratio": [1.0, 0.3, 0.5], "up_attraction": [0.03, 0.03, 0.02],
 	"gravity": [0.0, 0.14, 0.12], "wobble": [0.01, 0.05, 0.1],
-	"leaf_levels_from": 1, "leaf_density": 4.0, "leaf_size": 1.45,
+	"leaf_levels_from": 1, "leaf_density": 3.0, "leaf_size": 1.4,
 	"leaf": "conifer", "bark": "spruce",
 }
 
 const SHRUB := {
 	"height": Vector2(1.4, 2.2), "trunk_radius": Vector2(0.025, 0.04), "trunk_taper": 1.0,
-	"stems": 6, "stem_spread_degrees": 38.0, "bark_tile": 0.3,
-	"levels": 2, "children": [6, 4], "branch_start": 0.25, "child_start": [0.0, 0.0, 0.2],
+	"stems": 9, "stem_spread_degrees": 50.0, "bark_tile": 0.3,
+	"levels": 2, "children": [6, 4], "branch_start": 0.15, "child_start": [0.0, 0.0, 0.2],
 	"profile": "bush",
 	"down_angle": [0.0, 45.0, 40.0], "length_ratio": [1.0, 0.45, 0.5],
 	"radius_ratio": [1.0, 0.6, 0.6], "up_attraction": [0.15, 0.1, 0.05],
 	"gravity": [0.05, 0.1, 0.1], "wobble": [0.1, 0.15, 0.2],
-	"leaf_levels_from": 1, "leaf_density": 3.2, "leaf_size": 0.62,
+	"leaf_levels_from": 0, "leaf_density": 4.5, "leaf_size": 0.75,
 	"leaf": "shrub", "bark": "ash",
 }
 
 const HAZEL := {
 	"height": Vector2(2.2, 3.4), "trunk_radius": Vector2(0.03, 0.05), "trunk_taper": 1.0,
-	"stems": 8, "stem_spread_degrees": 28.0, "bark_tile": 0.3,
-	"levels": 2, "children": [6, 4], "branch_start": 0.35, "child_start": [0.0, 0.0, 0.2],
+	"stems": 10, "stem_spread_degrees": 40.0, "bark_tile": 0.3,
+	"levels": 2, "children": [6, 4], "branch_start": 0.2, "child_start": [0.0, 0.0, 0.2],
 	"profile": "bush",
 	"down_angle": [0.0, 40.0, 40.0], "length_ratio": [1.0, 0.38, 0.5],
 	"radius_ratio": [1.0, 0.6, 0.6], "up_attraction": [0.08, 0.06, 0.03],
 	"gravity": [0.08, 0.12, 0.12], "wobble": [0.06, 0.12, 0.18],
-	"leaf_levels_from": 1, "leaf_density": 2.6, "leaf_size": 0.8,
+	"leaf_levels_from": 0, "leaf_density": 3.6, "leaf_size": 0.9,
 	"leaf": "hazel", "bark": "oak",
 }
 

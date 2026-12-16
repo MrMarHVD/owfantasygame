@@ -315,12 +315,24 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var outward := _crown_outward(position)
 	# The card grows out of the twig: roughly along the branch, pushed outward
 	# and slightly upward, with random roll.
-	var up := (tangent * 0.55 + outward * 0.6 + Vector3.UP * 0.15 + _random_unit_vector() * 0.35).normalized()
-	var side := _perpendicular(up).rotated(up, _rng.randf() * TAU)
-	var card_normal := up.cross(side).normalized()
-	if card_normal.dot(outward) < 0.0:
-		card_normal = -card_normal
-		side = -side
+	var up: Vector3
+	var side: Vector3
+	var card_normal: Vector3
+	if _params.get("flat_leaves", false):
+		# Conifer sprays lie roughly flat along their branch, giving tiers.
+		up = (tangent + _random_unit_vector() * 0.2 + Vector3.DOWN * 0.1).normalized()
+		side = up.cross(Vector3.UP).normalized().rotated(up, _rng.randf_range(-0.35, 0.35))
+		card_normal = up.cross(side).normalized()
+		if card_normal.y < 0.0:
+			card_normal = -card_normal
+			side = -side
+	else:
+		up = (tangent * 0.55 + outward * 0.6 + Vector3.UP * 0.15 + _random_unit_vector() * 0.35).normalized()
+		side = _perpendicular(up).rotated(up, _rng.randf() * TAU)
+		card_normal = up.cross(side).normalized()
+		if card_normal.dot(outward) < 0.0:
+			card_normal = -card_normal
+			side = -side
 	var fold := size * 0.12
 	var base := position - up * size * 0.06
 	var half_width := size * 0.5

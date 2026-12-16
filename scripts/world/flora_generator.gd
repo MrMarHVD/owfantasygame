@@ -11,20 +11,20 @@ extends RefCounted
 ## stem height range, flowers per clump.
 const SPECIES := {
 	"daisy": {"petal": Color(0.95, 0.95, 0.9), "center": Color(0.95, 0.75, 0.1), "petals": 14,
-		"head_radius": 0.032, "petal_width": 0.35, "height": Vector2(0.28, 0.45), "count": 16, "cup": 0.05},
+		"head_radius": 0.032, "petal_width": 0.35, "height": Vector2(0.28, 0.45), "count": 24, "cup": 0.05},
 	"buttercup": {"petal": Color(1.0, 0.82, 0.05), "center": Color(0.85, 0.7, 0.1), "petals": 5,
-		"head_radius": 0.018, "petal_width": 0.9, "height": Vector2(0.25, 0.42), "count": 22, "cup": 0.35},
+		"head_radius": 0.024, "petal_width": 0.9, "height": Vector2(0.25, 0.42), "count": 30, "cup": 0.35},
 	"cornflower": {"petal": Color(0.22, 0.35, 0.95), "center": Color(0.25, 0.2, 0.55), "petals": 8,
-		"head_radius": 0.024, "petal_width": 0.7, "height": Vector2(0.35, 0.55), "count": 12, "cup": 0.15},
-	"poppy": {"petal": Color(0.9, 0.08, 0.04), "center": Color(0.08, 0.06, 0.05), "petals": 4,
-		"head_radius": 0.038, "petal_width": 1.3, "height": Vector2(0.4, 0.62), "count": 9, "cup": 0.4},
+		"head_radius": 0.024, "petal_width": 0.7, "height": Vector2(0.35, 0.55), "count": 18, "cup": 0.15},
+	"poppy": {"petal": Color(0.82, 0.05, 0.03), "center": Color(0.08, 0.06, 0.05), "petals": 4,
+		"head_radius": 0.038, "petal_width": 1.3, "height": Vector2(0.4, 0.62), "count": 20, "cup": 0.4},
 	"campion": {"petal": Color(0.92, 0.35, 0.62), "center": Color(0.95, 0.75, 0.85), "petals": 5,
-		"head_radius": 0.022, "petal_width": 0.9, "height": Vector2(0.3, 0.5), "count": 14, "cup": 0.1},
+		"head_radius": 0.022, "petal_width": 0.9, "height": Vector2(0.3, 0.5), "count": 20, "cup": 0.1},
 	"knapweed": {"petal": Color(0.62, 0.25, 0.7), "center": Color(0.45, 0.2, 0.45), "petals": 12,
 		"head_radius": 0.02, "petal_width": 0.5, "height": Vector2(0.45, 0.7), "count": 10, "cup": 0.5},
 }
-const STEM_COLOR := Color(0.24, 0.38, 0.12)
-const LEAF_COLOR := Color(0.2, 0.36, 0.1)
+const STEM_COLOR := Color(0.2, 0.32, 0.1)
+const LEAF_COLOR := Color(0.17, 0.3, 0.08)
 const CLUMP_RADIUS := 0.45
 
 
@@ -68,12 +68,13 @@ static func _wind_uv2(position: Vector3) -> Vector2:
 
 
 static func _add_vertex(surface: TreeGenerator.SurfaceArrays, position: Vector3, normal: Vector3, color: Color, phase: float) -> int:
-	return surface.add_vertex(position, normal, Vector3.RIGHT, Vector2(phase, 0.0), _wind_uv2(position), color)
+	# Colours above are authored in sRGB; the shader expects linear albedo.
+	return surface.add_vertex(position, normal, Vector3.RIGHT, Vector2(phase, 0.0), _wind_uv2(position), color.srgb_to_linear())
 
 
 ## Two crossed thin quads.
 static func _add_stem(surface: TreeGenerator.SurfaceArrays, base: Vector3, top: Vector3, phase: float, height: float) -> void:
-	var width := 0.006
+	var width := 0.0035
 	for side in [Vector3.RIGHT, Vector3.BACK]:
 		var offset: Vector3 = side * width
 		var normal: Vector3 = side.cross(Vector3.UP)
@@ -90,8 +91,8 @@ static func _add_leaf(surface: TreeGenerator.SurfaceArrays, rng: RandomNumberGen
 	var direction_angle := rng.randf() * TAU
 	var outward := Vector3(cos(direction_angle), 0, sin(direction_angle))
 	var side := outward.cross(Vector3.UP)
-	var length := height * rng.randf_range(0.35, 0.55)
-	var width := length * 0.12
+	var length := height * rng.randf_range(0.25, 0.4)
+	var width := length * 0.08
 	var points := [base, base + outward * length * 0.4 + Vector3.UP * length * 0.5, base + outward * length * 0.9 + Vector3.UP * length * 0.35]
 	var widths := [width * 0.5, width, 0.0]
 	var first := surface.vertices.size()
@@ -110,7 +111,7 @@ static func _add_leaf(surface: TreeGenerator.SurfaceArrays, rng: RandomNumberGen
 static func _add_head(surface: TreeGenerator.SurfaceArrays, rng: RandomNumberGenerator, species: Dictionary,
 		center: Vector3, normal: Vector3, phase: float, height: float) -> void:
 	var petal_count: int = species["petals"]
-	var head_radius: float = species["head_radius"] * rng.randf_range(0.85, 1.2)
+	var head_radius: float = species["head_radius"] * rng.randf_range(0.85, 1.2) * 1.6
 	var petal_width: float = species["petal_width"]
 	var cup: float = species["cup"]
 	var petal_color: Color = species["petal"]
