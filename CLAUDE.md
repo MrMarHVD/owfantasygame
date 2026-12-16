@@ -8,8 +8,8 @@ Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 - Godot: `godot` (4.8, `/Applications/Godot.app`). Run all commands from the project root.
 - Re-import after adding assets: `perl -e 'alarm 120; exec @ARGV' godot --headless --path . --import`
 - Script/parse check: same import command, then grep the output for `ERROR`/`SCRIPT ERROR`.
-- Screenshot for visual review (needs a window, never `--headless`; always wrap in the perl alarm since a stuck window never exits):
-  `perl -e 'alarm 90; exec @ARGV' godot --path . res://scenes/dev/capture.tscn -- --out=/tmp/shot.png --frames=180 --cam=x,h,z --look=x,h,z`
+- Screenshot for visual review (needs a window, never `--headless`; always wrap in the perl alarm since a stuck window never exits; `--position -20000,-20000` keeps the window off-screen so it does not disturb the user):
+  `perl -e 'alarm 90; exec @ARGV' godot --path . --position -20000,-20000 res://scenes/dev/capture.tscn -- --out=/tmp/shot.png --frames=180 --cam=x,h,z --look=x,h,z`
   `h` is height above ground. Omit `--cam` to use the player camera. See `scripts/dev/capture.gd`.
 - Sculta (3D modeling, our model source): `/Users/havardvd/git/clones/sculta/sculta/target/release/sculta`.
   Read `/Users/havardvd/git/clones/sculta/sculta/SKILL.md` first. Sculta is Z-up; GLB export converts to Y-up.

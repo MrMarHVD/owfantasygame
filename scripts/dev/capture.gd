@@ -2,7 +2,7 @@ extends Node
 ## Dev tool: loads a scene, waits for it to settle, saves a screenshot, quits.
 ##
 ## Usage (from project root; needs a window, so do NOT pass --headless):
-##   godot --path . res://scenes/dev/capture.tscn -- --out=/tmp/shot.png \
+##   godot --path . --position -20000,-20000 res://scenes/dev/capture.tscn -- --out=/tmp/shot.png \
 ##       [--scene=res://scenes/main.tscn] [--frames=120] \
 ##       [--cam=x,h,z] [--look=x,h,z] [--fov=70] [--hide_player]
 ##
