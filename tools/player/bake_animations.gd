@@ -355,8 +355,8 @@ func _air_pose(pose: Pose, amount: float, flail: float) -> void:
 	var rest_hips: Vector3 = _rest_global["Hips"].origin
 	pose.hips_offset = Vector3(0.0, lerpf(-0.01, 0.0, amount), 0.0)
 	pose.hips_rotation = Basis(Vector3.RIGHT, deg_to_rad(lerpf(0.0, 4.0, amount)))
-	var left_ankle := Vector3(0.10, lerpf(0.085, 0.30, amount) + 0.02 * flail, lerpf(0.03, 0.16, amount) - 0.025)
-	var right_ankle := Vector3(-0.10, lerpf(0.085, 0.20, amount) - 0.02 * flail, lerpf(-0.03, -0.12, amount) - 0.025)
+	var left_ankle := Vector3(0.10, lerpf(0.085, 0.38, amount) + 0.02 * flail, lerpf(0.03, 0.14, amount) - 0.025)
+	var right_ankle := Vector3(-0.10, lerpf(0.085, 0.27, amount) - 0.02 * flail, lerpf(-0.03, -0.14, amount) - 0.025)
 	pose.feet["Left"] = {"ankle": left_ankle, "foot": _foot_basis("Left", deg_to_rad(lerpf(0.0, 25.0, amount)), {"toe_out": 8.0}), "toe": 0.0}
 	pose.feet["Right"] = {"ankle": right_ankle, "foot": _foot_basis("Right", deg_to_rad(lerpf(0.0, 35.0, amount)), {"toe_out": 8.0}), "toe": 0.0}
 	pose.rotate("Spine", Basis(Vector3.RIGHT, deg_to_rad(lerpf(0.0, 4.0, amount))))
