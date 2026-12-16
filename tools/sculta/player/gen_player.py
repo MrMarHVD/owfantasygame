@@ -1,376 +1,399 @@
 #!/usr/bin/env python3
-"""Generates player_male.sculta, the Sculta source of the default male player.
+"""Generates the default male player from the CC0 MakeHuman base mesh.
 
-Sculta's language has no conditionals and a macro-call budget, so the organic
-cross-sections (face features, hairline, muscle shapes) are computed here and
-written out as literal loft sections. Everything else (lofting, subdivision,
-smoothing, materials, export) is done by Sculta itself:
+    python3 tools/sculta/player/gen_player.py      (run by build.sh)
 
-    python3 tools/sculta/player/gen_player.py
-    sculta eval --no-strict --scene --out assets/models/player/player_male.glb \
-        tools/sculta/player/player_male.sculta
+Steps (all deterministic, pure Python):
+1. Load base/base.obj (MakeHuman hm08, CC0) and apply morph targets that give a
+   lean, somewhat rugged adult male (see MORPHS and reference/MEASUREMENTS.md).
+2. Re-pose: straighten the elbows so the arms form a clean A-pose for rigging.
+3. Scale to 1.80 m, feet on z = 0, Sculta axes (metres, Z up, facing -Y, left = +X).
+4. Write the skin, eyes and the shapes clothing/hair are built from as OBJs into
+   build/, and player_male.sculta, which loads them, thickens/smooths clothing,
+   adds the belt, assigns materials and exports assets/models/player/player_male.glb.
+5. Write assets/models/player/player_joints.json: joint centres (Godot space) that
+   PlayerRig uses for bone placement, so the skeleton always matches the mesh.
 
-Coordinates are Sculta's: metres, Z up, the figure faces -Y, its left side is +X.
-Feet stand on z = 0. Arms are modelled in a 45 degree A-pose.
-
-Part naming: "<region>__<piece>". The region prefix (head, hair, eyes, torso,
-hands, legs, feet, chest_cloth, legs_cloth, feet_cloth) is what the Godot bake
-groups by; see scripts/player/README.md.
+Part naming in the .sculta: "<region>__<piece>". The Godot bake
+(tools/player/bake_player.gd) groups parts by region and splits the single
+continuous skin into the body equipment regions itself.
 """
+import json
 import math
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "player_male.sculta")
+sys.path.insert(0, HERE)
 
-ARM_ANGLE = 45.0            # degrees below horizontal (A-pose)
-SHOULDER = (0.180, 0.02, 1.425)
-UPPER_ARM = 0.29
-FOREARM = 0.255
+from makehuman import BaseMesh  # noqa: E402
+import meshops as mo  # noqa: E402
+import clothing  # noqa: E402
+
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+BUILD = os.path.join(HERE, "build")
+BUILD_REL = "tools/sculta/player/build"  # paths in the .sculta are relative to the project root
+SCULTA_OUT = os.path.join(HERE, "player_male.sculta")
+JOINTS_OUT = os.path.join(ROOT, "assets", "models", "player", "player_joints.json")
+
+STATURE = 1.80
+
+## MakeHuman target -> weight. Macro targets follow MakeHuman's own mixing for
+## gender 1.0, age 25, muscle 0.75, weight 0.5, height slightly above average.
+MORPHS = {
+    "macrodetails_caucasian-male-young": 1.0,
+    # Muscle 0.8 / weight 0.6: an active outdoorsman, lean but solid.
+    "macrodetails_universal-male-young-maxmuscle-averageweight": 0.4,
+    "macrodetails_universal-male-young-maxmuscle-maxweight": 0.2,
+    "macrodetails_height_male-young-averagemuscle-averageweight-maxheight": 0.1,
+    "macrodetails_height_male-young-maxmuscle-averageweight-maxheight": 0.1,
+    "macrodetails_height_male-young-maxmuscle-maxweight-maxheight": 0.05,
+    "macrodetails_proportions_male-young-averagemuscle-averageweight-idealproportions": 0.4,
+    "macrodetails_proportions_male-young-maxmuscle-averageweight-idealproportions": 0.4,
+    "macrodetails_proportions_male-young-maxmuscle-maxweight-idealproportions": 0.2,
+    # Face: broader skull, squarer jaw and chin, stronger brow and cheekbones, a slightly bigger nose.
+    "head_head-scale-horiz-incr": 0.55,
+    "head_head-square": 0.35,
+    "head_head-fat-decr": 0.3,
+    "chin_chin-width-incr": 0.3,
+    "chin_chin-bones-incr": 0.35,
+    "chin_chin-prominent-incr": 0.25,
+    "forehead_forehead-nubian-incr": 0.2,
+    "eyebrows_eyebrows-trans-forward": 0.35,
+    "eyebrows_eyebrows-trans-down": 0.2,
+    "cheek_l-cheek-bones-incr": 0.35,
+    "cheek_r-cheek-bones-incr": 0.35,
+    "cheek_l-cheek-inner-decr": 0.3,
+    "cheek_r-cheek-inner-decr": 0.3,
+    "nose_nose-hump-incr": 0.25,
+    "nose_nose-volume-incr": 0.15,
+    "nose_nose-width2-incr": 0.15,
+    # Body: thicker neck, V-shaped torso, fuller thighs and forearms (ANSUR comparison).
+    "neck_neck-scale-horiz-incr": 0.4,
+    "torso_torso-vshape-incr": 0.25,
+    "torso_torso-muscle-pectoral-incr": 0.2,
+    "torso_torso-muscle-dorsi-incr": 0.2,
+    "armslegs_l-upperleg-muscle-incr": 0.4,
+    "armslegs_r-upperleg-muscle-incr": 0.4,
+    "armslegs_l-lowerarm-muscle-incr": 0.4,
+    "armslegs_r-lowerarm-muscle-incr": 0.4,
+    "armslegs_l-lowerarm-scale-depth-incr": 0.2,
+    "armslegs_r-lowerarm-scale-depth-incr": 0.2,
+}
+
+
+# ---------------------------------------------------------------- base mesh
+def joint(mesh, positions, name):
+    return mo.centroid([positions[i] for i in mesh.group_vertex_indices("joint-" + name)])
+
+
+def build_base():
+    mesh = BaseMesh()
+    for name, weight in MORPHS.items():
+        mesh.apply_target(name, weight)
+    positions = mesh.positions_sculta()
+    joints = {g[len("joint-"):]: joint(mesh, positions, g[len("joint-"):]) for g in mesh.groups if g.startswith("joint-")}
+    positions, joints = straighten_arms(positions, joints)
+    positions, joints = relax_fingers(positions, joints)
+    positions, joints = normalise_scale(mesh, positions, joints)
+    return mesh, positions, joints
+
+
+def straighten_arms(positions, joints):
+    """Rotates each forearm (and hand) about the elbow until it continues the upper
+    arm in a straight line. Weights fade smoothly across the elbow, so the skin
+    stays continuous; only vertices closer to the arm than to the torso move."""
+    result = list(positions)
+    for side in ("l", "r"):
+        shoulder, elbow, wrist = joints[side + "-shoulder"], joints[side + "-elbow"], joints[side + "-hand"]
+        upper_dir = mo.normalize(mo.sub(elbow, shoulder))
+        fore_dir = mo.normalize(mo.sub(wrist, elbow))
+        axis = mo.normalize(mo.cross(fore_dir, upper_dir))
+        angle = math.acos(max(-1.0, min(1.0, mo.dot(fore_dir, upper_dir))))
+        bisector = mo.normalize(mo.add(upper_dir, fore_dir))
+        sign = 1.0 if side == "l" else -1.0
+        torso_top, pelvis = joints["neck"], joints["pelvis"]
+        for i, p in enumerate(result):
+            if p[0] * sign < 0.15:
+                continue
+            d_arm = min(mo.segment_distance(p, shoulder, elbow), mo.segment_distance(p, elbow, wrist),
+                        mo.segment_distance(p, wrist, mo.add(wrist, mo.mul(fore_dir, 0.2))))
+            d_body = min(mo.segment_distance(p, pelvis, torso_top),
+                         mo.segment_distance(p, joints[side + "-upper-leg"], joints[side + "-knee"]))
+            membership = mo.smoothstep(-0.01, 0.03, d_body - d_arm)
+            w = membership * mo.smoothstep(-0.035, 0.035, mo.dot(mo.sub(p, elbow), bisector))
+            if w > 0.0:
+                result[i] = mo.add(elbow, mo.rotate(mo.sub(p, elbow), axis, angle * w))
+        # Joints beyond the elbow move rigidly.
+        for name, p in joints.items():
+            if name.startswith(side + "-hand") or name.startswith(side + "-finger"):
+                joints[name] = mo.add(elbow, mo.rotate(mo.sub(p, elbow), axis, angle))
+    return result, joints
+
+
+## Relaxed-hand flexion per finger (MakeHuman finger 1 = thumb .. 5 = little finger):
+## degrees at the knuckle (MCP), middle (PIP) and end (DIP) joints.
+FINGER_CURL = {1: (0.0, 8.0, 10.0), 2: (8.0, 18.0, 10.0), 3: (12.0, 22.0, 12.0), 4: (16.0, 26.0, 14.0), 5: (20.0, 30.0, 16.0)}
+
+
+def relax_fingers(positions, joints):
+    """Curls the straight, splayed base-mesh fingers into a relaxed hand. Each finger's
+    vertices (those nearer to it than to any other finger) bend about its joints, with
+    the rotation fading in across each joint so the skin stays smooth."""
+    result = list(positions)
+    for side in ("l", "r"):
+        sign = 1.0 if side == "l" else -1.0
+        fj = lambda f, k: joints[f"{side}-finger-{f}-{k}"]
+        knuckles = mo.centroid([fj(f, 1) for f in range(2, 6)])
+        across = mo.sub(fj(2, 1), fj(5, 1))
+        along = mo.normalize(mo.sub(knuckles, joints[side + "-hand"]))
+        palm_normal = mo.normalize(mo.cross(across, along))
+        if mo.dot(mo.sub(fj(1, 4), knuckles), palm_normal) < 0:
+            palm_normal = mo.mul(palm_normal, -1.0)
+        chains = {f: [fj(f, k) for k in range(1, 5)] for f in range(1, 6)}
+        hand_vertices = [i for i, p in enumerate(result) if p[0] * sign > 0.4 and mo.length(mo.sub(p, knuckles)) < 0.14]
+
+        def chain_distance(p, chain):
+            tip_extension = mo.add(chain[3], mo.mul(mo.normalize(mo.sub(chain[3], chain[2])), 0.02))
+            points = chain + [tip_extension]
+            return min(mo.segment_distance(p, points[k], points[k + 1]) for k in range(4))
+
+        membership = {}
+        for i in hand_vertices:
+            d = {f: chain_distance(result[i], chains[f]) for f in chains}
+            for f in chains:
+                others = min(d[g] for g in chains if g != f)
+                membership[(i, f)] = mo.smoothstep(-0.002, 0.004, others - d[f])
+        for f, angles in FINGER_CURL.items():
+            for k, angle_deg in enumerate(angles):
+                if angle_deg == 0.0:
+                    continue
+                pivot = fj(f, k + 1)
+                direction = mo.normalize(mo.sub(fj(f, k + 2), pivot))
+                axis = mo.normalize(mo.cross(direction, palm_normal))
+                angle = math.radians(angle_deg)
+                half_width = 0.012 if k == 0 else 0.007
+                for i in hand_vertices:
+                    m = membership[(i, f)]
+                    if m <= 0.0:
+                        continue
+                    w = m * mo.smoothstep(-half_width, half_width, mo.dot(mo.sub(result[i], pivot), direction))
+                    if w > 0.0:
+                        result[i] = mo.add(pivot, mo.rotate(mo.sub(result[i], pivot), axis, angle * w))
+                for kk in range(k + 2, 5):
+                    name = f"{side}-finger-{f}-{kk}"
+                    joints[name] = mo.add(pivot, mo.rotate(mo.sub(joints[name], pivot), axis, angle))
+    return result, joints
+
+
+def normalise_scale(mesh, positions, joints):
+    body = mesh.group_vertex_indices("body")
+    z_min = min(positions[i][2] for i in body)
+    z_max = max(positions[i][2] for i in body)
+    scale = STATURE / (z_max - z_min)
+
+    def transform(p):
+        return (p[0] * scale, p[1] * scale, (p[2] - z_min) * scale)
+
+    return [transform(p) for p in positions], {k: transform(p) for k, p in joints.items()}
+
+
+# ---------------------------------------------------------------- outputs
+def group_mesh(mesh, positions, group):
+    faces = [[v for v, _ in f] for f in mesh.groups[group]]
+    sub_positions, sub_faces, _ = mo.submesh(positions, faces, lambda f: True)
+    return sub_positions, sub_faces
+
+
+def write_joints(joints):
+    def godot(p):
+        return [round(p[0], 5), round(p[2], 5), round(-p[1], 5)]
+
+    with open(JOINTS_OUT, "w") as out:
+        json.dump({name: godot(p) for name, p in sorted(joints.items())}, out, indent=1)
+        out.write("\n")
+
+
+def mat(name, color, roughness):
+    return f'mat("{name}", color=({color[0]:.3f}, {color[1]:.3f}, {color[2]:.3f}), roughness={roughness})'
+
 
 SKIN = (0.80, 0.60, 0.48)
-HAIR = (0.21, 0.13, 0.075)
+HAIR = (0.20, 0.13, 0.08)
 LINEN = (0.74, 0.68, 0.56)
 WOOL = (0.30, 0.27, 0.23)
 LEATHER = (0.34, 0.21, 0.12)
 BELT = (0.20, 0.12, 0.07)
 SOLE = (0.12, 0.09, 0.07)
+IRON = (0.45, 0.44, 0.42)
+EYE_RADIUS = 0.0122
+PAINT_OUT = os.path.join(ROOT, "assets", "models", "player", "player_skin_paint.txt")
 
 
-def mat(name, color, rough):
-    return f'mat("{name}", color=({color[0]:.3f}, {color[1]:.3f}, {color[2]:.3f}), roughness={rough})'
+def belt_rings(tunic_positions, z_low, z_high, count=72, gap=0.003):
+    """Rows of belt points hugging the tunic between z_low and z_high (for Sculta's sheet())."""
+    band = [p for p in tunic_positions if z_low - 0.01 < p[2] < z_high + 0.01 and abs(p[0]) < 0.25]
+    centre_y = sum(p[1] for p in band) / len(band)
+    radii = [0.0] * count
+    for p in band:
+        angle = math.atan2(p[1] - centre_y, p[0])
+        k = int(round((angle % (2 * math.pi)) / (2 * math.pi) * count)) % count
+        radii[k] = max(radii[k], math.hypot(p[0], p[1] - centre_y))
+    for _ in range(3):  # fill empty bins and smooth
+        radii = [max(radii[k], (radii[k - 1] + radii[(k + 1) % count]) / 2) for k in range(count)]
+        radii = [(radii[k - 1] + 2 * radii[k] + radii[(k + 1) % count]) / 4 for k in range(count)]
+    rows = []
+    for z, extra in [(z_low, 0.0), (z_low + 0.004, 0.002), (z_high - 0.004, 0.002), (z_high, 0.0)]:
+        row = []
+        for k in range(count):
+            angle = 2 * math.pi * k / count
+            r = radii[k] + gap + extra
+            row.append((r * math.cos(angle), centre_y + r * math.sin(angle), z))
+        rows.append(row)
+    front = min(rows[1], key=lambda q: q[1])
+    return rows, front
 
 
-def prof(rx, yf, yb, p=1.0, ox=0.0, oy=0.0, n=24, offset=None, z=0.0):
-    """Superelliptic cross-section. yf = extent toward the front (-Y), yb = toward the back.
-    offset(t, z) adds a radial displacement per point (features, hair thickness)."""
-    pts = []
-    for i in range(n):
-        t = 2 * math.pi * i / n
-        c, s = math.cos(t), math.sin(t)
-        x = rx * math.copysign(abs(c) ** p, c)
-        ry = yb if s > 0 else yf
-        y = ry * math.copysign(abs(s) ** p, s)
-        if offset is not None:
-            d = offset(t, z)
-            x += c * d
-            y += s * d
-        pts.append((ox + x, oy + y))
-    return pts
+def sculta_points(rows):
+    return "[" + ",".join("[" + ",".join(f"({x:.4f},{y:.4f},{z:.4f})" for x, y, z in row) + "]" for row in rows) + "]"
 
 
-def loft(sections):
-    body = ",\n  ".join(
-        f"({z:.4f},[" + ",".join(f"({x:.4f},{y:.4f})" for x, y in pts) + "])" for z, pts in sections)
-    return "loft([\n  " + body + "])"
+def loft_source(sections):
+    return "loft([" + ",".join(f"({z:.4f},[" + ",".join(f"({x:.4f},{y:.4f})" for x, y in ring) + "])" for z, ring in sections) + "], segs=40)"
 
 
-def lerp_table(table, keys, step):
-    """Linearly resample a (z, *params) key table to roughly `step` spacing."""
-    out = []
-    for a, b in zip(table, table[1:]):
-        count = max(1, round(abs(b[0] - a[0]) / step))
-        for j in range(count):
-            f = j / count
-            out.append((a[0] + (b[0] - a[0]) * f,
-                        {k: a[i + 1] + (b[i + 1] - a[i + 1]) * f for i, k in enumerate(keys)}))
-    out.append((table[-1][0], {k: table[-1][i + 1] for i, k in enumerate(keys)}))
-    return out
+def boot_lines(skin_positions, skin_faces, landmarks):
+    """Boots modelled in Sculta: a foot loft (heel to toe, built along Z and rotated so
+    local Z becomes -Y) unioned with a calf shaft loft, standing on an extruded sole."""
+    lines = []
+    for side in ("l", "r"):
+        foot, shaft, sole = clothing.boot_lofts(skin_positions, skin_faces, landmarks, side)
+        # Foot sections are (y, [(x, z)]); loft along local Z = -y, with local Y = z.
+        foot_local = [(-y, [(x, z) for x, z in ring]) for y, ring in reversed(foot)]
+        lines.append(f"_boot_foot_{side} = {loft_source(foot_local)} | rot(90, 0, 0)")
+        lines.append(f"_boot_shaft_{side} = {loft_source(shaft)}")
+        lines.append(f"feet_cloth__boot_{side} = _boot_foot_{side} | add(_boot_shaft_{side}) | smooth(50) | {mat('leather', LEATHER, 0.62)}")
+        outline = ",".join(f"({x:.4f},{y:.4f})" for x, y in reversed(sole))
+        lines.append(f"feet_cloth__sole_{side} = extrude2d([{outline}], 0.0, 0.013) | bevel(all, 0.003) | smooth(40) | {mat('sole', SOLE, 0.8)}")
+    return lines
 
 
-def smoothstep(a, b, v):
-    t = min(1.0, max(0.0, (v - a) / (b - a)))
-    return t * t * (3 - 2 * t)
+def eye_lines(mesh, positions, joints):
+    lines = []
+    for side in ("l", "r"):
+        helper = mesh.group_vertex_indices(f"helper-{side}-eye")
+        centre = mo.centroid([positions[i] for i in helper])
+        radius = sum(mo.length(mo.sub(positions[i], centre)) for i in helper) / len(helper)
+        gaze = mo.normalize(mo.sub(joints[side + "-eye-target"], joints[side + "-eye"]))
+        # The helper sphere is larger than a real eye (~12 mm radius): keep its front, shrink the ball.
+        front = mo.add(centre, mo.mul(gaze, radius))
+        radius = EYE_RADIUS
+        centre = mo.sub(front, mo.mul(gaze, radius + 0.0005))
+        iris = mo.add(centre, mo.mul(gaze, radius * 0.93))
+        pupil = mo.add(centre, mo.mul(gaze, radius * 1.0))
+        c = lambda p: f"({p[0]:.5f},{p[1]:.5f},{p[2]:.5f})"
+        lines += [
+            f"eyes__white_{side} = sphere({radius:.5f}, segs=32, at={c(centre)}) | smooth(180) | {mat('eye_white', (0.86, 0.84, 0.80), 0.2)}",
+            f"eyes__iris_{side} = sphere({radius * 0.52:.5f}, segs=24) | scale(1, 0.32, 1) | move{c(iris)} | smooth(180) | {mat('eye_iris', (0.25, 0.32, 0.36), 0.15)}",
+            f"eyes__pupil_{side} = sphere({radius * 0.22:.5f}, segs=16) | scale(1, 0.25, 1) | move{c(pupil)} | smooth(180) | {mat('eye_pupil', (0.02, 0.02, 0.02), 0.1)}",
+        ]
+    return lines
 
 
-def bump(t, centre, width):
-    """Periodic gaussian-like bump in angle t around `centre`."""
-    return math.exp((math.cos(t - centre) - 1) / (width * width))
+def write_skin_paint(positions, fields, landmarks):
+    """Per-vertex skin colour multipliers (r g b, 1 = plain skin) at rest positions in Godot
+    space. The bake transfers them to the subdivided skin as vertex colours: hair roots
+    and stubble under the shells, lips, flushed cheeks/nose/ears, darker eye sockets."""
+    hair_root = (0.26, 0.19, 0.15)
+    stubble = (0.42, 0.34, 0.30)
+    lip = (0.92, 0.70, 0.68)
+    flush = (1.03, 0.90, 0.86)
+    socket = (0.86, 0.78, 0.78)
+    e = landmarks.j["l-eye"]
+    with open(PAINT_OUT, "w") as out:
+        out.write("# x y z r g b -- generated by tools/sculta/player/gen_player.py\n")
+        for p in positions:
+            colour = (1.0, 1.0, 1.0)
+            if p[2] > 1.5:
+                grain = mo.fbm(mo.mul(p, 220), 2, 51)
+                hair_amount = mo.smoothstep(-0.016, 0.008, fields.hair(p) + 0.008 * (grain - 0.5))
+                beard_amount = mo.smoothstep(-0.02, 0.008, fields.beard(p) + 0.01 * (grain - 0.5))
+                brow_amount = mo.smoothstep(-0.5, 0.4, fields.brow(p) + 0.4 * (grain - 0.5))
+                lip_amount = mo.smoothstep(0.0, 0.35, fields.lips(p))
+                x = abs(p[0])
+                cheek = math.exp(-(((x - 0.045) / 0.02) ** 2 + ((p[2] - (e[2] - 0.035)) / 0.02) ** 2))
+                nose = math.exp(-((x / 0.012) ** 2 + ((p[2] - (e[2] - 0.05)) / 0.015) ** 2)) * mo.smoothstep(e[1] + 0.01, e[1] - 0.03, p[1])
+                ear = math.exp(-(((x - landmarks.ear[0]) / 0.015) ** 2 + ((p[2] - landmarks.ear[2]) / 0.03) ** 2))
+                eye_socket = math.exp(-(((x - abs(e[0])) / 0.02) ** 2 + ((p[2] - e[2] + 0.002) / 0.013) ** 2)) * (1 - brow_amount)
+                colour = mix_colour(colour, flush, min(1.0, 0.7 * cheek + 0.6 * nose + 0.7 * ear))
+                colour = mix_colour(colour, socket, 0.6 * eye_socket)
+                colour = mix_colour(colour, lip, lip_amount)
+                # Inside the lips (the closed mouth's slit) is dark.
+                m = landmarks.mouth
+                inner = mo.smoothstep(0.002, 0.006, p[1] - m[1]) * mo.smoothstep(0.0, 0.3, fields.lips(p) + 0.3)
+                colour = mix_colour(colour, (0.25, 0.12, 0.12), inner)
+                colour = mix_colour(colour, stubble, beard_amount)
+                colour = mix_colour(colour, hair_root, max(hair_amount, 0.9 * brow_amount))
+            out.write("%.4f %.4f %.4f %.3f %.3f %.3f\n" % (p[0], p[2], -p[1], colour[0], colour[1], colour[2]))
 
 
-FRONT = -math.pi / 2
+def mix_colour(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
-def away_from_front(t):
-    return abs(math.atan2(math.sin(t - FRONT), math.cos(t - FRONT)))
+def main():
+    os.makedirs(BUILD, exist_ok=True)
+    mesh, positions, joints = build_base()
+    body_positions, body_faces = group_mesh(mesh, positions, "body")
+    body_normals = mo.vertex_normals(body_positions, body_faces)
+    skin = (body_positions, body_faces, body_normals)
+    landmarks = clothing.Landmarks(joints, body_positions)
+    write_joints(joints)
 
+    pieces = {}  # part name -> (positions, faces)
+    pieces["skin__body"] = (body_positions, body_faces)
+    tunic = clothing.tunic_body(skin, landmarks)
+    pieces["chest_cloth__tunic"] = tunic
+    pieces["chest_cloth__skirt"] = clothing.tunic_skirt(group_mesh(mesh, positions, "helper-skirt"), landmarks)
+    pieces["legs_cloth__trousers"] = clothing.trousers(skin, landmarks)
+    pieces["legs__underwear"] = clothing.underwear(skin, landmarks)
+    fields = clothing.FaceFields(landmarks)
+    pieces["hair__cap"] = clothing.hair(skin, fields)
+    pieces["head__beard"] = clothing.beard(skin, fields)
+    pieces["head__brows"] = clothing.brows(skin, fields)
+    write_skin_paint(body_positions, fields, landmarks)
 
-# ---------------------------------------------------------------- head
-HEAD_KEYS = ["rx", "yf", "yb", "p", "nose", "nw", "eye", "cheek", "lip", "chin", "jaw", "oy"]
-HEAD = [  # z, rx, yf, yb, p, nose, nose_width, eye, cheek, lip, chin, jaw, oy
-    (1.470, .063, .055, .060, 1.0, 0, .15, 0, 0, 0, 0, 0, .015),
-    (1.555, .060, .054, .060, 1.0, 0, .15, 0, 0, 0, 0, 0, .012),
-    (1.570, .054, .078, .064, .9, 0, .15, 0, 0, 0, .008, .004, 0),
-    (1.584, .064, .088, .071, .8, 0, .15, 0, 0, 0, .016, .007, 0),
-    (1.598, .068, .089, .078, .75, 0, .15, 0, 0, 0, .008, .004, 0),
-    (1.610, .069, .090, .083, .75, 0, .15, 0, 0, .012, 0, 0, 0),
-    (1.617, .070, .091, .086, .75, 0, .15, 0, 0, .005, 0, 0, 0),
-    (1.624, .071, .091, .089, .75, 0, .15, 0, 0, .012, 0, 0, 0),
-    (1.636, .072, .090, .093, .75, .016, .20, 0, 0, 0, 0, 0, 0),
-    (1.645, .073, .090, .096, .75, .036, .17, 0, .002, 0, 0, 0, 0),
-    (1.655, .075, .090, .099, .75, .040, .14, 0, .006, 0, 0, 0, 0),
-    (1.668, .076, .090, .102, .78, .030, .11, 0, .008, 0, 0, 0, 0),
-    (1.680, .077, .089, .104, .8, .022, .10, .010, .004, 0, 0, 0, 0),
-    (1.690, .078, .089, .106, .8, .017, .10, .016, 0, 0, 0, 0, 0),
-    (1.700, .078, .090, .107, .8, .012, .10, .012, 0, 0, 0, 0, 0),
-    (1.712, .079, .094, .108, .85, .004, .10, -.004, 0, 0, 0, 0, 0),
-    (1.726, .079, .093, .108, .85, 0, .10, 0, 0, 0, 0, 0, 0),
-    (1.745, .078, .088, .106, .85, 0, .10, 0, 0, 0, 0, 0, 0),
-    (1.772, .071, .076, .097, .9, 0, .10, 0, 0, 0, 0, 0, 0),
-    (1.792, .055, .056, .075, 1.0, 0, .10, 0, 0, 0, 0, 0, 0),
-    (1.804, .025, .025, .035, 1.0, 0, .10, 0, 0, 0, 0, 0, 0),
-]
-
-
-def face_offset(P):
-    def offset(t, _z):
-        f = FRONT
-        return (P["nose"] * bump(t, f, P["nw"])
-                - P["eye"] * (bump(t, f - .40, .17) + bump(t, f + .40, .17))
-                + P["cheek"] * (bump(t, f - .8, .25) + bump(t, f + .8, .25))
-                + P["lip"] * bump(t, f, .32)
-                + P["chin"] * bump(t, f, .3)
-                + P["jaw"] * (bump(t, f - 1.2, .3) + bump(t, f + 1.2, .3)))
-    return offset
-
-
-def hair_offset(t, z):
-    phi = away_from_front(t)
-    line = 1.760 - 0.150 * (1 - math.cos(phi)) / 2 - 0.014 * bump(t, FRONT - .78, .2) - 0.014 * bump(t, FRONT + .78, .2)
-    cover = smoothstep(line - 0.003, line + 0.008, z)
-    thick = 0.006 + 0.004 * smoothstep(1.70, 1.79, z)
-    return -0.004 + cover * (thick + 0.004)
-
-
-def beard_offset(t, z):
-    phi = away_from_front(t)
-    top = 1.643 + 0.050 * smoothstep(0.45, 1.28, phi)
-    back = 0.95 + 0.38 * smoothstep(1.552, 1.60, z)
-    cover = smoothstep(back + 0.06, back - 0.04, phi) * smoothstep(top + 0.003, top - 0.004, z) * smoothstep(1.546, 1.558, z)
-    mouth = smoothstep(0.50, 0.38, phi) * smoothstep(1.601, 1.607, z) * smoothstep(1.632, 1.626, z)
-    return -0.004 + cover * (1 - mouth) * 0.0115
-
-
-def head_loft(levels, extra=None, n=40):
-    sections = []
-    for z, P in levels:
-        feature = face_offset(P)
-        if extra is None:
-            offset = feature
-        else:
-            offset = (lambda feature_fn: (lambda t, zz: feature_fn(t, zz) + extra(t, zz)))(feature)
-        sections.append((z, prof(P["rx"], P["yf"], P["yb"], P["p"], oy=P["oy"], n=n, offset=offset, z=z)))
-    return loft(sections)
-
-
-def head_parts():
-    levels = lerp_table(HEAD, HEAD_KEYS, 0.006)
-    hair_levels = [lv for lv in levels if lv[0] > 1.58]
-    beard_levels = [lv for lv in levels if 1.52 < lv[0] < 1.72]
-    s_skin = mat("skin", SKIN, 0.55)
-    s_hair = mat("hair", HAIR, 0.85)
-    return [
-        f"head__skin = {head_loft(levels)} | subsurf(1) | smooth(80) | {s_skin}",
-        f"head__ears = [sphere(0.03, segs=20) | scale(0.28, 0.62, 1.0) | rot(0, 0, s*-12) | move(s*0.079, 0.012, 1.672) for s in [-1, 1]] | smooth(70) | {s_skin}",
-        f"head__lids = [sphere(0.0136, segs=24) | cut(box(0.04, 0.04, 0.04), at=(0, 0, -0.0165)) | rot(-8, 0, 0) | move(s*0.034, -0.070, 1.690) for s in [-1, 1]]"
-        f" + [sphere(0.0134, segs=24) | cut(box(0.04, 0.04, 0.04), at=(0, 0, 0.0255)) | rot(10, 0, 0) | move(s*0.034, -0.070, 1.690) for s in [-1, 1]] | smooth(70) | {s_skin}",
-        f"eyes__white = [sphere(0.0125, segs=20, at=(s*0.034, -0.070, 1.690)) for s in [-1, 1]] | smooth(70) | {mat('eye_white', (0.85, 0.83, 0.78), 0.2)}",
-        f"eyes__iris = [sphere(0.0062, segs=16) | scale(1, 0.5, 1) | move(s*0.034, -0.0815, 1.690) for s in [-1, 1]] | smooth(70) | {mat('eye_iris', (0.16, 0.20, 0.24), 0.15)}",
-        f"hair__cap = {head_loft(hair_levels, hair_offset)} | subsurf(1) | smooth(80) | {s_hair}",
-        f"head__beard = {head_loft(beard_levels, beard_offset)} | subsurf(1) | smooth(80) | {s_hair}",
-        f"head__brows = [tube([(s*0.014, -0.090, 1.711), (s*0.034, -0.093, 1.716), (s*0.056, -0.080, 1.712)], r=0.0045) for s in [-1, 1]] | smooth(70) | {s_hair}",
+    materials = {
+        "skin__body": mat("skin", SKIN, 0.55),
+        "chest_cloth__tunic": mat("linen", LINEN, 0.92),
+        "chest_cloth__skirt": mat("linen", LINEN, 0.92),
+        "legs_cloth__trousers": mat("wool", WOOL, 0.95),
+        "legs__underwear": mat("underwear", (0.62, 0.57, 0.48), 0.9),
+        "hair__cap": mat("hair", HAIR, 0.85),
+        "head__beard": mat("hair", HAIR, 0.85),
+        "head__brows": mat("hair", HAIR, 0.85),
+    }
+    lines = [
+        "# GENERATED by gen_player.py -- edit the generator, not this file.",
+        "# Default male player built on the CC0 MakeHuman base mesh (see base/SOURCES.md).",
+        "# Metres, Z up, facing -Y, feet on z=0, A-pose. OBJs come from build/ (gen_player.py).",
     ]
+    for name, (piece_positions, piece_faces) in pieces.items():
+        piece_positions, piece_faces, _ = mo.submesh(piece_positions, piece_faces, lambda f: True)
+        mo.write_obj(os.path.join(BUILD, name + ".obj"), piece_positions, piece_faces)
+        refine = ""
+        lines.append(f'{name} = load("{BUILD_REL}/{name}.obj"){refine} | smooth(180) | {materials[name]}')
+    lines += eye_lines(mesh, positions, joints)
 
-
-# ---------------------------------------------------------------- torso
-TORSO = [  # z, rx, yf, yb, p, oy
-    (0.850, .090, .050, .060, 1.0, .015),
-    (0.880, .140, .072, .095, .95, .012),
-    (0.930, .160, .084, .112, .95, .010),
-    (1.000, .158, .090, .100, .95, .010),
-    (1.060, .150, .098, .084, .95, .010),
-    (1.120, .150, .104, .084, .95, .010),
-    (1.200, .160, .114, .090, .9, .010),
-    (1.280, .170, .118, .096, .9, .012),
-    (1.350, .180, .112, .100, .9, .015),
-    (1.390, .184, .104, .096, .9, .018),
-    (1.425, .180, .090, .090, .9, .020),
-    (1.450, .165, .076, .082, .95, .020),
-    (1.472, .125, .062, .068, 1.0, .018),
-    (1.492, .080, .050, .056, 1.0, .016),
-    (1.510, .064, .048, .054, 1.0, .015),
-]
-TORSO_KEYS = ["rx", "yf", "yb", "p", "oy"]
-
-
-HANG_PROFILE = {"rx": .168, "yf": .090, "yb": .114, "p": .95, "oy": .010}
-
-
-def torso_loft(grow=0.0, z_min=-1.0, z_max=9.0, hem_flare=0.0, hang_below=None, n=32):
-    sections = []
-    for z, P in lerp_table(TORSO, TORSO_KEYS, 0.03):
-        if z < z_min - 1e-6 or z > z_max + 1e-6:
-            continue
-        g = grow + hem_flare * smoothstep(z_min + 0.08, z_min, z)
-        if hang_below is not None and z < hang_below:
-            P = HANG_PROFILE  # a hem hangs straight down instead of following the crotch
-        sections.append((z, prof(P["rx"] + g, P["yf"] + g, P["yb"] + g, P["p"], oy=P["oy"], n=n)))
-    return loft(sections)
-
-
-# ---------------------------------------------------------------- arms (local: shoulder at origin, arm along -Z)
-ARM = [  # local z, rx (side-to-side), yf, yb
-    (0.026, .032, .034, .038),
-    (0.014, .045, .046, .050),
-    (0.000, .053, .052, .056),
-    (-0.060, .054, .052, .053),
-    (-0.150, .046, .050, .046),
-    (-0.240, .040, .044, .041),
-    (-0.290, .037, .040, .040),
-    (-0.335, .042, .042, .038),
-    (-0.420, .035, .034, .030),
-    (-0.505, .028, .026, .022),
-    (-0.545, .026, .024, .020),
-]
-
-
-def arm_loft(grow=0.0, z_min=-1.0, z_max=1.0, cuff=0.0, n=20):
-    sections = []
-    for z, rx, yf, yb in ARM:
-        if z < z_min - 1e-6 or z > z_max + 1e-6:
-            continue
-        g = grow + cuff * smoothstep(-0.44, -0.53, z)
-        sections.append((z, prof(rx + g, yf + g, yb + g, 1.0, n=n)))
-    if sections[0][0] > sections[-1][0]:
-        sections.reverse()
-    return loft(sections)
-
-
-def arm_place(side):
-    sx, sy, sz = SHOULDER
-    return f"rot(0, {-side * ARM_ANGLE:.1f}, 0) | move({side * sx:.4f}, {sy:.4f}, {sz:.4f})"
-
-
-def hand_local(side):
-    """Hand along local -Z from the wrist at the origin; palm faces local -X*side."""
-    wrist = -(UPPER_ARM + FOREARM)
-    palm = [  # z, half width across the palm (y), half thickness (x)
-        (0.012, .022, .019), (-0.020, .036, .018), (-0.060, .042, .016), (-0.095, .041, .014), (-0.108, .036, .012)]
-    sections = [(wrist + z, prof(th, w, w, 0.8, ox=-side * 0.002, n=20)) for z, w, th in palm]
-    sections.reverse()
-    palm_src = loft(sections)
-    fingers = []
-    for y, length, r in [(-0.026, 0.074, 0.0098), (-0.009, 0.080, 0.0102), (0.009, 0.076, 0.0098), (0.025, 0.062, 0.0090)]:
-        z0 = wrist - 0.096
-        p0 = (0.0, y, z0 + 0.01)
-        p1 = (-side * 0.006, y * 1.02, z0 - length * 0.45)
-        p2 = (-side * 0.018, y * 1.04, z0 - length * 0.82)
-        p3 = (-side * 0.030, y * 1.04, z0 - length * 1.0)
-        pts = ",".join(f"({a:.4f},{b:.4f},{c:.4f})" for a, b, c in [p0, p1, p2, p3])
-        fingers.append(f"tube([{pts}], r={r})")
-        fingers.append(f"sphere({r * 0.98:.4f}, segs=12, at=({p3[0]:.4f},{p3[1]:.4f},{p3[2]:.4f}))")
-    thumb = [(-side * 0.006, -0.026, wrist - 0.020), (-side * 0.020, -0.046, wrist - 0.050),
-             (-side * 0.028, -0.054, wrist - 0.074), (-side * 0.034, -0.054, wrist - 0.092)]
-    fingers.append("tube([" + ",".join(f"({a:.4f},{b:.4f},{c:.4f})" for a, b, c in thumb) + "], r=0.0105)")
-    fingers.append(f"sphere(0.0103, segs=12, at=({thumb[-1][0]:.4f},{thumb[-1][1]:.4f},{thumb[-1][2]:.4f}))")
-    fingers.append(f"sphere(0.018, segs=16) | scale(0.75, 0.9, 1.5) | move({-side * 0.008:.4f}, -0.030, {wrist - 0.042:.4f})")
-    return palm_src, fingers
-
-
-# ---------------------------------------------------------------- legs (along Z, hip at the top)
-LEG = [  # z, rx, yf, yb, ox (outward), oy
-    (1.000, .078, .078, .090, .080, .010),
-    (0.920, .081, .080, .088, .086, .008),
-    (0.820, .076, .078, .074, .093, .004),
-    (0.680, .064, .066, .060, .097, .000),
-    (0.560, .054, .058, .052, .099, -.004),
-    (0.505, .051, .054, .050, .100, -.006),
-    (0.450, .048, .048, .056, .101, -.002),
-    (0.380, .050, .044, .066, .102, .004),
-    (0.290, .042, .040, .052, .103, .010),
-    (0.190, .034, .034, .036, .104, .016),
-    (0.110, .031, .032, .030, .105, .022),
-    (0.070, .030, .034, .030, .105, .024),
-]
-
-
-def leg_loft(side, grow=0.0, z_min=-1.0, z_max=9.0, taper_below=None, n=24):
-    sections = []
-    for z, rx, yf, yb, ox, oy in LEG:
-        if z < z_min - 1e-6 or z > z_max + 1e-6:
-            continue
-        g = grow
-        if taper_below is not None:
-            g = grow * (0.35 + 0.65 * smoothstep(taper_below - 0.12, taper_below + 0.1, z))
-        sections.append((z, prof(rx + g, yf + g, yb + g, 1.0, ox=side * ox, oy=oy, n=n)))
-    sections.reverse()
-    return loft(sections)
-
-
-# ---------------------------------------------------------------- feet (local u from heel along +Z, height along +Y)
-FOOT = [  # u, half width, bottom, top, x offset (outward)
-    (0.000, .022, .030, .055, .000),
-    (0.012, .032, .016, .075, .000),
-    (0.045, .036, .014, .100, .000),
-    (0.090, .039, .014, .090, .002),
-    (0.140, .044, .014, .066, .005),
-    (0.185, .048, .014, .046, .006),
-    (0.225, .046, .014, .036, .006),
-    (0.255, .037, .016, .030, .004),
-    (0.270, .022, .020, .028, .002),
-]
-HEEL_Y = 0.075
-FOOT_X = 0.105
-
-
-def foot_loft(side, grow=0.0, sole=0.0, top_grow=None, top_abs=None, n=20):
-    top_grow = grow if top_grow is None else top_grow
-    sections = []
-    for u, w, bottom, top, ox in FOOT:
-        uu = u * (1.0 + grow * 1.2) - grow * 0.9
-        lo = bottom - sole
-        hi = top + top_grow if top_abs is None else top_abs
-        half = (hi - lo) / 2
-        sections.append((uu, prof(w + grow, half, half, 0.75, ox=side * ox, oy=lo + half, n=n)))
-    return loft(sections) + f" | rot(90, 0, 0) | move({side * FOOT_X:.4f}, {HEEL_Y:.4f}, 0)"
-
-
-# ---------------------------------------------------------------- assembly
-def build():
-    s_skin = mat("skin", SKIN, 0.55)
-    lines = ["# GENERATED by gen_player.py -- edit the generator, not this file.",
-             "# Default male player. Metres, Z up, facing -Y, feet on z=0, 45 degree A-pose."]
-    lines += head_parts()
-
-    # Bare body (shown when the matching equipment slot is empty).
-    lines.append(f"torso__body = {torso_loft(z_max=1.50)} | subsurf(1) | smooth(80) | {s_skin}")
-    for side, tag in [(1, "l"), (-1, "r")]:
-        lines.append(f"torso__arm_{tag} = {arm_loft()} | subsurf(1) | smooth(80) | {arm_place(side)} | {s_skin}")
-        palm, fingers = hand_local(side)
-        lines.append(f"hands__palm_{tag} = {palm} | subsurf(1) | smooth(80) | {arm_place(side)} | {s_skin}")
-        lines.append(f"hands__fingers_{tag} = [{', '.join(fingers)}] | smooth(80) | {arm_place(side)} | {s_skin}")
-        lines.append(f"legs__leg_{tag} = {leg_loft(side)} | subsurf(1) | smooth(80) | {s_skin}")
-        lines.append(f"feet__foot_{tag} = {foot_loft(side)} | subsurf(1) | smooth(80) | {s_skin}")
-    lines.append(f"legs__underwear = {torso_loft(grow=0.006, z_min=0.86, z_max=1.03)} | subsurf(1) | smooth(80) | {mat('underwear', (0.62, 0.57, 0.48), 0.9)}")
-
-    # Default clothing: chest = linen shirt, legs = wool trousers + belt, feet = leather boots.
-    s_linen = mat("linen", LINEN, 0.92)
-    s_wool = mat("wool", WOOL, 0.95)
-    s_leather = mat("leather", LEATHER, 0.62)
-    lines.append(f"chest_cloth__shirt = {torso_loft(grow=0.020, z_min=0.89, z_max=1.51, hem_flare=0.016, hang_below=0.97)} | subsurf(1) | smooth(80) | {s_linen}")
-    for side, tag in [(1, "l"), (-1, "r")]:
-        lines.append(f"chest_cloth__sleeve_{tag} = {arm_loft(grow=0.011, z_min=-0.53, z_max=0.05, cuff=-0.002)} | subsurf(1) | smooth(80) | {arm_place(side)} | {s_linen}")
-        lines.append(f"legs_cloth__trouser_{tag} = {leg_loft(side, grow=0.016, z_min=0.25, z_max=1.0, taper_below=0.36)} | subsurf(1) | smooth(80) | {s_wool}")
-        lines.append(f"feet_cloth__boot_{tag} = {foot_loft(side, grow=0.010, sole=0.008, top_grow=0.012)} | subsurf(1) | smooth(80) | {s_leather}")
-        lines.append(f"feet_cloth__shaft_{tag} = {leg_loft(side, grow=0.014, z_min=0.07, z_max=0.40)} | subsurf(1) | smooth(80) | {s_leather}")
-        lines.append(f"feet_cloth__sole_{tag} = {foot_loft(side, grow=0.013, sole=0.014, top_abs=0.024)} | smooth(80) | {mat('sole', SOLE, 0.8)}")
-    lines.append(f"legs_cloth__waist = {torso_loft(grow=0.012, z_min=0.85, z_max=1.02)} | subsurf(1) | smooth(80) | {s_wool}")
-    lines.append(f"legs_cloth__belt = {torso_loft(grow=0.027, z_min=0.985, z_max=1.035, n=40)} | smooth(80) | {mat('belt', BELT, 0.55)}")
-    lines.append(f"legs_cloth__buckle = box(0.042, 0.010, 0.036, at=(0, -0.124, 1.01)) | cut(box(0.028, 0.05, 0.022, at=(0, -0.124, 1.01))) | {mat('iron', (0.45, 0.44, 0.42), 0.4)}")
-    return "\n".join(lines) + "\n"
+    lines += boot_lines(body_positions, body_faces, landmarks)
+    rows, front = belt_rings(tunic[0], 0.982, 1.027)
+    lines.append(f"legs_cloth__belt = sheet({sculta_points(rows)}, t=0.004, closed=true) | smooth(60) | {mat('belt', BELT, 0.55)}")
+    bx, by, bz = front[0], front[1] - 0.003, (rows[0][0][2] + rows[-1][0][2]) / 2
+    lines.append(f"legs_cloth__buckle = box(0.046, 0.007, 0.052, at=({bx:.4f},{by:.4f},{bz:.4f})) | cut(box(0.032, 0.05, 0.036, at=({bx:.4f},{by:.4f},{bz:.4f}))) | bevel(all, 0.0015) | {mat('iron', IRON, 0.4)}")
+    with open(SCULTA_OUT, "w") as out:
+        out.write("\n".join(lines) + "\n")
+    print("wrote", SCULTA_OUT)
 
 
 if __name__ == "__main__":
-    with open(OUT, "w") as f:
-        f.write(build())
-    print("wrote", OUT)
+    main()
