@@ -1,6 +1,58 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/player/player_model.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/player/player_animator.gd" id="3"]
+
+[sub_resource type="CapsuleShape3D" id="capsule"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="SphereShape3D" id="ceiling_sphere"]
+radius = 0.28
+
+[sub_resource type="SphereShape3D" id="camera_probe"]
+radius = 0.2
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
+collision_layer = 4
+collision_mask = 3
+floor_max_angle = 0.8726646
+floor_snap_length = 0.4
 script = ExtResource("1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("capsule")
+
+[node name="CeilingCheck" type="ShapeCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+shape = SubResource("ceiling_sphere")
+target_position = Vector3(0, 0.55, 0)
+collision_mask = 3
+enabled = false
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Model"]
+
+[node name="AnimationTree" type="AnimationTree" parent="Model"]
+script = ExtResource("3")
+
+[node name="CameraRig" type="Node3D" parent="."]
+
+[node name="Pitch" type="Node3D" parent="CameraRig"]
+
+[node name="Shoulder" type="Node3D" parent="CameraRig/Pitch"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/Pitch/Shoulder"]
+shape = SubResource("camera_probe")
+spring_length = 3.4
+collision_mask = 3
+margin = 0.05
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/Pitch/Shoulder/SpringArm3D"]
+fov = 65.0
+near = 0.08
+far = 2000.0

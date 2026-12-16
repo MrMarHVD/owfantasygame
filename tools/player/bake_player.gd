@@ -116,6 +116,7 @@ func _bake() -> int:
 
 	var model_root := Node3D.new()
 	model_root.name = "PlayerModel"
+	model_root.set_script(load("res://scripts/player/player_appearance.gd"))
 	var skeleton := PlayerRig.build_skeleton()
 	model_root.add_child(skeleton)
 	skeleton.owner = model_root
