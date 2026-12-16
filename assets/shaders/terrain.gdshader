@@ -25,12 +25,12 @@ uniform float grass_scale = 0.3;
 uniform float dirt_scale = 0.25;
 uniform float rock_scale = 0.12;
 
-uniform vec3 grass_tint_lush : source_color = vec3(0.78, 0.95, 0.42);
-uniform vec3 grass_tint_dry : source_color = vec3(1.05, 0.95, 0.55);
-uniform vec3 dirt_tint : source_color = vec3(0.95, 0.88, 0.8);
+uniform vec3 grass_tint_lush : source_color = vec3(0.55, 0.85, 0.3);
+uniform vec3 grass_tint_dry : source_color = vec3(0.8, 0.85, 0.45);
+uniform vec3 dirt_tint : source_color = vec3(0.78, 0.74, 0.64);
 uniform vec3 rock_tint : source_color = vec3(0.85, 0.85, 0.82);
 // Average colour of the grass blades; distant grassy ground fades to it.
-uniform vec3 grass_field_color : source_color = vec3(0.24, 0.33, 0.1);
+uniform vec3 grass_field_color : source_color = vec3(0.16, 0.25, 0.07);
 uniform float grass_field_start = 20.0;
 uniform float grass_field_end = 110.0;
 uniform float grass_field_strength = 0.75;
@@ -111,7 +111,7 @@ void fragment() {
 	// --- Dirt ---
 	vec3 dirt_tangent;
 	vec4 dirt = sample_top_layer(dirt_albedo, dirt_normal, dirt_roughness, world_xz, dirt_scale, tiling_blend, dirt_tangent);
-	dirt.rgb *= dirt_tint * mix(0.9, 1.1, macro_medium);
+	dirt.rgb = mix(dirt.rgb, vec3(luminance(dirt.rgb)), 0.3) * dirt_tint * mix(0.9, 1.1, macro_medium);
 
 	float dirt_mask = v_cover.g;
 	dirt_mask += smoothstep(erosion_slope_start, erosion_slope_end, slope) * 0.6;
