@@ -7,11 +7,12 @@
 resource_name = "iron"
 render_priority = 0
 shader = ExtResource("1_entme")
-shader_parameter/albedo = Color(0.45, 0.44, 0.42, 1)
+shader_parameter/albedo = Color(0.42, 0.41, 0.39, 1)
 shader_parameter/roughness = 0.4
 shader_parameter/specular = 0.8
 shader_parameter/sss_strength = null
 shader_parameter/rim_strength = null
+shader_parameter/use_vertex_color = null
 shader_parameter/detail_noise = ExtResource("2_pm5rl")
 shader_parameter/variation_scale = null
 shader_parameter/variation_strength = 0.2

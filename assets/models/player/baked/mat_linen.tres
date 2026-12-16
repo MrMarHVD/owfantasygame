@@ -1,23 +1,24 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://assets/shaders/character.gdshader" id="1_gat7g"]
+[ext_resource type="Shader" path="res://assets/shaders/character_cloth.gdshader" id="1_gat7g"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2_0mhjf"]
 
 [resource]
 resource_name = "linen"
 render_priority = 0
 shader = ExtResource("1_gat7g")
-shader_parameter/albedo = Color(0.6, 0.54, 0.43, 1)
+shader_parameter/albedo = Color(0.62, 0.56, 0.45, 1)
 shader_parameter/roughness = 0.93
 shader_parameter/specular = 0.3
-shader_parameter/sss_strength = null
+shader_parameter/sss_strength = 0.15
 shader_parameter/rim_strength = null
+shader_parameter/use_vertex_color = null
 shader_parameter/detail_noise = ExtResource("2_0mhjf")
 shader_parameter/variation_scale = 5.0
-shader_parameter/variation_strength = 0.06
+shader_parameter/variation_strength = 0.08
 shader_parameter/grain_scale = 25.0
 shader_parameter/grain_bump = 0.6
 shader_parameter/weave_frequency = 450.0
 shader_parameter/weave_bump = 0.6
 shader_parameter/strand_bump = null
-shader_parameter/ao_strength = 0.2
+shader_parameter/ao_strength = 0.25

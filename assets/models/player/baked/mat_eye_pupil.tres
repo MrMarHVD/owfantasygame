@@ -1,0 +1,24 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/character.gdshader" id="1_ir806"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2_wo3f1"]
+
+[resource]
+resource_name = "eye_pupil"
+render_priority = 0
+shader = ExtResource("1_ir806")
+shader_parameter/albedo = Color(0.02, 0.02, 0.02, 1)
+shader_parameter/roughness = 0.05
+shader_parameter/specular = 0.8
+shader_parameter/sss_strength = null
+shader_parameter/rim_strength = null
+shader_parameter/use_vertex_color = null
+shader_parameter/detail_noise = ExtResource("2_wo3f1")
+shader_parameter/variation_scale = null
+shader_parameter/variation_strength = 0.0
+shader_parameter/grain_scale = null
+shader_parameter/grain_bump = 0.0
+shader_parameter/weave_frequency = null
+shader_parameter/weave_bump = null
+shader_parameter/strand_bump = null
+shader_parameter/ao_strength = null
