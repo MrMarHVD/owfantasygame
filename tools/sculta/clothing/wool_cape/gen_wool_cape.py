@@ -199,7 +199,7 @@ def rig_cape(piece, draped, garment, body):
         edge = k in (0, CHAINS - 1)
         garment.chains.append({
             "root": names[0], "end": names[-1], "end_length": mo.length(mo.sub(joints[-1], joints[-2])) * 0.3,
-            "radius": 0.03, "stiffness": 0.5 if not edge else 0.42, "drag": 0.22, "gravity": 1.6,
+            "radius": 0.04, "stiffness": 0.5 if not edge else 0.42, "drag": 0.22, "gravity": 1.6,
             "wind_factor": 1.4 if edge else 1.0,
             "colliders": ["upper_back", "lower_back", "hips", "skirt", "thigh_l", "thigh_r", "shin_l", "shin_r", "arm_l", "arm_r"],
         })
@@ -255,7 +255,7 @@ def cape_colliders(body):
         gl.capsule("hips", "Hips", (-0.09, 0.0, 0.94), (0.09, 0.0, 0.94), 0.17),
         # Envelope of the tunic's skirt tabs, which hang stiffly from the hips (measured from the
         # tunic proxy: back at y 0.17, sides at x 0.27 around z 0.76).
-        gl.capsule("skirt", "Hips", (-0.10, 0.0, 0.76), (0.10, 0.0, 0.76), 0.19),
+        gl.capsule("skirt", "Hips", (-0.10, 0.0, 0.76), (0.10, 0.0, 0.76), 0.2),
     ]
 
 
