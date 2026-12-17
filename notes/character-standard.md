@@ -19,3 +19,9 @@ v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, dra
 - Simple sphere eyes, no lashes/wet layer; slight squint from base lids.
 - No finger bones; tunic skirt doesn't follow legs (thighs clip through) — needs skirt bones or cloth sim.
 - Animations still procedural; mocap pass planned.
+
+## Requested 2026-12-17 (in progress)
+
+- Finer character detail: proper hair (Skyrim/Valheim-style hair cards), detailed skin, realistic default facial expression.
+- First garment: detailed leather tunic with a cape that flows in the wind. It is the quality template for all future clothing, built on a reusable clothing pipeline.
+- Agents must meet a high standard before delivering, with self-review against references.
