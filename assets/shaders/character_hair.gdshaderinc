@@ -23,7 +23,7 @@ uniform float primary_strength = 0.08;
 uniform float secondary_strength = 0.18;
 // Fades strands in over the first part of the card so card roots never show as a line.
 uniform float root_fade : hint_range(0.0, 0.5) = 0.12;
-uniform float roughness : hint_range(0.0, 1.0) = 0.7;
+uniform float roughness : hint_range(0.0, 1.0) = 0.85;
 
 varying vec3 strand_tangent;
 varying float strand_shift;
@@ -76,7 +76,7 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	AO = hair.occlusion; \
 	AO_LIGHT_AFFECT = 0.5; \
 	ROUGHNESS = roughness; \
-	SPECULAR = 0.12; \
+	SPECULAR = 0.04; \
 	if (!FRONT_FACING) { NORMAL = -NORMAL; } \
 	strand_tangent = normalize(TANGENT);
 

@@ -9,6 +9,8 @@ shader_type spatial;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tint : source_color = vec3(1.0);
+// The photo texture is quite pink; under warm sun it reads sunburnt without this.
+uniform float saturation : hint_range(0.0, 1.0) = 1.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.5;
 uniform float specular : hint_range(0.0, 1.0) = 0.4;
 uniform float sss_strength : hint_range(0.0, 1.0) = 0.5;
@@ -17,7 +19,9 @@ uniform float detail_strength : hint_range(0.0, 2.0) = 0.5;
 uniform float detail_scale = 60.0;
 
 void fragment() {
-	vec3 skin = texture(albedo_texture, UV).rgb * tint * COLOR.rgb;
+	vec3 photo = texture(albedo_texture, UV).rgb;
+	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+	vec3 skin = mix(vec3(luma), photo, saturation) * tint * COLOR.rgb;
 	ALBEDO = skin;
 	float oiliness = 1.0 - COLOR.a;
 	ROUGHNESS = clamp(roughness - 0.18 * oiliness, 0.0, 1.0);

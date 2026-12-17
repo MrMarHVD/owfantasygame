@@ -64,7 +64,7 @@ void fragment() {
 		}
 	}
 	// Very far away (cells much smaller than a pixel) the lower shells turn solid.
-	float far_amount = smoothstep(1.5, 3.0, footprint);
+	float far_amount = smoothstep(0.6, 1.6, footprint);
 	float near_alpha = best > 0.0 ? 1.0 : 0.0;
 	float far_alpha = height < 0.55 * density ? 1.0 : 0.0;
 	float alpha = mix(near_alpha, far_alpha, far_amount);
@@ -72,7 +72,7 @@ void fragment() {
 	HairSample hair;
 	float along = height;
 	hair.albedo = mix(hair_color, tip_color, smoothstep(0.3, 1.0, along)) * (0.7 + 0.6 * best_id);
-	hair.occlusion = mix(0.35, 1.0, smoothstep(0.0, 0.8, height));
+	hair.occlusion = mix(0.5, 1.0, smoothstep(0.0, 0.8, height));
 	hair.alpha = alpha;
 	hair.shift = (best_id - 0.5) * 0.25;
 	HAIR_FRAGMENT_COMMON(hair)

@@ -15,7 +15,7 @@ void fragment() {
 	vec3 eye = texture(iris_texture, UV).rgb;
 	float saturation = max(eye.r, max(eye.g, eye.b)) - min(eye.r, min(eye.g, eye.b));
 	float iris = smoothstep(0.06, 0.18, saturation);
-	vec3 iris_color = pow(eye, vec3(iris_contrast)) * 1.15;
+	vec3 iris_color = pow(eye, vec3(iris_contrast)) * 0.9;
 	eye = mix(eye * sclera_tint, iris_color, iris) * brightness;
 	float occlusion = COLOR.r;
 	ALBEDO = eye * mix(0.55, 1.0, occlusion);
