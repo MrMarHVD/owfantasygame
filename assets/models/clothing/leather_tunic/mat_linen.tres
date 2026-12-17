@@ -1,0 +1,49 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/garment_cloth.gdshader" id="1_mh8qm"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/linen_albedo.jpg" id="2_88ic0"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="3_vhx7n"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/linen_normal.png" id="4_r48ao"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/linen_roughness.jpg" id="5_xi3ss"]
+
+[resource]
+resource_name = "linen"
+render_priority = 0
+shader = ExtResource("1_mh8qm")
+shader_parameter/albedo = Color(0.6, 0.55, 0.45, 1)
+shader_parameter/use_lining = null
+shader_parameter/lining_albedo = null
+shader_parameter/albedo_texture = ExtResource("2_88ic0")
+shader_parameter/normal_texture = ExtResource("4_r48ao")
+shader_parameter/roughness_texture = ExtResource("5_xi3ss")
+shader_parameter/detail_noise = ExtResource("3_vhx7n")
+shader_parameter/texture_scale = 6.0
+shader_parameter/texture_mean_luminance = 0.3964923316713685
+shader_parameter/texture_contrast = 1.7
+shader_parameter/normal_strength = 1.0
+shader_parameter/roughness = 0.9
+shader_parameter/roughness_texture_amount = 0.3
+shader_parameter/specular = 0.3
+shader_parameter/sheen = 0.15
+shader_parameter/metallic = null
+shader_parameter/sss_strength = 0.15
+shader_parameter/dye_variation = 0.06
+shader_parameter/dye_scale = null
+shader_parameter/piece_variation = 0.0
+shader_parameter/ao_strength = 0.6
+shader_parameter/wear_albedo = null
+shader_parameter/wear_strength = 0.0
+shader_parameter/grime_albedo = Color(0.35, 0.3, 0.24, 1)
+shader_parameter/grime_strength = 0.15
+shader_parameter/binding_width = null
+shader_parameter/binding_albedo = null
+shader_parameter/binding_roughness = null
+shader_parameter/thread_albedo = Color(0.62, 0.57, 0.46, 1)
+shader_parameter/stitch_length = 0.003
+shader_parameter/stitch_gap = 0.0018
+shader_parameter/stitch_width = 0.0007
+shader_parameter/stitch_inset = 0.006
+shader_parameter/seam_stitch_offset = null
+shader_parameter/seam_groove_depth = null
+shader_parameter/edge_stitches = null
+shader_parameter/seam_stitches = 0.0
