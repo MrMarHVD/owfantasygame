@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_b0vm5"]
+
+[resource]
+script = ExtResource("1_b0vm5")
+default_value = 1.0
+category = &"magic"
+id = &"spell_power"
+display_name = "Spell Power"
+description = "Global multiplier on spell magnitude."

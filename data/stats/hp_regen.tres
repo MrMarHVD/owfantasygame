@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_vxaf4"]
+
+[resource]
+script = ExtResource("1_vxaf4")
+category = &"resource"
+id = &"hp_regen"
+display_name = "Health Regeneration"
+description = "Health regenerated per second."

@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_pbkyr"]
+
+[resource]
+script = ExtResource("1_pbkyr")
+default_value = 1.0
+category = &"movement"
+id = &"move_speed"
+display_name = "Movement Speed"
+description = "Multiplier on the character controller's movement speeds (1 = normal)."
