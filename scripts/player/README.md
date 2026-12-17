@@ -9,13 +9,22 @@
 
 ## Pipeline (regenerate, never hand-edit outputs)
 
+0. Textures (only when their generators change; Blender runs headless, numpy only):
+   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/gen_hair_textures.py`
+   (hair strand atlas, skin detail normal) and `... --python tools/blender/player/pad_skin_texture.py`
+   (edge-padded CC0 MakeHuman skin texture). Sources: `assets/textures/player/SOURCES.md`.
 1. `sh tools/sculta/player/build.sh` — `gen_player.py` loads the CC0 MakeHuman base mesh
-   (`tools/sculta/player/base/`, see its `SOURCES.md`), applies morph targets, straightens
-   the arms into the A-pose, relaxes the fingers, scales to 1.80 m and grows clothing, hair
-   and beard from the skin; it writes OBJs to `tools/sculta/player/build/` (gitignored),
-   `player_male.sculta`, `assets/models/player/player_joints.json` (joint centres for
-   `PlayerRig`) and `player_skin_paint.txt` (skin colour). Sculta subdivides the skin,
-   lofts the boots, adds belt and eyes and exports `assets/models/player/player_male.glb`.
+   (`tools/sculta/player/base/`, see its `SOURCES.md`), applies morph targets (including the
+   default facial expression), straightens the arms into the A-pose, relaxes the fingers,
+   scales to 1.80 m and grows clothing from the skin; it writes OBJs to
+   `tools/sculta/player/build/` (gitignored), `player_male.sculta`,
+   `assets/models/player/player_joints.json` (joint centres for `PlayerRig`) and
+   `player_skin_paint.txt` (skin paint). Sculta lofts the boots, adds the belt and exports the
+   clothing to `assets/models/player/player_male.glb`. Everything that needs UVs bypasses
+   Sculta (it drops UVs): `head_detail.py` and `hair_cards.py` write
+   `assets/models/player/player_male_detail.glb` — the once-subdivided skin with its MakeHuman
+   UVs, fitted MakeHuman eyes/eyebrow/eyelash proxies, a cornea shell, the hair cards and the
+   beard (fur shells + cards).
    `python3 tools/sculta/player/measure.py` compares the body with the reference
    measurements in `tools/sculta/player/reference/MEASUREMENTS.md`.
 2. `godot --headless --path . --script res://tools/player/bake_player.gd` — skeleton, skin
@@ -25,7 +34,22 @@
    clips → `assets/models/player/player_animations.res` (rerun whenever the rig changes).
 
 Review poses with `scenes/dev/player_pose_capture.tscn` (`--unequip=chest,legs,feet` shows
-the bare body); drive the controller with `scenes/dev/player_test.tscn -- --autotest`.
+the bare body, `--zoom=face` a facial close-up); in-world close-ups:
+`res://scenes/dev/capture.tscn -- --player_cam=angle,distance,height`; drive the controller
+with `scenes/dev/player_test.tscn -- --autotest`.
+
+## Head, hair and skin materials
+
+| Material | Shader | Notes |
+|---|---|---|
+| `skin` | `character_skin.gdshader` | MakeHuman photo skin (UVs), tint, paint (vertex colour; alpha = oiliness), tiling pore normal, SSS. |
+| `eye` / `cornea` | `character_eye.gdshader` / `character_cornea.gdshader` | Iris texture + baked lid occlusion; additive reflection-only cornea. |
+| `hair`, `beard`, `brow`, `lash` | `character_hair.gdshader` + `character_hair_fringe.gdshader` (next pass) | Alpha-tested cards plus a blended soft-edge pass; Kajiya-Kay style dual highlight along the strand tangent. |
+| `beard_shell` | `character_beard.gdshader` | Fur shells; hairs cut from 3D cell noise at the rest-pose root. |
+
+Cards move rigidly with the skin weights at their root and are never decimated; their LODs
+drop whole cards (strays first, the base layer never). A helmet hides the `Hair` region (scalp
+cards); the beard, brows and lashes are part of `Head`.
 
 ## Skin and seams
 
@@ -34,7 +58,8 @@ bone-segment distance normalised by limb thickness, then splits it by triangle i
 `Head`, `Torso`, `Hands`, `Legs` and `Feet` regions; border vertices are duplicated with
 identical position, normal, weights and colour, and Godot's LOD simplifier keeps region
 borders locked, so region seams never open. Region borders sit under the clothing (collar,
-sleeve cuff, belt, boot shaft). Clothing, hair and beard copy the nearest skin weights;
+sleeve cuff, belt, boot shaft). Clothing copies the nearest skin weights (hair, beard, brow and
+lash cards copy the weights at their root);
 the tunic skirt and belt split smoothly between the thighs.
 
 ## Body parts and equipment slots
@@ -44,8 +69,8 @@ The model is split into separate `MeshInstance3D` regions, all children of the o
 
 | Region node | Contents | Hidden when slot is filled |
 |---|---|---|
-| `Head` | head and neck skin, eyes, beard, brows | — |
-| `Hair` | hair cap | HELMET |
+| `Head` | head and neck skin, eyes, corneas, beard (shells + cards), brows, lashes | — |
+| `Hair` | scalp hair cards | HELMET |
 | `Torso` | bare torso + arms to the forearm | CHEST |
 | `Hands` | hands from under the sleeve cuff | — (future: gloves slot) |
 | `Legs` | bare legs + underwear | LEGS |

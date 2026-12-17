@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/character_cornea.gdshader" id="1_l2ajw"]
+
+[resource]
+resource_name = "cornea"
+render_priority = 0
+shader = ExtResource("1_l2ajw")
+shader_parameter/roughness = null
+shader_parameter/strength = 0.3

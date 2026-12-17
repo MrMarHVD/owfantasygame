@@ -5,6 +5,9 @@ extends Node
 ##   godot --path . --position -20000,-20000 res://scenes/dev/capture.tscn -- --out=/tmp/shot.png \
 ##       [--scene=res://scenes/main.tscn] [--frames=120] \
 ##       [--cam=x,h,z] [--look=x,h,z] [--fov=70] [--hide_player]
+##       [--player_cam=angle,distance,height[,look_height]]  (orbit the player's head: angle
+##        in degrees from the character's facing direction, metres from the head, camera and
+##        optional look-at height offsets)
 ##
 ## --cam / --look take X and Z in world metres and H as height ABOVE THE
 ## GROUND at that XZ (via WorldGen.get_height). Without --cam the scene's own
@@ -35,7 +38,7 @@ func _ready() -> void:
 		for player in get_tree().get_nodes_in_group("player"):
 			player.visible = false
 
-	if _options.has("cam"):
+	if _options.has("cam") or _options.has("player_cam"):
 		_override_camera = Camera3D.new()
 		_override_camera.fov = float(_options["fov"])
 		_override_camera.far = 2000.0
@@ -43,7 +46,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _override_camera:
+	if _override_camera and _options.has("player_cam"):
+		_place_player_camera()
+	elif _override_camera:
 		var camera_position := _ground_relative_point(_options["cam"])
 		_override_camera.global_position = camera_position
 		if _options.has("look"):
@@ -66,3 +71,21 @@ func _ground_relative_point(value: String) -> Vector3:
 	var x := numbers[0]
 	var z := numbers[2]
 	return Vector3(x, WorldGen.get_height(x, z) + numbers[1], z)
+
+
+## Orbits the override camera around the player's head bone (--player_cam).
+func _place_player_camera() -> void:
+	var skeletons := get_tree().get_first_node_in_group("player").find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	var skeleton := skeletons[0] as Skeleton3D
+	var head_index := skeleton.find_bone("Head")
+	var head := skeleton.global_transform * skeleton.get_bone_global_pose(head_index).origin + Vector3(0.0, 0.07, 0.0)
+	var numbers := String(_options["player_cam"]).split_floats(",")
+	if numbers.size() > 3:
+		head.y += numbers[3]
+	var forward := skeleton.global_transform.basis.z.normalized()
+	var direction := forward.rotated(Vector3.UP, deg_to_rad(numbers[0]))
+	_override_camera.global_position = head + direction * numbers[1] + Vector3(0.0, numbers[2], 0.0)
+	_override_camera.look_at(head)
+	_override_camera.make_current()

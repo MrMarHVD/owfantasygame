@@ -46,5 +46,39 @@ as CC0 in september 2020").
 | `targets/torso_torso-muscle-pectoral-incr.target` | `makehuman/data/targets/torso/torso-muscle-pectoral-incr.target` |
 | `targets/torso_torso-vshape-incr.target` | `makehuman/data/targets/torso/torso-vshape-incr.target` |
 
+| `targets/eyebrows_eyebrows-angle-down.target` | `makehuman/data/targets/eyebrows/eyebrows-angle-down.target` |
+| `targets/eyes_l-eye-bag-decr.target` | `makehuman/data/targets/eyes/l-eye-bag-decr.target` |
+| `targets/eyes_r-eye-bag-decr.target` | `makehuman/data/targets/eyes/r-eye-bag-decr.target` |
+| `targets/eyes_l-eye-eyefold-up.target` | `makehuman/data/targets/eyes/l-eye-eyefold-up.target` |
+| `targets/eyes_r-eye-eyefold-up.target` | `makehuman/data/targets/eyes/r-eye-eyefold-up.target` |
+| `targets/eyes_l-eye-height1-incr.target` | `makehuman/data/targets/eyes/l-eye-height1-incr.target` |
+| `targets/eyes_r-eye-height1-incr.target` | `makehuman/data/targets/eyes/r-eye-height1-incr.target` |
+| `targets/eyes_l-eye-height2-incr.target` | `makehuman/data/targets/eyes/l-eye-height2-incr.target` |
+| `targets/eyes_r-eye-height2-incr.target` | `makehuman/data/targets/eyes/r-eye-height2-incr.target` |
+| `targets/eyes_l-eye-height3-incr.target` | `makehuman/data/targets/eyes/l-eye-height3-incr.target` |
+| `targets/eyes_r-eye-height3-incr.target` | `makehuman/data/targets/eyes/r-eye-height3-incr.target` |
+| `targets/mouth_mouth-angles-up.target` | `makehuman/data/targets/mouth/mouth-angles-up.target` |
+
 Target file names here are the repository path below `targets/` with `/` replaced by `_`.
 `tools/sculta/player/makehuman.py` reads them; `gen_player.py` lists the weights used.
+
+## Proxies and textures from the MakeHuman 1.x system asset pack (CC0)
+
+Downloaded 2026-12-17 as data (nothing executed) from
+https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+("MakeHuman system assets", released under **CC0 1.0 Universal**; every `.obj`, `.mhclo`
+and `.mhmat` in the pack carries the statement "This asset was explicitly released as CC0
+in september 2020"; the textures belong to those assets and are covered by MakeHuman's
+licence section C, "Textures"). Files are unmodified.
+
+| File | Origin (path inside the zip) |
+|---|---|
+| `proxies/eyebrow009.obj`, `proxies/eyebrow009.mhclo` | `eyebrows/eyebrow009/` |
+| `proxies/eyelashes02.obj`, `proxies/eyelashes02.mhclo` | `eyelashes/eyelashes02/` |
+| `proxies/eyes_high-poly.obj`, `proxies/eyes_high-poly.mhclo` | `eyes/high-poly/high-poly.obj`, `.mhclo` |
+| `textures/skin_young_lightskinned_male_diffuse.png` | `skins/young_caucasian_male/young_lightskinned_male_diffuse.png` |
+
+`proxies/` and `textures/` contain `.gdignore` (inputs to the generators, not game assets).
+`head_detail.py` fits the proxies to the morphed base mesh with MakeHuman's `.mhclo`
+rule; `tools/blender/player/pad_skin_texture.py` edge-pads the skin texture into
+`assets/textures/player/skin_albedo.png`.
