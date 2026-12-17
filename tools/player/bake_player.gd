@@ -3,7 +3,9 @@ extends SceneTree
 ##
 ##   perl -e 'alarm 300; exec @ARGV' godot --headless --path . --script res://tools/player/bake_player.gd
 ##
-## 1. Loads assets/models/player/player_male.glb (exported from Sculta).
+## 1. Loads assets/models/player/player_male.glb (exported from Sculta) and
+##    player_male_detail.glb (parts with UVs written by tools/sculta/player/head_detail.py:
+##    skin, eyes, brows, lashes, hair and beard cards).
 ## 2. Builds the humanoid Skeleton3D from PlayerRig (joint centres from the model).
 ## 3. Skin: the body is ONE continuous surface. Its weights come from distances
 ##    to the bone segments normalised by each limb's thickness (so the closest
@@ -12,20 +14,23 @@ extends SceneTree
 ##    Feet) by triangle; vertices on a region border are copied into both
 ##    regions with identical position, normal, weights and colour, so no seam
 ##    can show in any pose.
-## 4. Clothing, hair and beard copy the weights of the nearest skin vertices, so
-##    they follow the body exactly; the tunic skirt and belt use a smooth
-##    left/right thigh split so they don't tear between the legs.
+## 4. Clothing copies the weights of the nearest skin vertices, so it follows the
+##    body exactly; the tunic skirt and belt use a smooth left/right thigh split so
+##    they don't tear between the legs. Each hair/beard/brow/lash card moves rigidly
+##    with the skin weights at its root.
 ## 5. The skin gets per-vertex colour from assets/models/player/player_skin_paint.txt
 ##    (lips, flush, hair roots, stubble), generated with the model.
 ## 6. Merges parts per region, generates LODs, assigns character materials and
 ##    saves meshes under assets/models/player/baked/ and scenes/player/player_model.tscn.
 
 const SOURCE_GLB := "res://assets/models/player/player_male.glb"
+const DETAIL_GLB := "res://assets/models/player/player_male_detail.glb"
 const PAINT_PATH := "res://assets/models/player/player_skin_paint.txt"
 const BAKED_DIR := "res://assets/models/player/baked/"
 const MODEL_SCENE := "res://scenes/player/player_model.tscn"
 const SHADER_PATH := "res://assets/shaders/character.gdshader"
 const CLOTH_SHADER_PATH := "res://assets/shaders/character_cloth.gdshader"
+const TEXTURE_DIR := "res://assets/textures/player/"
 const NOISE_PATH := "res://assets/textures/player/detail_noise.tres"
 const MAX_INFLUENCES := 4
 const SKIN_PART := "skin__body"
@@ -57,15 +62,6 @@ const DOUBLE_SIDED := ["linen", "wool", "leather", "underwear", "hair", "sole", 
 
 ## Material name (from Sculta) -> shader parameters.
 const MATERIALS := {
-	"skin": {"albedo": Color(0.58, 0.40, 0.30), "roughness": 0.52, "specular": 0.38, "sss_strength": 0.4,
-		"variation_strength": 0.07, "variation_scale": 6.0, "grain_scale": 90.0, "grain_bump": 0.35,
-		"use_vertex_color": true, "rim_strength": 0.08},
-	"hair": {"albedo": Color(0.22, 0.15, 0.095), "roughness": 0.62, "specular": 0.35, "variation_strength": 0.18,
-		"variation_scale": 9.0, "grain_scale": 70.0, "grain_bump": 0.8, "strand_bump": 1.2, "ao_strength": 0.3},
-	"eye_white": {"albedo": Color(0.70, 0.66, 0.61), "roughness": 0.12, "specular": 0.6, "variation_strength": 0.0, "grain_bump": 0.0, "sss_strength": 0.3},
-	"eye_iris": {"albedo": Color(0.24, 0.20, 0.14), "roughness": 0.08, "specular": 0.7, "variation_strength": 0.3,
-		"variation_scale": 400.0, "grain_bump": 0.0},
-	"eye_pupil": {"albedo": Color(0.02, 0.02, 0.02), "roughness": 0.05, "specular": 0.8, "variation_strength": 0.0, "grain_bump": 0.0},
 	"underwear": {"albedo": Color(0.62, 0.57, 0.48), "roughness": 0.92, "variation_strength": 0.12,
 		"weave_frequency": 500.0, "weave_bump": 0.5, "grain_bump": 0.4},
 	"linen": {"albedo": Color(0.53, 0.47, 0.37), "roughness": 0.93, "specular": 0.3, "variation_strength": 0.08,
@@ -81,6 +77,35 @@ const MATERIALS := {
 	"sole": {"albedo": Color(0.11, 0.08, 0.06), "roughness": 0.8, "variation_strength": 0.1, "grain_bump": 0.5},
 	"iron": {"albedo": Color(0.42, 0.41, 0.39), "roughness": 0.4, "specular": 0.8, "variation_strength": 0.2, "grain_bump": 0.2},
 }
+
+## Textured head materials (parts from DETAIL_GLB): shader + parameters. Values that are
+## strings ending in .png are texture paths below TEXTURE_DIR.
+const DETAIL_MATERIALS := {
+	"skin": {"shader": "res://assets/shaders/character_skin.gdshader", "albedo_texture": "skin_albedo.png",
+		"detail_normal": "skin_detail_normal.png", "tint": Color(0.90, 0.80, 0.74), "roughness": 0.5,
+		"detail_strength": 1.2, "detail_scale": 45.0, "sss_strength": 0.4, "specular": 0.4},
+	"eye": {"shader": "res://assets/shaders/character_eye.gdshader", "iris_texture": "eye_brownlight.png", "brightness": 0.75,
+		"iris_contrast": 1.6},
+	"cornea": {"shader": "res://assets/shaders/character_cornea.gdshader", "strength": 0.3},
+	"hair": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
+		 "strand_texture": "hair_strands.png",
+		"hair_color": Color(0.16, 0.105, 0.065), "tip_color": Color(0.24, 0.17, 0.11)},
+	"beard": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
+		 "strand_texture": "hair_strands.png",
+		"hair_color": Color(0.15, 0.095, 0.06), "tip_color": Color(0.25, 0.16, 0.10)},
+	"beard_shell": {"shader": "res://assets/shaders/character_beard.gdshader",
+		"hair_color": Color(0.13, 0.085, 0.05), "tip_color": Color(0.26, 0.17, 0.10)},
+	"brow": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
+		 "strand_texture": "eyebrow009.png", "root_fade": 0.0,
+		"hair_color": Color(0.16, 0.105, 0.065), "tip_color": Color(0.16, 0.105, 0.065), "color_texture": true},
+	"lash": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
+		 "strand_texture": "eyelashes02.png", "root_fade": 0.0,
+		"hair_color": Color(0.05, 0.035, 0.025), "tip_color": Color(0.05, 0.035, 0.025), "color_texture": true},
+}
+## Card materials: rigid per card (root weights), never decimated, hand-made LODs.
+const CARD_MATERIALS := ["hair", "beard", "brow", "lash"]
+## Materials whose surfaces are not decimated.
+const KEEP_FULL_DETAIL := ["hair", "beard", "beard_shell", "brow", "lash", "eye", "cornea"]
 
 var _bone_index := {}
 var _bone_heads := {}
@@ -106,40 +131,18 @@ func _bake() -> int:
 		_bone_heads[bone_name] = PlayerRig.bone_head(bone_name)
 		_bone_tails[bone_name] = PlayerRig.bone_tail(bone_name)
 
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	var error := document.append_from_file(ProjectSettings.globalize_path(SOURCE_GLB), state)
-	if error != OK:
-		return error
-	var gltf_root := document.generate_scene(state)
-
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BAKED_DIR))
 	var materials := _build_materials()
 
-	# Collect every part in model space: name -> [{material, vertices, normals, indices}].
+	# Collect every part in model space: name -> [{material, vertices, normals, indices,
+	# and for detail parts uv, uv2, colors, tangents}].
 	var parts := {}
-	for mesh_node in gltf_root.find_children("*", "MeshInstance3D", true, false):
-		var instance := mesh_node as MeshInstance3D
-		var to_model := _model_transform(instance, gltf_root)
-		var normal_basis := to_model.basis.inverse().transposed()
-		var surfaces := []
-		for surface in instance.mesh.get_surface_count():
-			var arrays := instance.mesh.surface_get_arrays(surface)
-			var vertices := PackedVector3Array()
-			var normals := PackedVector3Array()
-			for v in arrays[Mesh.ARRAY_VERTEX]:
-				vertices.append(to_model * v)
-			for n in arrays[Mesh.ARRAY_NORMAL]:
-				normals.append((normal_basis * n).normalized())
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			if indices.is_empty():
-				indices = PackedInt32Array(range(vertices.size()))
-			surfaces.append({"material": _material_name(instance.mesh.surface_get_material(surface)),
-				"vertices": vertices, "normals": normals, "indices": indices})
-		parts[String(instance.name)] = surfaces
-	gltf_root.free()
+	for glb_path in [SOURCE_GLB, DETAIL_GLB]:
+		var error := _load_parts(glb_path, parts)
+		if error != OK:
+			return error
 	if not parts.has(SKIN_PART):
-		push_error("GLB has no %s part" % SKIN_PART)
+		push_error("No %s part in the GLBs" % SKIN_PART)
 		return ERR_INVALID_DATA
 
 	# region -> material -> merged surface
@@ -156,15 +159,66 @@ func _bake() -> int:
 			continue
 		for surface in parts[part_name]:
 			var influences := []
-			for v in surface["vertices"]:
-				influences.append(_part_influences(part_name, v))
-			_append(regions, REGION_NODES[prefix], surface["material"], surface["vertices"], surface["normals"],
-				surface["indices"], influences, [])
+			if CARD_MATERIALS.has(surface["material"]):
+				influences = _card_influences(surface)
+			else:
+				for v in surface["vertices"]:
+					influences.append(_part_influences(part_name, v))
+			_append(regions, REGION_NODES[prefix], surface["material"], surface, influences, surface.get("colors", []))
 
 	var skin := _build_skin()
 	ResourceSaver.save(skin, BAKED_DIR + "player_skin.tres")
 	skin = load(BAKED_DIR + "player_skin.tres")
+	return _save_model(regions, materials, skin)
 
+
+## Reads every mesh of a GLB into `parts` (model space).
+func _load_parts(glb_path: String, parts: Dictionary) -> int:
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var error := document.append_from_file(ProjectSettings.globalize_path(glb_path), state)
+	if error != OK:
+		push_error("Cannot load " + glb_path)
+		return error
+	var gltf_root := document.generate_scene(state)
+	for mesh_node in gltf_root.find_children("*", "MeshInstance3D", true, false):
+		var instance := mesh_node as MeshInstance3D
+		var to_model := _model_transform(instance, gltf_root)
+		var normal_basis := to_model.basis.inverse().transposed()
+		var surfaces := []
+		for surface in instance.mesh.get_surface_count():
+			var arrays := instance.mesh.surface_get_arrays(surface)
+			var vertices := PackedVector3Array()
+			var normals := PackedVector3Array()
+			for v in arrays[Mesh.ARRAY_VERTEX]:
+				vertices.append(to_model * v)
+			for n in arrays[Mesh.ARRAY_NORMAL]:
+				normals.append((normal_basis * n).normalized())
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			if indices.is_empty():
+				indices = PackedInt32Array(range(vertices.size()))
+			var entry := {"material": _material_name(instance.mesh.surface_get_material(surface)),
+				"vertices": vertices, "normals": normals, "indices": indices}
+			if arrays[Mesh.ARRAY_TEX_UV] != null:
+				entry["uv"] = arrays[Mesh.ARRAY_TEX_UV]
+			if arrays[Mesh.ARRAY_TEX_UV2] != null:
+				entry["uv2"] = arrays[Mesh.ARRAY_TEX_UV2]
+			if arrays[Mesh.ARRAY_COLOR] != null:
+				entry["colors"] = Array(arrays[Mesh.ARRAY_COLOR])
+			if arrays[Mesh.ARRAY_TANGENT] != null:
+				var tangents := PackedFloat32Array()
+				var raw: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+				for i in range(0, raw.size(), 4):
+					var t := (to_model.basis * Vector3(raw[i], raw[i + 1], raw[i + 2])).normalized()
+					tangents.append_array([t.x, t.y, t.z, raw[i + 3]])
+				entry["tangents"] = tangents
+			surfaces.append(entry)
+		parts[String(instance.name)] = surfaces
+	gltf_root.free()
+	return OK
+
+
+func _save_model(regions: Dictionary, materials: Dictionary, skin: Skin) -> int:
 	var model_root := Node3D.new()
 	model_root.name = "PlayerModel"
 	model_root.set_script(load("res://scripts/player/player_appearance.gd"))
@@ -192,7 +246,7 @@ func _bake() -> int:
 	print("total triangles (all regions, LOD0): %d" % total_triangles)
 
 	var packed := PackedScene.new()
-	error = packed.pack(model_root)
+	var error := packed.pack(model_root)
 	if error != OK:
 		return error
 	error = ResourceSaver.save(packed, MODEL_SCENE)
@@ -217,7 +271,7 @@ func _material_name(material: Material) -> String:
 	if material == null:
 		return "skin"
 	var material_name := material.resource_name
-	if MATERIALS.has(material_name):
+	if MATERIALS.has(material_name) or DETAIL_MATERIALS.has(material_name):
 		return material_name
 	push_warning("Unknown material '%s', using skin" % material_name)
 	return "skin"
@@ -250,21 +304,45 @@ func _add_skin(surface: Dictionary, regions: Dictionary) -> void:
 			region_triangles[region] = PackedInt32Array()
 		region_triangles[region].append_array([indices[t], indices[t + 1], indices[t + 2]])
 	for region in region_triangles:
+		var order := PackedInt32Array()
 		var remap := {}
-		var sub_vertices := PackedVector3Array()
-		var sub_normals := PackedVector3Array()
-		var sub_influences := []
-		var sub_colors := []
 		var sub_indices := PackedInt32Array()
 		for index in region_triangles[region]:
 			if not remap.has(index):
-				remap[index] = sub_vertices.size()
-				sub_vertices.append(vertices[index])
-				sub_normals.append(normals[index])
-				sub_influences.append(_skin_influences[index])
-				sub_colors.append(colors[index])
+				remap[index] = order.size()
+				order.append(index)
 			sub_indices.append(remap[index])
-		_append(regions, region, "skin", sub_vertices, sub_normals, sub_indices, sub_influences, sub_colors)
+		var sub := _subset(surface, order)
+		sub["indices"] = sub_indices
+		var sub_influences := []
+		var sub_colors := []
+		for index in order:
+			sub_influences.append(_skin_influences[index])
+			sub_colors.append(colors[index])
+		_append(regions, region, "skin", sub, sub_influences, sub_colors)
+
+
+## Copy of a part surface's per-vertex arrays restricted to `order` (indices not copied).
+func _subset(surface: Dictionary, order: PackedInt32Array) -> Dictionary:
+	var result := {"material": surface["material"]}
+	for key in ["vertices", "normals", "uv", "uv2"]:
+		if not surface.has(key):
+			continue
+		var source = surface[key]
+		var packed = source.duplicate()
+		packed.resize(order.size())
+		for i in order.size():
+			packed[i] = source[order[i]]
+		result[key] = packed
+	if surface.has("tangents"):
+		var source: PackedFloat32Array = surface["tangents"]
+		var packed := PackedFloat32Array()
+		packed.resize(order.size() * 4)
+		for i in order.size():
+			for c in 4:
+				packed[i * 4 + c] = source[order[i] * 4 + c]
+		result["tangents"] = packed
+	return result
 
 
 ## Equipment region of a skin point. Borders lie under the clothing that covers them.
@@ -344,6 +422,40 @@ func _part_influences(part_name: String, p: Vector3) -> Array:
 	if piece == "skirt" or piece == "belt" or piece == "buckle":
 		return _normalize_top(_hanging_weights(p))
 	return _transferred_influences(p)
+
+
+## Cards (hair, beard, brows, lashes) move rigidly with the skin at their root: the
+## vertices of each connected card get the weights at the card's root (the vertex with
+## the smallest root-to-tip parameter UV2.y; brows/lashes without it use the centroid).
+func _card_influences(surface: Dictionary) -> Array:
+	var vertices: PackedVector3Array = surface["vertices"]
+	var indices: PackedInt32Array = surface["indices"]
+	var parent := PackedInt32Array(range(vertices.size()))
+	var find_root := func(i: int) -> int:
+		while parent[i] != i:
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		return i
+	for t in range(0, indices.size(), 3):
+		var a: int = find_root.call(indices[t])
+		for k in [1, 2]:
+			var b: int = find_root.call(indices[t + k])
+			if a != b:
+				parent[b] = a
+	var uv2: PackedVector2Array = surface.get("uv2", PackedVector2Array())
+	var card_anchor := {}  # component -> vertex index of its root
+	for i in vertices.size():
+		var component: int = find_root.call(i)
+		if not card_anchor.has(component) or (uv2.size() > 0 and uv2[i].y < uv2[card_anchor[component]].y):
+			card_anchor[component] = i
+	var influence_cache := {}
+	var result := []
+	for i in vertices.size():
+		var anchor: int = card_anchor[find_root.call(i)]
+		if not influence_cache.has(anchor):
+			influence_cache[anchor] = _transferred_influences(vertices[anchor])
+		result.append(influence_cache[anchor])
+	return result
 
 
 ## Inverse-distance blend of the nearest skin vertices' weights.
@@ -433,36 +545,50 @@ func _paint_colors(vertices: PackedVector3Array) -> Array:
 
 # ------------------------------------------------------------------ merging
 
-func _append(regions: Dictionary, region: String, material_name: String, vertices: PackedVector3Array,
-		normals: PackedVector3Array, indices: PackedInt32Array, influences: Array, colors: Array) -> void:
+## Adds a part surface (vertices, normals, indices and optional uv, uv2, tangents) to the
+## merged region surface of its material. Parts without UVs get their rest position in
+## UV/UV2 for the triplanar detail in character.gdshaderinc.
+func _append(regions: Dictionary, region: String, material_name: String, part: Dictionary, influences: Array,
+		colors: Array) -> void:
 	if not regions.has(region):
 		regions[region] = {}
 	if not regions[region].has(material_name):
 		regions[region][material_name] = {
 			"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "uv": PackedVector2Array(),
-			"uv2": PackedVector2Array(), "colors": PackedColorArray(), "bones": PackedInt32Array(),
-			"weights": PackedFloat32Array(), "indices": PackedInt32Array(),
+			"uv2": PackedVector2Array(), "colors": PackedColorArray(), "tangents": PackedFloat32Array(),
+			"bones": PackedInt32Array(), "weights": PackedFloat32Array(), "indices": PackedInt32Array(),
 		}
 	var surface: Dictionary = regions[region][material_name]
+	var vertices: PackedVector3Array = part["vertices"]
+	var normals: PackedVector3Array = part["normals"]
+	var has_uv := part.has("uv")
 	var base: int = surface["vertices"].size()
 	for i in vertices.size():
 		var position := vertices[i]
 		surface["vertices"].append(position)
 		surface["normals"].append(normals[i])
-		# Rest-pose position for the triplanar detail in character.gdshader.
-		surface["uv"].append(Vector2(position.x, position.y))
-		surface["uv2"].append(Vector2(position.z, 0.0))
+		if has_uv:
+			surface["uv"].append(part["uv"][i])
+			surface["uv2"].append(part["uv2"][i] if part.has("uv2") else Vector2.ZERO)
+		else:
+			surface["uv"].append(Vector2(position.x, position.y))
+			surface["uv2"].append(Vector2(position.z, 0.0))
 		surface["colors"].append(colors[i] if i < colors.size() else Color(1, 1, 1))
+		if part.has("tangents"):
+			for c in 4:
+				surface["tangents"].append(part["tangents"][i * 4 + c])
+		else:
+			surface["tangents"].append_array([1.0, 0.0, 0.0, 1.0])
 		for slot in MAX_INFLUENCES:
 			surface["bones"].append(influences[i][slot][0])
 			surface["weights"].append(influences[i][slot][1])
-	for index in indices:
+	for index in part["indices"]:
 		surface["indices"].append(base + index)
 
 
 ## Cloth regions are generated densely (fine folds) and reduced here with Godot's
 ## attribute-aware simplifier: the LOD closest to this fraction becomes LOD0.
-const DECIMATE := {"ChestCloth": 0.45, "LegsCloth": 0.5, "Head": 0.5, "Hands": 0.5, "Torso": 0.5, "Legs": 0.5, "Feet": 0.3}
+const DECIMATE := {"ChestCloth": 0.45, "LegsCloth": 0.5, "Head": 0.4, "Hands": 0.35, "Torso": 0.5, "Legs": 0.5, "Feet": 0.3}
 
 
 func _build_region_mesh(region: String, surfaces: Dictionary, materials: Dictionary) -> ArrayMesh:
@@ -480,22 +606,72 @@ func _build_region_mesh(region: String, surfaces: Dictionary, materials: Diction
 		arrays[Mesh.ARRAY_TEX_UV] = surface["uv"]
 		arrays[Mesh.ARRAY_TEX_UV2] = surface["uv2"]
 		arrays[Mesh.ARRAY_COLOR] = surface["colors"]
+		arrays[Mesh.ARRAY_TANGENT] = surface["tangents"]
 		arrays[Mesh.ARRAY_BONES] = surface["bones"]
 		arrays[Mesh.ARRAY_WEIGHTS] = surface["weights"]
 		arrays[Mesh.ARRAY_INDEX] = surface["indices"]
 		importer_mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, materials[material_name], material_name)
 	importer_mesh.generate_lods(25.0, 60.0, [])
-	return importer_mesh.get_mesh()
+	var has_cards := false
+	for material_name in material_names:
+		has_cards = has_cards or CARD_MATERIALS.has(material_name)
+	if not has_cards:
+		return importer_mesh.get_mesh()
+	# Simplifying cards would shred them: card surfaces get LODs that drop whole cards instead.
+	var final_mesh := ImporterMesh.new()
+	for s in importer_mesh.get_surface_count():
+		var material_name := importer_mesh.get_surface_name(s)
+		var arrays := importer_mesh.get_surface_arrays(s)
+		var lods := {}
+		for lod in importer_mesh.get_surface_lod_count(s):
+			var size := importer_mesh.get_surface_lod_size(s, lod)
+			if CARD_MATERIALS.has(material_name):
+				var card_indices := _card_lod_indices(arrays, lod)
+				if card_indices.size() < (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size():
+					lods[size] = card_indices
+			else:
+				lods[size] = importer_mesh.get_surface_lod_indices(s, lod)
+		final_mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, importer_mesh.get_surface_material(s), material_name)
+	return final_mesh.get_mesh()
+
+
+## Fraction of cards kept per card layer (UV2.x integer part, see hair_cards.py) at each
+## LOD level: the base layer always stays so the scalp never shows; strays go first.
+const CARD_LOD_KEEP := [
+	[1.0, 1.0, 1.0, 0.35, 0.6],
+	[1.0, 0.6, 0.6, 0.0, 0.2],
+	[1.0, 0.35, 0.4, 0.0, 0.0],
+	[1.0, 0.15, 0.3, 0.0, 0.0],
+]
+
+
+func _card_lod_indices(arrays: Array, lod: int) -> PackedInt32Array:
+	var keep: Array = CARD_LOD_KEEP[mini(lod, CARD_LOD_KEEP.size() - 1)]
+	var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var result := PackedInt32Array()
+	for t in range(0, indices.size(), 3):
+		var card := uv2[indices[t]].x
+		var layer := clampi(int(floor(card)), 0, keep.size() - 1)
+		if card - floor(card) < keep[layer]:
+			result.append_array([indices[t], indices[t + 1], indices[t + 2]])
+	if result.is_empty():
+		result.append_array(indices.slice(0, 3))
+	return result
 
 
 ## Replaces each surface's indices with the generated LOD nearest to `fraction` of its triangles.
 func _decimate(surfaces: Dictionary, fraction: float) -> void:
 	for material_name in surfaces:
+		if KEEP_FULL_DETAIL.has(material_name):
+			continue
 		var surface: Dictionary = surfaces[material_name]
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = surface["vertices"]
 		arrays[Mesh.ARRAY_NORMAL] = surface["normals"]
+		# UVs must be present so the simplifier keeps texture seams (split vertices) apart.
+		arrays[Mesh.ARRAY_TEX_UV] = surface["uv"]
 		arrays[Mesh.ARRAY_BONES] = surface["bones"]
 		arrays[Mesh.ARRAY_WEIGHTS] = surface["weights"]
 		arrays[Mesh.ARRAY_INDEX] = surface["indices"]
@@ -528,13 +704,14 @@ func _compact(surface: Dictionary, indices: PackedInt32Array) -> void:
 		for i in order.size():
 			packed[i] = source[order[i]]
 		surface[key] = packed
-	for key in ["bones", "weights"]:
+	for key in ["bones", "weights", "tangents"]:
+		var width := 4 if key == "tangents" else MAX_INFLUENCES
 		var source = surface[key]
 		var packed = source.duplicate()
-		packed.resize(order.size() * MAX_INFLUENCES)
+		packed.resize(order.size() * width)
 		for i in order.size():
-			for slot in MAX_INFLUENCES:
-				packed[i * MAX_INFLUENCES + slot] = source[order[i] * MAX_INFLUENCES + slot]
+			for slot in width:
+				packed[i * width + slot] = source[order[i] * width + slot]
 		surface[key] = packed
 	surface["indices"] = new_indices
 
@@ -588,7 +765,29 @@ func _build_materials() -> Dictionary:
 		var path: String = BAKED_DIR + "mat_" + material_name + ".tres"
 		ResourceSaver.save(material, path)
 		result[material_name] = load(path)
+	for material_name in DETAIL_MATERIALS:
+		var parameters: Dictionary = DETAIL_MATERIALS[material_name]
+		var material := _detail_material(parameters, parameters["shader"])
+		material.resource_name = material_name
+		if parameters.has("next_pass"):
+			material.next_pass = _detail_material(parameters, parameters["next_pass"])
+		var path: String = BAKED_DIR + "mat_" + material_name + ".tres"
+		ResourceSaver.save(material, path)
+		result[material_name] = load(path)
 	return result
+
+
+func _detail_material(parameters: Dictionary, shader_path: String) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load(shader_path)
+	for parameter in parameters:
+		if parameter == "shader" or parameter == "next_pass":
+			continue
+		var value = parameters[parameter]
+		if value is String and value.ends_with(".png"):
+			value = load(TEXTURE_DIR + value)
+		material.set_shader_parameter(parameter, value)
+	return material
 
 
 func _normalize_top(raw: Dictionary) -> Array:
