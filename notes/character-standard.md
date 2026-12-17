@@ -25,3 +25,9 @@ v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, dra
 - Finer character detail: proper hair (Skyrim/Valheim-style hair cards), detailed skin, realistic default facial expression.
 - First garment: detailed leather tunic with a cape that flows in the wind. It is the quality template for all future clothing, built on a reusable clothing pipeline.
 - Agents must meet a high standard before delivering, with self-review against references.
+
+## Status (2026-12-17, v3 head + clothing v1 merged)
+
+- Head pass: hair cards, textured skin with pores/SSS, detailed eyes, relaxed expression. Gaps: beard reads as a uniform pelt/mask, hair slightly gelled, skin smooth/pinkish, no eye catchlights or eye bones, limited face texture resolution.
+- Leather tunic + red wool cape are the default outfit; reusable clothing pipeline in `docs/clothing-pipeline.md` (GarmentDef, Sculta/Python garments, Blender drape, SpringBoneSimulator3D cape and skirt tabs, shared wind). Gaps: cape top edge boxy across the shoulders and hangs like a stiff sheet from behind; chest chain too straight; small dark blotch where skirt tabs overlap; no comparison against real reference photos yet.
+- Dressed total ~147k triangles (budget ~150k).
