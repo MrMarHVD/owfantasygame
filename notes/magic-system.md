@@ -37,6 +37,7 @@ Status: design phase, not implemented.
 - **Levelling:** experience-based; reaching XP milestones levels the character up.
 - **Chakra unlocks:** every 10th level grants access to a new chakra. The chakras you have access to determine which kinds (categories) of magic you can use.
 - **Tier access requires both:** (1) the character's class allows that tier, and (2) the character has reached the level required for that tier.
+- **Choosing chakras:** when a character meets the requirements to open a chakra, the player chooses which chakra to open, and opening it costs a certain amount of experience (decided 2026-12-17). Open: whether spent XP lowers level progress or comes from a separate spendable pool; exact requirements per chakra (level milestone, prerequisite chakras).
 - Still exploring further possibilities on top of this.
 
 ## Open questions
