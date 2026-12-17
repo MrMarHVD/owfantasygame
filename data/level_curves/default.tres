@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LevelCurveDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/progression/level_curve_def.gd" id="1_4nwar"]
+
+[resource]
+script = ExtResource("1_4nwar")
+thresholds = PackedInt64Array()
+id = &"default"
+display_name = "Default"
+description = "Placeholder curve: 100 × (level - 1)^1.5 total XP, max level 100. Tune later."
