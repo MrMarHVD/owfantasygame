@@ -1,0 +1,61 @@
+{
+	"id": "leather_tunic",
+	"slot": "CHEST",
+	"hidden_regions": [],
+	"layer": 1,
+	"wind_response": 0.15,
+	"materials": {
+		"leather": {
+			"shader": "cloth", "textures": "leather",
+			"params": {
+				"albedo": [0.35, 0.215, 0.12], "texture_scale": 4.0, "texture_contrast": 0.9, "normal_strength": 0.9,
+				"roughness": 0.58, "roughness_texture_amount": 0.6, "specular": 0.42,
+				"dye_variation": 0.14, "dye_scale": 2.5, "piece_variation": 0.10, "ao_strength": 0.75,
+				"wear_albedo": [0.56, 0.42, 0.30], "wear_strength": 0.55, "grime_strength": 0.18,
+				"binding_width": 0.006, "binding_albedo": [0.17, 0.10, 0.06], "binding_roughness": 0.38,
+				"thread_albedo": [0.50, 0.43, 0.32], "stitch_length": 0.0038, "stitch_gap": 0.0016,
+				"stitch_width": 0.001, "stitch_inset": 0.008, "seam_stitch_offset": 0.0042
+			}
+		},
+		"belt": {
+			"shader": "cloth", "textures": "leather",
+			"params": {
+				"albedo": [0.20, 0.12, 0.07], "texture_scale": 3.0, "normal_strength": 1.2,
+				"roughness": 0.48, "roughness_texture_amount": 0.5, "specular": 0.45,
+				"dye_variation": 0.1, "piece_variation": 0.0, "ao_strength": 0.6,
+				"wear_albedo": [0.36, 0.25, 0.16], "wear_strength": 0.6,
+				"binding_width": 0.003, "binding_albedo": [0.10, 0.06, 0.04], "binding_roughness": 0.35,
+				"thread_albedo": [0.55, 0.47, 0.35], "stitch_length": 0.004, "stitch_gap": 0.0016,
+				"stitch_width": 0.0011, "stitch_inset": 0.0045, "seam_stitches": 0.0
+			}
+		},
+		"linen": {
+			"shader": "cloth", "textures": "linen",
+			"params": {
+				"albedo": [0.60, 0.55, 0.45], "texture_scale": 6.0, "texture_contrast": 1.7, "normal_strength": 1.0,
+				"roughness": 0.9, "roughness_texture_amount": 0.3, "specular": 0.3, "sss_strength": 0.15,
+				"dye_variation": 0.06, "piece_variation": 0.0, "ao_strength": 0.6,
+				"wear_strength": 0.0, "grime_albedo": [0.35, 0.30, 0.24], "grime_strength": 0.15, "sheen": 0.15,
+				"thread_albedo": [0.62, 0.57, 0.46], "stitch_length": 0.003, "stitch_gap": 0.0018,
+				"stitch_width": 0.0007, "stitch_inset": 0.006, "seam_stitches": 0.0
+			}
+		},
+		"iron": {
+			"shader": "solid",
+			"params": {"albedo": [0.46, 0.45, 0.43], "metallic": 0.9, "roughness": 0.42, "specular": 0.6,
+				"dye_variation": 0.25, "dye_scale": 40.0, "piece_variation": 0.0, "ao_strength": 0.0,
+				"wear_albedo": [0.62, 0.61, 0.58], "wear_strength": 0.3, "grime_albedo": [0.20, 0.13, 0.08], "grime_strength": 0.45}
+		},
+		"brass": {
+			"shader": "solid",
+			"params": {"albedo": [0.66, 0.50, 0.28], "metallic": 0.9, "roughness": 0.36, "specular": 0.6,
+				"dye_variation": 0.2, "dye_scale": 40.0, "piece_variation": 0.0, "ao_strength": 0.0,
+				"wear_albedo": [0.80, 0.66, 0.40], "wear_strength": 0.35, "grime_albedo": [0.22, 0.20, 0.12], "grime_strength": 0.4}
+		},
+		"bone": {
+			"shader": "solid",
+			"params": {"albedo": [0.76, 0.70, 0.58], "roughness": 0.55, "specular": 0.4, "dye_variation": 0.15,
+				"dye_scale": 30.0, "piece_variation": 0.0, "ao_strength": 0.0, "wear_strength": 0.0, "grime_strength": 0.3}
+		}
+	}
+}

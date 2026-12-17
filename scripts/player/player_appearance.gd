@@ -3,7 +3,7 @@ extends Node3D
 ## Root of the baked player model (scenes/player/player_model.tscn).
 ## Owns per-slot visibility of the body and equipment meshes; see README.md.
 
-enum Slot { HELMET, CHEST, LEGS, FEET }
+enum Slot { HELMET, CHEST, LEGS, FEET, CLOAK }
 
 ## Body region meshes that an occupied slot hides (they would poke through).
 const BODY_HIDDEN_BY_SLOT := {
@@ -11,6 +11,7 @@ const BODY_HIDDEN_BY_SLOT := {
 	Slot.CHEST: ["Torso"],
 	Slot.LEGS: ["Legs"],
 	Slot.FEET: ["Feet"],
+	Slot.CLOAK: [],
 }
 
 ## Default clothing meshes baked into the model, equipped at start.
@@ -19,6 +20,13 @@ const DEFAULT_ITEMS := {
 	Slot.LEGS: "LegsCloth",
 	Slot.FEET: "FeetCloth",
 }
+
+## Baked garments (GarmentDef, see docs/clothing-pipeline.md) equipped at start;
+## they replace the default items above in their slots.
+const DEFAULT_GARMENTS: Array[String] = [
+	"res://assets/models/clothing/leather_tunic/leather_tunic.tres",
+	"res://assets/models/clothing/wool_cape/wool_cape.tres",
+]
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
 
@@ -31,6 +39,16 @@ func _ready() -> void:
 		if item != null:
 			_equipped[slot] = item
 	_refresh_visibility()
+	for garment_path in DEFAULT_GARMENTS:
+		if ResourceLoader.exists(garment_path):
+			equip_garment(load(garment_path))
+
+
+## Equips a baked garment (adds its bones and physics to this skeleton).
+func equip_garment(garment: GarmentDef) -> MeshInstance3D:
+	var item := GarmentEquipper.instantiate(skeleton, garment)
+	equip(garment.slot, item)
+	return item
 
 
 ## Puts a skinned mesh into a slot, replacing (and hiding) whatever was there.
@@ -66,9 +84,19 @@ func get_equipped(slot: Slot) -> MeshInstance3D:
 
 
 func _refresh_visibility() -> void:
+	var hidden := {}
+	for slot in _equipped:
+		for region_name in BODY_HIDDEN_BY_SLOT.get(slot, []):
+			hidden[region_name] = true
+		for region_name in (_equipped[slot] as Node).get_meta("hidden_regions", PackedStringArray()):
+			hidden[region_name] = true
 	for slot in BODY_HIDDEN_BY_SLOT:
-		var occupied := _equipped.has(slot)
 		for region_name in BODY_HIDDEN_BY_SLOT[slot]:
 			var region := skeleton.get_node_or_null(region_name) as Node3D
 			if region != null:
-				region.visible = not occupied
+				region.visible = not hidden.has(region_name)
+	for region_name in hidden:
+		var extra := skeleton.get_node_or_null(region_name) as Node3D
+		if extra != null:
+			extra.visible = false
+	GarmentEquipper.refresh_layer_colliders(skeleton)

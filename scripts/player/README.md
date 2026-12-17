@@ -87,6 +87,10 @@ underneath; `unequip(slot)` reveals the bare body. Any item mesh skinned against
 "any character wear any item". Items for new slots only need a new entry in
 `BODY_HIDDEN_BY_SLOT`.
 
+Garments (`GarmentDef`, e.g. the default leather tunic on CHEST and wool cape on CLOAK) are
+equipped with `equip_garment(def)`; they add their own bones and spring-bone physics. The
+defaults are listed in `DEFAULT_GARMENTS`. See `docs/clothing-pipeline.md`.
+
 ## Animation conventions
 
 Locomotion clips (`walk`, `run`, `sprint`, `sneak_walk`) are 1 s long and contain exactly

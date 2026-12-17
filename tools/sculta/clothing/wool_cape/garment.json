@@ -1,0 +1,34 @@
+{
+	"id": "wool_cape",
+	"slot": "CLOAK",
+	"hidden_regions": [],
+	"layer": 3,
+	"wind_response": 1.0,
+	"materials": {
+		"wool": {
+			"shader": "cloth", "textures": "wool",
+			"params": {
+				"albedo": [0.30, 0.09, 0.07], "use_lining": true, "lining_albedo": [0.50, 0.44, 0.34],
+				"texture_scale": 3.5, "texture_contrast": 1.3, "normal_strength": 1.0,
+				"roughness": 0.95, "roughness_texture_amount": 0.3, "specular": 0.3, "sheen": 0.25,
+				"dye_variation": 0.12, "dye_scale": 1.5, "piece_variation": 0.0, "ao_strength": 0.75,
+				"wear_albedo": [0.36, 0.17, 0.13], "wear_strength": 0.4,
+				"grime_albedo": [0.17, 0.12, 0.09], "grime_strength": 0.25,
+				"binding_width": 0.0, "thread_albedo": [0.42, 0.18, 0.13], "stitch_length": 0.004,
+				"stitch_gap": 0.002, "stitch_width": 0.0011, "stitch_inset": 0.012, "seam_stitches": 0.0
+			}
+		},
+		"bronze": {
+			"shader": "solid",
+			"params": {"albedo": [0.60, 0.44, 0.24], "metallic": 0.9, "roughness": 0.34, "specular": 0.6,
+				"dye_variation": 0.25, "dye_scale": 40.0, "piece_variation": 0.0, "ao_strength": 0.0,
+				"wear_albedo": [0.80, 0.64, 0.38], "wear_strength": 0.35, "grime_albedo": [0.20, 0.26, 0.18], "grime_strength": 0.35}
+		},
+		"iron": {
+			"shader": "solid",
+			"params": {"albedo": [0.46, 0.45, 0.43], "metallic": 0.9, "roughness": 0.42, "specular": 0.6,
+				"dye_variation": 0.25, "dye_scale": 40.0, "piece_variation": 0.0, "ao_strength": 0.0,
+				"wear_albedo": [0.62, 0.61, 0.58], "wear_strength": 0.3, "grime_albedo": [0.20, 0.13, 0.08], "grime_strength": 0.45}
+		}
+	}
+}
