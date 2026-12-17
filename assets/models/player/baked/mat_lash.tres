@@ -1,0 +1,43 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/character_hair_fringe.gdshader" id="1_ld14x"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/eyelashes02.png" id="2_1rjhn"]
+[ext_resource type="Shader" path="res://assets/shaders/character_hair.gdshader" id="3_ouha2"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_742bp"]
+render_priority = 0
+shader = ExtResource("1_ld14x")
+shader_parameter/strand_texture = ExtResource("2_1rjhn")
+shader_parameter/hair_color = Color(0.05, 0.035, 0.025, 1)
+shader_parameter/tip_color = Color(0.05, 0.035, 0.025, 1)
+shader_parameter/color_texture = true
+shader_parameter/alpha_threshold = null
+shader_parameter/mip_alpha_boost = null
+shader_parameter/primary_shift = null
+shader_parameter/secondary_shift = null
+shader_parameter/primary_exponent = null
+shader_parameter/secondary_exponent = null
+shader_parameter/primary_strength = null
+shader_parameter/secondary_strength = null
+shader_parameter/root_fade = 0.0
+shader_parameter/roughness = null
+
+[resource]
+resource_name = "lash"
+render_priority = 0
+next_pass = SubResource("ShaderMaterial_742bp")
+shader = ExtResource("3_ouha2")
+shader_parameter/strand_texture = ExtResource("2_1rjhn")
+shader_parameter/hair_color = Color(0.05, 0.035, 0.025, 1)
+shader_parameter/tip_color = Color(0.05, 0.035, 0.025, 1)
+shader_parameter/color_texture = true
+shader_parameter/alpha_threshold = null
+shader_parameter/mip_alpha_boost = null
+shader_parameter/primary_shift = null
+shader_parameter/secondary_shift = null
+shader_parameter/primary_exponent = null
+shader_parameter/secondary_exponent = null
+shader_parameter/primary_strength = null
+shader_parameter/secondary_strength = null
+shader_parameter/root_fade = 0.0
+shader_parameter/roughness = null
