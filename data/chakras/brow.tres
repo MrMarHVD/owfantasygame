@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_s2pto"]
+
+[resource]
+script = ExtResource("1_s2pto")
+stat_id = &"insight"
+spell_power_stat_id = &"brow_spell_power"
+magic_category = &"perception"
+sort_order = 5
+open_cost_xp = 100
+id = &"brow"
+display_name = "Brow"
+description = "Perception, illusion, detection, divination."

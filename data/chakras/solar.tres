@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_gu6bn"]
+
+[resource]
+script = ExtResource("1_gu6bn")
+stat_id = &"force"
+spell_power_stat_id = &"solar_spell_power"
+magic_category = &"attack"
+sort_order = 2
+open_cost_xp = 100
+id = &"solar"
+display_name = "Solar"
+description = "Projectiles and damage."
