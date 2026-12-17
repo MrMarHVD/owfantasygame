@@ -57,6 +57,12 @@ Implemented as data-driven framework (no real classes, spells, tiers or elements
 
 ## Open questions
 
+- (From framework build, 2026-12-17) Starting chakras: at level 1 no slot exists, so should every class start with one open chakra?
+- Chakra prerequisites and opening costs (all currently none / 100 XP placeholders) — logical order, e.g. Solar early, Crown last.
+- Spell power formula: currently global spell power × chakra spell power; should chakra stats, element affinity or tier also scale spells?
+- Do class stat bonuses grow with level or stay fixed?
+- XP policy: if opening spends level progress, costs must be tuned with the level curve (default is a separate spendable pool).
+
 - Unlock/gating rules that guarantee a logical progression order.
 - Upgrade sources and progression pacing.
 - Authored spell list vs player-composed spells.
