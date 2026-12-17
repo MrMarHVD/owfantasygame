@@ -1,0 +1,43 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/garment_solid.gdshader" id="1_ynstc"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2_fnh4n"]
+
+[resource]
+resource_name = "bronze"
+render_priority = 0
+shader = ExtResource("1_ynstc")
+shader_parameter/albedo = Color(0.6, 0.44, 0.24, 1)
+shader_parameter/use_lining = null
+shader_parameter/lining_albedo = null
+shader_parameter/detail_noise = ExtResource("2_fnh4n")
+shader_parameter/texture_scale = null
+shader_parameter/texture_mean_luminance = 1.0
+shader_parameter/texture_contrast = null
+shader_parameter/normal_strength = 0.0
+shader_parameter/roughness = 0.34
+shader_parameter/roughness_texture_amount = 0.0
+shader_parameter/specular = 0.6
+shader_parameter/sheen = null
+shader_parameter/metallic = 0.9
+shader_parameter/sss_strength = null
+shader_parameter/dye_variation = 0.25
+shader_parameter/dye_scale = 40.0
+shader_parameter/piece_variation = 0.0
+shader_parameter/ao_strength = 0.0
+shader_parameter/wear_albedo = Color(0.8, 0.64, 0.38, 1)
+shader_parameter/wear_strength = 0.35
+shader_parameter/grime_albedo = Color(0.2, 0.26, 0.18, 1)
+shader_parameter/grime_strength = 0.35
+shader_parameter/binding_width = null
+shader_parameter/binding_albedo = null
+shader_parameter/binding_roughness = null
+shader_parameter/thread_albedo = null
+shader_parameter/stitch_length = null
+shader_parameter/stitch_gap = null
+shader_parameter/stitch_width = null
+shader_parameter/stitch_inset = null
+shader_parameter/seam_stitch_offset = null
+shader_parameter/seam_groove_depth = null
+shader_parameter/edge_stitches = null
+shader_parameter/seam_stitches = null
