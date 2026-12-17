@@ -1,0 +1,3 @@
+# Intermediate outputs of the garment generators (regenerate with tools/clothing/build.sh).
+*/build/
+__pycache__/
