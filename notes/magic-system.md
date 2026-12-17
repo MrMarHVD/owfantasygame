@@ -1,6 +1,6 @@
 # Magic system — designer decisions
 
-Status: design phase, not implemented.
+Status: design phase. Backend framework for the fixed design is implemented (2026-12-17) without content; see [docs/magic-and-classes.md](../docs/magic-and-classes.md).
 
 ## Decided (2026-12-16)
 
@@ -25,10 +25,43 @@ Status: design phase, not implemented.
 | Crown | Ascendance | endgame; amplifies/combines the others | raises caps |
 
 - Each chakra has its own stat; upgrading it (experience, artifacts, other means) strengthens its magic type.
-- **Elements are dropped for now** — linking both magic types and elements to chakras in parallel was too ambiguous. May revisit later as a separate layer.
+- ~~Elements are dropped for now~~ → superseded 2026-12-17: elements return as a separate aspect, not tied to chakras.
 - **Progression must be logical:** the order in which magic types become available must make sense (e.g. never advanced divination before any attack spell). Basic attack magic must be reachable early; advanced/"refined" types (control, perception/divination, Crown) come later. The exact unlock/gating rules still need designing — note that a strict bottom-up order would put attack (Solar) third, after wards and healing.
 
+## Fixed design (decided 2026-12-17)
+
+- **Chakras = magic categories.** Each chakra represents a general category of magic (mapping in the Plan table above).
+- **Elements are back, as a separate aspect** of magic, independent of chakras (supersedes "elements dropped for now"). How elements combine with chakra categories is still to be designed.
+- **Classes** determine magical potential. Classes differ in which spell tiers they can ever access (e.g. wizard: all tiers; warrior: only the lower tiers).
+- **Spell tiers:** spells are organised into tiers.
+- **Levelling:** experience-based; reaching XP milestones levels the character up.
+- **Chakra unlocks:** every 10th level grants access to a new chakra. The chakras you have access to determine which kinds (categories) of magic you can use.
+- **Tier access requires both:** (1) the character's class allows that tier, and (2) the character has reached the level required for that tier.
+- **Choosing chakras:** when a character meets the requirements to open a chakra, the player chooses which chakra to open, and opening it costs a certain amount of experience (decided 2026-12-17). Open: whether spent XP lowers level progress or comes from a separate spendable pool; exact requirements per chakra (level milestone, prerequisite chakras).
+- **Class chakra favour:** some classes favour specific chakras, e.g. bonuses to spells of that chakra's category; the exact form of the favour is not yet determined (decided 2026-12-17). Candidate forms: spell power/cost bonuses, faster chakra training, cheaper XP cost to open, higher tier access within that chakra.
+- **Classes fixed for now (2026-12-17):** Wizard, Cleric, Warrior, Rogue. Working definitions (proposals; caps/favours not yet confirmed):
+
+| Class | Role | Tier cap | Favoured chakras |
+|---|---|---|---|
+| Wizard | Scholar mage | Master (all tiers) | none — breadth over specialisation |
+| Cleric | Healer/support | High | Sacral, Heart |
+| Warrior | Front-line fighter | Low | Root, Solar |
+| Rogue | Stealth/trickery | Mid | Brow, Throat |
+
+  Other suggested classes (Ranger, Paladin, Spellsword, Druid, Bard/Warcaller, Mystic/Seer, Necromancer, Monk) are parked for later.
+- Still exploring further possibilities on top of this.
+
+### Implementation status (2026-12-17)
+
+Implemented as data-driven framework (no real classes, spells, tiers or elements yet): the seven chakras with their stats and categories; elements as a separate spell attribute; spell tiers with required levels; class tier caps, chakra favours (all candidate forms supported), non-magic class stats (HP, stealth detection threshold, ...); XP levelling with milestones; a chakra slot every 10th level; player-chosen chakra opening with XP cost (spendable pool by default, level-progress policy available) and data-expressible prerequisites; tier access requiring both class allowance and level; HP/mana and buffs/debuffs on any stat.
+
 ## Open questions
+
+- (From framework build, 2026-12-17) Starting chakras: at level 1 no slot exists, so should every class start with one open chakra?
+- Chakra prerequisites and opening costs (all currently none / 100 XP placeholders) — logical order, e.g. Solar early, Crown last.
+- Spell power formula: currently global spell power × chakra spell power; should chakra stats, element affinity or tier also scale spells?
+- Do class stat bonuses grow with level or stay fixed?
+- XP policy: if opening spends level progress, costs must be tuned with the level curve (default is a separate spendable pool).
 
 - Unlock/gating rules that guarantee a logical progression order.
 - Upgrade sources and progression pacing.

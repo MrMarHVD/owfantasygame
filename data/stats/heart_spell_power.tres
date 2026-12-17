@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_navfb"]
+
+[resource]
+script = ExtResource("1_navfb")
+default_value = 1.0
+category = &"magic"
+id = &"heart_spell_power"
+display_name = "Heart Spell Power"
+description = "Multiplier on the magnitude of Heart chakra spells."

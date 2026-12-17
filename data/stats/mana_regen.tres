@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_8ujva"]
+
+[resource]
+script = ExtResource("1_8ujva")
+category = &"resource"
+id = &"mana_regen"
+display_name = "Mana Regeneration"
+description = "Mana regenerated per second."

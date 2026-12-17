@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_0w88d"]
+
+[resource]
+script = ExtResource("1_0w88d")
+category = &"chakra"
+id = &"ascendance"
+display_name = "Ascendance"
+description = "Crown chakra stat."

@@ -16,6 +16,7 @@ Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 - Sculta (3D modeling, our model source): `/Users/havardvd/git/clones/sculta/sculta/target/release/sculta`.
   Read `/Users/havardvd/git/clones/sculta/sculta/SKILL.md` first. Sculta is Z-up; GLB export converts to Y-up.
   Keep every `.sculta` source in `tools/sculta/` and export to `assets/models/`. Regenerate models from source, never hand-edit GLBs.
+- Blender 5.3 (headless, scripted): `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python <script.py> -- <args>`. Never launch it without `-b` (no windows). Keep scripts in `tools/blender/` and outputs in `assets/models/`; models must be reproducible from scripts.
 
 ## Layout and ownership
 
@@ -28,6 +29,8 @@ Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 | `scripts/player/`, `scenes/player/` | Player character: model, skeleton, animations, controller, camera. |
 | `assets/textures/<domain>/` | Textures per domain (`terrain`, `vegetation`, `player`). Each folder has a `SOURCES.md` listing origin + licence of every file (CC0 only). |
 | `scenes/dev/`, `scripts/dev/` | Dev tools (screenshot capture). |
+| `scripts/systems/`, `data/` | RPG framework (stats, effects, levelling, chakras, spells, classes, `CharacterSheet`) and its definitions. See `docs/magic-and-classes.md`. |
+| `tests/` | Headless tests: `godot --headless --path . -s res://tests/run_tests.gd`. |
 
 ## Contracts between systems
 

@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/character_eye.gdshader" id="1_t6y27"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/eye_brownlight.png" id="2_31a51"]
+
+[resource]
+resource_name = "eye"
+render_priority = 0
+shader = ExtResource("1_t6y27")
+shader_parameter/iris_texture = ExtResource("2_31a51")
+shader_parameter/brightness = 0.75
+shader_parameter/sclera_tint = null
+shader_parameter/iris_contrast = 1.6

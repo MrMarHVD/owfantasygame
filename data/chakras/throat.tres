@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_2bwwl"]
+
+[resource]
+script = ExtResource("1_2bwwl")
+stat_id = &"command"
+spell_power_stat_id = &"throat_spell_power"
+magic_category = &"control"
+sort_order = 4
+open_cost_xp = 100
+id = &"throat"
+display_name = "Throat"
+description = "Control, debuffs, shouts."

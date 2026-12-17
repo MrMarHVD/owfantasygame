@@ -1,4 +1,5 @@
-"""Clothing, hair and beard shells grown from the skin surface (used by gen_player.py).
+"""Clothing grown from the skin surface, and the face fields (hair, beard, brow, lip
+regions) shared by the hair cards and the skin paint (used by gen_player.py).
 
 Every piece starts as a patch of the skin mesh selected by a smooth scalar field
 (> 0 keeps). Its border vertices are slid onto the field's zero level so hems are
@@ -417,7 +418,7 @@ class FaceFields:
         rel = mo.sub(p, hc)
         front = mo.smoothstep(0.02, -0.07, rel[1])  # 1 toward the forehead
         temple = math.exp(-((abs(rel[0]) - 0.052) / 0.018) ** 2) * front
-        line = self.eye[2] + 0.068 * front - 0.012 * temple
+        line = self.eye[2] + 0.058 * front - 0.010 * temple
         line -= (1 - front) * (0.0 + 0.085 * mo.smoothstep(-0.01, 0.07, rel[1]))
         # Sideburns down to the middle of the ear, in front of it.
         sideburn = math.exp(-((rel[1] - (ear[1] - hc[1] - 0.022)) / 0.012) ** 2) * mo.smoothstep(0.05, 0.065, abs(p[0]))
@@ -447,41 +448,3 @@ class FaceFields:
     def lips(self, p):
         m = self.mouth
         return 1.0 - math.hypot(p[0] / 0.024, (p[2] - m[2]) / 0.009) - max(0.0, p[1] - (m[1] + 0.012)) * 60
-
-
-def hair(skin, fields):
-    """Short cropped hair: a little volume on top, close at the back and sides, feathered hairline."""
-    positions, faces, normals = skin
-    hc = fields.hc
-
-    def offset(p, n):
-        edge = mo.smoothstep(0.004, 0.03, fields.hair(p))
-        top = mo.smoothstep(hc[2] + 0.02, hc[2] + 0.09, p[2])
-        strands = mo.fbm((p[0] * 110, p[1] * 22, p[2] * 110), 3, 21)
-        clumps = mo.fbm(mo.mul(p, 35), 2, 4)
-        return 0.0002 + edge * (0.0025 + 0.0045 * top + 0.0018 * (strands - 0.5) + 0.0015 * (clumps - 0.5))
-
-    return grow(*select_patch(positions, faces, normals, lambda p: fields.hair(p) - 0.006), offset, subdivisions=1, relax=0, hem=0.0)
-
-
-def beard(skin, fields):
-    """Short beard: a thin shell, fuller on the chin; stubble roots are painted on the skin."""
-    positions, faces, normals = skin
-    m = fields.mouth
-
-    def offset(p, n):
-        edge = mo.smoothstep(0.004, 0.02, fields.beard(p))
-        chin = math.exp(-(p[0] / 0.028) ** 2) * mo.smoothstep(m[2] - 0.015, m[2] - 0.045, p[2])
-        hairs = mo.fbm((p[0] * 140, p[1] * 140, p[2] * 45), 2, 31)
-        return 0.0001 + edge * (0.0012 + 0.0025 * chin + 0.0009 * (hairs - 0.5))
-
-    return grow(*select_patch(positions, faces, normals, lambda p: fields.beard(p) - 0.006), offset, subdivisions=0, relax=0, hem=0.0)
-
-
-def brows(skin, fields):
-    positions, faces, normals = skin
-
-    def offset(p, n):
-        return 0.0001 + 0.0016 * mo.smoothstep(0.1, 0.7, fields.brow(p)) * (0.7 + 0.6 * mo.fbm((p[0] * 220, 0, p[2] * 70), 2, 41))
-
-    return grow(*select_patch(positions, faces, normals, lambda p: fields.brow(p) - 0.1), offset, subdivisions=2, relax=0, hem=0.0)

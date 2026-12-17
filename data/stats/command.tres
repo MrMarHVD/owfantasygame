@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_sxqnm"]
+
+[resource]
+script = ExtResource("1_sxqnm")
+category = &"chakra"
+id = &"command"
+display_name = "Command"
+description = "Throat chakra stat."

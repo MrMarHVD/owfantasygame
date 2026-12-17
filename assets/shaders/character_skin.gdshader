@@ -1,0 +1,37 @@
+shader_type spatial;
+// Player skin (tools/player/bake_player.gd): CC0 MakeHuman photo skin texture in the
+// base mesh's UVs, tinted to the character's tone and multiplied by the baked skin
+// paint (vertex colour: stubble shadow under the beard, hair roots, lip line). Vertex
+// alpha is the skin's oiliness (lower = glossier T-zone, lips). A tiling detail normal
+// map adds pores and the fine crease network; screen-space subsurface scattering
+// softens the light like real skin.
+
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint : source_color = vec3(1.0);
+// The photo texture is quite pink; under warm sun it reads sunburnt without this.
+uniform float saturation : hint_range(0.0, 1.0) = 1.0;
+uniform float roughness : hint_range(0.0, 1.0) = 0.5;
+uniform float specular : hint_range(0.0, 1.0) = 0.4;
+uniform float sss_strength : hint_range(0.0, 1.0) = 0.5;
+// Detail normal: strength and tiling (repeats per UV unit; ~1.7 m of head per UV unit).
+uniform float detail_strength : hint_range(0.0, 2.0) = 0.5;
+uniform float detail_scale = 60.0;
+
+void fragment() {
+	vec3 photo = texture(albedo_texture, UV).rgb;
+	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+	vec3 skin = mix(vec3(luma), photo, saturation) * tint * COLOR.rgb;
+	ALBEDO = skin;
+	float oiliness = 1.0 - COLOR.a;
+	ROUGHNESS = clamp(roughness - 0.18 * oiliness, 0.0, 1.0);
+	SPECULAR = specular;
+	vec3 detail = texture(detail_normal, UV * detail_scale).rgb;
+	NORMAL_MAP = detail;
+	// Pores and creases (where the detail normal tilts away) are slightly darker.
+	ALBEDO *= 1.0 - 0.35 * detail_strength * (1.0 - detail.b);
+	NORMAL_MAP_DEPTH = detail_strength;
+	SSS_STRENGTH = sss_strength;
+	// Thin parts (ears, nostrils) glow faintly red when back-lit.
+	BACKLIGHT = vec3(0.18, 0.05, 0.03);
+}

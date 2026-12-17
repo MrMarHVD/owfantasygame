@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_ape4t"]
+
+[resource]
+script = ExtResource("1_ape4t")
+stat_id = &"flow"
+spell_power_stat_id = &"sacral_spell_power"
+magic_category = &"restoration"
+sort_order = 1
+open_cost_xp = 100
+id = &"sacral"
+display_name = "Sacral"
+description = "Healing, regeneration, transmutation."

@@ -1,0 +1,24 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/character_beard.gdshader" id="1_tosr8"]
+
+[resource]
+resource_name = "beard_shell"
+render_priority = 0
+shader = ExtResource("1_tosr8")
+shader_parameter/hair_color = Color(0.15, 0.1, 0.06, 1)
+shader_parameter/tip_color = Color(0.32, 0.22, 0.13, 1)
+shader_parameter/color_texture = null
+shader_parameter/alpha_threshold = null
+shader_parameter/mip_alpha_boost = null
+shader_parameter/primary_shift = null
+shader_parameter/secondary_shift = null
+shader_parameter/primary_exponent = null
+shader_parameter/secondary_exponent = null
+shader_parameter/primary_strength = null
+shader_parameter/secondary_strength = null
+shader_parameter/root_fade = null
+shader_parameter/roughness = null
+shader_parameter/cell_size = null
+shader_parameter/hair_radius = null
+shader_parameter/elongation = null
