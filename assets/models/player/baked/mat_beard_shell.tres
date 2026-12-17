@@ -6,8 +6,8 @@
 resource_name = "beard_shell"
 render_priority = 0
 shader = ExtResource("1_tosr8")
-shader_parameter/hair_color = Color(0.13, 0.085, 0.05, 1)
-shader_parameter/tip_color = Color(0.26, 0.17, 0.1, 1)
+shader_parameter/hair_color = Color(0.15, 0.1, 0.06, 1)
+shader_parameter/tip_color = Color(0.32, 0.22, 0.13, 1)
 shader_parameter/color_texture = null
 shader_parameter/alpha_threshold = null
 shader_parameter/mip_alpha_boost = null

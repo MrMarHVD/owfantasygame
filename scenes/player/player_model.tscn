@@ -12,10 +12,10 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/player/baked/legs_cloth.res" id="10_gnbca"]
 [ext_resource type="ArrayMesh" path="res://assets/models/player/baked/torso.res" id="11_c8n1s"]
 
-[node name="PlayerModel" type="Node3D" unique_id=784751330]
+[node name="PlayerModel" type="Node3D" unique_id=1398957147]
 script = ExtResource("1_1uftg")
 
-[node name="Skeleton3D" type="Skeleton3D" parent="." unique_id=456523022]
+[node name="Skeleton3D" type="Skeleton3D" parent="." unique_id=108230101]
 bones/0/name = "Hips"
 bones/0/parent = -1
 bones/0/rest = Transform3D(1, 0, 0, 0, 0.9370638, 0.34915817, 0, -0.34915817, 0.9370638, 0, 0.99398, 0.00693)
@@ -193,47 +193,47 @@ bones/21/rotation = Quaternion(0.25856918, -0.002727734, 0.01322413, 0.9658984)
 bones/21/scale = Vector3(0.99999994, 1, 1)
 bones/21/skin_scale = Vector3(1, 1, 1)
 
-[node name="ChestCloth" type="MeshInstance3D" parent="Skeleton3D" unique_id=1860607657]
+[node name="ChestCloth" type="MeshInstance3D" parent="Skeleton3D" unique_id=574438956]
 mesh = ExtResource("2_tiweb")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="Feet" type="MeshInstance3D" parent="Skeleton3D" unique_id=1728756537]
+[node name="Feet" type="MeshInstance3D" parent="Skeleton3D" unique_id=2068552664]
 mesh = ExtResource("4_psntq")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="FeetCloth" type="MeshInstance3D" parent="Skeleton3D" unique_id=353106170]
+[node name="FeetCloth" type="MeshInstance3D" parent="Skeleton3D" unique_id=248052580]
 mesh = ExtResource("5_6l5l2")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="Hair" type="MeshInstance3D" parent="Skeleton3D" unique_id=335439015]
+[node name="Hair" type="MeshInstance3D" parent="Skeleton3D" unique_id=1871510212]
 mesh = ExtResource("6_qnrl6")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="Hands" type="MeshInstance3D" parent="Skeleton3D" unique_id=354198109]
+[node name="Hands" type="MeshInstance3D" parent="Skeleton3D" unique_id=1848574393]
 mesh = ExtResource("7_ynfjr")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="Head" type="MeshInstance3D" parent="Skeleton3D" unique_id=1915857703]
+[node name="Head" type="MeshInstance3D" parent="Skeleton3D" unique_id=738123682]
 mesh = ExtResource("8_781a3")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="Legs" type="MeshInstance3D" parent="Skeleton3D" unique_id=15812077]
+[node name="Legs" type="MeshInstance3D" parent="Skeleton3D" unique_id=638503547]
 mesh = ExtResource("9_mftr4")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="LegsCloth" type="MeshInstance3D" parent="Skeleton3D" unique_id=116441972]
+[node name="LegsCloth" type="MeshInstance3D" parent="Skeleton3D" unique_id=2126893966]
 mesh = ExtResource("10_gnbca")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")
 
-[node name="Torso" type="MeshInstance3D" parent="Skeleton3D" unique_id=44685681]
+[node name="Torso" type="MeshInstance3D" parent="Skeleton3D" unique_id=451398859]
 mesh = ExtResource("11_c8n1s")
 skin = ExtResource("3_g6bvx")
 skeleton = NodePath("..")

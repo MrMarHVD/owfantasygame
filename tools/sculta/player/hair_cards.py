@@ -294,7 +294,7 @@ def scalp_hair(surface, fields, seed=7):
         Layer(1, "mid", 0.0095, 0.019, (0.003, 0.0055), 0.72, CLUMPY, 1.0, accept_margin=0.006, jitter=0.18, twist=0.3),
         Layer(2, "top", 0.0125, 0.016, (0.006, 0.010), 0.95, TOP, 1.04, accept_margin=0.009, jitter=0.25, lift=0.003, twist=0.35),
         Layer(3, "flyaway", 0.02, 0.007, (0.006, 0.010), 1.0, SPARSE, 1.08, accept_margin=0.012, jitter=0.45, lift=0.004,
-              twist=0.9, max_cards=90, across=1),
+              twist=0.9, max_cards=150, across=1),
     ]
     counts = {}
     for layer in layers:
@@ -346,10 +346,17 @@ def beard(surface, shell_surface, fields, seed=11):
     layers = [
         Layer(2, "beard_top", 0.009, 0.007, (0.0030, 0.0050), 1.0, BEARD_CURLY, 1.0, accept_margin=0.004, jitter=0.4,
               lift=0.001, twist=0.6, across=1, texture_length=0.035),
+        # Stray hairs along the beard edge soften the outline on the cheeks and neck.
+        Layer(3, "beard_edge", 0.006, 0.005, (0.0008, 0.0025), 0.9, SPARSE, 0.7, accept_margin=-0.006, jitter=0.5,
+              lift=0.0008, twist=0.8, across=1, texture_length=0.03),
     ]
     counts = {}
     for layer in layers:
-        roots = surface.sample(rng, lambda p, margin=layer.accept_margin: fields.beard(p) > margin, layer.spacing, 30000)
+        if layer.accept_margin < 0.0:  # edge band only
+            accept = lambda p, margin=layer.accept_margin: margin < fields.beard(p) < -margin
+        else:
+            accept = lambda p, margin=layer.accept_margin: fields.beard(p) > margin
+        roots = surface.sample(rng, accept, layer.spacing, 30000)
         counts[layer.name] = build_cards(cards, surface, layer, roots, comb, length_of, rng, segment_length=0.005)
     print("beard cards:", counts, "triangles:", cards.triangle_count(), "shell triangles:", shells.triangle_count())
     return shells, cards
@@ -368,7 +375,7 @@ def beard_shells(surface, fields, comb, length_of):
         p = surface.positions[v]
         n = surface.normals[v]
         field = fields.beard(p)
-        density = mo.smoothstep(-0.004, 0.012, field)
+        density = mo.smoothstep(-0.004, 0.018, field)
         length = length_of(p) * density ** 0.7
         d = tangent_project(comb(p, n), n) or (0.0, 0.0, -1.0)
         vertex_data[v] = (p, n, d, length, density)
