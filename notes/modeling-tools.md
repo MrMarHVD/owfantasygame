@@ -2,7 +2,7 @@
 
 Next time we work on a model, consider each of these on whether it actually helps that model:
 
-- Blender headless via Python (+ blender-mcp): modelling from scratch, sculpt-like detail, UVs, high→low normal/AO baking, auto-rigging/weights, export. Not installed yet — needs approval.
+- Blender headless via Python (+ blender-mcp): modelling from scratch, sculpt-like detail, UVs, high→low normal/AO baking, auto-rigging/weights, export. Installed: Blender 5.3.1 at /Applications/Blender.app; use headless (`-b`), no MCP needed.
 - Sculta: hard-surface parts and props (buckles, bows, weapons, armour plates).
 - MakeHuman data (CC0): realistic human bodies, morphs, clothes, hair, eyes.
 - Anatomical meshes: BodyParts3D / Z-Anatomy (share-alike licences), Smithsonian Open Access 3D (CC0) — check licence per asset.

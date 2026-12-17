@@ -16,6 +16,7 @@ Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 - Sculta (3D modeling, our model source): `/Users/havardvd/git/clones/sculta/sculta/target/release/sculta`.
   Read `/Users/havardvd/git/clones/sculta/sculta/SKILL.md` first. Sculta is Z-up; GLB export converts to Y-up.
   Keep every `.sculta` source in `tools/sculta/` and export to `assets/models/`. Regenerate models from source, never hand-edit GLBs.
+- Blender 5.3 (headless, scripted): `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python <script.py> -- <args>`. Never launch it without `-b` (no windows). Keep scripts in `tools/blender/` and outputs in `assets/models/`; models must be reproducible from scripts.
 
 ## Layout and ownership
 
