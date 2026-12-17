@@ -29,12 +29,17 @@ sys.path.insert(0, HERE)
 from makehuman import BaseMesh  # noqa: E402
 import meshops as mo  # noqa: E402
 import clothing  # noqa: E402
+import hair_cards  # noqa: E402
+import head_detail  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 BUILD = os.path.join(HERE, "build")
 BUILD_REL = "tools/sculta/player/build"  # paths in the .sculta are relative to the project root
 SCULTA_OUT = os.path.join(HERE, "player_male.sculta")
 JOINTS_OUT = os.path.join(ROOT, "assets", "models", "player", "player_joints.json")
+## Parts that need texture coordinates (skin, eyes, hair cards, brows, lashes): Sculta
+## drops UVs, so head_detail.py writes these straight to their own GLB.
+DETAIL_OUT = os.path.join(ROOT, "assets", "models", "player", "player_male_detail.glb")
 
 STATURE = 1.80
 
@@ -79,6 +84,20 @@ MORPHS = {
     "armslegs_r-lowerarm-muscle-incr": 0.4,
     "armslegs_l-lowerarm-scale-depth-incr": 0.2,
     "armslegs_r-lowerarm-scale-depth-incr": 0.2,
+    # Default expression: relaxed, alert. Open the lids out of the base mesh's squint,
+    # lift the mouth corners out of a frown, a faintly lowered inner brow (focus).
+    "eyes_l-eye-height1-incr": 0.25,
+    "eyes_r-eye-height1-incr": 0.25,
+    "eyes_l-eye-height2-incr": 0.6,
+    "eyes_r-eye-height2-incr": 0.6,
+    "eyes_l-eye-height3-incr": 0.25,
+    "eyes_r-eye-height3-incr": 0.25,
+    "eyes_l-eye-eyefold-up": 0.3,
+    "eyes_r-eye-eyefold-up": 0.3,
+    "eyes_l-eye-bag-decr": 0.3,
+    "eyes_r-eye-bag-decr": 0.3,
+    "mouth_mouth-angles-up": 0.2,
+    "eyebrows_eyebrows-angle-down": 0.15,
 }
 
 
@@ -218,15 +237,12 @@ def mat(name, color, roughness):
     return f'mat("{name}", color=({color[0]:.3f}, {color[1]:.3f}, {color[2]:.3f}), roughness={roughness})'
 
 
-SKIN = (0.80, 0.60, 0.48)
-HAIR = (0.20, 0.13, 0.08)
 LINEN = (0.74, 0.68, 0.56)
 WOOL = (0.30, 0.27, 0.23)
 LEATHER = (0.34, 0.21, 0.12)
 BELT = (0.20, 0.12, 0.07)
 SOLE = (0.12, 0.09, 0.07)
 IRON = (0.45, 0.44, 0.42)
-EYE_RADIUS = 0.0122
 PAINT_OUT = os.path.join(ROOT, "assets", "models", "player", "player_skin_paint.txt")
 
 
@@ -278,34 +294,12 @@ def boot_lines(skin_positions, skin_faces, landmarks):
     return lines
 
 
-def eye_lines(mesh, positions, joints):
-    lines = []
-    for side in ("l", "r"):
-        helper = mesh.group_vertex_indices(f"helper-{side}-eye")
-        centre = mo.centroid([positions[i] for i in helper])
-        radius = sum(mo.length(mo.sub(positions[i], centre)) for i in helper) / len(helper)
-        gaze = mo.normalize(mo.sub(joints[side + "-eye-target"], joints[side + "-eye"]))
-        # The helper sphere is larger than a real eye (~12 mm radius): keep its front, shrink the ball.
-        front = mo.add(centre, mo.mul(gaze, radius))
-        radius = EYE_RADIUS
-        centre = mo.sub(front, mo.mul(gaze, radius + 0.0005))
-        iris = mo.add(centre, mo.mul(gaze, radius * 0.93))
-        pupil = mo.add(centre, mo.mul(gaze, radius * 1.0))
-        c = lambda p: f"({p[0]:.5f},{p[1]:.5f},{p[2]:.5f})"
-        lines += [
-            f"eyes__white_{side} = sphere({radius:.5f}, segs=32, at={c(centre)}) | smooth(180) | {mat('eye_white', (0.86, 0.84, 0.80), 0.2)}",
-            f"eyes__iris_{side} = sphere({radius * 0.52:.5f}, segs=24) | scale(1, 0.32, 1) | move{c(iris)} | smooth(180) | {mat('eye_iris', (0.25, 0.32, 0.36), 0.15)}",
-            f"eyes__pupil_{side} = sphere({radius * 0.22:.5f}, segs=16) | scale(1, 0.25, 1) | move{c(pupil)} | smooth(180) | {mat('eye_pupil', (0.02, 0.02, 0.02), 0.1)}",
-        ]
-    return lines
-
-
 def write_skin_paint(positions, fields, landmarks):
     """Per-vertex skin colour multipliers (r g b, 1 = plain skin) at rest positions in Godot
     space. The bake transfers them to the subdivided skin as vertex colours: hair roots
     and stubble under the shells, lips, flushed cheeks/nose/ears, darker eye sockets."""
-    hair_root = (0.26, 0.19, 0.15)
-    stubble = (0.42, 0.34, 0.30)
+    hair_root = (0.42, 0.33, 0.28)
+    stubble = (0.2, 0.15, 0.12)
     lip = (0.92, 0.70, 0.68)
     flush = (1.03, 0.90, 0.86)
     socket = (0.86, 0.78, 0.78)
@@ -316,8 +310,8 @@ def write_skin_paint(positions, fields, landmarks):
             colour = (1.0, 1.0, 1.0)
             if p[2] > 1.5:
                 grain = mo.fbm(mo.mul(p, 220), 2, 51)
-                hair_amount = mo.smoothstep(-0.016, 0.008, fields.hair(p) + 0.008 * (grain - 0.5))
-                beard_amount = mo.smoothstep(-0.02, 0.008, fields.beard(p) + 0.01 * (grain - 0.5))
+                hair_amount = mo.smoothstep(-0.003, 0.014, fields.hair(p) + 0.008 * (grain - 0.5))
+                beard_amount = mo.smoothstep(-0.012, 0.008, fields.beard(p) + 0.01 * (grain - 0.5))
                 brow_amount = mo.smoothstep(-0.5, 0.4, fields.brow(p) + 0.4 * (grain - 0.5))
                 lip_amount = mo.smoothstep(0.0, 0.35, fields.lips(p))
                 x = abs(p[0])
@@ -341,6 +335,28 @@ def mix_colour(a, b, t):
     return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
+def write_detail(mesh, positions, joints, fields, coarse_skin):
+    """Skin, eyes, brows, lashes, hair and beard (all with UVs) -> DETAIL_OUT.
+    coarse_skin = (positions, faces, normals) of the unsubdivided skin (beard shells)."""
+    skin, skin_positions, skin_faces, skin_normals = head_detail.subdivided_skin(mesh, positions)
+    surface = hair_cards.Surface(skin_positions, skin_faces, skin_normals, min_z=1.40)
+    coarse_surface = hair_cards.Surface(*coarse_skin, min_z=1.40)
+    eyeball, cornea = head_detail.eye_parts(mesh, positions, joints, [p for p in skin_positions if p[2] > 1.5])
+    parts = {
+        "skin__body": skin,
+        "eyes__eyeballs": eyeball,
+        "eyes__corneas": cornea,
+        "head__brows": head_detail.card_proxy_part("eyebrow009", "brow", positions, push=0.0004),
+        "head__lashes": head_detail.card_proxy_part("eyelashes02", "lash", positions),
+        "hair__cards": hair_cards.scalp_hair(surface, fields),
+    }
+    parts["head__beard_shells"], parts["head__beard"] = hair_cards.beard(surface, coarse_surface, fields)
+    head_detail.write_glb(DETAIL_OUT, parts)
+    for name, part in parts.items():
+        print("  %-16s %7d triangles" % (name, part.triangle_count()))
+    print("wrote", DETAIL_OUT)
+
+
 def main():
     os.makedirs(BUILD, exist_ok=True)
     mesh, positions, joints = build_base()
@@ -351,27 +367,20 @@ def main():
     write_joints(joints)
 
     pieces = {}  # part name -> (positions, faces)
-    pieces["skin__body"] = (body_positions, body_faces)
     tunic = clothing.tunic_body(skin, landmarks)
     pieces["chest_cloth__tunic"] = tunic
     pieces["chest_cloth__skirt"] = clothing.tunic_skirt(group_mesh(mesh, positions, "helper-skirt"), landmarks)
     pieces["legs_cloth__trousers"] = clothing.trousers(skin, landmarks)
     pieces["legs__underwear"] = clothing.underwear(skin, landmarks)
     fields = clothing.FaceFields(landmarks)
-    pieces["hair__cap"] = clothing.hair(skin, fields)
-    pieces["head__beard"] = clothing.beard(skin, fields)
-    pieces["head__brows"] = clothing.brows(skin, fields)
     write_skin_paint(body_positions, fields, landmarks)
+    write_detail(mesh, positions, joints, fields, skin)
 
     materials = {
-        "skin__body": mat("skin", SKIN, 0.55),
         "chest_cloth__tunic": mat("linen", LINEN, 0.92),
         "chest_cloth__skirt": mat("linen", LINEN, 0.92),
         "legs_cloth__trousers": mat("wool", WOOL, 0.95),
         "legs__underwear": mat("underwear", (0.62, 0.57, 0.48), 0.9),
-        "hair__cap": mat("hair", HAIR, 0.85),
-        "head__beard": mat("hair", HAIR, 0.85),
-        "head__brows": mat("hair", HAIR, 0.85),
     }
     lines = [
         "# GENERATED by gen_player.py -- edit the generator, not this file.",
@@ -381,9 +390,7 @@ def main():
     for name, (piece_positions, piece_faces) in pieces.items():
         piece_positions, piece_faces, _ = mo.submesh(piece_positions, piece_faces, lambda f: True)
         mo.write_obj(os.path.join(BUILD, name + ".obj"), piece_positions, piece_faces)
-        refine = " | subsurf(1)" if name == "skin__body" else ""
-        lines.append(f'{name} = load("{BUILD_REL}/{name}.obj"){refine} | smooth(180) | {materials[name]}')
-    lines += eye_lines(mesh, positions, joints)
+        lines.append(f'{name} = load("{BUILD_REL}/{name}.obj") | smooth(180) | {materials[name]}')
 
     lines += boot_lines(body_positions, body_faces, landmarks)
     rows, front = belt_rings(tunic[0], 0.982, 1.027)
