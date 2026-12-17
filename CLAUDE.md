@@ -29,6 +29,8 @@ Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 | `scripts/player/`, `scenes/player/` | Player character: model, skeleton, animations, controller, camera. |
 | `assets/textures/<domain>/` | Textures per domain (`terrain`, `vegetation`, `player`). Each folder has a `SOURCES.md` listing origin + licence of every file (CC0 only). |
 | `scenes/dev/`, `scripts/dev/` | Dev tools (screenshot capture). |
+| `scripts/systems/`, `data/` | RPG framework (stats, effects, levelling, chakras, spells, classes, `CharacterSheet`) and its definitions. See `docs/magic-and-classes.md`. |
+| `tests/` | Headless tests: `godot --headless --path . -s res://tests/run_tests.gd`. |
 
 ## Contracts between systems
 

@@ -1,6 +1,6 @@
 # Magic system — designer decisions
 
-Status: design phase, not implemented.
+Status: design phase. Backend framework for the fixed design is implemented (2026-12-17) without content; see [docs/magic-and-classes.md](../docs/magic-and-classes.md).
 
 ## Decided (2026-12-16)
 
@@ -50,6 +50,10 @@ Status: design phase, not implemented.
 
   Other suggested classes (Ranger, Paladin, Spellsword, Druid, Bard/Warcaller, Mystic/Seer, Necromancer, Monk) are parked for later.
 - Still exploring further possibilities on top of this.
+
+### Implementation status (2026-12-17)
+
+Implemented as data-driven framework (no real classes, spells, tiers or elements yet): the seven chakras with their stats and categories; elements as a separate spell attribute; spell tiers with required levels; class tier caps, chakra favours (all candidate forms supported), non-magic class stats (HP, stealth detection threshold, ...); XP levelling with milestones; a chakra slot every 10th level; player-chosen chakra opening with XP cost (spendable pool by default, level-progress policy available) and data-expressible prerequisites; tier access requiring both class allowance and level; HP/mana and buffs/debuffs on any stat.
 
 ## Open questions
 
