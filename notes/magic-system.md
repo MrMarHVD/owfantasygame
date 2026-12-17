@@ -38,6 +38,7 @@ Status: design phase, not implemented.
 - **Chakra unlocks:** every 10th level grants access to a new chakra. The chakras you have access to determine which kinds (categories) of magic you can use.
 - **Tier access requires both:** (1) the character's class allows that tier, and (2) the character has reached the level required for that tier.
 - **Choosing chakras:** when a character meets the requirements to open a chakra, the player chooses which chakra to open, and opening it costs a certain amount of experience (decided 2026-12-17). Open: whether spent XP lowers level progress or comes from a separate spendable pool; exact requirements per chakra (level milestone, prerequisite chakras).
+- **Class chakra favour:** some classes favour specific chakras, e.g. bonuses to spells of that chakra's category; the exact form of the favour is not yet determined (decided 2026-12-17). Candidate forms: spell power/cost bonuses, faster chakra training, cheaper XP cost to open, higher tier access within that chakra.
 - Still exploring further possibilities on top of this.
 
 ## Open questions
