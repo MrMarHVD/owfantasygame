@@ -25,8 +25,19 @@ Status: design phase, not implemented.
 | Crown | Ascendance | endgame; amplifies/combines the others | raises caps |
 
 - Each chakra has its own stat; upgrading it (experience, artifacts, other means) strengthens its magic type.
-- **Elements are dropped for now** — linking both magic types and elements to chakras in parallel was too ambiguous. May revisit later as a separate layer.
+- ~~Elements are dropped for now~~ → superseded 2026-12-17: elements return as a separate aspect, not tied to chakras.
 - **Progression must be logical:** the order in which magic types become available must make sense (e.g. never advanced divination before any attack spell). Basic attack magic must be reachable early; advanced/"refined" types (control, perception/divination, Crown) come later. The exact unlock/gating rules still need designing — note that a strict bottom-up order would put attack (Solar) third, after wards and healing.
+
+## Fixed design (decided 2026-12-17)
+
+- **Chakras = magic categories.** Each chakra represents a general category of magic (mapping in the Plan table above).
+- **Elements are back, as a separate aspect** of magic, independent of chakras (supersedes "elements dropped for now"). How elements combine with chakra categories is still to be designed.
+- **Classes** determine magical potential. Classes differ in which spell tiers they can ever access (e.g. wizard: all tiers; warrior: only the lower tiers).
+- **Spell tiers:** spells are organised into tiers.
+- **Levelling:** experience-based; reaching XP milestones levels the character up.
+- **Chakra unlocks:** every 10th level grants access to a new chakra. The chakras you have access to determine which kinds (categories) of magic you can use.
+- **Tier access requires both:** (1) the character's class allows that tier, and (2) the character has reached the level required for that tier.
+- Still exploring further possibilities on top of this.
 
 ## Open questions
 
