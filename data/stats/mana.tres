@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_e0kge"]
+
+[resource]
+script = ExtResource("1_e0kge")
+max_stat_id = &"max_mana"
+starts_full = true
+regen_stat_id = &"mana_regen"
+category = &"resource"
+id = &"mana"
+display_name = "Mana"
+description = "Current mana; clamped to max_mana."

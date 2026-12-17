@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_rl0i3"]
+
+[resource]
+script = ExtResource("1_rl0i3")
+stat_id = &"ascendance"
+spell_power_stat_id = &"crown_spell_power"
+magic_category = &"ascendance"
+sort_order = 6
+open_cost_xp = 100
+id = &"crown"
+display_name = "Crown"
+description = "Endgame; amplifies and combines the other chakras."

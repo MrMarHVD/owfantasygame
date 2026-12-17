@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_k4nl3"]
+
+[resource]
+script = ExtResource("1_k4nl3")
+stat_id = &"stability"
+spell_power_stat_id = &"root_spell_power"
+magic_category = &"protection"
+open_cost_xp = 100
+id = &"root"
+display_name = "Root"
+description = "Wards, armour, knockback resistance."

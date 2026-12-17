@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChakraDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/chakra_def.gd" id="1_dgunh"]
+
+[resource]
+script = ExtResource("1_dgunh")
+stat_id = &"resonance"
+spell_power_stat_id = &"heart_spell_power"
+magic_category = &"support"
+sort_order = 3
+open_cost_xp = 100
+id = &"heart"
+display_name = "Heart"
+description = "Buffs, allies, summons."

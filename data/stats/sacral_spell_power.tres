@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_adrtv"]
+
+[resource]
+script = ExtResource("1_adrtv")
+default_value = 1.0
+category = &"magic"
+id = &"sacral_spell_power"
+display_name = "Sacral Spell Power"
+description = "Multiplier on the magnitude of Sacral chakra spells."
