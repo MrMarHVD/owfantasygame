@@ -26,6 +26,8 @@ var _previous_position := Vector3.ZERO
 var _velocity := Vector3.ZERO
 var _has_previous := false
 var _time := 0.0
+## Collision nodes borrowed from garments worn underneath (see set_layer_colliders).
+var _layer_collision_nodes: Array[SpringBoneCollision3D] = []
 
 
 func setup(garment_def: GarmentDef) -> void:
@@ -47,9 +49,38 @@ func setup(garment_def: GarmentDef) -> void:
 		set_gravity(index, chain.gravity)
 		set_gravity_direction(index, Vector3.DOWN)
 		set_enable_all_child_collisions(index, false)
-		set_collision_count(index, chain.collider_names.size())
-		for collider_index in chain.collider_names.size():
-			set_collision_path(index, collider_index, NodePath(chain.collider_names[collider_index]))
+	_assign_collisions()
+
+
+## Colliders of garments worn underneath (their GarmentDef.layer_colliders, e.g. the
+## tunic's skirt tabs under a cape): every chain of this garment also collides with them.
+func set_layer_colliders(colliders: Array[GarmentCollider]) -> void:
+	for node in _layer_collision_nodes:
+		node.queue_free()
+		remove_child(node)
+	_layer_collision_nodes.clear()
+	var skeleton := get_skeleton()
+	for collider in colliders:
+		if skeleton != null and skeleton.find_bone(collider.bone) == -1:
+			continue
+		var node := _make_collision(collider)
+		node.name = "Layer_" + String(collider.collider_name)
+		add_child(node)
+		_layer_collision_nodes.append(node)
+	_assign_collisions()
+
+
+func _assign_collisions() -> void:
+	for index in garment.chains.size():
+		var chain: GarmentChain = garment.chains[index]
+		var paths: Array[NodePath] = []
+		for collider_name in chain.collider_names:
+			paths.append(NodePath(collider_name))
+		for node in _layer_collision_nodes:
+			paths.append(NodePath(node.name))
+		set_collision_count(index, paths.size())
+		for collider_index in paths.size():
+			set_collision_path(index, collider_index, paths[collider_index])
 
 
 func _make_collision(collider: GarmentCollider) -> SpringBoneCollision3D:

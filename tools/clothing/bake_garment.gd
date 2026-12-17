@@ -74,6 +74,7 @@ func _bake() -> int:
 	garment.slot = PlayerAppearance.Slot[String(_config.get("slot", "CHEST"))]
 	garment.hidden_regions = PackedStringArray(_config.get("hidden_regions", []))
 	garment.wind_response = float(_config.get("wind_response", 1.0))
+	garment.layer = int(_config.get("layer", 1))
 	_add_rig(garment, rig)
 	_load_body()
 
@@ -181,8 +182,13 @@ func _add_rig(garment: GarmentDef, rig: Dictionary) -> void:
 		chain.collider_names = PackedStringArray(chain_data.get("colliders", []))
 		chains.append(chain)
 	garment.chains = chains
+	garment.colliders = _colliders(rig.get("colliders", []))
+	garment.layer_colliders = _colliders(rig.get("layer_colliders", []))
+
+
+func _colliders(entries: Array) -> Array[GarmentCollider]:
 	var colliders: Array[GarmentCollider] = []
-	for collider_data in rig.get("colliders", []):
+	for collider_data in entries:
 		var collider := GarmentCollider.new()
 		collider.collider_name = collider_data["name"]
 		collider.bone = collider_data["bone"]
@@ -194,7 +200,7 @@ func _add_rig(garment: GarmentDef, rig: Dictionary) -> void:
 		var local_axis := (rest.basis.inverse() * _vector(collider_data["axis"])).normalized()
 		collider.rotation_offset = Quaternion(Vector3.UP, local_axis)
 		colliders.append(collider)
-	garment.colliders = colliders
+	return colliders
 
 
 ## Same convention as PlayerRig.rest_global: +Y along the bone, +Z toward the front (or up).

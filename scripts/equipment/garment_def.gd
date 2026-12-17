@@ -15,6 +15,9 @@ extends Resource
 @export var skin: Skin
 ## Body region nodes to hide while worn, in addition to the slot's defaults.
 @export var hidden_regions: PackedStringArray = PackedStringArray()
+## Layering order (0 underwear, 1 shirt/tunic, 2 armour, 3 cloak...). Chains of a
+## garment collide with the layer_colliders of every worn garment with a lower layer.
+@export var layer: int = 1
 
 @export_group("Extra bones")
 ## Bones the garment adds to the skeleton, parents before children.
@@ -26,5 +29,8 @@ extends Resource
 @export_group("Physics")
 @export var chains: Array[GarmentChain] = []
 @export var colliders: Array[GarmentCollider] = []
+## Shapes of this garment that garments worn over it must not pass through (e.g.
+## spheres on skirt-tab bones, so a cape drapes over the tabs).
+@export var layer_colliders: Array[GarmentCollider] = []
 ## Scales how strongly world wind and the wearer's own motion push the chains.
 @export var wind_response: float = 1.0

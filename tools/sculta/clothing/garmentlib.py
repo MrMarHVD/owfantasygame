@@ -404,7 +404,8 @@ class Garment:
         self.sculta_lines = []
         self.bones = []      # dicts: name, parent, head, tail (Sculta space)
         self.chains = []     # dicts: root, end, end_length, + spring parameters
-        self.colliders = []  # dicts: name, bone, radius, height, offset, rotation
+        self.colliders = []  # body colliders for this garment's chains (capsule()/sphere())
+        self.layer_colliders = []  # shapes garments worn over this one must not pass through
 
     def add(self, piece):
         self.pieces.append(piece)
@@ -445,6 +446,7 @@ class Garment:
             "bones": [{"name": b["name"], "parent": b["parent"], "head": godot(b["head"]), "tail": godot(b["tail"])} for b in self.bones],
             "chains": self.chains,
             "colliders": self.colliders,
+            "layer_colliders": self.layer_colliders,
         }
         with open(os.path.join(self.build, "rig.json"), "w") as out:
             json.dump(rig, out, indent=1)

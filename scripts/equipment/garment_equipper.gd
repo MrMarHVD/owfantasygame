@@ -16,6 +16,7 @@ static func instantiate(skeleton: Skeleton3D, garment: GarmentDef) -> MeshInstan
 	skeleton.add_child(mesh_instance)
 	mesh_instance.skeleton = NodePath("..")
 	mesh_instance.set_meta("hidden_regions", garment.hidden_regions)
+	mesh_instance.set_meta("garment_def", garment)
 	if not garment.chains.is_empty():
 		var physics := GarmentPhysics.new()
 		physics.setup(garment)
@@ -27,6 +28,24 @@ static func instantiate(skeleton: Skeleton3D, garment: GarmentDef) -> MeshInstan
 				if mesh_instance.visible:
 					physics.reset_motion())
 	return mesh_instance
+
+
+## Gives every garment's physics the layer_colliders of the visible garments worn
+## underneath it. Call after equipping or unequipping anything.
+static func refresh_layer_colliders(skeleton: Skeleton3D) -> void:
+	var worn: Array[GarmentDef] = []
+	for child in skeleton.get_children():
+		if child is MeshInstance3D and child.visible and child.has_meta("garment_def"):
+			worn.append(child.get_meta("garment_def"))
+	for child in skeleton.get_children():
+		if not child is GarmentPhysics:
+			continue
+		var physics := child as GarmentPhysics
+		var colliders: Array[GarmentCollider] = []
+		for other in worn:
+			if other != physics.garment and other.layer < physics.garment.layer:
+				colliders.append_array(other.layer_colliders)
+		physics.set_layer_colliders(colliders)
 
 
 ## Adds the garment's bones that the skeleton doesn't have yet (shared bones, e.g.
