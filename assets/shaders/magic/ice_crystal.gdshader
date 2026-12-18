@@ -31,7 +31,7 @@ void fragment() {
 	float grain_value = texture(grain, p * vec2(0.65, 0.4) + phase).r;
 	float veins = 1.0 - smoothstep(0.0, 0.045, abs(grain_value - 0.52));
 	float height = smoothstep(0.05, 0.98, local_point.y + (grain_value - 0.5) * 0.38);
-	float rim = pow(1.0 - abs(dot(VIEW, NORMAL)), 3.0);
+	float rim = pow(max(0.0, 1.0 - abs(dot(VIEW, NORMAL))), 3.0);
 	vec3 core = mix(vec3(0.015, 0.085, 0.22), vec3(0.038, 0.23, 0.34), phase);
 	vec3 frost = mix(core, vec3(0.49, 0.84, 0.96), height);
 	ALBEDO = frost + veins * 0.14;

@@ -43,7 +43,9 @@ void vertex() {
 	vec3 center = vec3(radial.x * reach * radius, lift * height, radial.y * reach * radius);
 	vec3 eye = (MODELVIEW_MATRIX * vec4(center, 1.0)).xyz;
 	float scale = length(MODEL_MATRIX[0].xyz);
-	vec2 offset = VERTEX.xy * size * radius * scale;
+	// Keep flakes visible on a palm and in the wake of a fleeing target.
+	float width = max(size * radius, mist ? 0.074 : mix(0.0045, 0.011, r.z));
+	vec2 offset = VERTEX.xy * width * scale;
 	if (streak) {
 		vec3 velocity = vec3(-center.z * 0.58, -height * 3.5, center.x * 0.58);
 		vec2 travel = (MODELVIEW_MATRIX * vec4(velocity, 0.0)).xy;

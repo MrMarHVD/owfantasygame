@@ -17,6 +17,7 @@ var _duration := 0.0
 var _radius := 0.0
 var _target: Combatant
 var _weather: ShaderMaterial
+var _snow: MultiMeshInstance3D
 var _crystals: ShaderMaterial
 var _formation: MultiMeshInstance3D
 var _light: OmniLight3D
@@ -35,7 +36,8 @@ static func storm(normal: Vector3, radius: float, duration: float) -> Node3D:
 	effect.name = "IceStorm"
 	effect._radius = radius
 	effect._duration = duration
-	effect.quaternion = Quaternion(Vector3.UP, normal.normalized())
+	if not normal.is_zero_approx():
+		effect.quaternion = Quaternion(Vector3.UP, normal.normalized())
 	return effect
 
 
@@ -65,6 +67,11 @@ func _ready() -> void:
 		var body := _target.get_parent()
 		var height: float = body.strike_height if body is HerdAnimal else 1.24
 		_flurry(rng, 68, height)
+		# A shallow projection frosts the shins, or the flanks of a low animal.
+		# Leave faces and the collar clear so reactions stay readable.
+		_frost = _decal(Vector3(0.9, height, 1.65 if body is HerdAnimal else 0.81))
+		_frost.position.y = height * 0.58
+		_frost.modulate.a = 0.56
 		return
 
 	_light = OmniLight3D.new()
@@ -74,14 +81,12 @@ func _ready() -> void:
 	_light.position.y = 1.2 if _duration > 0 else 0.03
 	add_child(_light)
 	if _duration > 0:
-		_freeze_surface()
-		_grow_crystals(rng)
+		_frost = _decal(Vector3(_radius * 2.15, 1.45, _radius * 2.15))
+		_frost.normal_fade = 0.36
 		_flurry(rng, 425, 3.85)
 	else:
-		_grow_crystals(rng)
 		_flurry(rng, 41, 0.16)
-		# The palm is the centre of the miniature cyclone.
-		get_node("Flurry").position.y = -0.07
+	_grow_crystals(rng)
 	_process(0.0)
 
 
@@ -103,6 +108,8 @@ func _process(delta: float) -> void:
 	var storm_strength := 1.0 - smoothstep(_duration - 0.32, _duration + 0.42, _age)
 	var pulse := exp(-8.0 * fmod(_age, 0.6)) if _age < _duration else 0.0
 	_light.light_energy = (2.9 + pulse * 4.3) * storm_strength
+	_snow.visible = storm_strength > 0.0
+	_formation.visible = _age < _duration + 1.5
 	_weather.set_shader_parameter("strength", storm_strength * smoothstep(0.0, 0.16, _age))
 	_frost.modulate.a = (1.0 - thaw) * smoothstep(0.0, 0.38, _age)
 	if _age >= _duration + THAW:
@@ -134,11 +141,13 @@ func _flurry(rng: RandomNumberGenerator, count: int, height: float) -> void:
 	_weather.set_shader_parameter("height", height)
 	_weather.set_shader_parameter("hail", _duration > 0.0)
 	_weather.set_shader_parameter("strength", 1.0)
-	var node := _batch(QuadMesh.new(), count, _weather, maxf(height, _radius) * 1.6)
-	node.name = "Flurry"
+	_snow = _batch(QuadMesh.new(), count, _weather, maxf(height, _radius) * 1.6)
+	_snow.name = "Flurry"
+	if not _target and _duration == 0.0:
+		_snow.position.y = -height * 0.5
 	for index in count:
-		node.multimesh.set_instance_transform(index, Transform3D.IDENTITY)
-		node.multimesh.set_instance_custom_data(index, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
+		_snow.multimesh.set_instance_transform(index, Transform3D.IDENTITY)
+		_snow.multimesh.set_instance_custom_data(index, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
 
 
 ## Group broken prisms on the storm's flank. Keep the centre readable for
@@ -155,16 +164,21 @@ func _grow_crystals(rng: RandomNumberGenerator) -> void:
 	var pieces := 3 if ground else 7
 	_formation = _batch(_prism, clusters * pieces, _crystals, _radius * 1.5)
 	_formation.name = "Crystals"
+	var index := 0
 	for group in clusters:
 		var yaw := (float(group) + rng.randf()) * TAU / clusters
 		var distance := rng.randf_range(0.48, 0.94) * _radius
 		var center := Vector3.BACK.rotated(Vector3.UP, yaw) * distance
 		var height := rng.randf_range(0.43, 1.18) if ground else 0.086
 		if ground:
+			# Probe the actual hillside, including any logs and rocks.
+			# Do this just once per cluster when the spell lands.
 			var world := to_global(center)
-			# Correct for the local curvature of a hill relative to its tangent.
-			var dy := WorldGen.get_height(world.x, world.z) - world.y
-			center += global_basis.inverse() * Vector3.UP * clampf(dy, -0.65, 0.65)
+			var query := PhysicsRayQueryParameters3D.create(world + Vector3.UP, world + Vector3.DOWN * 1.8, 3)
+			var floor_hit := get_world_3d().direct_space_state.intersect_ray(query)
+			if floor_hit.is_empty():
+				continue
+			center = to_local(floor_hit.position)
 		for piece in pieces:
 			var angle := yaw + rng.randf_range(-1.3, 1.3) if ground else TAU * piece / (pieces - 1)
 			var radial := Vector3.BACK.rotated(Vector3.UP, angle)
@@ -180,9 +194,10 @@ func _grow_crystals(rng: RandomNumberGenerator) -> void:
 			var axes := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, tilt)
 			axes *= Basis(Vector3.UP, rng.randf() * TAU)
 			axes *= Basis.from_scale(Vector3(width, length, width))
-			var index := group * pieces + piece
 			_formation.multimesh.set_instance_transform(index, Transform3D(axes, point))
 			_formation.multimesh.set_instance_custom_data(index, Color(distance / _radius, rng.randf(), rng.randf()))
+			index += 1
+	_formation.multimesh.visible_instance_count = index
 
 
 ## A skewed, tapering hexagonal shaft with asymmetric fracture planes.
@@ -202,15 +217,15 @@ static func _make_prism() -> ArrayMesh:
 	return surface.commit()
 
 
-func _freeze_surface() -> void:
+func _decal(size: Vector3) -> Decal:
 	if not _rime:
 		_rime = _make_rime()
-	_frost = Decal.new()
-	_frost.name = "Rime"
-	_frost.texture_albedo = _rime
-	_frost.size = Vector3(_radius * 2.15, 1.45, _radius * 2.15)
-	_frost.normal_fade = 0.36
-	add_child(_frost)
+	var frost := Decal.new()
+	frost.name = "Rime"
+	frost.texture_albedo = _rime
+	frost.size = size
+	add_child(frost)
+	return frost
 
 
 ## The decal catches on grass, stone and nearby bark. Domain-warped cell
@@ -220,21 +235,23 @@ static func _make_rime() -> Texture2D:
 	var cells := FastNoiseLite.new()
 	cells.noise_type = FastNoiseLite.TYPE_CELLULAR
 	cells.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-	cells.frequency = 0.093
-	cells.fractal_octaves = 2
+	cells.frequency = 0.065
+	cells.fractal_octaves = 3
 	cells.domain_warp_enabled = true
-	cells.domain_warp_amplitude = 2.9
-	cells.domain_warp_frequency = 0.15
+	cells.domain_warp_type = FastNoiseLite.DOMAIN_WARP_BASIC_GRID
+	cells.domain_warp_fractal_type = FastNoiseLite.DOMAIN_WARP_FRACTAL_NONE
+	cells.domain_warp_amplitude = 6.7
+	cells.domain_warp_frequency = 0.09
 	var image := cells.get_image(SIZE, SIZE)
 	image.convert(Image.FORMAT_RGBA8)
 	for y in SIZE:
 		for x in SIZE:
 			var distance := Vector2(x, y).distance_to(Vector2.ONE * (SIZE / 2.0)) / (SIZE * 0.5)
 			var value := image.get_pixel(x, y).r
-			var edge := 1.0 - smoothstep(0.56, 1.0, distance + value * 0.21)
-			var vein := 1.0 - smoothstep(0.06, 0.35, value)
+			var edge := 1.0 - smoothstep(0.56, 1.0, distance + value * 0.35)
+			var vein := 1.0 - smoothstep(0.085, 0.31, value)
 			var ice := Color("71b7dc").lerp(Color("efffff"), vein)
-			ice.a = edge * (0.31 + vein * 0.62)
+			ice.a = edge * (0.48 + vein * 0.45)
 			image.set_pixel(x, y, ice)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
