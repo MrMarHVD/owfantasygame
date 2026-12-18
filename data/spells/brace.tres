@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SpellDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/spell_def.gd" id="1_spell"]
+[ext_resource type="Resource" path="res://data/effects/brace.tres" id="2_ward"]
+
+[resource]
+script = ExtResource("1_spell")
+id = &"brace"
+display_name = "Brace"
+description = "Ward the next blow for 0.9 s. Stop stagger and absorb 70% damage. Time it within 0.25 s to deflect the blow entirely."
+chakra_id = &"root"
+costs = Dictionary[StringName, float]({&"mana": 12.0})
+caster_effects = Array[ExtResource("2_ward")]([ExtResource("2_ward")])
+blocked_by_tags = Array[StringName]([&"state.silenced"])
+cast_time = 0.14
+cooldown = 2.0

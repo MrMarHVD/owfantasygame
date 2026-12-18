@@ -3,12 +3,15 @@ extends Node
 ## Shared longsword rules. The controller supplies requests, advances time,
 ## moves the body, poses the sword and finally samples its blade each tick.
 
+signal ward_struck(point: Vector3, perfect: bool)
 signal axe_stopped(time: float)
 signal swing(clip: StringName)
 signal landed(clip: StringName)
 signal impact(kind: StringName)
 signal struck(attacker: Combatant, point: Vector3, direction: Vector3, damage_type: StringName, damage: float)
 
+const BRACE := preload("res://data/effects/brace.tres")
+const BRACE_WINDOW := 0.25
 const CHOP := preload("res://data/combat/chop.tres")
 var using_axe := false
 
@@ -344,17 +347,33 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 			return
 		_pay(sheet.get_stat(&"stamina"))
 		reaction = &"guard_break"
+	# A dodge, parry or successful physical block preserves the ward.
+	# Consume it before applying damage so even a lethal hit can shatter it.
+	var damage := move.damage
+	var ward := sheet.effects.find_effect(BRACE) if damage > 0.0 else null
+	if ward:
+		var perfect := BRACE.duration - ward.remaining_time <= BRACE_WINDOW + EPSILON
+		sheet.effects.remove_effect(ward)
+		ward_struck.emit(point, perfect)
+		if perfect:
+			attacker._change(&"recoil")
+			return
+		damage *= 0.3
+	# Rally protects the current action against light strikes and bites.
+	# Spend stamina and resolve HP (including death) even when holding firm.
+	var poised := reaction == &"hit" and sheet.tags.has_tag(&"state.rallied") \
+			and move not in [HEAVY, SPIN, PLUNGE, CHOP]
 	if attacker._move:
 		attacker._hit_stop = move.hit_stop
-	sheet.stats.add_to_base_value(&"hp", -move.damage)
-	if action != &"death":
+	sheet.stats.add_to_base_value(&"hp", -damage)
+	if action != &"death" and not ward and not poised:
 		_change(reaction)
 		if reaction == &"hit" and not attacker.using_axe:
 			hit_sweep = sweep.normalized()
-	if has_blood and not armored and move.damage > 0.0 and is_inside_tree():
+	if has_blood and not armored and damage > 0.0 and is_inside_tree():
 		Wound.apply(get_parent().get_node("Model"), point, sweep, move.damage_type != &"slashing")
-	if move.damage > 0.0:
+	if damage > 0.0:
 		attacker.landed.emit(move.clip)
-	struck.emit(attacker, point, -direction, move.damage_type, move.damage)
+	struck.emit(attacker, point, -direction, move.damage_type, damage)
 	if action != &"death":
-		impact.emit(action)
+		impact.emit(&"hit" if ward else reaction)
