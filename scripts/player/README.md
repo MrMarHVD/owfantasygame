@@ -108,7 +108,7 @@ and the synced blend space keeps clips phase-aligned. Other clips: `idle`, `snea
 ## Armed poses
 
 Call `PlayerAnimator.equip_longsword()` after setup. In physics, use
-`update_combat(action, elapsed, local_velocity, grounded, delta)` instead of
+`update_combat(action, elapsed, local_velocity, grounded, delta, follow_up, opponent)` instead of
 `update_state()`. Velocity is in model space (+Z forward). Sample
 `blade_segment()` immediately afterwards for world-space blade base and tip.
 

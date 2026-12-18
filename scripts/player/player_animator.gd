@@ -167,8 +167,9 @@ func stain_blade() -> void:
 		_longsword.stain_blade()
 
 
-func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool, delta: float) -> void:
-	_longsword.update(action, elapsed, local_velocity, grounded, delta)
+func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool,
+		delta: float, follow_up: StringName = &"", opponent: Node3D = null) -> void:
+	_longsword.update(action, elapsed, local_velocity, grounded, delta, follow_up, opponent)
 
 
 func blade_segment() -> PackedVector3Array:

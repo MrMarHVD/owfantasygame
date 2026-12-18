@@ -57,3 +57,38 @@ The two-handed grip, controls and mechanics below are approved for V1. Both bars
 | Thrust | 0.36 s | 0.12 s | 0.46 s | 300 piercing | 220 |
 
 One complete sequence costs 580 stamina and deals 800 damage. At full stamina the attacker can still dodge once, but cannot also afford a block before regenerating.
+
+
+## Swordfighting review branch
+
+Keep this pass separate pending playtest. Input bindings, strike windows,
+costs and damage stay as above. The new 150 ms single-slot buffer accepts
+attack, dodge or parry at the end of timed actions. The first valid press
+wins. Interruptions clear it, airborne execution is rejected, and commitment
+still spends stamina once. A queued return cut blends into its chamber.
+
+A damaging strike adds 33 ms of local attacker hold. A successful guard
+arrests the attack with 400 ms of rebound. A parry still gives 650 ms.
+Defence continues to resolve against the frontal arc on body contact,
+without physical sword-on-sword collision. The partner observes visible
+wind-up for 180 ms before reacting and alternates between short pressure
+and longer circling retreats. Aim adjusts for terrain during preparation.
+
+### Playtest
+
+1. In exploration, draw the sword. Try isolated attacks, then click again
+   as the blade returns. Check that the wind-up starts immediately, that
+   the rear foot catches the lunge and that the air rush peaks during travel.
+2. Run the duel scene and lock on. On the first approach, attack inside
+   2 m. Check for the raised guard, clang and rebound. Follow with another
+   cut and thrust. Watch grip, elbows and feet, especially across slopes.
+3. Guard, then parry on a later swing. Compare counterattack windows.
+   Press Alt during late recovery while strafing, then reverse direction.
+   Verify the committed step keeps the captured direction.
+4. Rematch and trade attacks without lock. Confirm that evading a committed
+   strike works and that a missed thrust leaves time to punish.
+
+Run the standalone suite above plus `tests/sword_exchange.gd` at fixed 60 fps.
+The exchange exercises both controllers through a live guard, then holds
+the target still for a deterministic linked cut and thrust. The motion test
+samples angular speed around cut keys and wrist extension on slopes.
