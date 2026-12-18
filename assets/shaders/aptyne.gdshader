@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://assets/shaders/aptyne_foot.gdshaderinc"
+instance uniform vec4 gaze = vec4(1.0, 0.0, 1.0, 0.0);
 instance uniform vec4 contour = vec4(0.0);
 instance uniform vec2 pigment = vec2(0.0, 1.0);
 instance uniform vec3 strand_tint = vec3(1.0);
@@ -24,6 +26,12 @@ float band(float x, float center, float radius) {
 }
 
 varying float eye_bounce;
+
+vec3 neck_turn(vec3 v) {
+	v.yz = mat2(vec2(gaze.z, gaze.w), vec2(-gaze.w, gaze.z)) * v.yz;
+	v.xz = mat2(vec2(gaze.x, -gaze.y), vec2(gaze.y, gaze.x)) * v.xz;
+	return v;
+}
 
 void vertex() {
 	// All surfaces, including the petals, eyes and cleft, follow the same
@@ -52,6 +60,15 @@ void vertex() {
 	float chest = band(p.y, 1.448, 0.33) * (1.0 - smoothstep(0.14, 0.30, u));
 	VERTEX.z += p.z * 0.045 * chest * inhale;
 	VERTEX.y += smoothstep(1.12, 1.49, p.y) * 0.004 * inhale;
+	if (p.y > 1.70) {
+		vec3 neck = vec3(0.0, 1.84, 0.045);
+		VERTEX = neck + neck_turn(VERTEX - neck);
+		NORMAL = neck_turn(NORMAL);
+		TANGENT = neck_turn(TANGENT);
+		BINORMAL = neck_turn(BINORMAL);
+	} else if (p.y < 0.35) {
+		aptyne_foot(VERTEX, NORMAL, TANGENT, BINORMAL);
+	}
 }
 
 void fragment() {

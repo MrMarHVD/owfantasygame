@@ -68,7 +68,7 @@ func _place(kind: StringName) -> String:
 		return "Aim at dry ground"
 	if hit.normal.y < cos(MAX_SLOPE):
 		return "Ground too steep"
-	var height := 2.15 if kind == &"aptyne" else 2.0
+	var height := Aptyne.HEIGHT + 0.08 if kind == &"aptyne" else 2.0
 	var spot := _free_spot(space, camera, target, height)
 	if not spot.is_finite():
 		return "Find more open ground"

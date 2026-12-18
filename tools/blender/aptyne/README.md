@@ -22,6 +22,6 @@ blender -b --factory-startup --python-exit-code 1 --python tools/blender/aptyne/
 godot --headless --path . --import
 ```
 
-The game loads `aptyne_game.glb` and `aptyne_robe.glb` on the first summon. Meshes with the `Base_` prefix are covered by the vestments and removed at spawn. The caster moves by hovering. The hands and sleeves rotate about paired shoulder pivots. The hood and robe folds are static. A shared shader takes per-instance facial proportions, skin pigment and hair tint from the spawn seed.
+The game loads `aptyne_game.glb` and `aptyne_robe.glb` on the first summon. Meshes with the `Base_` prefix are covered by the vestments and removed at spawn. The caster floats above a grounded capsule. At spawn, each arm receives a seven-joint rig with a palm socket for spell effects. Skin weights are cached by mesh. Gown, embroidery and tassels trail the caster through turns. The boots share the foot motion shader with the toes. Keep the boot mask in the second UV channel when rebuilding. A shared shader takes per-instance facial proportions, skin pigment and hair tint from the spawn seed.
 
-See [creative controls](../../../notes/creative.md) for summoning. Use the headless tests `aptyne_variants.gd`, `aptyne_combat.gd` and `aptyne_siphon.gd` in `tests/` with `--fixed-fps 60`.
+Use `./run --aptyne` for a live preview. See [creative controls](../../../notes/creative.md) for summoning. Use the headless tests `aptyne_arms.gd`, `aptyne_motion.gd`, `aptyne_squad.gd`, `aptyne_variants.gd`, `aptyne_combat.gd` and `aptyne_siphon.gd` in `tests/` with `--fixed-fps 60`.

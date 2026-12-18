@@ -9,6 +9,8 @@ These commands open the game for the designer. Agents use headless checks only.
 | From project root | What to try |
 |---|---|
 | `./run` | Explore. Press **G** to pick the pink flowers just ahead of spawn and **I** to inspect the pack. |
+| `./run --aptyne` | Watch the hovering caster fight five knights. Space skips the opening orbit and R restarts the encounter. |
+| `./run --realism` | Visit the [Sunwell study](../tools/blender/realism/README.md). Its fixed grove and shrine are separate from streamed exploration. |
 | `./run --town` | Walk into any house, climb the stairs and inspect the furnishings. Run `./run --town -- --city-seed 42` to change the layout. See [town generation and controls](city.md). |
 | `./run --creative` | Press **P**, **7**, **Right**, **8**, **Right**, **9**, **P**. Aim at clear ground. Press **7** for a knight, **8** for a skeleton warrior or **9** for a skeletal mage. Aim at a fighter and press **T** to change armour. Double-tap Space to fly. [Creative guide](../notes/creative.md). |
 | `./run --lake`, `./run --sea` | Walk forward from the bank into deep water. Use Shift to swim faster. Turn back to recover equipment. R resets the preview. |

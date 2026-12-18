@@ -13,6 +13,8 @@ Placement uses the current camera's centre ray up to 48 m horizontally. Level ai
 
 ## Aptyne
 
+Run `./run --aptyne` to watch one caster face five melee knights. Press Space to skip the idle preview or R to start again. Each Aptyne has 1,650 HP, 1,000 mana, 16 mana regeneration per second and a 20% spell power bonus. It can glide while charging attacks. Siphon anchors it in place and leaves it vulnerable to an interruption.
+
 Select **Spawn Aptyne** at the end of the command row and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes fight for Oreum alongside the skeletons. They drain life at close range and cast Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
 
 ## Weapons and archers

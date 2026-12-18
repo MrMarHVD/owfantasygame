@@ -54,8 +54,9 @@ func _ready() -> void:
 	_senses.setup(self)
 
 
-func _on_struck(attacker: Combatant, _point: Vector3, _direction: Vector3,
-		_kind: StringName, _damage: float) -> void:
+func _on_struck(attacker: Combatant, _point: Vector3, direction: Vector3,
+		_kind: StringName, damage: float) -> void:
+	recoil(direction, damage)
 	if attacker and attacker.get_parent() is CharacterBody3D:
 		_senses.hurt_by(attacker.get_parent())
 
@@ -88,6 +89,7 @@ func _physics_process(delta: float) -> void:
 		target = visible_foe
 
 	var motion := Vector3.ZERO
+	aim_pitch = 0.0
 	if combatant.action != &"ready" or not is_on_floor():
 		_interrupt()
 	elif target or _senses.searching:
@@ -97,6 +99,9 @@ func _physics_process(delta: float) -> void:
 		rotation.y = rotate_toward(rotation.y, bearing, delta * 4.25)
 		if target:
 			motion = _engage(offset.normalized(), offset.length(), delta)
+			var aim := _aim if _cast or cast_release > 0.0 else point + Vector3.UP * 1.35
+			var sight := aim - model.to_global(Vector3(0, 1.56, 0))
+			aim_pitch = clampf(atan2(sight.y, sight.slide(Vector3.UP).length()), -0.53, 0.53)
 		elif offset.length() > 0.65:
 			motion = offset.limit_length(2.2)
 	else:
@@ -119,6 +124,7 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 		_interrupt()
 	if _siphon.active:
 		if _siphon.advance(delta):
+			cast_spell = SIPHON
 			cast_charge = _siphon.charge()
 		else:
 			_end_siphon()
@@ -204,6 +210,7 @@ func _channel(delta: float, forward: Vector3) -> void:
 	# keep the original aim until the hands can face the new target.
 	if (_cast.id != LANCE or cast_charge < 0.72) and global_basis.z.dot(forward) > 0.75:
 		_aim = _predict(_cast)
+	cast_spell = _cast.id
 	cast_charge = minf(1.0, cast_charge + delta / _cast.cast_time)
 	_cues.charge(_cast.id, cast_charge)
 	if cast_charge < 1.0:

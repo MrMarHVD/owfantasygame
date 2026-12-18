@@ -11,7 +11,7 @@ const COLORS := {
 }
 const FLASH := 0.26
 const ASH := 1.40
-const FOCUS := Vector3(0, 1.49, 0.48)
+const FOCUS := Vector3(0, 1.53, 0.60)
 
 static var _quads: MultiMesh
 var _material := ShaderMaterial.new()
@@ -60,12 +60,10 @@ func charge(spell_id: StringName, progress: float) -> void:
 		_material.set_shader_parameter(&"lightning", spell_id == &"spark_lance")
 		_material.set_shader_parameter(&"burst", 0.0)
 		_duration = 0.0
-		set_process(false)
+		set_process(true)
 		show()
 	var amount := clampf(progress, 0.0, 1.0)
 	_material.set_shader_parameter(&"charge", amount)
-	_material.set_shader_parameter(&"left", _palm(_left, 1.0))
-	_material.set_shader_parameter(&"right", _palm(_right, -1.0))
 	_light.position = FOCUS
 	_light.light_energy = 0.18 + 1.25 * amount * amount
 
@@ -113,6 +111,12 @@ func _color(tint: Color) -> void:
 
 
 func _process(delta: float) -> void:
+	# Sample after the parent poses the wrists, including during follow-through.
+	if not _dead:
+		_material.set_shader_parameter(&"left", _palm(_left, 1.0))
+		_material.set_shader_parameter(&"right", _palm(_right, -1.0))
+	if _duration <= 0.0:
+		return
 	_elapsed += delta
 	if _elapsed >= _duration:
 		_stop()

@@ -2,6 +2,8 @@ class_name Aptyne
 extends CharacterBody3D
 ## Shared appearance and casting gestures. Set the seed before spawning.
 
+const HEIGHT := 2.38
+const BALANCE_POINT := Vector3(0, 1.13, 0)
 const MODEL := "res://assets/models/characters/aptyne_game.glb"
 const ROBE := "res://assets/models/characters/aptyne_robe.glb"
 const SHADER := preload("res://assets/shaders/aptyne.gdshader")
@@ -19,10 +21,20 @@ var cast_charge := 0.0
 var cast_release := 0.0
 var death_progress := 0.0
 
+var cast_spell: StringName
+var aim_pitch := 0.0
+
 var _clock := 0.0
-var _hold := 0.0
-var _left: Node3D
-var _right: Node3D
+var _arms := AptyneArms.new()
+var _cloth := AptyneCloth.new()
+var _head: Array[MeshInstance3D] = []
+var _charge := 0.0
+var _pitch := 0.0
+var _previous_yaw := 0.0
+var _turn := 0.0
+var _glide := Vector3.ZERO
+var _recoil := Vector3.ZERO
+var _kick := Vector3.ZERO
 var _parts: Array[MeshInstance3D] = []
 
 static var _scene: PackedScene
@@ -37,7 +49,8 @@ func _ready() -> void:
 	collider.name = "CollisionShape3D"
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.34
-	capsule.height = 2.07
+	capsule.height = HEIGHT
+	floor_snap_length = 0.28
 	collider.shape = capsule
 	collider.position.y = capsule.height * 0.5
 	add_child(collider)
@@ -67,7 +80,9 @@ func _ready() -> void:
 		if part.name.begins_with("Base_"):
 			part.free()
 			continue
-		part.extra_cull_margin = 0.025
+		part.extra_cull_margin = 0.08
+		if part.get_aabb().end.y > 1.7:
+			_head.append(part)
 		for index in part.mesh.get_surface_count():
 			var source := part.mesh.surface_get_material(index) as StandardMaterial3D
 			if not _surfaces.has(source):
@@ -77,54 +92,75 @@ func _ready() -> void:
 		part.set_instance_shader_parameter(&"pigment", skin)
 		part.set_instance_shader_parameter(&"strand_tint", hair)
 		part.set_instance_shader_parameter(&"breath", breath)
+	_arms.setup(model)
+	_cloth.setup(model)
 	_parts.assign(model.find_children("*", "MeshInstance3D", true, false))
-	_left = _arm("L", 1.0)
-	_right = _arm("R", -1.0)
+	_previous_yaw = rotation.y
+	_process(0.0)
 
 
-## Only the shoulder rotates. Imported sleeve, wrist and nail vertices are
-## authored in matching body space so a single pivot keeps seams registered.
-func _arm(side: String, sign_x: float) -> Node3D:
-	var arm := Node3D.new()
-	arm.name = "Arm_" + side
-	arm.position = Vector3(0.251 * sign_x, 1.55, 0.012)
-	model.add_child(arm)
-	for prefix in ["Hand_", "Nails_", "Sleeve_"]:
-		for part in model.find_children(prefix + side + "*", "Node3D", true, false):
-			if not arm.is_ancestor_of(part):
-				part.reparent(arm)
-	var palm := Node3D.new()
-	palm.name = "Palm"
-	palm.position = Vector3(0.078 * sign_x, -0.603, 0.118)
-	arm.add_child(palm)
-	return arm
+func recoil(direction: Vector3, damage: float) -> void:
+	var local := global_basis.inverse() * direction.slide(Vector3.UP)
+	_kick = (_kick + local.normalized() * clampf(damage / 180.0, 0.22, 1.0)).limit_length()
 
 
 func _process(delta: float) -> void:
 	_clock += delta
 	var fall := smoothstep(0.0, 1.0, death_progress)
 	var alive := 1.0 - fall
-	# Start recovery at the exact charged pose. Reach full extension
-	# in the first quarter, then ease the hands back down.
-	var handoff := smoothstep(0.74, 1.0, cast_release)
-	var release := smoothstep(0.0, 0.74, cast_release) * (1.0 - handoff) * alive
-	var windup := maxf(handoff, smoothstep(0.0, 0.92, cast_charge))
-	_hold = move_toward(_hold, windup, delta * (16.0 if cast_release > 0 else 6.0))
-	var charge := minf(1.0 - release, _hold) * alive
-	var hover := sin(_clock * 1.4)
-	model.position.y = (0.048 + hover * 0.014) * alive + charge * 0.068 - fall * 0.91
-	var drift := global_basis.inverse() * velocity
-	model.rotation.x = -0.037 * charge + 0.062 * release + fall * 0.36 + drift.z * 0.015 * alive
-	model.rotation.z = (sin(_clock * 0.81) * 0.006 - drift.x * 0.015) * alive
-	# Gather the hands to the chest, then extend both palms forward.
-	var lift := 0.018 * hover - 0.93 * charge - 1.065 * release
-	var spread := 0.05 + 0.15 * charge + 0.045 * release + 0.24 * fall
-	var inward := 0.49 * charge + 0.29 * release
-	_left.rotation = Vector3(lift, -inward, spread)
-	_right.rotation = Vector3(lift, inward, -spread)
+	# Integrate drift in world space. When the caster pivots, the hem and
+	# shoulders retain their momentum instead of snapping through the turn.
+	var response := 1.0 - exp(-7.5 * delta)
+	_glide = _glide.lerp(velocity.slide(Vector3.UP), response)
+	var motion := global_basis.inverse() * _glide
+	var yaw_step := angle_difference(_previous_yaw, rotation.y)
+	_previous_yaw = rotation.y
+	_turn = clampf(lerpf(_turn, yaw_step / maxf(delta, 0.001), response), -5.0, 5.0)
+	_pitch = lerpf(_pitch, aim_pitch, 1.0 - exp(-12.0 * delta))
+	_recoil = _recoil.lerp(_kick, 1.0 - exp(-25.0 * delta))
+	_kick *= exp(-9.0 * delta)
+	# Follow combat time exactly up to release. Ease back after a cancelled
+	# spell, or hold the final pose for the first frames of a successful cast.
+	var reach := maxf(cast_charge, smoothstep(0.68, 0.96, cast_release))
+	_charge = maxf(reach, _charge - delta * 6.5)
+	if is_zero_approx(_charge) and cast_release <= 0.0:
+		cast_spell = &""
+	_pose_body(motion, fall)
+	_arms.pose(_clock, motion, cast_spell, _charge * alive, cast_release * alive,
+			fall, _recoil.length() * alive, _pitch + model.rotation.x)
+	_cloth.pose(_clock, motion, _turn, _charge * alive, cast_release * alive, fall)
 	if death_progress > 0.0:
+		var fade := smoothstep(0.07, 0.94, death_progress)
 		for part in _parts:
-			part.transparency = smoothstep(0.07, 0.94, death_progress)
+			part.transparency = fade
+
+
+func _pose_body(motion: Vector3, fall: float) -> void:
+	var alive := 1.0 - fall
+	var wave := sin(_clock * 2.18 + 0.24 * sin(_clock * 0.89))
+	var travel := smoothstep(0.0, 3.6, motion.length())
+	var gather := smoothstep(0.0, 0.68, _charge) * (1.0 - smoothstep(0.68, 1.0, _charge))
+	var thrust := smoothstep(0.70, 1.0, _charge) * 0.075
+	var lift := 0.196 + 0.046 * wave + 0.013 * sin(_clock * 3.27)
+	lift += travel * 0.058 + gather * 0.046 + _charge * 0.036 - _recoil.length() * 0.075
+	var roll := 0.019 * sin(_clock * 1.26) - 0.031 * motion.x - 0.022 * _turn
+	var lean := 0.014 * sin(_clock * 1.61) + 0.036 * motion.z - 0.062 * gather + thrust
+	# Lean around the waist so that the feet trail behind and the head stays
+	# near the collision capsule. The physics root always tracks terrain.
+	model.rotation = Vector3(
+			(lean + _recoil.z * 0.19) * alive + fall * 0.56,
+			(0.025 * sin(_clock * 0.91) - _turn * 0.027) * alive + 0.28 * fall,
+			(roll - _recoil.x * 0.17) * alive + 0.16 * fall)
+	var sway := Vector3(0.024 * sin(_clock * 1.13), lift, 0.018 * cos(_clock * 1.52))
+	model.position = BALANCE_POINT - model.basis * BALANCE_POINT + sway * alive
+	model.position.y -= fall * 1.08
+	# The ears and mouth share geometry with the boots. Apply a neck turn
+	# only to their head vertices and use the same pivot for every eye layer.
+	var yaw := (0.088 * sin(_clock * 0.82) * (1.0 - _charge) + 0.058 * _turn) * alive
+	var nod := (-_pitch * 0.57 - lean * 0.64 + wave * 0.028) * alive + 0.16 * fall
+	var gaze := Vector4(cos(yaw), sin(yaw), cos(nod), sin(nod))
+	for part in _head:
+		part.set_instance_shader_parameter(&"gaze", gaze)
 
 
 func _physics_process(delta: float) -> void:
