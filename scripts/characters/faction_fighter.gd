@@ -7,6 +7,8 @@ const MAGE_HEALTH := 600.0
 
 var faction: StringName
 var fighter_seed: int
+var weapon_kind: StringName = &"longsword"
+var bow: BowHands
 var is_mage := false
 var spells: MageHands
 
@@ -59,7 +61,12 @@ func _equip() -> void:
 		set_meta("inventory", bag)
 		spells = MageHands.new(self, bag)
 		return
-	super._equip()
+	combatant.weapon_kind = weapon_kind
+	if weapon_kind == &"bow":
+		bow = BowHands.new(self)
+		return
+	BladeAudio.equip(combatant)
+	animator.equip_weapon(weapon_kind)
 	_tactics = FighterTactics.new()
 	combatant.weapons_clashed.connect(_on_clash)
 	_contacts = BladePass.new()
@@ -85,7 +92,9 @@ func _physics_process(delta: float) -> void:
 			_contacts.set_physics_process(false)
 		if spells:
 			spells.extinguish()
-		super._physics_process(delta) # Drop the sword and hand the posed rig to Jolt.
+		if bow:
+			bow.cancel()
+		super._physics_process(delta) # Release weapons and hand the posed rig to Jolt.
 		return
 
 	var visible_foe := _senses.update(delta, _look_yaw)
@@ -95,6 +104,8 @@ func _physics_process(delta: float) -> void:
 		_blocked = 0.0
 		if spells:
 			spells.retarget()
+		elif bow:
+			bow.cancel()
 		else:
 			_tactics.reset()
 		target = visible_foe
@@ -109,6 +120,8 @@ func _physics_process(delta: float) -> void:
 				motion = _follow_bypass(delta)
 			elif spells:
 				motion = spells.decide(target, delta)
+			elif bow:
+				motion = bow.decide(target, delta)
 			elif combatant.action == &"ready" and _blade_obstructed():
 				# A visible head above a rock is not a clear line for a cut.
 				# Advance around it before attempting another attack.
@@ -139,6 +152,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if spells:
 		spells.advance(delta)
+	elif bow:
+		bow.advance(delta)
 	else:
 		animator.update_combat(combatant.action, combatant.elapsed, model.global_basis.inverse() * get_real_velocity(),
 				is_on_floor(), delta, combatant.follow_up(), target)
