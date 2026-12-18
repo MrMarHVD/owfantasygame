@@ -17,3 +17,13 @@ The first wildlife NPC uses a shared horse shape with randomized coats. Horses l
 - E draws or sheathes the sword. Left click swings. Sheathe before sneaking. Armed exploration sprint remains free.
 - Horses have 1,000 HP and return with the same coat when their home chunk reloads. No damage persists after unload.
 - Run `godot --headless --path . --fixed-fps 60 -s res://tests/horse_herds.gd` to verify the seeded herd, contact, visible-state lifetimes and reloading.
+
+## Other wildlife
+
+Sheep and cattle use the same herd behaviour, health, contact and blood rules. Wolves travel in packs of two or three. They sniff and follow a scout. They never attack, even in response to damage. The attack poses are for animation tests only.
+
+On the default seed, look near X +94, Z +26 for sheep, X +35, Z −26 for cattle and X −44, Z −40 for wolves. These are starting positions. Animals move as soon as the area loads.
+
+Aim toward a nearby animal before attacking. The sword pose adjusts for torso height and slope at the start of a strike. It does not follow a moving target during the swing.
+
+Run `godot --headless --path . --fixed-fps 60 -s res://tests/wildlife.gd` to check herd sizes, behaviour, blade contact and blood for each new species.

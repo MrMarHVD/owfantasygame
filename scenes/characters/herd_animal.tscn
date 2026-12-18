@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/herd_animal.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/systems/character/character_sheet.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/combat/combatant.gd" id="4"]
+
+[node name="HerdAnimal" type="CharacterBody3D" groups=["wildlife"]]
+script = ExtResource("1")
+collision_layer = 8
+collision_mask = 14
+
+[node name="CharacterSheet" type="Node" parent="."]
+script = ExtResource("3")
+process_ticks = false
+
+[node name="Combatant" type="Node" parent="."]
+script = ExtResource("4")

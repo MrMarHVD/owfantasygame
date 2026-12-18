@@ -1,7 +1,10 @@
-class_name WildHorse
+class_name HerdAnimal
 extends CharacterBody3D
 ## Roam a shared patch of pasture. Terrain collision only exists near the
 ## player, so sample height and pitch directly even for distant herds.
+
+@export var strike_height := 1.25
+@export var walk_speed := 1.35
 
 @onready var model: Node3D = $Model
 @onready var combatant: Combatant = $Combatant
@@ -20,6 +23,7 @@ func start(center: Vector3, member_seed: int, player: Node3D) -> void:
 	_player = player
 	_rng.seed = member_seed
 	model.set_coat(member_seed)
+	$Head.position = model.head_position()
 	rotation.y = _rng.randf_range(-PI, PI)
 	_ground()
 	_remaining = _rng.randf_range(0.25, 2.5)
@@ -74,7 +78,7 @@ func _pick_destination() -> void:
 	for attempt in 6:
 		var offset := Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU)
 		_goal = _home + offset * _rng.randf_range(2.0, 10.0)
-		if _goal.distance_to(global_position) > 3.0 and WorldGen.get_slope_degrees(_goal.x, _goal.z) < 14.0:
+		if Vector2(_goal.x - global_position.x, _goal.z - global_position.z).length_squared() > 9.0 and WorldGen.get_slope_degrees(_goal.x, _goal.z) < 14.0:
 			_remaining = _rng.randf_range(5.0, 12.0)
 			state = &"walk"
 			return
@@ -89,7 +93,7 @@ func _walk(delta: float) -> void:
 	rotation.y = rotate_toward(rotation.y, atan2(direction.x, direction.z), delta * 1.65)
 	var forward := global_basis.z
 	var alignment := maxf(0.0, forward.dot(direction.normalized()))
-	_speed = move_toward(_speed, 1.35 * alignment, delta * 2.0)
+	_speed = move_toward(_speed, walk_speed * alignment, delta * 2.0)
 	var motion := forward * _speed * delta
 	var ahead := global_position + motion
 	if WorldGen.get_slope_degrees(ahead.x, ahead.z) > 17.0 or move_and_collide(motion):
