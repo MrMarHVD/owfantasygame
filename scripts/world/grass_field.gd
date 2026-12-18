@@ -323,11 +323,12 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 	var spacing := size / cells
 	var row := cells + 3  # Extra ring for slope differences.
 
+	var sampler := WorldGen.HeightSampler.new()
 	var heights := PackedFloat32Array()
 	heights.resize(row * row)
 	for gz in row:
 		for gx in row:
-			heights[gz * row + gx] = WorldGen.get_height(origin_x + (gx - 1) * spacing, origin_z + (gz - 1) * spacing)
+			heights[gz * row + gx] = sampler.get_height(origin_x + (gx - 1) * spacing, origin_z + (gz - 1) * spacing)
 
 	# All roots share this tile's small set of nearby basins. Reuse grid
 	# heights for both shores and reject fully submerged tiles up front.

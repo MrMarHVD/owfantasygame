@@ -2,7 +2,8 @@ extends SceneTree
 ## Check the final buffers on dry and submerged sides of both kinds of shore.
 ## godot --headless --fixed-fps 60 -s res://tests/shore_vegetation.gd
 
-var _plants := preload("res://scenes/world/vegetation.tscn").instantiate()
+const Vegetation := preload("res://scripts/world/vegetation.gd")
+var _plants: Vegetation
 var _counts := {}
 var _errors := 0
 
@@ -12,19 +13,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var world := preload("res://scenes/world/world.tscn").instantiate()
-	world.process_mode = Node.PROCESS_MODE_DISABLED
-	root.add_child(world)
-	_plants.world_path = world.get_path()
-	root.add_child(_plants)
-	_plants.set_process(false)
-	while not _plants._library.is_ready():
-		await process_frame
-	_plants._snapshot_plant_info()
 	for seed_value in [1337, 925]:
 		WorldGen.world_seed = seed_value
-		TerrainSurface.warm_up()
-		GrassField._ensure_clump_noises()
+		var world := preload("res://scenes/world/world.tscn").instantiate()
+		world.process_mode = Node.PROCESS_MODE_DISABLED
+		root.add_child(world)
+		_plants = Vegetation.new()
+		_plants.world_path = world.get_path()
+		root.add_child(_plants)
+		_plants.set_process(false)
+		while not _plants._library.is_ready():
+			await process_frame
+		_plants._snapshot_plant_info()
 		var biomes := {}
 		for lake in WorldGen.lakes_in_rect(Rect2(-3200, -3200, 6400, 6400)):
 			var p: Vector2 = lake.center
@@ -36,6 +36,8 @@ func _run() -> void:
 					break
 		_check(biomes.size() == 2, "Need lakes in both forest and meadow")
 		_check_shore(_coast())
+		_plants.free()
+		world.free()
 	for kind in ["tree", "bush", "flower", "forest_plant", "rock", "grass", "sedge", "billboard", "collision"]:
 		_check(_counts.get(kind, 0) > 0, "Missing land cover: " + kind)
 	print("Shore roots checked ", _counts, ", errors ", _errors)
@@ -99,8 +101,10 @@ func _buffer(data: PackedFloat32Array, stride: int, origin: Vector3, kind: Strin
 
 func _root(p: Vector3, kind: String) -> void:
 	_counts[kind] = _counts.get(kind, 0) + 1
-	if WorldGen.get_water_depth(p.x, p.z) > 0 or WorldGen.get_water_level_at_height(p.x, p.z, p.y) != -INF:
-		_check(false, "Submerged %s at %s" % [kind, p])
+	# Check both the simulated ground and rendered roots, including the
+	# bottom of a 20 cm dry buffer, independently of the terrain mask.
+	if WorldGen.get_water_depth(p.x, p.z) > 0 or WorldGen.get_water_level_at_height(p.x, p.z, p.y - 0.2) != -INF:
+		_check(false, "Wet %s at %s" % [kind, p])
 
 
 func _check(condition: bool, message: String) -> void:
