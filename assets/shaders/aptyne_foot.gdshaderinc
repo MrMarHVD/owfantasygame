@@ -1,8 +1,11 @@
 // Model-local drift (x,z), turn lag and pose clock. All Aptyne materials
-// use the same two slots so that skin, toenails and boots move as one.
+// use the same slots so that skin, toenails and boots move as one.
 instance uniform vec4 cloth_flow = vec4(0.0);
 // Spell lift, release impulse, life and speed.
 instance uniform vec4 cloth_cast = vec4(0.0);
+
+// Air and inertia deflection in local XZ, at the knee and the hem.
+instance uniform vec4 cloth_gust = vec4(0.0);
 
 mat2 cloth_yaw(float a) {
 	float c = cos(a);
@@ -24,7 +27,7 @@ void aptyne_foot(inout vec3 p, inout vec3 n, inout vec3 t, inout vec3 b) {
 	n.yz = toe * n.yz;
 	t.yz = toe * t.yz;
 	b.yz = toe * b.yz;
-	p.xz = twist * p.xz + 0.78 * cloth_flow.xy;
+	p.xz = twist * p.xz + 0.42 * cloth_flow.xy + 0.46 * cloth_gust.zw;
 	n.xz = twist * n.xz;
 	t.xz = twist * t.xz;
 	b.xz = twist * b.xz;
