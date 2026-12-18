@@ -5,10 +5,12 @@ extends SceneTree
 const RADIUS := 16
 const SIZE := WorldGen.CHUNK_SIZE
 const SAMPLE_STEP := 8
+const FOREST_TILE := Vector2i(0, 1)
 
 var _vegetation := preload("res://scenes/world/vegetation.tscn").instantiate()
 var _errors := 0
 var _trees := {}
+var _near_roots := {}
 var _rocks: Array[Vector2] = []
 var _clearings: Array[Vector2] = []
 var _forest_species := {}
@@ -62,6 +64,7 @@ func _run() -> void:
 	for z in range(1 - RADIUS, RADIUS - 1):
 		for x in range(1 - RADIUS, RADIUS - 1):
 			_sample_cover(Vector2i(x, z))
+	_check_distant_trees()
 	_check_density()
 	_check_clearings()
 	print("Forest distribution failures: ", _errors)
@@ -72,6 +75,8 @@ func _inspect_batches(coord: Vector2i, items: Array) -> void:
 	var counts := {}
 	var colliders := 0
 	var origin := Vector2(coord) * SIZE
+	var tile_offset := coord - FOREST_TILE * DistantTrees.TILE_CHUNKS
+	var tile := Rect2i(Vector2i.ZERO, Vector2i.ONE * DistantTrees.TILE_CHUNKS)
 	for item: Dictionary in items:
 		if item.kind == "collision":
 			for shape: Dictionary in item.shapes:
@@ -79,11 +84,13 @@ func _inspect_batches(coord: Vector2i, items: Array) -> void:
 					colliders += 1
 					var p: Vector3 = shape.position
 					_record_tree(origin + Vector2(p.x, p.z), shape.species)
+					if tile.has_point(tile_offset):
+						_near_roots[WorldGen.chunk_origin(tile_offset) + p] = shape.species
 				else:
 					var p: Vector3 = shape.transform.origin
 					_rocks.append(origin + Vector2(p.x, p.z))
 		elif item.get("lod", "near") == "near":
-			var key: String = item.name if item.name in ["fern", "wood_sorrel", "leaf_litter"] else item.kind
+			var key: String = item.name if item.kind == "forest_plant" else item.kind
 			counts[key] = counts.get(key, 0) + item.count
 	_check(counts.get("tree", 0) == colliders, "Missing trunk collider at %s" % coord)
 	if coord == Vector2i.ZERO:
@@ -139,16 +146,32 @@ func _sample_cover(coord: Vector2i) -> void:
 				_seam_covered += near_tree
 
 
+## Compare collision roots with the billboard transforms and atlas cells.
+func _check_distant_trees() -> void:
+	var distant := DistantTrees.new()
+	distant._build(FOREST_TILE, _vegetation._place_trees)
+	var buffer: PackedFloat32Array = distant._result.buffer
+	_check(_near_roots.size() > 100, "Too few trees to verify far LOD")
+	for i in range(0, buffer.size(), 16):
+		var root_point := Vector3(buffer[i + 3], buffer[i + 7], buffer[i + 11])
+		var variant := int(buffer[i + 12]) + 4 * int(buffer[i + 13])
+		var species: String = TreeSpecies.TREE_VARIANTS[variant].name
+		_check(_near_roots.get(root_point, "") == species, "Mismatched billboard at %s" % root_point)
+		_near_roots.erase(root_point)
+	_check(_near_roots.is_empty(), "Missing distant trees")
+	print("Distant tree billboards: ", floori(buffer.size() / 16.0))
+
+
 func _check_density() -> void:
 	print("Forest stems by variant: ", _forest_species)
 	print("Closest trunks: %.2f m. Samples within 6 m of trunk: %d/%d, seams %d/%d" % [
 			_closest, _covered, _samples, _seam_covered, _seam_samples])
-	_check(_closest >= 2.5, "Overlapping forest stems")
-	_check(_samples > 3000 and _covered >= 0.93 * _samples, "Large gaps away from clearings")
-	_check(_seam_samples > 500 and _seam_covered >= 0.93 * _seam_samples, "Gaps at chunk seams")
+	_check(_closest >= 2.9, "Overlapping forest stems")
+	_check(_samples > 3000 and _covered >= 0.97 * _samples, "Large gaps away from clearings")
+	_check(_seam_samples > 500 and _seam_covered >= 0.97 * _seam_samples, "Gaps at chunk seams")
 	_check(_forest_species.size() >= 5, "Too few deciduous variants")
 	_check(_deep_chunks >= 10, "Not enough mature forest sampled")
-	var minimum := {"tree": 65, "bush": 25, "fern": 15, "wood_sorrel": 15, "leaf_litter": 15}
+	var minimum := {"tree": 70, "bush": 50, "fern": 80, "wood_sorrel": 80, "leaf_litter": 80}
 	for kind: String in minimum:
 		var mean := float(_deep_counts.get(kind, 0)) / maxi(1, _deep_chunks)
 		print("%s per deep chunk (n=%d): %.1f" % [kind, _deep_chunks, mean])
@@ -159,10 +182,14 @@ func _check_clearings() -> void:
 	var rocky := 0
 	for centre in _clearings:
 		_check(_nearest(centre) >= 7.0, "Tree near clearing centre %s" % centre)
+		var found := false
 		for point in _rocks:
-			if point.distance_to(centre) < 10.0:
+			if point.distance_to(centre) < 6.0:
+				found = true
 				rocky += 1
 				break
+		if maxf(absf(centre.x), absf(centre.y)) < RADIUS * SIZE - 6.0:
+			_check(found == _vegetation.clearing_has_boulders(centre), "Boulder mismatch in %s" % centre)
 	print("Clearings with collidable boulders: %d/%d" % [rocky, _clearings.size()])
 	_check(_clearings.size() >= 30, "Too few clearings sampled")
 	_check(rocky > 0.15 * _clearings.size() and rocky < 0.75 * _clearings.size(), "Missing mix of bare and rocky glades")
