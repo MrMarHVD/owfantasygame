@@ -1,4 +1,4 @@
-extends Node3D
+extends AnimalModel
 ## Cattle motion in metres. The rig faces +Z, with the ground at Y = 0.
 
 const GROOM := preload("res://assets/shaders/cattle_groom.gdshader")
@@ -11,20 +11,17 @@ const TINTS := [
 const STRIDE := 1.24
 const LEGS := [["HindL","HockL"], ["FrontL","KneeL"], ["HindR","HockR"], ["FrontR","KneeR"]]
 var coat_index := 0
-var _seed := 0
 var _time := 0.0
 var _phase := 0.0
 var _grazing := 0.0
 var _walking := 0.0
-var _fall := 0.0
 var _state: StringName
 var _elapsed := 0.0
-var _bones := {}
 var _coat: ShaderMaterial
-@onready var _rig: Skeleton3D = $Anatomy/CattleRig/Skeleton3D
 
 
 func _ready() -> void:
+	_rig = $Anatomy/CattleRig/Skeleton3D
 	var skin: MeshInstance3D = $Anatomy/CattleRig/Skeleton3D/Cow
 	for i in _rig.get_bone_count():
 		_bones[_rig.get_bone_name(i)] = i
@@ -52,6 +49,9 @@ func head_position() -> Vector3:
 
 
 func update_pose(state: StringName, delta: float, speed: float) -> void:
+	if state == &"death":
+		_collapse(delta)
+		return
 	if _state != state:
 		_state = state
 		_elapsed = 0.0
@@ -60,21 +60,18 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_phase = fposmod(_phase + speed * delta / STRIDE, 1.0)
 	_grazing = move_toward(_grazing, float(state == &"graze"), delta * 0.92)
 	_walking = move_toward(_walking, float(state == &"walk"), delta * 4.0)
-	_fall = smoothstep(0.2, 1.18, _elapsed) if state == &"death" else 0.0
 	var recoil := sin(PI * clampf(_elapsed / 0.3, 0, 1)) if state == &"hit" else 0.0
 	var graze := smoothstep(0.0, 1.0, _grazing)
-	var motion := 1.0 - _fall
 	var cycle := TAU * _phase
-	var nod := (0.017 * sin(_time * 1.74) + _walking * 0.043 * sin(cycle * 2)) * motion
+	var nod := (0.017 * sin(_time * 1.74) + _walking * 0.043 * sin(cycle * 2))
 	_rig.set_bone_pose_rotation(_bones.Neck, Quaternion(Vector3.RIGHT, graze * 1.33 + nod - recoil * 0.22))
 	var chew := 0.042 * graze * sin(_time * 5.0)
-	var scan := 0.09 * motion * sin(_time * 0.9)
+	var scan := 0.09 * sin(_time * 0.9)
 	_rig.set_bone_pose_rotation(_bones.Head, Quaternion(Vector3.UP, scan) * Quaternion(Vector3.RIGHT, -graze * 0.70 + chew))
 	var swat := pow(maxf(0, sin(_time * 1.08)), 6) * sin(_time * 7.0)
-	_rig.set_bone_pose_rotation(_bones.Tail, Quaternion(Vector3.FORWARD, motion * (0.59 * swat + 0.07 * sin(_time * 2.6))))
-	_rig.set_bone_pose_rotation(_bones.Body, Quaternion(Vector3.BACK, _fall * PI * 0.5))
-	var bob := _walking * 0.012 * sin(cycle * 2) + 0.004 * motion * sin(_time * 2)
-	_rig.set_bone_pose_position(_bones.Body, Vector3(0.028 * _walking * cos(cycle), 1.01 + bob - 0.62 * _fall, -0.06 * recoil))
+	_rig.set_bone_pose_rotation(_bones.Tail, Quaternion(Vector3.FORWARD, (0.59 * swat + 0.07 * sin(_time * 2.6))))
+	var bob := _walking * 0.012 * sin(cycle * 2) + 0.004 * sin(_time * 2)
+	_rig.set_bone_pose_position(_bones.Body, Vector3(0.028 * _walking * cos(cycle), 1.01 + bob, -0.06 * recoil))
 	for i in 4:
 		_step(i, fposmod(_phase - i * 0.25, 1.0), graze, bob)
 
@@ -92,7 +89,7 @@ func _step(i: int, phase: float, graze: float, bob: float) -> void:
 	var upper: int = _bones[LEGS[i][0]]
 	var rest := _rig.get_bone_rest(upper).origin
 	var lift := length * (1.0 - cos(angle)) - (0.08 if front else -0.025) * sin(angle)
-	rest.y -= (lift + bob) * (1.0 - flex) * (1.0 - _fall)
+	rest.y -= (lift + bob) * (1.0 - flex)
 	_rig.set_bone_pose_position(upper, rest)
 	_rig.set_bone_pose_rotation(upper, Quaternion(Vector3.RIGHT, angle))
 	_rig.set_bone_pose_rotation(_bones[LEGS[i][1]], Quaternion(Vector3.RIGHT, bend))

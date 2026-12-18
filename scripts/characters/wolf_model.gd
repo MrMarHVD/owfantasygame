@@ -1,4 +1,4 @@
-extends Node3D
+extends AnimalModel
 ## Shared wolf presentation. Only the dedicated pack scene requests attacks.
 
 const GROOM := preload("res://assets/shaders/wolf_groom.gdshader")
@@ -14,15 +14,12 @@ const LEGS := [
 const STRIDE := .94
 
 var coat_index := 0
-var _seed := 0
 var _time := 0.0
 var _phase := 0.0
 var _sniff := 0.0
 var _walking := 0.0
 var _state: StringName
 var _elapsed := 0.0
-var _bones := {}
-var _rig: Skeleton3D
 var _coat: ShaderMaterial
 
 
@@ -63,6 +60,9 @@ func _pitch(bone: int, angle: float, yaw := 0.0) -> void:
 
 
 func update_pose(state: StringName, delta: float, speed: float) -> void:
+	if state == &"death":
+		_collapse(delta)
+		return
 	if _state != state:
 		_state = state
 		_elapsed = 0.0
@@ -72,7 +72,6 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_sniff = move_toward(_sniff, float(state == &"sniff"), delta * 1.65)
 	_walking = move_toward(_walking, float(state == &"walk"), delta * 6.0)
 	var sniff := smoothstep(0, 1, _sniff)
-	var fall := smoothstep(0, .79, _elapsed) if state == &"death" else 0.0
 	var recoil := sin(PI * clampf(_elapsed / .34, 0, 1)) if state == &"hit" else 0.0
 	var bite := state == &"lunge" or state == &"bite"
 	var snap := state == &"snap"
@@ -80,30 +79,28 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	var gather := sin(PI * clampf(t / .34, 0, 1)) if bite else 0.0
 	var thrust := smoothstep(.19, .47, t) - smoothstep(.56, 1, t) if bite or snap else 0.0
 	var jaw := smoothstep(.07, .35, t) - smoothstep(.39, .51, t) if bite or snap else 0.0
-	var live := 1.0 - fall
 	var beat := sin(_phase * TAU * 2)
-	var bob := (_walking * .013 * beat + .004 * sin(_time * 2.8)) * live
+	var bob := (_walking * .013 * beat + .004 * sin(_time * 2.8))
 	var shift := thrust * (.29 if bite else .037) - .087 * gather - .052 * recoil
 	var drop := .064 * gather + .038 * sniff + .045 * thrust
-	var look := (.106 * sin(_time * 1.37) + sniff * .085 * sin(_time * 6)) * live
-	var nod := (.022 * sin(_time * 2.2) + _walking * .033 * beat + sniff * .031 * sin(_time * 11)) * live
-	_rig.set_bone_pose_position(_bones.Body, Vector3(0, .598 + bob - drop - .429 * fall, shift))
-	_rig.set_bone_pose_rotation(_bones.Body, Quaternion(Vector3.BACK, fall * PI * .5))
+	var look := (.106 * sin(_time * 1.37) + sniff * .085 * sin(_time * 6))
+	var nod := (.022 * sin(_time * 2.2) + _walking * .033 * beat + sniff * .031 * sin(_time * 11))
+	_rig.set_bone_pose_position(_bones.Body, Vector3(0, .598 + bob - drop, shift))
 	_pitch(_bones.Neck, 1.73 * sniff + nod + .40 * thrust - .21 * recoil, look * .4)
 	_pitch(_bones.Head, -.94 * sniff + nod - .29 * thrust - .24 * jaw, look - .37 * recoil + (.27 * jaw if snap else 0.0))
 	_pitch(_bones.Jaw, .63 * jaw)
-	var flick := pow(maxf(0, sin(_time * 2.63)), 16) * live
+	var flick := pow(maxf(0, sin(_time * 2.63)), 16)
 	_pitch(_bones.EarL, -.88 * jaw - .21 * flick, .27 * flick)
 	_pitch(_bones.EarR, -.88 * jaw, -.33 * flick)
-	_pitch(_bones.Tail, .23 * thrust - .19 * recoil, live * .17 * sin(_time * 2.3))
-	_pitch(_bones.Tip, live * .105 * sin(_time * 2), live * .21 * sin(_time * 2.3 - .8))
+	_pitch(_bones.Tail, .23 * thrust - .19 * recoil, .17 * sin(_time * 2.3))
+	_pitch(_bones.Tip, .105 * sin(_time * 2), .21 * sin(_time * 2.3 - .8))
 	for i in 4:
-		_step(i, fposmod(_phase + i * .25, 1.0), bob - drop, fall, thrust if bite else 0.0)
+		_step(i, fposmod(_phase + i * .25, 1.0), bob - drop, thrust if bite else 0.0)
 
 
 ## Two-link sagittal IK keeps each paw planted through stance. Front elbows bend
 ## backward, hind stifles forward. Shoulder glide extends reach into each stride.
-func _step(i: int, phase: float, bob: float, fall: float, leap: float) -> void:
+func _step(i: int, phase: float, bob: float, leap: float) -> void:
 	var upper: int = _bones[LEGS[i][0]]
 	var middle: int = _bones[LEGS[i][1]]
 	var lower: int = _bones[LEGS[i][2]]
@@ -129,6 +126,6 @@ func _step(i: int, phase: float, bob: float, fall: float, leap: float) -> void:
 	var angle_b := acos(clampf((distance * distance + b.length_squared() - a.length_squared()) / (2 * distance * b.length()), -1, 1))
 	var pitch_a := atan2(a.z, -a.y) - axis + direction * angle_a
 	var pitch_b := atan2(b.z, -b.y) - axis - direction * angle_b
-	_pitch(upper, pitch_a + direction * .33 * fall)
-	_pitch(middle, pitch_b - pitch_a - direction * .6 * fall)
-	_pitch(lower, -pitch_b + .51 * flex + .36 * fall)
+	_pitch(upper, pitch_a)
+	_pitch(middle, pitch_b - pitch_a)
+	_pitch(lower, -pitch_b + .51 * flex)

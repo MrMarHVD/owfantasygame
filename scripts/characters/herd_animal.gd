@@ -29,6 +29,7 @@ func start(center: Vector3, member_seed: int, player: Node3D) -> void:
 	_remaining = _rng.randf_range(0.25, 2.5)
 	combatant.setup($CharacterSheet)
 	combatant.impact.connect(_react)
+	combatant.struck.connect(_on_strike)
 	if not combatant.sheet.process_ticks:
 		combatant.sheet.effects.effect_applied.connect(_update_effect_clock)
 		combatant.sheet.effects.effect_removed.connect(_update_effect_clock)
@@ -46,10 +47,17 @@ func _walk_speed() -> float:
 
 func _react(kind: StringName) -> void:
 	state = kind
-	_speed = 0.0
 	if state == &"death":
+		model.begin_fall(global_basis.z * _speed)
 		set_deferred("collision_layer", 0)
 		set_deferred("collision_mask", 0)
+	_speed = 0.0
+
+
+## A lethal strike emits impact before struck. Periodic damage has no impulse.
+func _on_strike(_attacker: Combatant, point: Vector3, direction: Vector3, _type: StringName, _damage: float) -> void:
+	if state == &"death":
+		model.strike(point, direction)
 
 
 func _physics_process(delta: float) -> void:
@@ -63,7 +71,8 @@ func _physics_process(delta: float) -> void:
 	combatant.advance(dt)
 	if state == &"death":
 		model.update_pose(state, dt, 0.0)
-		if combatant.elapsed > 4.0:
+		$Head.position = model.transform * model.head_position()
+		if combatant.elapsed >= AnimalFall.DURATION:
 			set_physics_process(false)
 		return
 	if state == &"hit" and combatant.action == &"ready":
