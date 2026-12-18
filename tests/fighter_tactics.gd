@@ -59,6 +59,7 @@ func _pair(seed_value: int) -> void:
 
 func _run() -> void:
 	_reactions()
+	_charge()
 	_recovery()
 	_guard_pressure()
 	_flanking()
@@ -83,6 +84,23 @@ func _reactions() -> void:
 	print("Overhead reads ", reactions)
 	_check(reactions.has(&"guard") and reactions.has(&"dodge"), "Vary overhead responses")
 	_check(reactions.get(&"guard", 0) + reactions.get(&"dodge", 0) < 32, "Allow missed reads")
+
+
+func _charge() -> void:
+	var dodges := 0
+	for sample in range(1, 25):
+		_pair(sample)
+		skeleton.position.z = 4.5
+		skeleton.velocity = Vector3.FORWARD * 6.5
+		for tick in 12:
+			skeleton.position += skeleton.velocity * DT
+			knight.tick()
+			if knight.combatant.action == &"dodge":
+				_check(tick >= 9, "Wait for a sustained run before sidestepping")
+				_check(absf(knight.combatant.dodge_direction.x) > 0.99, "Step off the line")
+				dodges += 1
+				break
+	_check(dodges > 0 and dodges < 24, "Some charges should bait out a sidestep")
 
 
 func _recovery() -> void:
