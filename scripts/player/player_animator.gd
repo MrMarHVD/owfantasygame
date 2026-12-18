@@ -22,6 +22,7 @@ const SNEAK_WALK_SPEED := 1.4
 var first_person := false
 var _longsword: LongswordPose
 var _spells: SpellPose
+var _swim: SwimPose
 var _strides := {}
 var _sneak_stride := 1.4
 var _move_amount := 0.0
@@ -130,6 +131,35 @@ func update_state(delta: float, ground_speed: float, is_sneaking: bool, is_airbo
 	set("parameters/sneak/blend_amount", _sneak_amount)
 	set("parameters/air/blend_amount", _air_amount)
 	set("parameters/turn/blend_position", _turn_amount)
+	if _swim:
+		# The tree restarts its gait clock when enabled. Blend over each
+		# sampled gait pose to avoid a jump when the lead foot changes.
+		_swim.find_footing(delta)
+		if not mixer_applied.is_connected(_blend_land):
+			mixer_applied.connect(_blend_land)
+		active = true
+
+
+func _blend_land() -> void:
+	if _swim.apply_exit():
+		_finish_swim()
+
+
+func _finish_swim() -> void:
+	if mixer_applied.is_connected(_blend_land):
+		mixer_applied.disconnect(_blend_land)
+	_swim = null
+
+
+## Swim without advancing the walk, jump and landing clips underneath.
+func update_swim(delta: float, velocity: Vector3, eyes: bool) -> void:
+	if active:
+		active = false
+		if mixer_applied.is_connected(_blend_land):
+			mixer_applied.disconnect(_blend_land)
+	if not _swim:
+		_swim = SwimPose.new(get_parent().get_node("Skeleton3D"))
+	_swim.update(delta, velocity, eyes)
 
 
 func play_jump() -> void:
@@ -152,6 +182,8 @@ func _stride_at(speed: float) -> float:
 
 ## Armed actors use the combat clock for all poses, including weapon contact.
 func equip_longsword(axe := false) -> void:
+	if _swim:
+		_finish_swim()
 	active = false
 	if _longsword == null:
 		_longsword = LongswordPose.new(get_parent().get_node("Skeleton3D"))
@@ -199,6 +231,8 @@ func spell_socket(left: bool) -> Node3D:
 func update_spells(delta: float, local_velocity: Vector3, grounded: bool,
 		left_id: StringName, right_id: StringName, cast_left: bool, phase: float,
 		action: StringName = &"ready", elapsed: float = 0.0) -> void:
+	if _swim:
+		_finish_swim()
 	active = false
 	_spell_pose().update(delta, local_velocity, grounded, left_id, right_id,
 			cast_left, phase, action, elapsed, first_person)
