@@ -53,6 +53,10 @@ func setup(tree: Dictionary, data: Dictionary, shape: CollisionShape3D, placemen
 			_break()
 			angle = rest_angle
 			_pose()
+			if progress.has("timber"):
+				_hinge.free()
+				for data_record: Dictionary in progress.timber:
+					_spawn_timber(data_record, false)
 
 
 func chop(point: Vector3, attacker: Vector3) -> void:
@@ -103,7 +107,9 @@ func _break() -> void:
 		piece.radius = _radius * (.86 - .2*i)
 		part.shape = piece
 		part.position.y = progress.height + (i+.5) * piece.height
+		part.set_meta("chop", _buck)
 		_hinge.add_child(part)
+	_hinge.add_to_group("logs")
 	rest_angle = _landing_angle()
 
 
@@ -218,3 +224,52 @@ func _sound(point: Vector3, landing: bool) -> void:
 	audio.finished.connect(audio.queue_free)
 	add_child(audio)
 	audio.play()
+
+
+func bark_material() -> Material:
+	return _trunk.crown.surface_get_material(0)
+
+
+func impact(point: Vector3, direction: Vector3) -> void:
+	_chips(point, direction)
+	_sound(point, false)
+
+
+func _buck(point: Vector3, attacker: Vector3) -> void:
+	if progress.has("timber") or is_physics_processing():
+		return
+	# Shed the brush as the first crosscut starts. Preserve remaining taper
+	# as one merchantable bole, then simulate separate pieces on each split.
+	var length := _length * .96
+	var pose := _hinge.global_transform.translated_local(Vector3.UP * (progress.height + length*.5))
+	progress.timber = []
+	_hinge.collision_layer = 0
+	_hinge.remove_from_group("logs")
+	var tween := create_tween()
+	tween.tween_method(_fade_crown, 0.0, 1.0, .45)
+	tween.tween_callback(_hinge.queue_free)
+	var units := maxi(4, ceili(length * (.9 + _radius)))
+	var log := add_timber(pose, length, maxf(.115, _radius*.63), units, false, false)
+	log.chop(point, attacker)
+
+
+func _fade_crown(amount: float) -> void:
+	# Use the existing screen-door dissolve independently of camera range.
+	var start := -amount * 10000
+	var band := Vector4(-2,-1,start,start+10000)
+	_log.set_instance_shader_parameter("lod_fade_range", band)
+	_crown.set_instance_shader_parameter("lod_fade_range", band)
+
+
+func add_timber(pose: Transform3D, length: float, radius: float, units: int, firewood: bool, moving: bool) -> Timber:
+	var data := {"pose": pose, "length": length, "radius": radius, "units": units,
+		"firewood": firewood, "hits": 0, "cut": 0.0, "entry": 0.0}
+	progress.timber.append(data)
+	return _spawn_timber(data, moving)
+
+
+func _spawn_timber(data: Dictionary, moving: bool) -> Timber:
+	var section := Timber.new()
+	add_child(section)
+	section.setup(self, data, moving)
+	return section
