@@ -9,9 +9,8 @@ extends Node3D
 ## chunk root, a few per frame within a small time budget, plus one
 ## StaticBody3D with trunk and large-rock collision on layer 2.
 ##
-## Biome: grassland with sparse trees — open meadow, occasional lone trees and
-## small groves, bushes near trees, flower drifts, clustered rocks that favour
-## slopes over flat lowland.
+## Open meadows with scattered groves give way to deciduous forests,
+## with a continuous canopy broken by occasional glades.
 
 @export var world_path: NodePath
 ## Max chunk placement jobs running on worker threads at once.
@@ -37,6 +36,7 @@ const STONE_END := 110.0
 const LOD_FADE_MARGIN := 12.0
 
 const SALT_TREES := 1
+const SALT_FOREST_TREES := 102
 const SALT_BUSHES := 2
 const SALT_FLOWERS := 3
 const SALT_ROCKS := 4
@@ -281,6 +281,7 @@ func _add_plant_batches(items: Array, kind: String, plant: String, transforms: A
 
 
 func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var forest := ForestTreeScatter.new(coord)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, SALT_TREES)
 	var result: Dictionary = {}
@@ -321,18 +322,38 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 				position.y = _lowest_ground(tree_world_x, tree_world_z, info["trunk_radius"] * scale * 1.5) - 0.05
 				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 				placed.append(position)
+				# Filter after all random draws to keep neighbouring meadow groves stable.
+				if not forest.accepts_meadow_tree(Vector2(position.x, position.z), Vector2(tree_world_x, tree_world_z)):
+					continue
 				if not result.has(variant_name):
 					result[variant_name] = []
 				result[variant_name].append(Transform3D(basis, position))
+	# Mature overlapping crowns with occasional smaller, younger trees.
+	rng.seed = WorldGen.chunk_seed(coord, SALT_FOREST_TREES)
+	for site in forest.sites():
+		var x := origin.x + site.x
+		var z := origin.z + site.y
+		var variant_name := _pick_tree_variant(x, z, rng.randf(), rng, true)
+		var scale := rng.randf_range(1.08, 1.6) if rng.randf() > 0.12 else rng.randf_range(0.76, 1.08)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+		if WorldGen.get_slope_degrees(x, z) > 39.0:
+			continue
+		var radius: float = _plant_info[variant_name]["trunk_radius"] * scale
+		var position := Vector3(site.x, _lowest_ground(x, z, radius * 1.5) - 0.05, site.y)
+		if not result.has(variant_name):
+			result[variant_name] = []
+		result[variant_name].append(Transform3D(basis, position))
 	return result
 
 
 ## Moisture picks the species mix: birch in damp ground, oak on dry, ash in
-## between; the odd spruce on higher ground.
-func _pick_tree_variant(world_x: float, world_z: float, roll: float, rng: RandomNumberGenerator) -> String:
+## between; the odd spruce on higher ground outside the forest.
+func _pick_tree_variant(world_x: float, world_z: float, roll: float, rng: RandomNumberGenerator, deciduous := false) -> String:
 	var moisture := WorldGen.get_moisture(world_x, world_z)
-	var height := WorldGen.get_height(world_x, world_z)
-	var spruce_chance := 0.06 + clampf((height - 6.0) / 20.0, 0.0, 0.3)
+	var spruce_chance := 0.0
+	if not deciduous:
+		var height := WorldGen.get_height(world_x, world_z)
+		spruce_chance = 0.06 + clampf((height - 6.0) / 20.0, 0.0, 0.3)
 	var species: String
 	if roll < spruce_chance:
 		species = "spruce"
