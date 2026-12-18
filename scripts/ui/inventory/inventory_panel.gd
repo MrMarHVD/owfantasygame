@@ -1,5 +1,6 @@
 extends "res://scripts/ui/components/item_slots.gd"
 ## One logical coordinate system for the panel, hit testing and gameplay belt.
+signal spellbook_requested()
 signal focused(index: int)
 signal clicked(index: int)
 signal activated(index: int)
@@ -20,6 +21,7 @@ var _source := -1
 var _origin: Vector2
 var _cursor: Vector2
 var _dragging := false
+var _book_down := false
 
 
 func render(slots: Array, selected: int, opened: bool, active: int, message: String) -> void:
@@ -32,12 +34,19 @@ func render(slots: Array, selected: int, opened: bool, active: int, message: Str
 	if not opened:
 		_source = -1
 		_dragging = false
+		_book_down = false
+		_cursor = Vector2.ZERO
+		mouse_default_cursor_shape = CURSOR_ARROW
 	queue_redraw()
 
 
 func set_bottom_inset(pixels: float) -> void:
 	_inset = pixels
 	queue_redraw()
+
+
+func _spellbook_rect() -> Rect2:
+	return Rect2(630, 61, 170, 40)
 
 
 func _slot_rect(index: int) -> Rect2:
@@ -81,7 +90,24 @@ func _hit(at: Vector2) -> int:
 func _gui_input(event: InputEvent) -> void:
 	if not _opened or not event is InputEventMouse:
 		return
+	var book := _spellbook_rect()
+	var was_over_book := book.has_point(_cursor)
 	_cursor = (event.position - _offset()) / _scale_factor()
+	var over_book := book.has_point(_cursor)
+	if was_over_book != over_book:
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if over_book else CURSOR_ARROW
+		queue_redraw()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and over_book and _source < 0:
+			_book_down = true
+			queue_redraw()
+			return
+		if not event.pressed and _book_down:
+			_book_down = false
+			queue_redraw()
+			if over_book:
+				spellbook_requested.emit()
+			return
 	var index := _hit(_cursor)
 	if event is InputEventMouseMotion:
 		if _source >= 0 and not _slots[_source].is_empty() and _cursor.distance_to(_origin) > 5:
@@ -142,11 +168,26 @@ func _details() -> void:
 	draw_multiline_string(ThemeDB.fallback_font, Vector2(850, 436), description, HORIZONTAL_ALIGNMENT_CENTER, 304, BODY, 4, SILVER)
 
 
+func _spellbook_button() -> void:
+	var rect := _spellbook_rect()
+	var hover := rect.has_point(_cursor) and _source < 0
+	var fill := SPELL_INK
+	if hover:
+		fill = Color("39205e") if _book_down else Color("533082")
+	_box(rect, fill, GOLD if hover else SPELL_RIM)
+	var pos := rect.position + Vector2(10, 8)
+	_box(Rect2(pos, Vector2(24, 24)), SPELL_LIGHT, Color.TRANSPARENT, 5)
+	_text("B", pos.x, pos.y + 18, 24, BODY, SPELL_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("Spellbook", pos.x + 35, pos.y + 18, 95, BODY, PAPER)
+	_crest(rect.end - Vector2(20, 20), 8, GOLD)
+
+
 func _panel() -> void:
 	_box(Rect2(88, 38, 1104, 540), INK, RULE, 18)
 	_box(Rect2(830, 115, 344, 397), Color("243e402e"), RULE, 12)
 	_crest(Vector2(137, 82), 15)
 	_text("Inventory", 168, 94, 400, 34, PAPER)
+	_spellbook_button()
 	_text("I  /  Esc     Close", 930, 89, 222, BODY, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(125, 112), Vector2(800, 112), RULE)
 	_text("ARMOR", 125, 148, 140, BODY, GOLD)
@@ -162,7 +203,9 @@ func _panel() -> void:
 	draw_line(Vector2(125, 520), Vector2(1155, 520), RULE)
 	var hint := "Arrows   Navigate        Enter / Right click   Use or equip        Drag   Move        1–0   Assign        Del   Clear shortcut"
 	if _slots[_selected].has("hand"):
-		hint = "Left click / J   Toggle left hand        Right click / K   Toggle right hand        Drag   Move        1–0   Assign        Del   Clear shortcut"
+		hint = "Left click / J   Toggle left hand        Right click / K   Toggle right hand        Drag   Move        1–0   Assign"
+		if _selected >= BAR:
+			hint += "        Del   Unequip spell"
 	_text(hint if _message.is_empty() else _message, 116, 556, 1048, BODY, SILVER if _message.is_empty() else GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("QUICK ACCESS", 485, 611, 310, 15, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 
