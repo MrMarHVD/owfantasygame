@@ -31,3 +31,10 @@ v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, dra
 - Head pass: hair cards, textured skin with pores/SSS, detailed eyes, relaxed expression. Gaps: beard reads as a uniform pelt/mask, hair slightly gelled, skin smooth/pinkish, no eye catchlights or eye bones, limited face texture resolution.
 - Leather tunic + red wool cape are the default outfit; reusable clothing pipeline in `docs/clothing-pipeline.md` (GarmentDef, Sculta/Python garments, Blender drape, SpringBoneSimulator3D cape and skirt tabs, shared wind). Gaps: cape top edge boxy across the shoulders and hangs like a stiff sheet from behind; chest chain too straight; small dark blotch where skirt tabs overlap; no comparison against real reference photos yet.
 - Dressed total ~147k triangles (budget ~150k).
+
+## Clothing feedback (2026-12-18)
+
+- Trousers/leggings and boots: approved.
+- Cape must look fully realistic and visibly held up: drape over the shoulders, fastened at the front, not a flat strip on the back.
+- Tunic: no strange construction (e.g. holes near the armpits); must resemble real garments.
+- Clothing must animate with the body with no clipping in any pose — e.g. the tunic skirt must be pushed by the thighs when crouching instead of the legs passing through it. Applies to all future clothing.
