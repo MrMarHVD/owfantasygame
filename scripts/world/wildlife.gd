@@ -59,7 +59,7 @@ func _populate(coord: Vector2i, chunk: Node3D) -> void:
 		for i in count:
 			var ray := Vector3.BACK.rotated(Vector3.UP, angle + TAU * i / count)
 			var p := center + ray * rng.randf_range(3.0, 6.0)
-			if WorldGen.get_slope_degrees(p.x, p.z) < 14:
+			if WorldGen.get_water_level(p.x, p.z) == -INF and WorldGen.get_slope_degrees(p.x, p.z) < 14:
 				points.append(p)
 		if points.size() < minimum:
 			continue
@@ -75,13 +75,17 @@ func _populate(coord: Vector2i, chunk: Node3D) -> void:
 ## Sample the home and its perimeter, allowing 10 m of wandering and room
 ## for the animal. Clearings still belong to the forest and may hold rocks.
 func _has_pasture(center: Vector3) -> bool:
-	if WorldGen.get_forest_weight(center.x, center.z) > 0.0:
+	if not _dry_grassland(center.x, center.z):
 		return false
 	for i in 8:
 		var sample_point := Vector2(center.x, center.z) + Vector2.from_angle(i * TAU / 8.0) * 12.0
-		if WorldGen.get_forest_weight(sample_point.x, sample_point.y) > 0.0:
+		if not _dry_grassland(sample_point.x, sample_point.y):
 			return false
 	return true
+
+
+func _dry_grassland(x: float, z: float) -> bool:
+	return WorldGen.get_forest_weight(x, z) <= 0.0 and WorldGen.get_water_level(x, z) == -INF
 
 
 func _on_strike(attacker: Combatant, point: Vector3, direction: Vector3, _type: StringName, damage: float) -> void:

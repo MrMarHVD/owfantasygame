@@ -16,6 +16,7 @@ var _remaining := 0.0
 var _player: Node3D
 var _accumulated := 0.0
 var _speed := 0.0
+var _dry_probe := Vector2.INF
 
 
 func start(center: Vector3, member_seed: int, player: Node3D) -> void:
@@ -100,11 +101,27 @@ func _pick_destination() -> void:
 	for attempt in 6:
 		var offset := Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU)
 		_goal = _home + offset * _rng.randf_range(2.0, 10.0)
-		if Vector2(_goal.x - global_position.x, _goal.z - global_position.z).length_squared() > 9.0 and WorldGen.get_slope_degrees(_goal.x, _goal.z) < 14.0:
+		if Vector2(_goal.x - global_position.x, _goal.z - global_position.z).length_squared() > 9.0 and _valid_destination(_goal):
 			_remaining = _rng.randf_range(5.0, 12.0)
 			state = &"walk"
 			return
 	_rest()
+
+
+func _valid_destination(point: Vector3) -> bool:
+	return WorldGen.get_water_level(point.x, point.z) == -INF and WorldGen.get_slope_degrees(point.x, point.z) < 14.0
+
+
+## Check the bank a stride ahead even when the destination itself is dry.
+## Refresh only after turning or moving the probe by half a metre.
+func _bank_ahead(point: Vector3) -> bool:
+	var probe := Vector2(point.x, point.z)
+	if probe.distance_squared_to(_dry_probe) < 0.25:
+		return false
+	if WorldGen.get_water_level(point.x, point.z) != -INF:
+		return true
+	_dry_probe = probe
+	return false
 
 
 func _walk(delta: float) -> void:
@@ -118,7 +135,7 @@ func _walk(delta: float) -> void:
 	_speed = move_toward(_speed, _walk_speed() * alignment, delta * 2.0)
 	var motion := forward * _speed * delta
 	var ahead := global_position + motion
-	if WorldGen.get_slope_degrees(ahead.x, ahead.z) > 17.0 or move_and_collide(motion):
+	if _bank_ahead(ahead + forward) or WorldGen.get_slope_degrees(ahead.x, ahead.z) > 17.0 or move_and_collide(motion):
 		_rest()
 	_ground()
 

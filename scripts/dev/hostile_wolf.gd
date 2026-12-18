@@ -5,12 +5,39 @@ var _bite := MoveDef.new()
 var _cooldown := 0.0
 var _clock := 0.0
 var _resolved := false
+var _steer_time := 0.0
+var _turn := 0.0
 
 
 func start(center: Vector3, member_seed: int, player: Node3D) -> void:
 	super.start(center, member_seed, player)
 	_bite.damage_type = &"pierce"
 	_cooldown = 1.0 + get_index() * 0.85
+
+
+## A diagonal step can clip a narrow inlet even when the far tip is dry.
+func _clear_step(step: Vector3) -> bool:
+	if _bank_ahead(global_position + step):
+		return false
+	var near := global_position + step * 0.4
+	return WorldGen.get_water_level(near.x, near.z) == -INF
+
+
+## Try the direct approach, then follow a dry bank while it still closes
+## distance to the player. Wait facing the player if they swim out of reach.
+func _pursuit_turn(offset: Vector3) -> float:
+	var forward := offset.normalized()
+	if _clear_step(forward * 1.25):
+		return 0.0
+	for angle in [PI / 4.0, PI * 0.4]:
+		for side in [1.0, -1.0]:
+			var turn: float = angle * side
+			var flank := forward.rotated(Vector3.UP, turn) * 1.25
+			if (offset - flank).length_squared() >= offset.length_squared():
+				continue
+			if _clear_step(flank):
+				return turn
+	return INF
 
 
 func _physics_process(delta: float) -> void:
@@ -34,10 +61,17 @@ func _physics_process(delta: float) -> void:
 			_cooldown = _rng.randf_range(0.85, 1.55)
 	else:
 		var angle := atan2(offset.x, offset.z)
+		var chasing := offset.length() > 1.37
+		_steer_time -= delta
+		if chasing and _steer_time <= 0.0:
+			_turn = _pursuit_turn(offset)
+			_steer_time = 0.2
+		if chasing and is_finite(_turn):
+			angle += _turn
 		rotation.y = rotate_toward(rotation.y, angle, delta * 4.0)
 		state = &"idle"
-		if absf(angle_difference(rotation.y, angle)) < 0.24:
-			if offset.length() > 1.37:
+		if (not chasing or is_finite(_turn)) and absf(angle_difference(rotation.y, angle)) < 0.24:
+			if chasing:
 				state = &"walk"
 				var before := global_position
 				move_and_collide(global_basis.z * _walk_speed() * delta)

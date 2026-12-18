@@ -19,7 +19,7 @@ func _pick_destination() -> void:
 			# Approach on a flank rather than steering into another wolf.
 			var flank := Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU) * 2.0
 			var goal := scout + flank
-			if WorldGen.get_slope_degrees(goal.x, goal.z) < 14.0:
+			if _valid_destination(goal):
 				_goal = goal
 				_remaining = 9.0
 				state = &"walk"
