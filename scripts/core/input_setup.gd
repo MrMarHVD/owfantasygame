@@ -12,6 +12,7 @@ const KEY_ACTIONS := {
 	"walk_toggle": [KEY_CAPSLOCK],
 	"jump": [KEY_SPACE],
 	"parry": [KEY_F],
+	"toggle_sword": [KEY_E],
 	"dodge": [KEY_ALT],
 	"rematch": [KEY_R],
 	"toggle_mouse_capture": [KEY_ESCAPE],

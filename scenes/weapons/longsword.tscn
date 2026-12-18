@@ -2,7 +2,10 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/weapons/longsword.glb" id="1"]
 
+[ext_resource type="Script" path="res://scripts/combat/blade_stains.gd" id="2"]
+
 [node name="Longsword" type="Node3D"]
+script = ExtResource("2")
 
 [node name="Steel" parent="." instance=ExtResource("1")]
 
