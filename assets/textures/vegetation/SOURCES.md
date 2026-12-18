@@ -17,6 +17,7 @@ All files are CC0 1.0 (public domain). Downloaded December 2026.
 | `leaf_cluster_{oak,ash,birch,shrub,hazel}.png` | Derived: composed by `scripts/world/flora_leaf_baker.gd` from the `leaf_sources/` scans above (016 oak, 022 ash, 024 birch, 004 shrub, 026 hazel) | CC0 (derivative of CC0) |
 | `leaf_cluster_conifer.png` (+ `_normal`) | Original: spruce spray drawn procedurally needle by needle by `scripts/world/flora_leaf_baker.gd` (no source image) | CC0 |
 | `leaf_cluster_*_normal.png` | Derived: per-leaf tangent-space normal maps written by the same baker (leaf tilt + edge curl over the scanned leaf silhouettes) | CC0 (derivative of CC0) |
+| `forest_flora.png` | Original fern, wood sorrel, oak and birch litter procedurally drawn by `tools/bake_forest_flora.gd` | CC0 |
 | `tree_atlas.png` | Rendered from the eight procedural tree variants with `tools/bake_tree_atlas.gd` using the bark and leaf textures above | CC0 (derivative of CC0) |
 
 `leaf_sources/` has a `.gdignore`; the files are only read by the baker.
