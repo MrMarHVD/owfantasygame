@@ -6,7 +6,9 @@ The first wildlife NPC uses a shared horse shape with randomized coats. Horses l
 
 - Seed herd placement, member positions and coat choices from the world seed and chunk coordinates. Use suitable open grassland and avoid steep terrain.
 - Use the existing character and blade contact rules. Only a damaging hit produces blood. The impact creates a brief spray, a persistent terrain stain and blood on the player's blade.
-- Tie each stain to the streamed content chunk containing the impact. Turning the camera, walking out of sight, sheathing the sword or the horse dying should not remove it. Unloading the impact chunk removes that stain and its contribution to the blade. A hit in another loaded chunk must remain visible.
+- Ground stains remain until their streamed impact chunk unloads. Turning the camera, sheathing the sword or the horse dying does not remove them.
+- Sword blood stays for 600 seconds of gameplay after the last damaging hit, including time spent sheathed. Every new damaging hit resets the timer, independent of chunk loading.
+- Superseded: unloading an impact chunk used to remove its contribution to blade blood.
 - Keep the sparring scene independent of wild herds. Verify contact and cleanup in the normal exploration scene.
 
 ## Playing and testing

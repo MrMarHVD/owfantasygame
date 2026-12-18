@@ -162,9 +162,9 @@ func sheathe_longsword() -> void:
 	active = true
 
 
-func stain_blade(chunk: Node3D) -> void:
+func stain_blade() -> void:
 	if _longsword:
-		_longsword.stain_blade(chunk)
+		_longsword.stain_blade()
 
 
 func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool, delta: float) -> void:
