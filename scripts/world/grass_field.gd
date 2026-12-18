@@ -50,6 +50,11 @@ var _building := {}
 var _finished := {}
 var _finished_mutex := Mutex.new()
 var _focus := Vector3.ZERO
+var _tiles_current := false
+var _last_radius := -1.0
+var _last_lod := Vector4.ZERO
+var _scan_center := Vector2.ZERO
+var _scan_margin := 0.0
 
 
 func _ready() -> void:
@@ -79,36 +84,55 @@ func _exit_tree() -> void:
 ## Called every frame by World. `focus` is the camera, `player_position` is
 ## used by the shader to push grass aside.
 func update_focus(focus: Vector3, player_position: Vector3) -> void:
-	_focus = focus
 	if material is ShaderMaterial:
 		(material as ShaderMaterial).set_shader_parameter("player_position", player_position)
 		(material as ShaderMaterial).set_shader_parameter("fade_end", radius - 2.0)
 
-	var center := Vector2i(floori(focus.x / tile_size), floori(focus.z / tile_size))
+	# Tile requests and LOD depend only on horizontal camera position. Wind
+	# and player displacement still update when the camera is stationary.
+	var lod := Vector4(high_detail_distance, density_falloff_start, far_density_fraction, tile_size)
+	if _tiles_current and focus.x == _focus.x and focus.z == _focus.z and radius == _last_radius and lod == _last_lod:
+		return
+	if radius != _last_radius or tile_size != _last_lod.w:
+		_scan_margin = 0.0
+	_focus = focus
+	_last_radius = radius
+	_last_lod = lod
+	if not _tiles_current or Vector2(focus.x, focus.z).distance_to(_scan_center) >= _scan_margin:
+		_tiles_current = false
+		if _building.size() < max_concurrent_builds:
+			_request_missing_tiles()
+	_apply_finished_tiles()
+	_update_tile_lod()
+
+
+func _request_missing_tiles() -> void:
+	var center := Vector2i(floori(_focus.x / tile_size), floori(_focus.z / tile_size))
 	var tile_reach := ceili(radius / tile_size) + 1
-
-	# Drop tiles that are out of range.
-	for coord: Vector2i in _tiles.keys():
-		if _tile_distance(coord) > radius + tile_size:
-			_tiles[coord].queue_free()
-			_tiles.erase(coord)
-
-	# Request missing tiles, nearest first.
+	# The camera must travel at least this far before any missing tile can
+	# enter range. Half the unload margin also protects tiles dropped between
+	# scans, even if the camera turns back immediately.
+	_scan_center = Vector2(_focus.x, _focus.z)
+	_scan_margin = tile_size * 0.5
 	var missing: Array[Vector2i] = []
 	for offset_z in range(-tile_reach, tile_reach + 1):
 		for offset_x in range(-tile_reach, tile_reach + 1):
 			var coord := center + Vector2i(offset_x, offset_z)
-			if _tiles.has(coord) or _building.has(coord) or _tile_distance(coord) > radius:
+			if _tiles.has(coord) or _building.has(coord):
+				continue
+			var distance := _tile_distance(coord)
+			if distance > radius:
+				_scan_margin = minf(_scan_margin, distance - radius - 0.001)
 				continue
 			missing.append(coord)
+	if missing.is_empty():
+		_tiles_current = _building.is_empty()
+		return
 	missing.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _tile_distance(a) < _tile_distance(b))
 	for coord in missing:
 		if _building.size() >= max_concurrent_builds:
 			break
 		_building[coord] = WorkerThreadPool.add_task(_build_tile_task.bind(coord), false, "grass tile")
-
-	_apply_finished_tiles()
-	_update_tile_lod()
 
 
 func _tile_distance(coord: Vector2i) -> float:
@@ -127,9 +151,13 @@ func density_at(distance: float) -> float:
 
 
 func _update_tile_lod() -> void:
-	for coord: Vector2i in _tiles:
+	for coord: Vector2i in _tiles.keys():
 		var tile: MultiMeshInstance3D = _tiles[coord]
 		var distance := _tile_distance(coord)
+		if distance > radius + tile_size:
+			tile.queue_free()
+			_tiles.erase(coord)
+			continue
 		var multimesh := tile.multimesh
 		var wanted := mini(multimesh.instance_count, ceili(multimesh.instance_count * density_at(distance)) + 8)
 		if multimesh.visible_instance_count != wanted:
