@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
+#include "res://assets/shaders/vegetation_lod_fade.gdshaderinc"
 
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,10 +21,14 @@ varying vec3 world_normal;
 void vertex() {
 	height_above_ground = VERTEX.y;
 	VERTEX = apply_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME);
+	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX);
+	lod_fade_in = lod_fade.x;
+	lod_fade_out = lod_fade.y;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
+	lod_fade_fragment(FRAGCOORD.xy);
 	vec3 albedo = texture(bark_albedo, UV).rgb * tint;
 	// Moss on upward-facing bark and near the ground on the trunk.
 	float moss_up = smoothstep(0.35, 0.9, world_normal.y);

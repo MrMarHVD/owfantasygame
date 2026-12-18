@@ -12,6 +12,7 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
+#include "res://assets/shaders/vegetation_lod_fade.gdshaderinc"
 
 uniform sampler2D leaf_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D leaf_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -37,11 +38,15 @@ varying float instance_variation;
 
 void vertex() {
 	VERTEX = apply_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME);
+	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX);
+	lod_fade_in = lod_fade.x;
+	lod_fade_out = lod_fade.y;
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	instance_variation = fract(sin(dot(origin.xz, vec2(41.31, 17.77))) * 24634.6345);
 }
 
 void fragment() {
+	lod_fade_fragment(FRAGCOORD.xy);
 	vec4 sample = texture(leaf_texture, UV);
 	vec3 albedo = sample.rgb * tint;
 	// Per-tree hue: some trees warmer / yellower, some cooler / bluer.
