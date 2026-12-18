@@ -20,10 +20,17 @@ The first wildlife NPC uses a shared horse shape with randomized coats. Horses l
 
 ## Other wildlife
 
-Sheep and cattle use the same herd behaviour, health, contact and blood rules. Wolves travel in packs of two or three. They sniff and follow a scout. They never attack, even in response to damage. The attack poses are for animation tests only.
+Sheep and cattle use the same herd behaviour, health, contact and blood rules. Wolves travel in packs of two or three. They sniff and follow a scout. They never attack, even in response to damage. The standalone wolf pack scene enables combat for testing.
 
 On the default seed, look near X +94, Z +26 for sheep, X +35, Z −26 for cattle and X −44, Z −40 for wolves. These are starting positions. Animals move as soon as the area loads.
 
 Aim toward a nearby animal before attacking. The sword pose adjusts for torso height and slope at the start of a strike. It does not follow a moving target during the swing.
 
 Run `godot --headless --path . --fixed-fps 60 -s res://tests/wildlife.gd` to check herd sizes, behaviour, blade contact and blood for each new species.
+
+## Standalone previews
+
+Open a scene in Godot and press F6. R restarts any preview.
+
+- `scenes/dev/horse_herd.tscn`, `scenes/dev/sheep_herd.tscn` and `scenes/dev/cattle_herd.tscn` each show four different coats.
+- `scenes/dev/wolf_pack.tscn` starts with a drawn sword against two hostile wolves. Middle click locks on, left click attacks, right click guards, F parries and Alt dodges. Lock transfers to the survivor. Only this scene uses the hostile controller.

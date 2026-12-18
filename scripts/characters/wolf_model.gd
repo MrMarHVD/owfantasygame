@@ -1,5 +1,5 @@
 extends Node3D
-## Passive wolf presentation. Attack poses are one-shot animation previews only.
+## Shared wolf presentation. Only the dedicated pack scene requests attacks.
 
 const COAT := preload("res://assets/shaders/wolf_coat.gdshader")
 const TINTS := [
@@ -50,6 +50,10 @@ func set_coat(seed_value: int) -> void:
 
 func head_position() -> Vector3:
 	return _rig.get_bone_global_pose(_bones.Head) * Vector3(0, .009, .055)
+
+
+func muzzle_position() -> Vector3:
+	return _rig.get_bone_global_pose(_bones.Head) * Vector3(0, -.019, .286)
 
 
 func _pitch(bone: int, angle: float, yaw := 0.0) -> void:
