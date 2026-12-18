@@ -316,7 +316,21 @@ func _add_plant_batches(items: Array, kind: String, plant: String, transforms: A
 			"count": transforms.size(), "reach": reach + 0.1, "forest": forest})
 
 
+## Query nearby lake basins once per scatter pass. Use the grounded root
+## height, including trunk footprints, so the exposed shore stays clear.
+static func _lakes(origin: Vector3) -> Array[Dictionary]:
+	return WorldGen.lakes_in_rect(Rect2(Vector2(origin.x, origin.z), Vector2.ONE * WorldGen.CHUNK_SIZE))
+
+
+static func _shore(x: float, z: float, lakes: Array[Dictionary]) -> float:
+	if lakes.is_empty():
+		return WorldGen.SEA_LEVEL + TerrainSurface.OCEAN_SAND.x
+	var level := TerrainSurface.water_plane(x, z, lakes)
+	return level + (TerrainSurface.LAKE_SAND.x if level > WorldGen.SEA_LEVEL else TerrainSurface.OCEAN_SAND.x)
+
+
 func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var lakes := _lakes(origin)
 	var forest := ForestTreeScatter.new(coord)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, SALT_TREES)
@@ -359,6 +373,8 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 				placed.append(position)
 				# Filter after all random draws to keep neighbouring meadow groves stable.
+				if position.y < _shore(tree_world_x, tree_world_z, lakes) + 0.35:
+					continue
 				if not forest.accepts_meadow_tree(Vector2(position.x, position.z), Vector2(tree_world_x, tree_world_z)):
 					continue
 				if not result.has(variant_name):
@@ -376,6 +392,8 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 			continue
 		var radius: float = _plant_info[variant_name]["trunk_radius"] * scale
 		var position := Vector3(site.x, _lowest_ground(x, z, radius * 1.5) - 0.05, site.y)
+		if position.y < _shore(x, z, lakes) + 0.35:
+			continue
 		if not result.has(variant_name):
 			result[variant_name] = []
 		result[variant_name].append(Transform3D(basis, position))
@@ -411,6 +429,7 @@ func _pick_tree_variant(world_x: float, world_z: float, roll: float, rng: Random
 
 
 func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dictionary:
+	var lakes := _lakes(origin)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, SALT_BUSHES)
 	var result: Dictionary = {}
@@ -451,6 +470,8 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 		var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 		position.y = WorldGen.get_height(world_x, world_z) - 0.05
 		placed.append(position)
+		if position.y < _shore(world_x, world_z, lakes) + 0.2:
+			continue
 		var variant_name: String = variant["name"]
 		if not result.has(variant_name):
 			result[variant_name] = []
@@ -484,6 +505,8 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 			var up := Vector3.UP.lerp(normal, 0.4).normalized()
 			local.y = WorldGen.get_height(world.x, world.z) - 0.04
 			var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+			if local.y < _shore(world.x, world.z, lakes) + 0.2:
+				continue
 			result.get_or_add(species, []).append(Transform3D(basis, local))
 	return result
 
@@ -534,6 +557,7 @@ func _forest_ground(x: float, z: float, origin: Vector3, heights: PackedFloat32A
 
 
 func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dictionary:
+	var lakes := _lakes(origin)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, SALT_FOREST_PLANTS)
 	var result := {}
@@ -587,11 +611,14 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 					scale *= 1.06
 					up = Vector3.UP.lerp(plane.normal, 0.6).normalized()
 				var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+				if local.y < _shore(origin.x + local.x, origin.z + local.z, lakes):
+					continue
 				result.get_or_add(species, []).append(Transform3D(basis, local))
 	return result
 
 
 func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var lakes := _lakes(origin)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, SALT_FLOWERS)
 	var species_names: Array = FloraGenerator.SPECIES.keys()
@@ -627,9 +654,11 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var species_value := (_flower_species_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5 + species_jitter
 			var species_index := clampi(int(species_value * species_names.size() * 1.6 - species_names.size() * 0.3), 0, species_names.size() - 1)
 			var species_name: String = species_names[species_index]
+			var position := Vector3(local.x, WorldGen.get_height(world_x, world_z), local.z)
+			if position.y < _shore(world_x, world_z, lakes):
+				continue
 			var normal := WorldGen.get_normal(world_x, world_z)
 			var basis := _basis_with_up(normal, angle).scaled(Vector3.ONE * scale)
-			var position := Vector3(local.x, WorldGen.get_height(world_x, world_z), local.z)
 			if not result.has(species_name):
 				result[species_name] = []
 			result[species_name].append(Transform3D(basis, position))
@@ -637,6 +666,7 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 
 
 func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var lakes := _lakes(origin)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, SALT_ROCKS)
 	var result: Dictionary = {}
@@ -666,14 +696,14 @@ func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var boulder := rng.randf() < 0.25 + cluster * 0.5
 			var main_name: String = LARGE_ROCKS[rng.randi_range(0, LARGE_ROCKS.size() - 1)] if boulder else SMALL_ROCKS[rng.randi_range(0, 1)]
 			var main_scale := rng.randf_range(0.45, 0.9) + (rng.randf() * rng.randf() * 1.6 if boulder else rng.randf() * 0.8)
-			_add_rock(result, main_name, origin, local, main_scale, rng)
+			_add_rock(result, main_name, origin, local, main_scale, rng, lakes)
 			var spread: float = _rock_info.get(main_name, {"radius": 1.0})["radius"] * main_scale + 0.8
 			for stone_index in stones_around:
 				var angle := rng.randf() * TAU
 				var stone_local := local + Vector3(cos(angle), 0.0, sin(angle)) * spread * rng.randf_range(0.8, 2.2)
 				if stone_local.x < 0.0 or stone_local.z < 0.0 or stone_local.x >= WorldGen.CHUNK_SIZE or stone_local.z >= WorldGen.CHUNK_SIZE:
 					continue
-				_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, stone_local, rng.randf_range(0.4, 1.4), rng)
+				_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, stone_local, rng.randf_range(0.4, 1.4), rng, lakes)
 	# Reproduce nearby formations on either side of a seam. Each chunk
 	# keeps only its own rocks, regardless of streaming order.
 	var bounds := Rect2(Vector2(origin.x, origin.z), Vector2.ONE * WorldGen.CHUNK_SIZE).grow(6.0)
@@ -692,13 +722,14 @@ static func clearing_has_boulders(centre: Vector2) -> bool:
 ## One prominent boulder, sometimes flanked by smaller broken shoulders
 ## and a fan of loose stones. Keep the whole formation in the open core.
 func _place_outcrop(result: Dictionary, origin: Vector3, centre: Vector2) -> void:
+	var lakes := _lakes(origin)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(Vector2i(centre.floor()), 431)
 	var offset := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 1.5)
 	var base := Vector3(centre.x, 0.0, centre.y) + Vector3(offset.x, 0.0, offset.y)
 	var primary: String = ["rock_boulder_a", "rock_boulder_b", "rock_round"][rng.randi_range(0, 2)]
 	var radius := rng.randf_range(1.35, 2.15)
-	_add_rock(result, primary, origin, base - origin, radius / _rock_info.get(primary, {"radius": 1.0})["radius"], rng, true)
+	_add_rock(result, primary, origin, base - origin, radius / _rock_info.get(primary, {"radius": 1.0})["radius"], rng, lakes, true)
 	var axis := rng.randf() * TAU
 	for index in rng.randi_range(0, 2):
 		var shoulder: String = LARGE_ROCKS[rng.randi_range(0, LARGE_ROCKS.size() - 1)]
@@ -706,16 +737,16 @@ func _place_outcrop(result: Dictionary, origin: Vector3, centre: Vector2) -> voi
 		var angle := axis + index * rng.randf_range(1.4, 3.2)
 		var distance := (radius + size) * rng.randf_range(0.7, 1.04)
 		var position := base + Vector3(cos(angle), 0.0, sin(angle)) * distance
-		_add_rock(result, shoulder, origin, position - origin, size / _rock_info.get(shoulder, {"radius": 1.0})["radius"], rng, true)
+		_add_rock(result, shoulder, origin, position - origin, size / _rock_info.get(shoulder, {"radius": 1.0})["radius"], rng, lakes, true)
 	for index in rng.randi_range(3, 8):
 		var angle := axis + rng.randf_range(-2.2, 0.5)
 		var distance := radius + rng.randf_range(0.0, 1.9)
 		var position := base + Vector3(cos(angle), 0.0, sin(angle)) * distance
-		_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, position - origin, rng.randf_range(0.4, 1.3), rng, true)
+		_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, position - origin, rng.randf_range(0.4, 1.3), rng, lakes, true)
 
 
 func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Vector3, scale: float,
-		rng: RandomNumberGenerator, outcrop := false) -> void:
+		rng: RandomNumberGenerator, lakes: Array[Dictionary], outcrop := false) -> void:
 	if not _rock_info.has(rock_name):
 		return
 	var info: Dictionary = _rock_info[rock_name]
@@ -740,6 +771,8 @@ func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Ve
 	# tilt into the hillside and stay exposed even on steeper slopes.
 	var ground := WorldGen.get_height(world_x, world_z) if outcrop else _lowest_ground(world_x, world_z, footprint)
 	var position := Vector3(local.x, ground - sink, local.z)
+	if position.y < _shore(world_x, world_z, lakes):
+		return
 	if not result.has(rock_name):
 		result[rock_name] = []
 	result[rock_name].append(Transform3D(basis, position))
