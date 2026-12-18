@@ -116,7 +116,6 @@ func _physics_process(delta: float) -> void:
 			phase = Phase.DRAIN
 			_fx = AptyneSiphonFX.new()
 			visitor.add_child(_fx)
-			visitor.cast_spell = &"siphon"
 		elif _elapsed > 45.0:
 			_stop()
 		return

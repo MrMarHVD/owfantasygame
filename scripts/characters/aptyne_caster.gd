@@ -162,7 +162,7 @@ func _summon_at_rest(delta: float) -> bool:
 		return false
 	if _cast != AptyneSummon.SPELL:
 		# A prison visit can also be channeling Siphon without a combat target.
-		if cast_spell == SIPHON or cast_charge > 0.0 or cast_release > 0.0 or _wait > 0.0:
+		if cast_release > 0.0 or _wait > 0.0 or (routine and routine.at_cell(self)):
 			return false
 		if not _begin_summon(global_basis.z):
 			return false

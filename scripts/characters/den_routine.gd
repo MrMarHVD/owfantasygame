@@ -60,6 +60,22 @@ func setup(skeletons: Array[CharacterBody3D], aptynes: Array[CharacterBody3D],
 		_place(caster, caster.body)
 
 
+## A temporary guard may rise in a doorway or on a resident's route.
+## Remove references to its physics body before it disappears.
+func allow_passage(ally: CharacterBody3D) -> void:
+	var bodies := _residents.keys()
+	if _showcase:
+		var observer := get_tree().get_first_node_in_group("player") as CharacterBody3D
+		if observer:
+			bodies.append(observer)
+	for body in bodies:
+		if not is_instance_valid(body):
+			continue
+		ally.add_collision_exception_with(body)
+		body.add_collision_exception_with(ally)
+		ally.tree_exiting.connect(body.remove_collision_exception_with.bind(ally))
+
+
 func _assign(body: CharacterBody3D, slot: int) -> Resident:
 	var member := Resident.new()
 	member.body = body

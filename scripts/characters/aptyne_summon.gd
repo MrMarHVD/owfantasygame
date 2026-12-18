@@ -114,10 +114,8 @@ func release(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator) -
 	ally.position = host.to_local(_point + Vector3.UP * 0.08)
 	ally.add_to_group(&"oreum_summons")
 	host.add_child(ally)
-	# Keep den patrol routes and the observer clear, just like the garrison.
-	for resident in caster.get_collision_exceptions():
-		ally.add_collision_exception_with(resident)
-		resident.add_collision_exception_with(ally)
+	if caster is AptyneCaster and caster.routine:
+		caster.routine.allow_passage(ally)
 	ArmorLoadout.outfit(ally)
 	_allies.append(ally)
 	caster.tree_exiting.connect(ally.queue_free)

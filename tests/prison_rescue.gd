@@ -44,6 +44,10 @@ func _run() -> void:
 	player.global_position = den.get_node("Interior/Lab").to_global(Vector3(3.19, 0.04, -1.68))
 	_press_g()
 	_check(bag.has_cell_keys(current_scene.site.seed), "No matching keys at the writing desk")
+	# Force consecutive successful rolls during the walk to the jail.
+	# A skeleton raised in the passage must not block its summoner.
+	var caster := den.residents.get_node("Aptyne1") as AptyneCaster
+	caster._summon._rng.seed = 261
 	visit._due = 0.0
 	var step := Engine.physics_ticks_per_second
 	for i in 42 * step:
