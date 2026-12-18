@@ -500,6 +500,15 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		offhand.origin += _reach_correction(offhand, true)
 		_sword.origin += _reach_correction(_sword, false)
 	else:
+		if _kind == &"battleaxe":
+			# Recovering into another cut can pull the long pommel into
+			# the cuirass. Ease the shared grip out before projecting reach.
+			var chest := _global("Chest").origin
+			var collar := _global("UpperChest").origin
+			var butt := _sword * Vector3(0, -.40, 0)
+			var near := Geometry3D.get_closest_points_between_segments(chest, collar, butt, _sword.origin)
+			var clearance := near[0].distance_to(near[1])
+			_sword.origin += collapse.z * .105 * (1.0 - smoothstep(.055, .195, clearance))
 		# Project one hilt into both reach spheres, preserving grip spacing.
 		for iteration in 3:
 			_sword.origin += _reach_correction(_sword, false)
