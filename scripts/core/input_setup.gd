@@ -19,6 +19,12 @@ const KEY_ACTIONS := {
 }
 
 
+# Follow the printed symbols across keyboard layouts.
+const SYMBOL_ACTIONS := {
+	"zoom_in": [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD],
+	"zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
+}
+
 const MOUSE_ACTIONS := {
 	"attack": MOUSE_BUTTON_LEFT,
 	"guard": MOUSE_BUTTON_RIGHT,
@@ -33,6 +39,14 @@ func _ready() -> void:
 		var mouse := InputEventMouseButton.new()
 		mouse.button_index = MOUSE_ACTIONS[action_name]
 		InputMap.action_add_event(action_name, mouse)
+
+	for action_name in SYMBOL_ACTIONS:
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		for symbol in SYMBOL_ACTIONS[action_name]:
+			var event := InputEventKey.new()
+			event.keycode = symbol
+			InputMap.action_add_event(action_name, event)
 
 	for action_name in KEY_ACTIONS:
 		if not InputMap.has_action(action_name):
