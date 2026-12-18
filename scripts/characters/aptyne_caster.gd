@@ -5,6 +5,7 @@ extends Aptyne
 
 const HEALTH := 600.0
 const ORIGIN := AptyneCues.FOCUS
+const SIPHON := &"siphon"
 const STORM := &"ice_storm"
 const LANCE := &"spark_lance"
 const FIRE := &"fireball"
@@ -19,6 +20,7 @@ var target: CharacterBody3D
 var _senses := FighterSenses.new()
 var _rng := RandomNumberGenerator.new()
 var _cues := AptyneCues.new()
+var _siphon := AptyneSiphon.new()
 var _cast: SpellDef
 var _last: StringName
 var _wait := 0.0
@@ -86,7 +88,7 @@ func _physics_process(delta: float) -> void:
 			motion = _engage(offset.normalized(), offset.length(), delta)
 		elif offset.length() > 0.65:
 			motion = offset.limit_length(2.2)
-	elif _cast:
+	else:
 		_interrupt()
 
 	combatant.advance(delta, is_on_floor())
@@ -104,12 +106,21 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 	var silenced := combatant.sheet.tags.has_tag(&"state.silenced")
 	if silenced:
 		_interrupt()
+	if _siphon.active:
+		if _siphon.advance(delta):
+			cast_charge = _siphon.charge()
+		else:
+			_end_siphon()
+		return Vector3.ZERO
 	if _cast:
 		_channel(delta)
 		return Vector3.ZERO
 	if cast_release > 0.0:
 		return Vector3.ZERO
 	if not silenced and _wait <= 0.0 and global_basis.z.dot(forward) > 0.94:
+		if _can_drain(forward, distance) and _siphon.begin(self, target.combatant):
+			cast_charge = _siphon.charge()
+			return Vector3.ZERO
 		_cast = _select_spell(distance)
 		if _cast:
 			SpellAudio.cast(self, _cast.id)
@@ -123,6 +134,18 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 		_side = signf(get_wall_normal().dot(forward.cross(Vector3.UP)))
 	var radial := clampf((distance - 10.5) * 0.72, -1.2, 3.25)
 	return forward * radial + forward.cross(Vector3.UP) * _side * 1.05
+
+
+## The caster must hold still. Avoid starting a tether when a melee foe
+## can reach the caster before the first pulse.
+func _can_drain(forward: Vector3, distance: float) -> bool:
+	if distance > AptyneSiphon.RANGE or _cooldowns.get(SIPHON, 0.0) > 0.0:
+		return false
+	if combatant.sheet.stats.get_fraction(&"hp") >= 0.8:
+		return false
+	var closing := maxf(0.0, -target.get_real_velocity().dot(forward))
+	var first_pulse := AptyneSiphon.WINDUP + AptyneSiphon.INTERVAL
+	return distance - closing * first_pulse > 2.2 or target.combatant.weapon_kind == &"bow"
 
 
 func _select_spell(distance: float) -> SpellDef:
@@ -189,7 +212,16 @@ func _channel(delta: float) -> void:
 	_cast = null
 
 
+func _end_siphon() -> void:
+	_cooldowns[SIPHON] = AptyneSiphon.COOLDOWN
+	_wait = maxf(_wait, 0.75)
+	cast_charge = 0.0
+
+
 func _interrupt() -> void:
+	if _siphon.active:
+		_siphon.cancel()
+		_end_siphon()
 	if _cast:
 		SpellAudio.cancel(self)
 		_cues.cancel()

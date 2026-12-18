@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --fixed-fps 60 -s res://tests/aptyne_combat.gd
-## Isolate the three distance bands, then interrupt a live channel.
+## Exercise all four spells, including interruption and the wounded decision.
 
 const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
 
@@ -77,9 +77,23 @@ func _run() -> void:
 	await _charge(actor)
 	mana = sheet.get_stat(&"mana")
 	SpellRules.hit(next.combatant.sheet, actor.combatant, sheet.database.get_spell(&"hush"))
-	for i in 50:
+	for i in 230:
 		await physics_frame
 	_check(actor.cast_charge == 0.0 and sheet.get_stat(&"mana") >= mana, "Silence interrupts payment")
+	# A wounded caster risks holding still instead of retreating. The
+	# connection must break once the knight clears six metres.
+	sheet.stats.set_base_value(&"hp", 350.0)
+	next.position = actor.position + Vector3.BACK * 3.0
+	for i in 320:
+		await physics_frame
+		if sheet.get_stat(&"hp") > 350.0:
+			break
+	_check(sheet.get_stat(&"hp") == 370.0, "Siphon must restore the first drain")
+	_check(next.combatant.sheet.get_stat(&"hp") == 980.0, "Siphon must take the same amount")
+	next.position = actor.position + Vector3.BACK * 8.0
+	for i in 20:
+		await physics_frame
+	_check(sheet.get_stat(&"hp") == 370.0 and actor.cast_charge == 0.0, "Leaving range ends Siphon")
 	actor.combatant.receive_arrow(next.combatant, actor.position + Vector3.UP, Vector3.FORWARD, 1000.0)
 	await physics_frame
 	await physics_frame
