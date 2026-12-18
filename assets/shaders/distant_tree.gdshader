@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 
 void vertex() {
-	vec2 fade = lod_fade_amounts(MODEL_MATRIX);
+	vec2 fade = lod_fade_amounts(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	lod_fade_in = fade.x;
 	lod_fade_out = fade.y;
 	UV = (UV + INSTANCE_CUSTOM.xy) / vec2(4.0, 2.0);

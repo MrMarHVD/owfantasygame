@@ -38,7 +38,7 @@ varying float instance_variation;
 
 void vertex() {
 	VERTEX = apply_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME);
-	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX);
+	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	lod_fade_in = lod_fade.x;
 	lod_fade_out = lod_fade.y;
 	vec3 origin = MODEL_MATRIX[3].xyz;

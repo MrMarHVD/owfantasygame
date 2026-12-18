@@ -79,15 +79,6 @@ func is_ready() -> bool:
 	return true
 
 
-## Tells the tree/bush shaders where the player camera is, for the per-plant
-## LOD cross-fade. Call every frame.
-func set_lod_camera_position(camera_position: Vector3) -> void:
-	for material: ShaderMaterial in bark_materials.values():
-		material.set_shader_parameter("lod_camera_position", camera_position)
-	for material: ShaderMaterial in leaf_materials.values():
-		material.set_shader_parameter("lod_camera_position", camera_position)
-
-
 ## Blocks until a running generation task has finished (used on exit).
 func wait_for_generation() -> void:
 	if _task_id >= 0:

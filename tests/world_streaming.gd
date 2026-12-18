@@ -22,6 +22,7 @@ func _run() -> void:
 	_vegetation.world_path = NodePath("../World")
 	root.add_child(_vegetation)
 	await _settle()
+	_check_lod_ranges()
 	var first := _world.get_chunk_root(Vector2i.ZERO) as Node3D
 	for i in 3:
 		await process_frame
@@ -92,6 +93,38 @@ func _check_chunks(loaded: Dictionary, center: Vector2i, radius: int) -> void:
 		for x in range(-radius, radius + 1):
 			var coord := center + Vector2i(x, z)
 			_check(is_instance_valid(loaded.get(coord)), "Missing chunk %s" % coord)
+
+
+## A batch can be culled only if every root is outside the shader fade
+## interval. Check both endpoints for every approach direction by bounding
+## the difference between camera-to-centre and camera-to-root distances.
+func _check_lod_ranges() -> void:
+	var batches := 0
+	for chunk: Node3D in _world._chunk_roots.values():
+		for node in chunk.get_children():
+			if not node is MultiMeshInstance3D:
+				continue
+			var fade: Variant = node.get_instance_shader_parameter("lod_fade_range")
+			if fade == null:
+				continue
+			batches += 1
+			var mm: MultiMesh = node.multimesh
+			var data := mm.buffer
+			var bounds := AABB()
+			var roots := PackedVector3Array()
+			for i in range(0, data.size(), 12):
+				var t := Transform3D(Vector3(data[i], data[i + 4], data[i + 8]),
+					Vector3(data[i + 1], data[i + 5], data[i + 9]),
+					Vector3(data[i + 2], data[i + 6], data[i + 10]),
+					Vector3(data[i + 3], data[i + 7], data[i + 11]))
+				var box := t * mm.mesh.get_aabb()
+				bounds = box if i == 0 else bounds.merge(box)
+				roots.append(t.origin)
+			for point in roots:
+				var reach := point.distance_to(bounds.get_center())
+				_check(node.visibility_range_begin <= maxf(0.0, fade.x - reach), "Early fade-in cull")
+				_check(node.visibility_range_end >= fade.w + reach, "Early fade-out cull")
+	_check(batches > 0, "No plant ranges checked")
 
 
 func _check(ok: bool, message: String) -> void:

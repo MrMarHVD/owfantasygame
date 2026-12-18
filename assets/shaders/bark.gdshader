@@ -100,7 +100,7 @@ vec4 birch_bark(float around, float along, float circumference, float height, fl
 void vertex() {
 	height_above_ground = VERTEX.y;
 	VERTEX = apply_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME);
-	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX);
+	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	lod_fade_in = lod_fade.x;
 	lod_fade_out = lod_fade.y;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);

@@ -36,7 +36,6 @@ func stop() -> void:
 
 func update(parent: Node3D, terrain: TerrainStreamer, camera: Vector3,
 		place: Callable, fade_start: float, fade_end: float) -> void:
-	_material.set_shader_parameter("lod_camera_position", camera)
 	var center := Vector2i(floori(camera.x / TILE_SIZE), floori(camera.z / TILE_SIZE))
 	if center != _center:
 		_center = center
