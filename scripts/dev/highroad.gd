@@ -5,7 +5,7 @@ const PLAYER := preload("res://scenes/player/player.tscn")
 # Station along the road, target X and Z, camera elevation in degrees.
 const VIEWS := [
 	Vector4(HighroadPlan.START, -4, 270, 0),
-	Vector4(219, 7.4, 212, -2),
+	Vector4(214, 7.62, 212, 1.5),
 	Vector4(146, 81, 144, 32),
 	Vector4(104, 0.78, 53, -6),
 	Vector4(65, 0.78, 53, 14),
