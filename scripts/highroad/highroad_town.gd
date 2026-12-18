@@ -3,6 +3,7 @@ extends Node3D
 ## Reuse the playable district on the mountain terrace, with a gate over the
 ## road and a continuous view out to the surrounding forest from the houses.
 
+const Skyline := preload("res://scripts/highroad/highroad_town_skyline.gd")
 const Gate := preload("res://scripts/highroad/highroad_town_gate.gd")
 const Gardens := preload("res://scripts/highroad/highroad_town_gardens.gd")
 const Facades := preload("res://scripts/highroad/highroad_town_facades.gd")
@@ -30,6 +31,10 @@ func build(library: VegetationLibrary) -> void:
 	add_child(city)
 	city.generate_plan(plan)
 	var finish := CityPaint.material()
+	for i in plan.houses.size():
+		Skyline.new().build(city, i, finish)
+	for node in city.find_children("Leaf", "MeshInstance3D", true, false):
+		node.visibility_range_end = Skyline.CHANGEOVER + Skyline.BLEND
 	Gate.new().build(self, gate, finish)
 	Facades.build(self, plan, finish)
 	Gardens.build(self, plan, library)
