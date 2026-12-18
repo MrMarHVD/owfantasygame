@@ -77,13 +77,13 @@ def _belt(surface, rope):
         path = []
         for i in range(127):
             a = 0.69 + tau * i / 126
-            z = 1.27 + side * 0.014 + 0.009 * sin(a - 1.2) + 0.004 * cos(3 * a)
-            path.append(surface(a, z) + Vector((sin(a), -cos(a), 0)) * 0.015)
+            z = 1.27 + side * 0.0175 + 0.009 * sin(a - 1.2) + 0.004 * cos(3 * a)
+            path.append(surface(a, z) + Vector((sin(a), -cos(a), 0)) * 0.0175)
         # The rope bridges narrow pleats rather than creasing into each one.
         loop = path[:-1]
         loop = [(loop[j - 1] + p * 2 + loop[(j + 1) % len(loop)]) / 4
                 for j, p in enumerate(loop)]
-        rope.tube(loop + [loop[0]], 0.0158, 9, twist=True)
+        rope.tube(loop + [loop[0]], 0.0195, 9, twist=True)
     center = surface(0.69, 1.264) + Vector((0.013, -0.029, 0))
     path = []
     for i in range(65):
@@ -91,7 +91,7 @@ def _belt(surface, rope):
         path.append(center + Vector((0.018 * (sin(a) + 2 * sin(2 * a)),
                                      0.025 * sin(3 * a),
                                      0.015 * (cos(a) - 2 * cos(2 * a)))))
-    rope.tube(path, 0.0165, 9, twist=True)
+    rope.tube(path, 0.0185, 9, twist=True)
     rng = Random(133)
     for s, length in ((-1, 0.52), (1, 0.335)):
         path = []
@@ -155,10 +155,14 @@ def _eclipse(surface, disc, metal):
     for j in range(28):
         angle = tau * j / 28
         length = (0.038 + 0.089 * max(0, cos(angle)) ** 2) * (0.79 if j % 2 else 1)
+        # Only the little clasps on the rim continue beneath the capelet.
+        if cos(angle) < 0.01:
+            length = 0.006
         start = polar(angle, 0.091, 0.005)
         mid = polar(angle, 0.105, 0.002)
         tip = polar(angle, 0.105 + length, 0)
-        tip = _front(surface, tip.x, tip.z) + FRONT * 0.005
+        if cos(angle) >= 0.01:
+            tip = _front(surface, tip.x, tip.z) + FRONT * 0.005
         metal.tube([start, (start + mid) / 2 + FRONT * 0.006, mid, mid.lerp(tip, 0.55), tip],
                    [0.002, 0.0045, 0.005, 0.0029, 0.0003], 4)
 
@@ -198,7 +202,7 @@ def build(surface, materials):
     metal = bpy.data.materials.new('Aptyne | Tarnished pewter')
     metal.use_nodes = True
     shader = metal.node_tree.nodes.get('Principled BSDF')
-    shader.inputs['Base Color'].default_value = (0.35, 0.274, 0.195, 1)
+    shader.inputs['Base Color'].default_value = (0.205, 0.148, 0.099, 1)
     shader.inputs['Metallic'].default_value = 0.76
     shader.inputs['Roughness'].default_value = 0.48
     rope, disc, pewter, thread = (_Detail() for _ in range(4))
