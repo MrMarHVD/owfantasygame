@@ -8,7 +8,9 @@ const CELL := 192
 const ATLAS_COLUMNS := 5
 const ART := preload("res://assets/textures/inventory/items.svg")
 const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots", "flower", "oatcake", "bandage",
-	"fireball", "ice_storm", "brace", "mend", "spark_lance", "rally", "hush", "second_sight"]
+	"fireball", "ice_storm", "brace", "mend", "spark_lance", "rally", "hush", "second_sight",
+	"spawn_knight", "spawn_skeleton", "knight_helm", "knight_cuirass", "knight_greaves", "knight_boots",
+	"rust_helm", "rust_cuirass", "rust_greaves", "rust_boots"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
 const SPELL_INK := Color("261540")
 const SPELL_RIM := Color("ae82ef")
