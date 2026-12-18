@@ -63,6 +63,10 @@ func _draw(image: Image, depth: PackedFloat32Array, mesh: Array, texture: Image,
 		var a := indices[i]
 		var b := indices[i + 1]
 		var c := indices[i + 2]
+		var circumference := 0.0
+		if birch:
+			var bark_scale: PackedFloat32Array = mesh[Mesh.ARRAY_CUSTOM0]
+			circumference = bark_scale[2 * a] * bark_scale[2 * a + 1]
 		var ab := screen[b] - screen[a]
 		var ac := screen[c] - screen[a]
 		var area := ab.cross(ac)
@@ -91,12 +95,18 @@ func _draw(image: Image, depth: PackedFloat32Array, mesh: Array, texture: Image,
 				if leaves:
 					albedo = albedo.lerp(Color.WHITE * albedo.get_luminance(), 0.08)
 				if birch:
-					# Pale paper bark, horizontal lenticels and a dark fissured base.
-					var height := 22.0 - 24.0 * y / SAMPLES
-					var patch := smoothstep(0.13, 0.38, sample.get_luminance())
-					var band := smoothstep(0.2, 0.8, sin(uv.y * 48.0 + sin(uv.x * 2.0)))
-					var paper := Color(0.81, 0.79, 0.73) * (0.8 + patch * 0.2 - band * (1.0 - patch) * 0.6)
-					albedo = albedo.lerp(paper, smoothstep(0.4, 1.7, height))
+					albedo = _birch_bark(uv, 22.0 - 24.0 * y / SAMPLES, sample.get_luminance(), circumference)
 				var light := u * shade[a] + v * shade[b] + w * shade[c]
 				image.set_pixel(x, y, Color(albedo * light, 1.0))
 				depth[pixel] = z
+
+
+## Match bark.gdshader's dark twigs, horizontal lenticels and broken black base.
+func _birch_bark(uv: Vector2, height: float, luma: float, circumference: float) -> Color:
+	var base := 1.0 - smoothstep(0.3, 1.35, height - luma * 0.35)
+	var band := sin(uv.y * 48.0 + sin(uv.x * 2.0))
+	var lenticels := smoothstep(0.76, 0.96, band) * (1.0 - smoothstep(0.43, 0.7, luma))
+	var paper := Color(0.81, 0.79, 0.73) * (0.84 + luma * 0.27)
+	var dark := Color(0.14, 0.12, 0.11) * (0.68 + luma)
+	var bark := paper.lerp(dark, maxf(base, lenticels))
+	return Color(0.3, 0.2, 0.15).lerp(bark, smoothstep(0.1, 0.3, circumference))
