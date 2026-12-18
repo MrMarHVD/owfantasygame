@@ -13,6 +13,7 @@ const LAKE := Tile.LAKE
 const OCEAN := Tile.OCEAN
 const CAPACITY := 256
 const PREVIEW := 4
+const COARSER := [2, PREVIEW]
 
 # A key stores horizontal tile coordinates and the sample spacing in metres.
 var _cache: Dictionary[Vector3i, Texture2D] = {}
@@ -35,7 +36,7 @@ func _exit_tree() -> void:
 
 
 func _cancel() -> void:
-	for task in _jobs.values():
+	for task: int in _jobs.values():
 		WorkerThreadPool.wait_for_task_completion(task)
 	_jobs.clear()
 	_tiles.clear()
@@ -62,7 +63,7 @@ func request(center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
 	var small := maxf(span.x, span.y) <= Tile.SIZE * spacing * 2
 	var margin := 14.0 if small else 28.0
 	var region := _bounds(visible.grow(margin * spacing), spacing)
-	if _seed != WorldGen.world_seed:
+	if _spacing == 0 or _seed != WorldGen.world_seed:
 		_cancel()
 		_cache.clear()
 		_seed = WorldGen.world_seed
@@ -133,7 +134,7 @@ func draw(control: Control, rect: Rect2, center: Vector2, span: Vector2, metres_
 	for z in range(region.position.y, region.end.y):
 		for x in range(region.position.x, region.end.x):
 			var key := Vector3i(x, z, spacing)
-			for factor in [2, PREVIEW]:
+			for factor: int in COARSER:
 				if _cache.has(key):
 					break
 				key = Vector3i(floori(float(x) / factor), floori(float(z) / factor), spacing * factor)
