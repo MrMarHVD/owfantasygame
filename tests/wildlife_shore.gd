@@ -45,10 +45,9 @@ func _run() -> void:
 func _check_approach(center: Vector3, radius: float) -> void:
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	var wolf := preload("res://scenes/characters/wild_wolf.tscn").instantiate()
-	wolf.set_script(preload("res://scripts/dev/hostile_wolf.gd"))
 	root.add_child(player)
 	root.add_child(wolf)
-	player.global_position = center
+	player.global_position = center + Vector3.RIGHT * (radius - 14.0)
 	wolf.global_position = center + Vector3.RIGHT * radius
 	wolf.start(wolf.global_position, 7, player)
 	_check(not wolf._valid_destination(center), "Wandering wolves must avoid a submerged goal")
