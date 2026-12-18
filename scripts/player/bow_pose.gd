@@ -43,7 +43,7 @@ func _init(rig: Skeleton3D) -> void:
 	_hook.bone_name = "UpperChest"
 	rig.add_child(_hook)
 	_hook.add_child(_quiver)
-	var rest := Transform3D(Basis(Vector3.BACK, .61) * Basis(Vector3.UP, PI), Vector3(.025, 1.28, -.193))
+	var rest := Transform3D(Basis(Vector3.BACK, .61) * Basis(Vector3.UP, PI), Vector3(.025, 1.28, -.215))
 	_quiver.transform = PlayerRig.rest_global("UpperChest").affine_inverse() * rest
 	rig.add_child(_bow)
 	rig.add_child(_arrow)
@@ -126,21 +126,33 @@ func update(delta: float, local_velocity: Vector3, grounded: bool, phase: String
 	var carry := Vector3(.345, 1.07 + bob - .075 * run, .31 + .086 * run * sin(_stride * TAU))
 	carry += Vector3(.065, -.15, -.1) * (dodge + hit)
 	var gather := Vector3(-.043, 1.31 + bob, .404 - .073 * smoothstep(.75, 1.38, -pitch))
-	var anchor := _global("Head").origin + aim * Vector3(-.106, -.038, .07)
+	var anchor := _global("Head").origin + aim * Vector3(-.128, -.038, .07)
 	var extend := anchor - aim * (SHELF + Vector3(0, 0, -.69))
 	var center := carry.lerp(gather, lift).lerp(extend, pull) + aim * Vector3(.014, .015, .035) * snap
 	center.z += .135 * sin(PI * settle)
 	var cant := -.76 + .26 * lift + .39 * pull - .12 * snap
 	var basis := Basis.IDENTITY.slerp(aim, lift) * Basis(Vector3.BACK, cant)
 	var bow := Transform3D(basis, center)
-	_arm("Left", bow * _left, Vector3(.87, -.85, -.52))
+	# Move the elbow pole forward on steep upward shots, where the
+	# usual pole could line up with the wrist axis and flip the elbow.
+	var high_shot := smoothstep(.65, 1.24, -pitch) * lift
+	_arm("Left", bow * _left, Vector3(.87, -.85, -.52 + .7 * high_shot))
 	_bow.transform = _global("LeftHand") * _left.affine_inverse()
 
 	var string := SHELF + Vector3(0, 0, lerpf(REST.z, -.69, _draw))
+	var finger := _drawing_hand(string, bob, nock, aim, release, settle, loaded)
+	_arm("Right", finger * _right, Vector3(-1, -.88 + 1.19 * pull + .73 * reach, -.44))
+	_blend_reaction(delta)
+	_bow.transform = _global("LeftHand") * _left.affine_inverse()
+	_string_and_arrow(string, nock, release, loaded)
+
+
+func _drawing_hand(string: Vector3, bob: float, nock: float, aim: Basis,
+		release: float, settle: float, loaded: bool) -> Transform3D:
 	var finger := Transform3D(_bow.basis, _bow.transform * string)
 	var rested := Transform3D(Basis(Vector3.RIGHT, 1.05), Vector3(-.31, 1.11 + bob, .23))
 	if loaded:
-		if phase != &"release":
+		if _phase != &"release":
 			_anchor = finger
 		else:
 			finger = _anchor
@@ -158,15 +170,18 @@ func update(delta: float, local_velocity: Vector3, grounded: bool, phase: String
 		# brow on the return. A straight lerp would fold the elbow through itself.
 		finger.origin += Vector3(-.06, .08, .256) * pow(sin(PI * clampf(nock / .33, 0, 1)), 2)
 		finger.origin += Vector3(0, -.038, .16) * sin(PI * smoothstep(.56, 1, nock))
-	_arm("Right", finger * _right, Vector3(-1, -.88 + 1.19 * pull + .73 * reach, -.44))
-	_blend_reaction(delta)
-	_bow.transform = _global("LeftHand") * _left.affine_inverse()
+	return finger
+
+
+## The shaft follows the fingers from the quiver until seated. At release the
+## world projectile takes over, while the string recoils and briefly vibrates.
+func _string_and_arrow(string: Vector3, nock: float, release: float, loaded: bool) -> void:
 	var vibration := .026 * sin(release * 58) * exp(-release * 8)
 	var seat := smoothstep(.83, 1, nock) if not loaded else 1.0 - smoothstep(0, .09, release)
 	_bow.set_draw(REST.lerp(string, seat) + Vector3(0, 0, vibration))
-	_arrow.visible = phase in [&"draw", &"hold"] or nock >= .33
+	_arrow.visible = _phase in [&"draw", &"hold"] or nock >= .33
 	_arrow.transform = Transform3D(_bow.basis, _bow.transform * string)
-	if phase == &"nock" and nock < 1:
+	if _arrow.visible and nock > 0 and nock < 1:
 		var back := _global("UpperChest") * _quiver.transform
 		var shaft := -back.basis.y
 		shaft = shaft.slerp(Vector3(-.46, -.87, .18).normalized(), smoothstep(.33, .57, nock))
@@ -178,8 +193,8 @@ func update(delta: float, local_velocity: Vector3, grounded: bool, phase: String
 func _arm(side: String, wrist: Transform3D, pole: Vector3) -> void:
 	var shoulder := _global(side + "UpperArm").origin
 	var reach := wrist.origin - shoulder
-	if reach.length() > .49:
-		reach = reach.normalized() * (.49 + .035 * (1.0 - exp((.49 - reach.length()) / .035)))
+	if reach.length() > .51:
+		reach = reach.normalized() * (.51 + .023 * (1.0 - exp((.51 - reach.length()) / .023)))
 	_solve(side + "UpperArm", side + "LowerArm", shoulder + reach, pole)
 	_orient(side + "Hand", wrist.basis)
 
