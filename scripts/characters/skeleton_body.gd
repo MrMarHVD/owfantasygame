@@ -21,8 +21,8 @@ static func apply(model: PlayerAppearance, mage := false) -> void:
 	bones.skin = rig.get_node("Torso").skin
 	rig.add_child(bones)
 	bones.skeleton = NodePath("..")
+	bones.set_instance_shader_parameter(&"violet_eyes", true)
 	if mage:
-		bones.set_instance_shader_parameter(&"violet_eyes", true)
 		bones.set(&"blend_shapes/Release", 1.0)
 	var fighter := model.get_node_or_null("../Combatant") as Combatant
 	if fighter:

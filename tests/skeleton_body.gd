@@ -98,8 +98,7 @@ func _run() -> void:
 	quit(int(_failed))
 
 
-## Mage and warrior share the baked mesh and material, but the violet glow
-## and open hands must affect only the character that equipped Fireball.
+## Oreum skeletons share the violet glow. Grip and death remain independent.
 func _check_mage(warrior: MeshInstance3D) -> void:
 	var mage := preload("res://scenes/characters/sparring_partner.tscn").instantiate() as CharacterBody3D
 	root.add_child(mage)
@@ -111,7 +110,7 @@ func _check_mage(warrior: MeshInstance3D) -> void:
 	var material := body.get_active_material(0) as ShaderMaterial
 	_check(not material.shader.get_shader_uniform_list().is_empty(), "Bone shader failed to compile")
 	_check(body.get_instance_shader_parameter(&"violet_eyes") == true, "Missing violet glow")
-	_check(warrior.get_instance_shader_parameter(&"violet_eyes") != true, "Recoloured warrior eyes")
+	_check(warrior.get_instance_shader_parameter(&"violet_eyes") == true, "Warrior needs violet eyes")
 	_check(body.get_blend_shape_value(0) == 1.0, "Casting fingers remain curled")
 	_check(warrior.get_blend_shape_value(0) == 0.0, "Mage loosened a warrior's grip")
 	var combatant := mage.get_node("Combatant") as Combatant
