@@ -16,6 +16,7 @@ const AZURE := Color("9ccff5")
 const RUST := Color("eda784")
 const VIOLET := Color("d3afff")
 const FACTION_CAPTION := 13
+const COMMAND_WIDTH := {&"knight_archer": 94, &"skeleton_archer": 107, &"dragon": 85}
 const GEAR_LABELS := ["KNIGHT ARMOR", "RUSTED ARMOR", "MAGE ROBES", "SOLDIER ARMOR"]
 const ARMOR_PITCH := 161
 const ARMOR_GROUP := {
@@ -41,8 +42,7 @@ func _ready() -> void:
 		if id in ItemCatalog.LEARNED or definition.category == "Key":
 			continue
 		if definition.has("spawn"):
-			# The archer captions include a faction name and need wider tiles.
-			var width := 116 if id.ends_with("_archer") else 74
+			var width: int = COMMAND_WIDTH.get(definition.spawn, 63)
 			var x: float = 125.0 if _command_rects.is_empty() else _command_rects.back().end.x + 5.0
 			_command_rects.append(Rect2(x, 145, width, 85))
 			_rows[0].append(id)
@@ -245,6 +245,7 @@ func _tint(id: String) -> Color:
 		"skeleton", "skeleton_archer", "rust": return RUST
 		"mage": return VIOLET
 		"aptyne": return MINT
+		"dragon": return HEALTH
 		_: return GOLD
 
 
@@ -262,11 +263,11 @@ func _entry(row: int, col: int) -> void:
 		var label: String = definition.name
 		if label.begins_with("Spawn "):
 			label = label.trim_prefix("Spawn ").capitalize()
-		_text(label, rect.position.x, rect.end.y - 27, rect.size.x, CAPTION, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(label, rect.position.x, rect.end.y - 27, rect.size.x, FACTION_CAPTION, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		var faction: StringName = ItemCatalog.SPAWN_FACTIONS[definition.spawn]
 		var badge := ItemCatalog.faction_name(faction).to_upper()
 		_text(badge, rect.position.x, rect.end.y - 10, rect.size.x, FACTION_CAPTION,
-				AZURE if faction == &"knight" else RUST, HORIZONTAL_ALIGNMENT_CENTER)
+				RUST if faction == &"skeleton" else (AZURE if faction == &"knight" else tint), HORIZONTAL_ALIGNMENT_CENTER)
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:
 				var key := Rect2(rect.position + Vector2(4, 4), Vector2(18, 18))
