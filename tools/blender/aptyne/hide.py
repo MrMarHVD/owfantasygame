@@ -8,7 +8,7 @@ import numpy as np
 
 
 TILE = 0.156
-SIZE = 1536
+SIZE = 2048
 
 
 def _noise(rng, count):
@@ -45,38 +45,45 @@ def _textures():
     rng = np.random.default_rng(29094)
     row = np.arange(SIZE, dtype='f') / SIZE
 
-    # Let the fine grooves loosely follow the more elongated larger folds.
+    # Corrugations in the two layers of the hide line up only locally.
+    # Warp both continuously so that a ridge can roll into the next fold.
     def warp():
         return sum(_noise(rng, n) * a for n, a in [
-            (6, .023), (14, .008), (34, .0025), (88, .00083), (190, .00027)])
+            (6, .026), (14, .009), (32, .0046), (74, .0016),
+            (150, .00062), (280, .00028)])
 
     u, v = row[None, :] + warp(), row[:, None] + warp()
-    rim, radius = _cells(rng, u, v, 34, 60)
-    furrow, _ = _cells(rng, u, v, 11, 26)
+    furrow, _ = _cells(rng, u, v, 15, 31)
     islands = _noise(rng, 6)
     fleck = _noise(rng, 120)
-    pores = _noise(rng, 420)
+    pores = _noise(rng, 440)
     grain = _noise(rng, SIZE)
-    thin = np.exp(-rim * 7.8)
-    fold = np.exp(-furrow * 16) * (.7 + .3 * islands)
+    # Fine elongated lobes bunch up where a fold narrows. These are
+    # intentionally irregular to avoid a mosaic of evenly spaced scales.
+    rim, radius = _cells(rng, u + .0024 * fleck, v + .00135 * pores, 38, 72)
+    thin = np.exp(-rim * 5.3)
+    fold = np.exp(-furrow * 10) * (.65 + .35 * islands)
+    strand = np.sin(2*np.pi*(v*41 + .27*np.sin(2*np.pi*u*11) + .15*fleck))
+    cord = np.exp(-((strand-.2)*2.3)**2) * (.6 - .4*islands)
 
-    # Raised lips on each side of a crease catch grazing light. Pores
-    # break the specular lobe across the soft crowns of the cells.
-    lip = np.exp(-((rim - .17) * 7) ** 2)
-    height = (.43 - radius - 1.12 * thin + .24 * lip - 1.57 * fold
-              + .12 * fleck + .043 * pores + .021 * grain)
-    height = (height * 4 + sum(np.roll(height, n, ax)
-                               for n in (-1, 1) for ax in (0, 1))) / 8
-    dx, dy = [(np.roll(height, 1, ax) - np.roll(height, -1, ax)) * 1.58 for ax in (1, 0)]
-    nz = 1.0 / np.sqrt(dx * dx + dy * dy + 1.0)
-    normal = np.stack((dx * nz, dy * nz, nz), -1) * .5 + .5
+    # Rounded banks next to the furrows catch wet highlights. The finer
+    # creases and raised pores interrupt the highlights on the broad rolls.
+    lip = np.exp(-((rim - .30) * 4.6) ** 2)
+    height = (.65 - .64*radius - .85*thin + .48*lip - 1.72*fold - .37*cord
+              + .19*fleck + .11*pores + .028*grain)
+    for _ in range(2):
+        height = (height * 4 + sum(np.roll(height, n, ax)
+                                   for n in (-1, 1) for ax in (0, 1))) / 8
+    dx, dy = [(np.roll(height, 1, ax) - np.roll(height, -1, ax)) * 2.15 for ax in (1, 0)]
+    nz = 1 / np.sqrt(dx*dx + dy*dy + 1)
+    normal = np.stack((dx*nz, dy*nz, nz), -1)*.5 + .5
 
-    patina = islands * .6 + _noise(rng, 17) * .4 + _noise(rng, 48) * .2
-    tone = 1 + .14 * patina + .09 * fleck + .055 * pores + .039 * grain
-    tone *= 1.0 - .65 * thin - .48 * fold + .065 * lip
-    ash = (1 - islands) * .5
-    color = np.stack((98 - ash * 10, 67 + ash, 50 + ash * 10), -1) * tone[..., None] / 255
-    roughness = .302 + .24 * thin + .25 * fold - .052 * patina + .056 * pores + .023 * grain
+    patina = islands*.63 + _noise(rng, 17)*.41 + _noise(rng, 48)*.23
+    tone = 1 + .15*patina + .085*fleck + .08*pores + .035*grain
+    tone *= 1 - .49*thin - .55*fold + .084*lip - .16*cord
+    ash = (1 - islands)*.5
+    color = np.stack((88 - ash*9, 61 + ash, 43 + ash*9), -1)*tone[..., None]/255
+    roughness = .33 + .22*thin + .21*fold - .079*lip + .073*cord + .06*pores
     orm = np.stack((np.ones_like(rim), roughness, np.zeros_like(rim)), -1)
     return color, orm, normal
 
@@ -130,10 +137,13 @@ def _project(mesh, world):
         blend = np.clip((depth - .04) / .048, 0, 1)
         front = .112 - 4 * x ** 2
         angle = np.arctan2(x, depth + blend * (front - depth))
-        # Stretch the cells downwards beside the cleft, fanning into the jaw.
-        jaw = np.exp(-((z - 1.825) / .064) ** 2 - (x / .076) ** 4) * blend
-        u = angle / (2 * np.pi) * 5 + .09 * np.tanh(x / .03) * jaw
-        uv[:, 1] -= (.47 * (z - 1.825) - .004) * jaw
+        # Give the lower face longitudinal wrinkles. Concentrate the grain
+        # along the feeding cleft without pinching the cheeks or nostril.
+        jaw = np.exp(-((z - 1.834) / .086) ** 4)
+        nose = np.exp(-((z - 1.905) / .041) ** 2 - (x/.023)**2)
+        u = angle / (2 * np.pi) * 5
+        u += .16 * np.sin(2*angle) * jaw + .052 * np.sin(6*angle) * nose
+        uv[:, 1] -= .56 * .069 * np.tanh((z - 1.842) / .069) * np.exp(-(angle/1.44)**4)
         uv[:, 1] += np.clip((z - 1.97) * .28, 0, .035)
         # Correct the wrap for triangles crossing the back meridian.
         ref = np.repeat(u[start], repeats)
@@ -155,16 +165,19 @@ def finish(skin):
     bpy.context.view_layer.update()
     done = set()
     for obj in bpy.context.scene.objects:
-        if obj.type != 'MESH' or obj.data in done or skin.name not in obj.data.materials:
+        if obj.type != 'MESH' or obj.data in done:
             continue
         mesh = obj.data
+        mask = mesh.name.startswith('Aptyne | Mask')
+        if not mask and skin.name not in mesh.materials:
+            continue
         done.add(mesh)
         xyz = np.empty((len(mesh.vertices), 3), 'f')
         mesh.vertices.foreach_get('co', xyz.ravel())
         mat = np.asarray(obj.matrix_world, dtype='f')
         uv = _project(mesh, xyz @ mat[:3, :3].T + mat[:3, 3])
         layer = mesh.uv_layers.active or mesh.uv_layers.new(name='Hide')
-        if len(mesh.materials) > 1:
+        if not mask and len(mesh.materials) > 1:
             old = np.empty_like(uv)
             layer.data.foreach_get('uv', old.ravel())
             for poly in mesh.polygons:
