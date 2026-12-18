@@ -35,8 +35,15 @@ func _physics_process(_delta: float) -> void:
 
 
 func _impact(kind: StringName, on_player: bool) -> void:
-	audio.stream = _sounds.get(kind, _sounds[&"hit"])
-	audio.play()
+	if player.first_person:
+		audio.stream = _sounds.get(kind, _sounds[&"hit"])
+		audio.play()
+	elif kind in [&"block", &"parry", &"guard_break"]:
+		# Third-person damage sounds come from the attacking blade.
+		# Reserve steel clashes for two armed combatants.
+		var defender := player if on_player else partner
+		var source := defender.get_node("BladeAudio") as BladeAudio
+		source.clash(kind)
 	hud.show_result(kind, on_player)
 	if kind == &"death":
 		finished = true
