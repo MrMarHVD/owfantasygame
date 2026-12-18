@@ -455,7 +455,10 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			var b := a + 1
 			var c := a + ring_size
 			var d := c + 1
-			surface.indices.append_array([a, b, d, a, d, c])
+			# Clockwise seen from outside = front face in Godot (the ring angle
+			# runs from `normal` toward `binormal`, i.e. clockwise around the
+			# tangent), so the outer wall is drawn and the inner one culled.
+			surface.indices.append_array([a, d, b, a, c, d])
 
 
 # --- Math helpers -------------------------------------------------------------
