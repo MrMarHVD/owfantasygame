@@ -106,6 +106,32 @@ func _run() -> void:
 					"Archer wears faction armour")
 		FighterSpawner.clear(player)
 		await process_frame
+	result = FighterSpawner.spawn(player, ItemCatalog.ITEMS.spawn_soldier.spawn)
+	_check(host.get_child_count() == 1, "Soldier placement " + result)
+	if host.get_child_count():
+		var soldier := host.get_child(0) as FactionFighter
+		_check(soldier.is_soldier and soldier.faction == &"knight", "Soldier belongs to knights")
+		_check(soldier.weapon_kind == &"shortsword" and soldier.combatant.weapon_kind == &"shortsword",
+				"Soldier always fights with shortsword and shield")
+		var rig := soldier.model.get_node("Skeleton3D")
+		_check(rig.get_node("ShieldHand/Shield").is_visible_in_tree(), "Soldier has shield")
+		var inventory: PlayerInventory = soldier.get_meta("inventory")
+		var gloves: Material = rig.get_node("Hands").material_override
+		_check(gloves != null and inventory.item(0) == "shortsword", "Gloved sword hand")
+		for slot in ArmorLoadout.SLOTS.size():
+			var index := PlayerInventory.PACK + slot
+			var id := inventory.item(index)
+			var item: MeshInstance3D = soldier.model.get_equipped(ArmorLoadout.SLOTS[slot])
+			_check(id.begins_with("soldier_") and item and item.visible, "Soldier gear " + id)
+			var mat := item.mesh.surface_get_material(0) as ShaderMaterial
+			_check(not mat.shader.get_shader_uniform_list().is_empty(), "Soldier finish compiles")
+			_check(inventory.toggle_armour(index) and not item.visible, "Remove " + id)
+			if slot == 1:
+				_check(rig.get_node("Hands").material_override == null, "Remove gloves with cuirass")
+			_check(inventory.toggle_armour(1) and item.visible, "Replace " + id)
+		_check(rig.get_node("Hands").material_override == gloves, "Restore gloves")
+	FighterSpawner.clear(player)
+	await process_frame
 	paused = false
 
 	var wall := _box(stage, Vector3(0, 1.5, -3), Vector3(8, 3, 1), 2)
