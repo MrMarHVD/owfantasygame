@@ -2,20 +2,18 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/weapons/shield.glb" id="1"]
 [ext_resource type="Shader" path="res://assets/shaders/shield.gdshader" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/shield/firebird.svg" id="3"]
-[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="3"]
 
-[sub_resource type="ShaderMaterial" id="firebird"]
+[sub_resource type="ShaderMaterial" id="rawhide"]
 shader = ExtResource("2")
-shader_parameter/emblem = ExtResource("3")
-shader_parameter/grain = ExtResource("4")
+shader_parameter/grain = ExtResource("3")
 
 [node name="Shield" type="Node3D"]
 
 [node name="Heater" parent="." instance=ExtResource("1")]
 
 [node name="field" parent="Heater" index="2"]
-material_override = SubResource("firebird")
+material_override = SubResource("rawhide")
 
 [node name="LeftGrip" type="Marker3D" parent="."]
 
