@@ -613,12 +613,12 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
         rx, ry, rz = gl.frame_rotation(n, (0.0, 0.0, 1.0))
         lines.append("chest__stud%d = sphere(0.0055, segs=8, rings=4) | scale(1, 1, 0.55) | rot(%.3f, %.3f, %.3f) | move%s | smooth(80) | %s"
                      % (k, rx, ry, rz, gl.v3(q), brass))
-    # Pouch on the right hip, hanging from the belt.
-    q, n = belt_point(-44.0, 0.022, belt_mid - 0.07)
+    # Hang the pouch high on the right hip so a raised thigh clears its lower edge.
+    q, n = belt_point(-48.0, 0.025, belt_mid - 0.008)
     tangent = mo.cross((0.0, 0.0, 1.0), n)
     rx, ry, rz = gl.frame_rotation(n, tangent)
-    lines.append("_pouch_body = box(0.115, 0.125, 0.042) | bevel(all, 0.016, segs=4)")
-    lines.append("_pouch_flap = box(0.121, 0.074, 0.005) | bevel(all, 0.002) | move(0, 0.03, 0.022) | rot(5, 0, 0)")
+    lines.append("_pouch_body = box(0.100, 0.083, 0.042) | bevel(all, 0.016, segs=4)")
+    lines.append("_pouch_flap = box(0.106, 0.051, 0.005) | bevel(all, 0.002) | move(0, 0.018, 0.022) | rot(5, 0, 0)")
     lines.append("chest__pouch = _pouch_body | add(_pouch_flap) | rot(%.3f, %.3f, %.3f) | move%s | smooth(35) | %s"
                  % (rx, ry, rz, gl.v3(q), gl.mat("leather", LEATHER, 0.55)))
     toggle_point = mo.add(q, mo.add(mo.mul(n, 0.031), (0.0, 0.0, -0.012)))
