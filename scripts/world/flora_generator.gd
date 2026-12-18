@@ -61,7 +61,7 @@ static func build_clump(species: Dictionary, seed_value: int, material: Material
 		for leaf_index in 2:
 			var leaf := surface.vertices.size()
 			_add_leaf(surface, rng, base, height, phase)
-			distant.append_array([leaf, leaf + 4, leaf + 3])
+			distant.append_array([leaf, leaf + 2, leaf + 3, leaf + 2, leaf + 4, leaf + 3])
 		var head_normal := (Vector3.UP + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.45).normalized()
 		var head := surface.vertices.size()
 		_add_head(surface, rng, species, top, head_normal, phase, height)

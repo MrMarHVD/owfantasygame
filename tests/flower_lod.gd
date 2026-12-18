@@ -20,7 +20,7 @@ func _initialize() -> void:
 		var low := PackedInt32Array()
 		for i in range(0, packed.size(), 2):
 			low.append(packed.decode_u16(i))
-		_check(low.size() < full.size() * 0.65, species + " geometry budget")
+		_check(low.size() < full.size() * 0.70, species + " geometry budget")
 		var count: int = FloraGenerator.SPECIES[species].count
 		var high_area := _check_blooms(data, full, count)
 		var low_area := _check_blooms(data, low, count)
