@@ -138,15 +138,17 @@ def spire(m, rng, p, size):
         start = joint + out * length * .26
         m.tube(joint, start, k * .22, k * .52, "leaf", 3)
         rim = start + axis * length
-        for i in range(7):
-            b = i * tau / 6
+        for i in range(9):
+            b = i * tau / 8
             d = u * cos(b) + v * sin(b)
-            q = start + d * k * .46
+            q = start + d * k * .57
             r = rim + d * k * (1.1 - .77 * t**4) + axis * k * (.23 if i % 2 else -.15)
             if i:
                 m.quad(q0, q, r, r0, "lilac")
-                m.tri(start, q, q0, "lilac")
+                m.tri(start, q, q0, "cream")
             q0, r0 = q, r
+        if j < 10:
+            m.tube(start, rim + axis * k * .08, .0019, .0027, "cream", 3)
 
 
 def litter(m, rng, x, y):
@@ -169,7 +171,7 @@ def path(y):
 def build(m):
     rng = Random(671137)
     for species, count, lo, hi in [
-        ("bramble", 310, .41, .95),
+        ("bramble", 310, .34, .72),
         ("fern", 214, .41, .99),
         ("plantain", 215, .23, .55),
         ("sorrel", 120, .11, .21),
