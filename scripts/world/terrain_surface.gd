@@ -46,7 +46,7 @@ static func get_cover(x: float, z: float, clearings: WorldGen.ClearingSampler, s
 		# Grass colonises the sunlit gaps between the trees.
 		clearing = forest * clearings.get_clearing_weight(x, z)
 		moisture += (1.0 - moisture) * 0.36 * clearing
-		dirt *= 1.0 - 0.68 * clearing
+		dirt *= 1.0 - 0.68 * clearing - 0.8 * (forest - clearing)
 	var coverage := get_grass_coverage(slope_degrees, dirt) if slope_degrees >= 0.0 else 1.0
 	return Color(moisture, dirt, forest - clearing, coverage)
 
