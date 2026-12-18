@@ -208,7 +208,7 @@ def embroidery(tree, paint, inputs):
     tree.links.new(mix.outputs[0], inputs['Base Color'])
 
 
-def fighter(side):
+def fighter(side, paint=material):
     pieces = []
     for info, pos, normals, tri, colors, uv in surfaces(OUT / f'{side}.bin'):
         if info['material'] in ('cornea', 'beard_shell'):
@@ -228,7 +228,7 @@ def fighter(side):
             else:
                 coords[:, 1] = 1 - coords[:, 1]
             uvs.data.foreach_set('uv', coords.ravel())
-        material(mesh, info, colors)
+        paint(mesh, info, colors)
         piece = bpy.data.objects.new(info['node'], mesh)
         scene.collection.objects.link(piece)
         pieces.append(piece)
@@ -355,11 +355,12 @@ def render(name, width, height, center, span, offset, spacing=0, yaw=0):
     bpy.ops.render.render(write_still=True)
 
 
-studio()
-if MAGE:
-    render('mage', 1320, 1800, (.085, .955, 0), 2.04, (-1.49, .14, 4))
-else:
-    knight, skeleton = fighter('knight'), fighter('skeleton')
-    render('fighters', 1600, 1500, (0, .94, 0), 2.22, (0, .38, 4), .46, .37)
-    render('portraits', 1728, 950, (0, 1.64, 0), 1.08, (0, -.04, 4), .26, .31)
-    render('profiles', 2048, 1500, (0, .99, 0), 3.04, (0, .28, 4), .49, 2.16)
+if __name__ == '__main__':
+    studio()
+    if MAGE:
+        render('mage', 1320, 1800, (.085, .955, 0), 2.04, (-1.49, .14, 4))
+    else:
+        knight, skeleton = fighter('knight'), fighter('skeleton')
+        render('fighters', 1600, 1500, (0, .94, 0), 2.22, (0, .38, 4), .46, .37)
+        render('portraits', 1728, 950, (0, 1.64, 0), 1.08, (0, -.04, 4), .26, .31)
+        render('profiles', 2048, 1500, (0, .99, 0), 3.04, (0, .28, 4), .49, 2.16)
