@@ -1,8 +1,10 @@
 extends "res://scripts/world/wildlife.gd"
 ## Preview only the authored group. Reuse the normal blood and terrain rules.
 
+@export var hostile_pack := false
+
 @onready var _members := get_children()
-@onready var _hud := get_node_or_null("../HUD/Display")
+@onready var _hud := $"../Player/Inventory/Display"
 
 
 func _ready() -> void:
@@ -20,12 +22,12 @@ func _ready() -> void:
 			seed_value += 1
 		coats[animal.model.coat_index] = true
 		animal.start(center, seed_value, _player)
-		animal.rotation.y = PI if _hud else (1.25 if animal.position.x < center.x else -1.25)
+		animal.rotation.y = PI if hostile_pack else (1.25 if animal.position.x < center.x else -1.25)
 		animal.combatant.struck.connect(_on_strike)
-	if _hud:
+	if hostile_pack:
 		_player.enter_duel(_members[0])
 		_player.combatant.struck.connect(_on_strike)
-		_hud.watch(_player, _members)
+		_hud.watch(_members, "WOLF PACK", "Wolf")
 		process_physics_priority = 10
 
 
@@ -33,7 +35,7 @@ func _physics_process(_delta: float) -> void:
 	if Input.is_action_just_pressed("rematch"):
 		get_tree().reload_current_scene()
 		return
-	if not _hud or _player.duel_over:
+	if not hostile_pack or _player.duel_over:
 		return
 	_player.combatant.sample_blade(_player.animator.blade_segment())
 	var nearest: HerdAnimal

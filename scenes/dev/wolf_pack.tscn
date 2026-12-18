@@ -5,8 +5,6 @@
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/characters/wild_wolf.tscn" id="4"]
 [ext_resource type="Script" path="res://scripts/dev/hostile_wolf.gd" id="5"]
-[ext_resource type="PackedScene" path="res://scenes/ui/duel_hud.tscn" id="6"]
-[ext_resource type="Script" path="res://scripts/dev/pack_hud.gd" id="7"]
 
 [node name="WolfPack" type="Node3D"]
 
@@ -16,6 +14,7 @@
 
 [node name="Herd" type="Node" parent="."]
 script = ExtResource("1")
+hostile_pack = true
 
 [node name="Wolf1" parent="Herd" instance=ExtResource("4")]
 position = Vector3(-1.5, 0, -1)
@@ -24,10 +23,3 @@ script = ExtResource("5")
 [node name="Wolf2" parent="Herd" instance=ExtResource("4")]
 position = Vector3(2, 0, 1.5)
 script = ExtResource("5")
-
-[node name="HUD" parent="." instance=ExtResource("6")]
-
-[node name="Display" parent="HUD" index="0"]
-script = ExtResource("7")
-
-[editable path="HUD"]
