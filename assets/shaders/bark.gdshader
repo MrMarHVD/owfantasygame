@@ -16,6 +16,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_roughness : hint_roughness_r, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D weathering : source_color, filter_linear_mipmap, repeat_enable;
+uniform float weather_contrast = 0.32;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float normal_strength : hint_range(0.0, 3.0) = 1.3;
 uniform vec3 moss_color : source_color = vec3(0.23, 0.29, 0.10);
@@ -26,8 +28,8 @@ uniform vec3 birch_dark : source_color = vec3(0.14, 0.12, 0.11);
 uniform vec3 birch_twig : source_color = vec3(0.3, 0.2, 0.15);
 
 varying float height_above_ground;
-varying vec3 world_normal;
-varying vec2 bark_scale;
+varying float moss_up;
+varying vec3 birch_coords;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -49,86 +51,85 @@ float periodic_noise(vec2 p, float period) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// Birch surface for a point `around` (0..1 round the stem) and `along`
-// (metres up the branch) on a stem of `circumference` metres.
-// Returns albedo in rgb and how rough/bumpy the bark is in a.
-vec4 birch_bark(float around, float along, float circumference, float height, float bark_luma, float pixel_metres) {
-	// Lenticels: short dark horizontal dashes in staggered rows.
-	float columns = max(1.0, round(circumference / 0.07));
-	float row_height = 0.03;
-	float row = floor(along / row_height);
-	float column_coord = around * columns + hash12(vec2(row, 7.0)) * columns;
-	float column = mod(floor(column_coord), columns);
-	vec2 in_cell = vec2(fract(column_coord), fract(along / row_height));
-	float dash_length = mix(0.3, 0.95, hash12(vec2(column + 13.0, row)));
-	float dash_thickness = mix(0.1, 0.28, hash12(vec2(column, row + 29.0)));
-	float in_x = 1.0 - smoothstep(dash_length * 0.5 - 0.08, dash_length * 0.5, abs(in_cell.x - 0.5));
-	float in_y = 1.0 - smoothstep(dash_thickness * 0.5 - 0.06, dash_thickness * 0.5, abs(in_cell.y - 0.5));
-	float lenticel = in_x * in_y * step(0.4, hash12(vec2(column, row)));
-	// Too small to resolve at a distance: fade to their average darkening.
-	float resolve = 1.0 - smoothstep(0.003, 0.01, pixel_metres);
-	lenticel = mix(0.07, lenticel, resolve);
+// coords are turns around the stem, distance up it, and circumference.
+vec4 birch_bark(vec3 coords, float height, float luma, float weather) {
+	float around = coords.x;
+	float along = coords.y;
+	float circumference = coords.z;
+	// Resolve individual tapered lenticels only near the camera.
+	float resolve = 1.0 - smoothstep(0.003, 0.01, fwidth(along));
+	float lenticel = 0.07;
+	if (resolve > 0.0) {
+		float columns = max(1.0, round(circumference / 0.07));
+		float line = along / 0.03;
+		float row = floor(line);
+		float x = (around + hash12(vec2(row, 7.0))) * columns;
+		vec2 cell = vec2(mod(floor(x), columns), row);
+		vec2 size = vec2(mix(0.16, 0.48, hash12(cell)), mix(0.05, 0.16, hash12(cell.yx)));
+		vec2 center = vec2(0.5, 0.25 + 0.5 * hash12(cell + vec2(51.0, -9.0)));
+		vec2 delta = (fract(vec2(x, line)) - center) / size;
+		float mark = 1.0 - smoothstep(0.55, 1.1, dot(delta, delta));
+		lenticel = mix(lenticel, mark * step(0.4, hash12(cell + 29.0)), resolve);
+	}
 
-	// Dark blotches stretched around the stem (bark tears horizontally),
-	// more of them low on the trunk.
-	float blotch_period = max(1.0, round(circumference / 0.16));
-	float blotch_noise = periodic_noise(vec2(around * blotch_period, along / 0.07), blotch_period) * 0.7
-		+ periodic_noise(vec2(around * blotch_period * 3.0, along / 0.025), blotch_period * 3.0) * 0.3;
-	float blotch_threshold = mix(0.62, 0.74, smoothstep(1.0, 5.0, height));
-	float blotch = smoothstep(blotch_threshold, blotch_threshold + 0.06, blotch_noise);
-
-	// Fissured black base; its top edge is ragged, with dark cracks running
-	// up into the white bark.
-	float base_top = mix(0.4, 1.5, periodic_noise(vec2(around * 6.0, along / 0.8), 6.0));
-	float crack_period = max(1.0, round(circumference / 0.05));
-	float cracks = smoothstep(0.7, 0.85, periodic_noise(vec2(around * crack_period, along / 0.5), crack_period));
-	base_top += cracks * 0.9;
-	float base = 1.0 - smoothstep(base_top - 0.12, base_top + 0.05, height);
-	vec3 fissured = mix(birch_dark * 0.6, vec3(0.38, 0.36, 0.33), smoothstep(0.35, 0.65, bark_luma));
-
-	// Thin twigs are dark red-brown, not white.
+	// The photographed grain breaks up the torn edges and varies the pale
+	// paper between them. Reuse the wide bark sample for the fissured foot.
+	float period = max(1.0, round(circumference / 0.16));
+	float noise = periodic_noise(vec2(around * period, along / 0.07), period);
+	float threshold = mix(0.63, 0.78, smoothstep(1.0, 5.0, height));
+	float tear = smoothstep(threshold, threshold + 0.1, noise + 0.43 * (0.34 - luma));
+	float base = 1.0 - smoothstep(0.25, 0.85, height + 1.23 * weather - 0.68 + 0.42 * (luma - 0.34));
 	float twig = 1.0 - smoothstep(0.1, 0.3, circumference);
-
-	float variation = 0.9 + 0.16 * periodic_noise(vec2(around * 4.0, along / 0.6), 4.0);
-	vec3 color = birch_white * variation * mix(0.94, 1.04, bark_luma);
-	color = mix(color, birch_dark, max(lenticel, blotch * 0.9));
+	vec3 paper = birch_white * clamp(0.73 + 0.65 * luma, 0.64, 1.3);
+	vec3 fissured = mix(birch_dark * 0.6, vec3(0.38, 0.36, 0.33), smoothstep(0.02, 0.4, mix(weather, luma, 0.2)));
+	vec3 color = mix(paper, birch_dark, max(lenticel, tear * 0.9));
 	color = mix(color, fissured, base);
 	color = mix(color, birch_twig, twig);
 	return vec4(color, max(base, twig * 0.5));
 }
 
 void vertex() {
-	height_above_ground = VERTEX.y;
-	VERTEX = apply_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME);
 	vec2 lod_fade = lod_fade_amounts(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	lod_fade_in = lod_fade.x;
 	lod_fade_out = lod_fade.y;
-	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	bark_scale = CUSTOM0.xy;
+
+	// A mature tree can be 1.6 times the generated size. Add whole repeats
+	// around the stem, keeping the UV seam closed and scan detail at scale.
+	float scale = length(MODEL_MATRIX[1].xyz);
+	float repeats = max(CUSTOM0.x, 1.0);
+	float around = UV.x / repeats;
+	float density = max(1.0, scale);
+	// Scale and branch phase survive LOD changes, chopping and hinge motion.
+	// Using the world position here would slide the grain on a falling log.
+	vec2 offset = fract(vec2(5.7, 11.3) * scale + COLOR.b);
+	birch_coords = vec3(around + offset.x, UV.y * CUSTOM0.y * scale + offset.y, repeats * CUSTOM0.y * scale);
+	UV = vec2(around * round(repeats * density), UV.y * density) + offset;
+	height_above_ground = VERTEX.y * scale;
+	moss_up = smoothstep(0.35, 0.9, NORMAL.y);
+	VERTEX = apply_tree_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	// Wind has consumed UV2. Reuse it for a coarser layer of fissures.
+	float wide_repeats = max(1.0, round(repeats * density * 0.4));
+	UV2 = vec2(around * wide_repeats, UV.y * 0.23) + offset.yx;
 }
 
 void fragment() {
 	lod_fade_fragment(FRAGCOORD.xy);
 	vec3 texture_albedo = texture(bark_albedo, UV).rgb;
+	float weather = texture(weathering, UV2).g;
 	vec3 albedo = texture_albedo * tint;
 	float bumpiness = 1.0;
 	if (birch_markings > 0.0) {
-		float repeats = max(bark_scale.x, 1.0);
-		float metres_per_uv = bark_scale.y > 0.0 ? bark_scale.y : 0.45;
-		float along = UV.y * metres_per_uv;
-		float bark_luma = dot(texture_albedo, vec3(0.299, 0.587, 0.114));
-		vec4 birch = birch_bark(UV.x / repeats, along, repeats * metres_per_uv, height_above_ground, bark_luma, fwidth(along));
+		float luma = dot(texture_albedo, vec3(0.299, 0.587, 0.114));
+		vec4 birch = birch_bark(birch_coords, height_above_ground, luma, weather);
 		albedo = mix(albedo, birch.rgb, birch_markings);
-		// Smooth papery bark except at the fissured base.
-		bumpiness = mix(1.0, mix(0.25, 1.5, birch.a), birch_markings);
+		bumpiness = mix(1.0, mix(0.34, 1.5, birch.a), birch_markings);
 	}
-	// Moss on upward-facing bark and near the ground on the trunk.
-	float moss_up = smoothstep(0.35, 0.9, world_normal.y);
+	// Broad zones of damp, darker grain and pale lichen cut across the
+	// repeating scan. Reuse the same sample for moss at the root flare.
+	albedo *= 1.0 + weather_contrast * (smoothstep(0.0, 0.38, weather) - 0.66);
 	float moss_base = 1.0 - smoothstep(0.0, 1.2, height_above_ground);
-	float moss_noise = texture(bark_albedo, UV * 0.23).g;
-	float moss = clamp((moss_up * 0.8 + moss_base * 0.6) * moss_amount * 1.6 * smoothstep(0.25, 0.6, moss_noise), 0.0, 1.0);
-	albedo = mix(albedo, moss_color * (0.7 + moss_noise * 0.6), moss);
-	// Damp, darker bark where the trunk meets the soil.
+	float moss = (moss_up * 0.8 + moss_base * 0.6) * moss_amount * 1.6 * smoothstep(0.25, 0.6, weather);
+	albedo = mix(albedo, moss_color * (0.7 + weather * 0.6), min(1.0, moss));
 	albedo *= mix(0.65, 1.0, smoothstep(0.0, 0.5, height_above_ground));
 
 	ALBEDO = albedo;
