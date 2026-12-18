@@ -43,6 +43,8 @@ var _collision_mutex := Mutex.new()
 
 
 func _ready() -> void:
+	if get_viewport() == get_tree().root:
+		add_child(preload("res://scripts/world/render_scale.gd").new())
 	TerrainSurface.warm_up()
 	_chunk_container = Node3D.new()
 	_chunk_container.name = "Chunks"

@@ -39,8 +39,6 @@ func _ready() -> void:
 	if not _headless:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-		print("window=", DisplayServer.window_get_size(), " viewport=", get_viewport().size,
-			" scale_3d=", get_viewport().scaling_3d_scale)
 	_startup = Time.get_ticks_usec()
 	_camera.far = 2000.0
 	_camera.fov = 65.0 if _forest else 70.0
@@ -48,6 +46,9 @@ func _ready() -> void:
 	_camera.make_current()
 	_move_camera()
 	add_child(_world)
+	if not _headless:
+		print("window=", DisplayServer.window_get_size(), " viewport=", get_viewport().size,
+			" scale_3d=", get_viewport().scaling_3d_scale)
 	_vegetation.world_path = NodePath("../World")
 	add_child(_vegetation)
 	_world.set_process(false)
