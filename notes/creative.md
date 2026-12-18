@@ -6,12 +6,14 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 
 1. Press **P**. The knight command is selected on first open. Press **7**, **Right**, **8**, **Right**, **9** to bind the knight, skeleton warrior and skeletal mage to empty shortcuts. Mouse selection works too. **Enter** adds an item without assigning it. Remove a spell binding in the spellbook before reusing its slot.
 2. Close with **P** or **Esc**. Look down at clear ground and press **7**. Aim at the knight within 30 m and press **T** to pause. Click an armour piece or select with arrows and press Enter. **T** or **Esc** resumes play.
-3. Press **8** nearby. Press **9** behind the skeleton warrior to add a skeletal mage to its side. Both fight knights. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears fighters. The selector also offers all three outfits to wear via **I**.
+3. Press **8** nearby. Press **9** behind the skeleton warrior to add a skeletal mage to its side. Both fight knights. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears fighters. The selector also offers all four outfits to wear via **I**.
 4. Double-tap **Space** within 0.30 s to toggle flight. Hold Space to climb, Ctrl or C to descend, and Shift to boost. WASD flies level as you look around. Touching ground or entering deep water ends flight.
 
 Placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
 
 ## Weapons and archers
+
+Select **Spawn soldier** in the sixth position of the command row for a knight ally with a fixed shortsword and shield. The soldier wears a crested helm, layered cuirass, embroidered sash with greaves and laced boots. Removing the cuirass also takes off the gloves.
 
 The knight and skeleton warrior commands each roll one of three melee kits on every spawn. Use **T** to inspect the roll. Both **Knight archer** and **Skeleton archer** have dedicated commands immediately after **Spawn mage**. The two archer roles wear their own faction’s equipment and carry a bow and quiver. Give them clear sight of an enemy at 10–20 m to watch them lead a moving shot.
 
@@ -39,6 +41,7 @@ uv run tools/player/sculpt_skeleton.py
 godot --headless -s res://tools/clothing/bake_knight.gd
 godot --headless -s res://tools/clothing/bake_rust_armor.gd
 godot --headless -s res://tools/clothing/bake_mage_armor.gd
+godot --headless -s res://tools/clothing/bake_soldier.gd
 ```
 
 ## Checks
