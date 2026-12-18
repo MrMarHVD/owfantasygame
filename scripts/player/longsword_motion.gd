@@ -3,7 +3,8 @@ extends RefCounted
 ## Pose clips in character space. Interpolate the hilt before solving both
 ## arms so contact stays exact even when interrupted by a hit or parry.
 ## +Z faces the opponent. Each key holds seconds, right grip, blade yaw and
-## elevation (degrees), shoulder yaw, knee compression and forward weight shift.
+## elevation (degrees), shoulder yaw, knee compression, forward weight shift
+## and an optional edge roll (degrees about the local grip axis).
 
 const READY := [0.0, Vector3(-0.055, 1.24, 0.41), 5, 47, 10, 0.0, 0.0]
 const GUARD := [0.0, Vector3(-0.045, 1.34, 0.46), -62, 52, -5, 0.04, -0.02]
@@ -155,13 +156,15 @@ const CLIPS := {
 		[0.68, Vector3(-0.06, 1.19, 0.31), -81, -12, -9, 0.01, 0.0]],
 }
 
-var _values := PackedFloat64Array([0, 0, 0, 0, 0])
+var _values := PackedFloat64Array([0, 0, 0, 0, 0, 0])
 var grip: Vector3
 var yaw: float
 var elevation: float
 var twist: float
 var dip: float
 var shift: float
+var roll: float
+var shield := Transform3D.IDENTITY
 
 
 # Shape-preserving Hermite interpolation. Through-keys carry velocity,
@@ -175,15 +178,6 @@ static func _tangent(a: Array, b: Array, c: Array, axis: int) -> float:
 func sample(action: StringName, seconds: float) -> void:
 	var mirror := action == &"cut_right"
 	var clip: Array = CLIPS.get(&"cut_left" if mirror else action, [READY])
-	if clip.size() == 1:
-		var rest: Array = clip[0]
-		grip = rest[1]
-		yaw = rest[2]
-		elevation = rest[3]
-		twist = rest[4]
-		dip = rest[5]
-		shift = rest[6]
-		return
 	var t := seconds
 	if mirror:
 		# Right cut has a shorter wind-up and 10 ms more recovery.
@@ -193,6 +187,26 @@ func sample(action: StringName, seconds: float) -> void:
 			t = seconds + 0.02
 		else:
 			t = 0.46 + (seconds - 0.44) * 0.17 / 0.18
+	sample_keys(clip, t)
+	if mirror:
+		# Reflect around a moving baseline so the neutral grip is shared.
+		var ready := 1.0 - smoothstep(0.0, 0.216, t) + smoothstep(0.504, 0.63, t)
+		grip.x = 2.0 * READY[1].x * ready - grip.x
+		yaw = 2.0 * READY[2] * ready - yaw
+		twist = 2.0 * READY[4] * ready - twist
+
+
+func sample_keys(clip: Array, t: float) -> void:
+	if clip.size() == 1:
+		var rest: Array = clip[0]
+		grip = rest[1]
+		yaw = rest[2]
+		elevation = rest[3]
+		twist = rest[4]
+		dip = rest[5]
+		shift = rest[6]
+		roll = rest[7] if rest.size() > 7 else 0.0
+		return
 	var i := 0
 	while i + 2 < clip.size() and t > clip[i + 1][0]:
 		i += 1
@@ -204,7 +218,7 @@ func sample(action: StringName, seconds: float) -> void:
 	var next: Array = clip[mini(i + 2, clip.size() - 1)]
 	grip = a[1].cubic_interpolate_in_time(b[1], prev[1], next[1], f, span,
 			prev[0] - a[0], next[0] - a[0])
-	for axis in range(2, 7):
+	for axis in range(2, a.size()):
 		var start := _tangent(prev, a, b, axis) if i > 0 else 0.0
 		var end := _tangent(a, b, next, axis) if i + 2 < clip.size() else 0.0
 		var value := lerpf(a[axis], b[axis], smoothstep(0.0, 1.0, f))
@@ -214,12 +228,7 @@ func sample(action: StringName, seconds: float) -> void:
 	twist = _values[2]
 	dip = _values[3]
 	shift = _values[4]
-	if mirror:
-		# Reflect around a moving baseline so the neutral grip is shared.
-		var ready := 1.0 - smoothstep(0.0, 0.216, t) + smoothstep(0.504, 0.63, t)
-		grip.x = 2.0 * READY[1].x * ready - grip.x
-		yaw = 2.0 * READY[2] * ready - yaw
-		twist = 2.0 * READY[4] * ready - twist
+	roll = _values[5] if a.size() > 7 else 0.0
 
 
 func blend_from(previous: LongswordMotion, weight: float) -> void:
@@ -229,3 +238,5 @@ func blend_from(previous: LongswordMotion, weight: float) -> void:
 	twist = lerpf(previous.twist, twist, weight)
 	dip = lerpf(previous.dip, dip, weight)
 	shift = lerpf(previous.shift, shift, weight)
+	roll = lerpf(previous.roll, roll, weight)
+	shield = previous.shield.interpolate_with(shield, weight)
