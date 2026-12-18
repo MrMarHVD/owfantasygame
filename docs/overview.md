@@ -38,7 +38,7 @@ Full details are in `CLAUDE.md`.
 | Sculta (`~/git/clones/sculta/.../sculta`) | Our modelling tool for hard-surface parts and props, plus assembling garments and characters. Sources live in `tools/sculta/`. |
 | Blender 5.3 (headless, Python) | Detail work: baking, UVs, cloth draping, texture generation. Scripts live in `tools/blender/`. |
 | MakeHuman data (CC0) | Base mesh, morphs, expressions, hair/eye/skin assets for humans. |
-| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (48 tests). |
+| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (55 tests). |
 | Godot MCP server | Configured in `.mcp.json` (optional). |
 
 Options to weigh for future models are listed in `notes/modeling-tools.md`. BoneDry (rigging) was blocked by auto mode and would need approval to install. `blender-mcp` is deliberately not used, because it opens windows.
@@ -55,7 +55,7 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 | **Player model** | CC0 MakeHuman base body refined in Sculta, with continuous skin, humanoid skeleton (Godot `SkeletonProfileHumanoid` names) and baked skin weights and LODs. Strand-card hair, textured skin with pores and SSS, detailed eyes, relaxed expression. | `tools/sculta/player/`, `tools/player/bake_player.gd`, `scripts/player/README.md` |
 | **Animations** | Procedural (IK-planned) clips: idle, walk, run, sprint, sneak idle and walk, turn left and right, jump, fall, land. Stride matches ground speed. To be replaced by mocap. | `tools/player/bake_animations.gd` |
 | **Equipment and clothing** | Slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Wind-driven spring cape and kinematic tunic panels with collision deflection. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
-| **Magic / class / stat / level framework** | Data-driven backend with no content yet:<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Save/load.<br>One `CharacterSheet` node attaches it to any character, but it is **not attached to the player yet**. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
+| **Magic / class / stat / level framework** | Data-driven backend with no content yet:<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Save/load.<br>The player and sparring partner each have a `CharacterSheet`. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
 | **Dev tools** | Screenshot capture, world benchmark and shot scenes, player test and pose-capture scenes, measurement scripts. | `scenes/dev/`, `scripts/dev/`, `tools/` |
 
 ## 5. Decided design (not yet implemented, or only partly)
@@ -92,7 +92,7 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 - The style is Elden Ring-like: mobile, with jumping, dodging, parrying and various moves.
 - Start with a single longsword. Attacks cycle round robin through left swing, right swing and thrust.
 - Weapon classes (shortsword, greataxe, …) come later, each working differently.
-- A poise/posture hybrid has been proposed but not decided. **Implementation has not started.**
+- A poise/posture hybrid has been proposed but not decided. The playable duel is in `scenes/dev/longsword_duel.tscn`.
 
 ### Characters — `notes/character-standard.md`
 
@@ -117,11 +117,10 @@ The clothing, facial shading and vegetation branches are merged locally. See `no
    - Use C++ GDExtension only for generation hot paths, and only if profiling shows it causes hitches.
 2. **Character polish:**
    - Review the latest beard density, hair sheen, skin tone and eye highlights in a close-up.
-   - Eyes still need independent bones.
-   - The face texture resolution is low.
+   - Review independent eye bindings and new 1536 px face detail in motion.
 3. **Mocap animation pass:** retarget CMU or CC0 mocap onto the humanoid skeleton.
-4. **Combat implementation:** longsword, stamina, parry, dodge/jump moves, damage types.
-5. **Attach `CharacterSheet` to the player**, and drive movement speed from its `move_speed` stat.
+4. **Combat playtest** — see `notes/combat.md` for controls and checks.
+5. Drive movement speed from the sheet’s `move_speed` stat.
 6. **World:**
    - Review the 164–180 m transition into tree billboards after refreshing the atlas.
    - Dirt patches look blotchy.

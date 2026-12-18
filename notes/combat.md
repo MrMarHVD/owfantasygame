@@ -15,7 +15,17 @@
 - **Attack direction for now:** successive attacks cycle round robin through left swing, right swing and straight thrust. Player-controlled directional attacks may come later.
 - Poise/posture: explained (Elden Ring hidden poise + stance break, Sekiro visible posture + deathblow); proposed hybrid — visible balance bar sized by armour weight and Root chakra, hyperarmour on heavy attacks, parries and heavy/blunt hits deal most balance damage, break opens a finisher, balance break interrupts channelled spells. Not yet decided.
 
-## V1 implementation plan — longsword duel
+## V1 on dev — longsword duel
+
+Run `godot --path . res://scenes/dev/longsword_duel.tscn` manually from the project root. Normal exploration remains the default scene.
+
+Left click attacks, hold right click to guard, F parries, Alt dodges, middle click locks on, Space jumps, Shift sprints and R restarts.
+
+The integrated version samples hand-authored hilt keys and solves poses at runtime in `scripts/player/longsword_motion.gd` and `longsword_pose.gd`. This replaces the proposed combat clip bake below. Both hands and the swept blade use the same pose.
+
+The headless import, unit suite, exploration startup and standalone tests passed. Run the latter with `godot --headless --path . --fixed-fps 60 -s res://tests/<name>.gd` for `combat_physics`, `longsword_motion` and `longsword_duel`. Visual review of footwork, grip, clothing, camera and bars, plus listening to the impact cues, remains open.
+
+## Approved V1 plan
 
 Player input and one sparring opponent → shared physics-driven combat → animated contact, damage, defence, death and rematch in `scenes/dev/longsword_duel.tscn`.
 

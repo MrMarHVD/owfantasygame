@@ -14,5 +14,5 @@ Profile before optimising. Foliage/grass rework has landed (2026-12-16); measure
 
 - The paused clothing work is merged. Check waistband intersections and the front panel lifting above the knee during sneak walking. See `character-standard.md`.
 - Tree and shrub refinements are merged. Review the distant transition and refresh the tree atlas in a future manual render session. See `environment.md`.
-- Check final facial shading in motion. Eye bones and higher-resolution skin textures remain open.
-- **Combat:** plan in combat.md; implementation not started.
+- Check final facial shading in motion. Independent eye bones and facial texture detail are integrated.
+- **Combat:** playtest the duel described in `combat.md` and tune its timing and costs.

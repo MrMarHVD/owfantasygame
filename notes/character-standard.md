@@ -44,3 +44,7 @@ v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, dra
 - Updated beard coverage, hair sheen, skin tone and corneal reflections. The last close-ups predate the final shader tuning. Eye bones and higher-resolution face textures remain open.
 - The tunic now has finished armholes and thigh-driven panels. The cape wraps over the shoulders and fastens at the front. The right belt pouch was raised and shortened after it intersected the thigh during sneak walking.
 - The headless checker sampled 12 frames each of sneak idle and sneak walk. It found no outward trouser breakthrough or cape-to-tunic penetration. Leather still sank into the trousers by up to 14.4 mm and 32.8 mm respectively. The front panel can lift above the knee and the side splits expose trousers. The all-pose clearance goal remains open.
+
+## Follow-up integrated on dev
+
+Independent eye and cornea bindings and a 1536 px facial texture are in place. GPU shading remains unreviewed. Both 12-sample crouch checks now pass at 3 mm tolerance, with 0 mm outward trouser penetration. Reverse penetration measured 0 mm idle and 2.1 mm walking. Only five of 17 clothing scenarios passed. Review hand contact with side panels (20.4 mm), trouser contact (5.9 mm), panel flare and a 107.6 mm cape reading on landing that the preview did not confirm. Combat poses need separate visual review.
