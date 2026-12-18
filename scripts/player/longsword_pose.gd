@@ -34,6 +34,7 @@ var _advance := 0.0
 var _turn := 0.0
 var _interrupted_turn := 0.0
 var _step_direction := Vector3.ZERO
+var _impact := Vector3.ZERO
 var _link := LongswordMotion.new()
 var _link_time := 0.0
 var _rising_cut := false
@@ -195,6 +196,23 @@ func _over_log() -> bool:
 	return false
 
 
+## Follow the incoming edge in defender space. The shoulders turn first,
+## then the hands trail and the knees absorb the weight before recovery.
+func _flinch(t: float) -> Vector3:
+	_pose.sample(&"ready", 0.0)
+	var release := 1.0 - smoothstep(.105, Combatant.DURATION[&"hit"], t)
+	var shock := smoothstep(.0, .051, t) * (1.0 - smoothstep(.063, .265, t))
+	var settle := smoothstep(.016, .106, t) * release
+	var down := maxf(-_impact.y, 0)
+	_pose.twist += 39.0 * _impact.x * shock
+	_pose.dip += (.055 + .158 * down) * settle
+	_pose.shift += (.13 * _impact.z - .036) * settle
+	_pose.grip += Vector3(.162 * _impact.x, -.043 - .17 * down, .09 * _impact.z) * settle
+	_pose.yaw += 54.0 * _impact.x * settle
+	_pose.elevation -= (18.0 + 29.0 * down) * settle
+	return _impact * shock
+
+
 ## Wind the pelvis ahead of the shoulders, then brake before the arms.
 func _hip_lead(action: StringName, t: float) -> float:
 	if action == &"running_cut":
@@ -281,6 +299,11 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_advance = 0.0
 		_incline = 0.0
 		_step_direction = Vector3.ZERO
+		_impact = Vector3.ZERO
+		if action == &"hit" and not first_person and not _using_axe:
+			var fighter := _rig.get_node_or_null("../../Combatant") as Combatant
+			if fighter and not (opponent and opponent.is_in_group("player") and opponent.first_person):
+				_impact = _rig.global_basis.inverse() * fighter.hit_sweep
 	_last_elapsed = elapsed
 	# Rotate the entire skeleton, IK poles and weapon under the controller's
 	# fixed facing. A blow during the turn must unwind rather than snap.
@@ -293,6 +316,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	# path before recovering, instead of passing through the trunk.
 	if action != &"chop" or elapsed < chop_stop:
 		chop_stop = 0.0
+	var flinch := Vector3.ZERO
 	var clip := &"crosscut" if _crosscut else action
 	if _rising_cut:
 		clip = &"rising_cut"
@@ -301,6 +325,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_pose.sample(clip, chop_stop - .025 * pull)
 		_pose.grip.z -= .085 * sin(PI * pull)
 		_pose.blend_from(_chop_recovery, 1.0 - pull)
+	elif not _impact.is_zero_approx():
+		flinch = _flinch(elapsed)
 	else:
 		_pose.sample(clip, elapsed)
 	if _crosscut:
@@ -367,12 +393,14 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		lean += .24 * drive * (1.0 - smoothstep(attack.wind_up + .19, attack.duration(), elapsed))
 	if _crosscut:
 		lean += .30*smoothstep(.40,.46,elapsed)*(1.0-smoothstep(.49,.67,elapsed))
+	hips.x += .048 * flinch.x
+	lean += .14 * flinch.z - .21 * flinch.y
 	var hip_yaw := twist * 0.32 + deg_to_rad(_hip_lead(action, elapsed))
 	_set_global("Hips", root * Transform3D(Basis(Vector3.UP, hip_yaw) * PlayerRig.rest_global("Hips").basis, hips))
 	for name in ["Spine", "Chest", "UpperChest", "Neck", "Head"]:
 		var weight: float = {"Spine":0.55, "Chest":0.80, "UpperChest":1.0, "Neck":0.5, "Head":0.10}[name]
 		var basis := Basis(Vector3.UP, twist * weight) * Basis(Vector3.RIGHT, lean * weight)
-		basis = Basis(Vector3.BACK, -dodge * _step_direction.x * 0.21 * weight) * basis
+		basis = Basis(Vector3.BACK, -(dodge * _step_direction.x * .21 + flinch.x * .20) * weight) * basis
 		_orient(name, collapse * basis * PlayerRig.rest_global(name).basis)
 
 	var rotation := Basis(Vector3.UP, deg_to_rad(_pose.yaw)) * Basis(Vector3.RIGHT, deg_to_rad(90.0 - _pose.elevation))
