@@ -12,6 +12,6 @@ Profile before optimising. Foliage/grass rework has landed (2026-12-16); measure
 
 ## Paused work (2026-12-18) — resume later
 
-- **Clothing fix** (cape over shoulders, tunic armholes, no-clipping skirt; see character-standard.md feedback). Branch `worktree-agent-a4e0e86073e768fe2`, worktree `.claude/worktrees/agent-a4e0e86073e768fe2`: no commits yet; 13 uncommitted modified files (was mid tunic-generator rewrite). Unreviewed.
+- **Clothing fix** (cape over shoulders, tunic armholes, no-clipping skirt; see character-standard.md feedback). Branch `worktree-agent-a4e0e86073e768fe2`, worktree `.claude/worktrees/agent-a4e0e86073e768fe2`: 3 commits plus uncommitted work; tunic rework done, was starting the cape generator when stopped by the user (2026-12-18). Unreviewed, not merged.
 - ~~Tree fix~~ merged 2026-12-18 (inside-out bark winding, per-tree LOD cross-fade, spruce/birch rework). Remaining: spruce slightly see-through, oak/ash leaf cards large up close, far-LOD canopies sparse, bushes still darkish.
 - **Combat:** plan in combat.md; implementation not started.
