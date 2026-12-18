@@ -60,12 +60,14 @@ var _rock_info: Dictionary = {}
 var _rock_shapes: Dictionary = {}
 
 var _grove_noise: FastNoiseLite
+var _flower_pickup := FlowerPickup.new()
 var _flower_noise: FastNoiseLite
 var _flower_species_noise: FastNoiseLite
 var _rock_noise: FastNoiseLite
 
 
 func _ready() -> void:
+	add_child(_flower_pickup)
 	# Initialise WorldGen's lazily-built noises on the main thread before any
 	# worker thread samples them.
 	WorldGen.get_height(0.0, 0.0)
@@ -399,6 +401,10 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 	rng.seed = WorldGen.chunk_seed(coord, SALT_FLOWERS)
 	var species_names: Array = FloraGenerator.SPECIES.keys()
 	var result: Dictionary = {}
+	# One reachable patch in front of spawn without changing the scatter RNG.
+	if coord == Vector2i.ZERO:
+		var spot := Vector3(1.1, WorldGen.get_height(1.1, 1.7), 1.7)
+		result["campion"] = [Transform3D(_basis_with_up(WorldGen.get_normal(spot.x, spot.z), 0.0), spot)]
 	var cell_size := 2.0
 	var cells := int(WorldGen.CHUNK_SIZE / cell_size)
 	for cell_z in cells:
@@ -545,6 +551,8 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		instance.visibility_range_end_margin = LOD_FADE_MARGIN
 		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(instance)
+	if kind == "flower":
+		_flower_pickup.register_batch(instance, item["buffer"])
 
 
 ## Shader fade bands (see `vegetation_lod_fade.gdshaderinc`) for one LOD:

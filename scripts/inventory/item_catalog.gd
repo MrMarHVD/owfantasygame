@@ -8,16 +8,19 @@ const ITEMS := {
 	"apple": {"name": "Wild apple", "category": "Food", "description": "Eat to restore 100 health.", "max": 10, "pool": &"hp", "amount": 100},
 	"tonic": {"name": "Herbal tonic", "category": "Drink", "description": "Drink to restore 250 stamina.", "max": 5, "pool": &"stamina", "amount": 250},
 	"hide": {"name": "Tanned hide", "category": "Material", "description": "Supple leather for crafting.", "max": 20},
-	"wood": {"name": "Timber", "category": "Material", "description": "Seasoned wood for crafting.", "max": 20},
+	"wood": {"name": "Timber", "category": "Material", "description": "Split timber gathered from a fallen tree.", "max": 20},
 	"helm": {"name": "Iron helm", "category": "Head", "description": "An open-faced helm with a padded lining.", "slot": 24},
 	"cuirass": {"name": "Leather cuirass", "category": "Chest", "description": "Hardened leather plates bound with steel.", "slot": 25},
 	"greaves": {"name": "Iron greaves", "category": "Legs", "description": "Curved plates secured by leather straps.", "slot": 26},
 	"boots": {"name": "Trail boots", "category": "Feet", "description": "Stout leather boots with reinforced toes.", "slot": 27},
-	"flower": {"name": "Wildflower", "category": "Material", "description": "A delicate meadow blossom.", "max": 20},
+	"oatcake": {"name": "Honey oatcake", "category": "Food", "description": "Rolled oats baked with wild honey. Restores 100 stamina.", "max": 10, "pool": &"stamina", "amount": 100},
+	"bandage": {"name": "Linen bandage", "category": "Medicine", "description": "A roll of clean linen. Use to restore 250 health.", "max": 5, "pool": &"hp", "amount": 250},
+	"flower": {"name": "Wildflower", "category": "Material", "description": "A small bunch of meadow blooms. Press G beside a patch to gather more.", "max": 20},
 }
 
 const STARTER := {
 	"longsword": 1, "axe": 1, "apple": 4, "tonic": 2, "hide": 3,
 	"wood": 8, "helm": 1, "cuirass": 1, "greaves": 1, "boots": 1,
+	"oatcake": 2, "bandage": 2, "flower": 1,
 }
 const SHORTCUTS := ["longsword", "axe", "apple", "tonic"]
