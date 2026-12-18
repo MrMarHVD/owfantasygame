@@ -45,14 +45,15 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	} else {
 		VERTEX = apply_tree_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME, camera);
-		// Wind consumed COLOR.rgb. Reuse it for the card's colour factors,
-		// constant across every vertex except for the linear AO gradient.
+		// Wind consumed COLOR.rgb. Reuse the flutter weight as a stem-to-tip
+		// gradient. Outer, sunlit shoots are warmer than shaded old leaves.
 		float variation = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(41.31, 17.77))) * 24634.6345);
 		float hue = (variation - 0.5) * 2.0 * color_variation;
 		vec3 tree = mix(vec3(1.0), hue > 0.0 ? warm_tint : cool_tint, abs(hue));
 		float brightness = mix(0.82, 1.1, UV2.y) * mix(0.9, 1.06, COLOR.b);
-		vec3 autumn = mix(vec3(1.0), vec3(1.06, 1.0, 0.8), step(0.85, UV2.y) * 0.6);
-		COLOR.rgb = tint * tree * autumn * (brightness * mix(0.8, 1.0, COLOR.a));
+		float exposure = COLOR.a * (0.55 * COLOR.g + 0.45 * UV2.y);
+		vec3 shoot = mix(vec3(0.89, 0.96, 1.06), vec3(1.23, 1.1, 0.73), exposure);
+		COLOR.rgb = tint * tree * shoot * (brightness * mix(0.8, 1.0, COLOR.a));
 	}
 }
 
@@ -104,7 +105,8 @@ void light() {
 	// Transmission: strongest looking straight into the light through a leaf.
 	float view_into_light = clamp(dot(-VIEW, LIGHT), 0.0, 1.0);
 	float transmission = (view_into_light * view_into_light * view_into_light) * 0.8 + 0.2 * clamp(-n_dot_l, 0.0, 1.0);
-	float shadow = mix(shadowed_translucency, 1.0, ATTENUATION);
+	// Local lights must fall off to zero even through a translucent leaf.
+	float shadow = LIGHT_IS_DIRECTIONAL ? mix(shadowed_translucency, 1.0, ATTENUATION) : ATTENUATION;
 	vec3 scatter = transmission * translucency * shadow * mix(0.5, 1.0, v_ao) * translucency_tint;
 	DIFFUSE_LIGHT += (wrapped * ATTENUATION + scatter) * LIGHT_COLOR / PI;
 
