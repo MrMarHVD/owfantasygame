@@ -80,6 +80,8 @@ func _run() -> void:
 		_press(player, &"attack")
 		await _frames(60)
 	_check(horse.combatant.action == &"death", "Lethal strikes must stop the horse")
+	var wounds := horse.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n is Wound)
+	_check(wounds.size() == 4 and wounds.all(func(w): return w.mesh != null), "Four hits must leave four wounds on the body")
 	_check(is_instance_valid(stain), "Death should not remove blood")
 	player.global_position.x = 420.0
 	await _frames(24)
