@@ -43,34 +43,39 @@ void fragment() {
 	vec3 cell = floor(root);
 	vec3 local = root - cell;
 	float best = -1.0;
-	float best_id = 0.0;
-	for (int z = -1; z <= 1; z++) {
-		for (int y = -1; y <= 1; y++) {
-			for (int x = -1; x <= 1; x++) {
-				vec3 offset = vec3(float(x), float(y), float(z));
-				vec3 random = hash33(cell + offset);
-				vec3 random2 = hash33(cell + offset + 17.0);
-				if (random2.y > density * 1.15) {
-					continue;  // sparser toward the beard edge
-				}
-				float hair_length = 0.30 + 0.70 * random2.x;
-				if (height > hair_length) {
-					continue;
-				}
-				float radius = max(hair_radius * pow(1.0 - height / hair_length, 0.5) + 0.04, min_radius);
-				vec3 delta = offset + random - local;
-				float along_comb = dot(delta, comb_direction);
-				float distance = length(delta - comb_direction * along_comb * (1.0 - 1.0 / elongation));
-				float score = 1.0 - distance / radius;
-				if (score > best) {
-					best = score;
-					best_id = random2.z;
+	// Once a pixel spans the whole follicle, use the correlated patch
+	// colour and skip all 27 neighbour tests on every beard shell.
+	float far_amount = smoothstep(0.6, 1.6, footprint);
+	float best_id = 0.5;
+	if (footprint < 1.6) {
+		for (int z = -1; z <= 1; z++) {
+			for (int y = -1; y <= 1; y++) {
+				for (int x = -1; x <= 1; x++) {
+					vec3 offset = vec3(float(x), float(y), float(z));
+					vec3 random = hash33(cell + offset);
+					vec3 random2 = hash33(cell + offset + 17.0);
+					if (random2.y > density * 1.15) {
+						continue;  // sparser toward the beard edge
+					}
+					float hair_length = 0.30 + 0.70 * random2.x;
+					if (height > hair_length) {
+						continue;
+					}
+					float radius = max(hair_radius * sqrt(1.0 - height / hair_length) + 0.04, min_radius);
+					vec3 delta = offset + random - local;
+					float along_comb = dot(delta, comb_direction);
+					float distance = length(delta - comb_direction * along_comb * (1.0 - 1.0 / elongation));
+					float score = 1.0 - distance / radius;
+					if (score > best) {
+						best = score;
+						best_id = random2.z;
+					}
 				}
 			}
 		}
 	}
-	// Very far away (cells much smaller than a pixel) the lower shells turn solid.
-	float far_amount = smoothstep(0.6, 1.6, footprint);
+	best_id = mix(best_id, 0.32 + patch * 0.36, far_amount);
+	// When follicles are unresolved the lower shells turn solid.
 	float near_alpha = best > 0.0 ? 1.0 : 0.0;
 	float far_alpha = height < 0.55 * density ? 1.0 : 0.0;
 	float alpha = mix(near_alpha, far_alpha, far_amount);

@@ -41,16 +41,20 @@ void fragment() {
 	skin *= vec3(0.89, 0.92, 0.84) + pigment.x * vec3(0.33, 0.51, 0.57);
 	ALBEDO = skin;
 	float oiliness = 1.0 - COLOR.a;
-	ROUGHNESS = clamp(roughness + 0.35 * surface - 0.12 * oiliness + 0.18 * pigment.y, 0.29, 0.76);
-	SPECULAR = specular;
-	vec3 detail = texture(detail_normal, UV * detail_scale).rgb;
-	NORMAL_MAP = detail;
-	// Pores and creases (where the detail normal tilts away) are slightly darker.
-	ALBEDO *= 1.0 - 0.35 * detail_strength * (1.0 - detail.b);
+	// Use the two stored normal channels. GPU normal compression may drop
+	// blue entirely, so it cannot describe pore depth or skin darkness.
+	vec2 slope = texture(detail_normal, UV * detail_scale).rg * 2.0 - 1.0;
+	float crease = min(dot(slope, slope), 1.0);
+	float dry = clamp(0.5 + surface - 0.48 * oiliness + 0.27 * crease, 0.0, 1.0);
+	ROUGHNESS = clamp(roughness + 0.35 * (dry - 0.5) + 0.18 * pigment.y, 0.29, 0.76);
+	SPECULAR = specular * mix(1.10, 0.85, dry);
+	NORMAL_MAP = vec3(slope * 0.5 + 0.5, 1.0);
+	ALBEDO *= 1.0 - 0.21 * detail_strength * crease;
 	// Soften the relief on the oily T-zone. Fade microstructure at distance
 	// with filtered normals instead of undersampling the pore map.
-	NORMAL_MAP_DEPTH = detail_strength * clamp(0.65 + surface, 0.35, 0.85);
-	SSS_STRENGTH = sss_strength;
+	NORMAL_MAP_DEPTH = detail_strength * mix(0.37, 0.90, dry);
+	// Preserve the lip line and stubble in the diffusion pass.
+	SSS_STRENGTH = sss_strength * mix(0.48, 1.0, smoothstep(0.06, 0.42, luma));
 	// Thin parts (ears, nostrils) glow faintly red when back-lit.
 	BACKLIGHT = vec3(0.12, 0.035, 0.018) * (0.45 + 0.55 * oiliness);
 }

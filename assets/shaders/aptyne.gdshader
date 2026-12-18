@@ -23,6 +23,8 @@ float band(float x, float center, float radius) {
 	return 1.0 - smoothstep(0.0, radius, abs(x - center));
 }
 
+varying float eye_bounce;
+
 void vertex() {
 	// All surfaces, including the petals, eyes and cleft, follow the same
 	// continuous field in model space. Displacements are in metres.
@@ -42,6 +44,10 @@ void vertex() {
 	float brow = band(p.y, 1.955, 0.042) * band(u, 0.045, 0.06) * front;
 	VERTEX.yz += vec2(0.004, 0.005) * brow * contour.w;
 
+	// Blue spill follows the original socket as its orbit deforms. Use
+	// interpolated falloff so summoned casters need no extra eye lights.
+	vec3 socket = vec3(u, p.yz) - vec3(0.039, 1.914, 0.1645);
+	eye_bounce = max(0.0, 1.0 - dot(socket, socket) * 620.0);
 	float inhale = sin(TIME * breath.x + breath.y);
 	float chest = band(p.y, 1.448, 0.33) * (1.0 - smoothstep(0.14, 0.30, u));
 	VERTEX.z += p.z * 0.045 * chest * inhale;
@@ -50,6 +56,12 @@ void vertex() {
 
 void fragment() {
 	vec3 dye = base_color.rgb * texture(base_map, UV).rgb;
+	vec3 glow = vec3(0.0);
+	if (any(greaterThan(radiance, vec3(0.0)))) {
+		glow = radiance * texture(light_map, UV).rgb;
+	}
+	float finish = roughness;
+	NORMAL_MAP = texture(grain_map, UV).rgb;
 	if (has_color) {
 		dye *= COLOR.rgb;
 	}
@@ -57,6 +69,12 @@ void fragment() {
 		float value = dot(dye, vec3(0.2126, 0.7152, 0.0722));
 		vec3 ash = value * vec3(0.98, 1.01, 1.05);
 		dye = mix(dye, ash, pigment.x) * pigment.y;
+		// Grain, polish and albedo maps share the same creased hide.
+		finish *= texture(roughness_map, UV).g;
+		float furrow = smoothstep(0.40, 0.59, finish);
+		AO = 1.0 - 0.35 * furrow;
+		AO_LIGHT_AFFECT = 0.35;
+		glow += eye_bounce * eye_bounce * vec3(0.003, 0.012, 0.10) * (1.0 - furrow);
 	}
 	if (is_hair) {
 		// Keep bright silver strands readable on every coat.
@@ -66,9 +84,8 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	ALBEDO = dye;
-	NORMAL_MAP = texture(grain_map, UV).rgb;
-	ROUGHNESS = roughness * texture(roughness_map, UV).g;
+	ROUGHNESS = finish;
 	METALLIC = metallic;
 	SPECULAR = specular;
-	EMISSION = radiance * texture(light_map, UV).rgb;
+	EMISSION = glow;
 }

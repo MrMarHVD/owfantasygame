@@ -8,6 +8,9 @@ render_mode blend_add, depth_draw_never, cull_back, fog_disabled;
 uniform float roughness : hint_range(0.0, 1.0) = 0.04;
 uniform float strength : hint_range(0.0, 4.0) = 1.0;
 
+varying float film_visibility;
+varying float focus;
+
 void vertex() {
 	// The frontal cap rises 0.6 mm above the eye. Its normal bends away
 	// from the gaze axis (UV is the projection onto the iris plane).
@@ -17,9 +20,14 @@ void vertex() {
 }
 
 void fragment() {
+	// Use the angular footprint to broaden and dim a subpixel catchlight
+	// instead of letting it sparkle when the camera moves.
+	vec3 spread = fwidth(NORMAL);
+	focus = 1.0 / (1.0 + 24.0 * dot(spread, spread));
+	film_visibility = strength * (1.0 - 0.75 * smoothstep(0.60, 0.77, UV.y));
 	ALBEDO = vec3(0.0);
-	ROUGHNESS = roughness;
-	SPECULAR = 0.5 * strength;
+	ROUGHNESS = mix(0.20, roughness, focus);
+	SPECULAR = 0.5 * film_visibility;
 	METALLIC = 0.0;
 	ALPHA = 1.0;
 }
@@ -29,6 +37,6 @@ void fragment() {
 void light() {
 	vec3 half_vector = normalize(LIGHT + VIEW);
 	float alignment = clamp(dot(NORMAL, half_vector), 0.0, 1.0);
-	float glint = pow(alignment, 650.0) + 0.08 * pow(alignment, 90.0);
-	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * strength * glint * max(dot(NORMAL, LIGHT), 0.0);
+	float glint = focus * pow(alignment, 35.0 + 615.0 * focus) + 0.08 * pow(alignment, 90.0);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * film_visibility * glint * max(dot(NORMAL, LIGHT), 0.0);
 }
