@@ -1,10 +1,11 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/world.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/world/terrain_streamer.gd" id="2"]
 [ext_resource type="Material" path="res://assets/shaders/terrain_material.tres" id="3"]
 [ext_resource type="Script" path="res://scripts/world/grass_field.gd" id="4"]
 [ext_resource type="Material" path="res://assets/shaders/grass_material.tres" id="5"]
+[ext_resource type="Script" path="res://scripts/world/water_surface.gd" id="6"]
 
 [sub_resource type="Shader" id="sky_shader"]
 code = "// Stylised-physical late-morning sky with drifting procedural clouds.
@@ -123,6 +124,9 @@ material = ExtResource("3")
 [node name="Grass" type="Node3D" parent="."]
 script = ExtResource("4")
 material = ExtResource("5")
+
+[node name="Water" type="Node3D" parent="."]
+script = ExtResource("6")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-38, 140, 0)
