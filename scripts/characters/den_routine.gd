@@ -41,6 +41,7 @@ var _rng := RandomNumberGenerator.new()
 var _leader: Resident
 var _escorts: Array[Resident] = []
 var _assembled := false
+var _course := Vector3.BACK
 
 
 func setup(skeletons: Array[CharacterBody3D], aptynes: Array[CharacterBody3D],
@@ -262,6 +263,7 @@ func _dusk() -> void:
 
 
 func _recall() -> void:
+	_course = Vector3.BACK
 	_escorts.clear()
 	_assembled = false
 	_leader = null
@@ -277,15 +279,51 @@ func _recall() -> void:
 			_guard(member)
 
 
+## Pick the nearest flank once per leg. Pivoting the formation with the
+## caster's shoulders makes the guards trade places on every about-face.
+func _escort_course(here: Vector3, destination: Vector3) -> void:
+	var heading := (destination - here).slide(Vector3.UP)
+	if heading.length_squared() < 0.25:
+		return
+	_course = heading.normalized()
+	var across := Vector3.UP.cross(_course)
+	var span := _escorts[1].body.global_position - _escorts[0].body.global_position
+	if absf(span.dot(across)) > 0.2:
+		_escorts[1].flank = signf(span.dot(across))
+		_escorts[0].flank = -_escorts[1].flank
+
+
 func _follow(member: Resident, here: Vector3) -> Vector3:
 	if not _assembled:
 		return Vector3.ZERO
 	var lead := to_local(_leader.body.global_position)
-	var forward := _leader.body.global_basis.z.slide(Vector3.UP).normalized() if lead.z > 4.0 else Vector3.BACK
-	var side := Vector3.UP.cross(forward) * member.flank
-	var offset := (lead + side * 1.08 - forward * 1.28 - here).slide(Vector3.UP)
-	member.face = offset.normalized() if offset.length() > 0.34 else (forward + side * 0.7).normalized()
-	return (offset * 4.0).limit_length(3.15)
+	var side := Vector3.UP.cross(_course) * member.flank
+	var separation := (lead - here).slide(Vector3.UP)
+	var gap := separation.dot(_course)
+	# One sentry hangs back a little. On the return leg let the Aptyne
+	# pass between them instead of backpedalling into an exact slot.
+	var trail := 1.05 if member == _escorts[0] else 1.42
+	var pace := maxf(0.0, _leader.body.velocity.dot(_course))
+	var advance := clampf(pace + (gap - trail) * 1.65, 0.0, 3.15)
+	var width := -separation.dot(side)
+	var spread := clampf(width, 0.93, 1.28) - width
+	var correction := clampf(spread * 2.7, -1.7, 1.7)
+	if _leader.path.is_empty() and separation.length() < 2.35:
+		member.face = (_course + side * 0.65).normalized()
+		return Vector3.ZERO
+	if gap < 0.45:
+		advance = 0.0
+		if width > 0.75:
+			correction = 0.0
+	var desired := _course * advance + side * correction
+	if desired.length_squared() < 0.04:
+		member.face = _course
+		return Vector3.ZERO
+	member.face = desired.normalized()
+	# Turn on planted feet before taking a step in the new direction.
+	var model := member.body.get("model") as Node3D
+	var forward := model.global_basis.z if model else member.body.global_basis.z
+	return desired.limit_length(3.15) * smoothstep(0.28, 0.93, forward.dot(member.face))
 
 
 ## Patrol from the clearing along different spokes. Check for trunks and
@@ -293,6 +331,8 @@ func _follow(member: Resident, here: Vector3) -> Vector3:
 func _walk_outside(member: Resident, here: Vector3) -> void:
 	if (here - CLEARING).slide(Vector3.UP).length() > 2.0:
 		member.path.append(CLEARING)
+		if member == _leader:
+			_escort_course(here, CLEARING)
 		member.wait = 0.5
 		member.watch = Vector3.BACK
 		return
@@ -304,6 +344,8 @@ func _walk_outside(member: Resident, here: Vector3) -> void:
 			destination += offset
 			break
 	member.path.append(destination)
+	if member == _leader:
+		_escort_course(here, destination)
 	member.watch = (destination - CLEARING).normalized() if destination != CLEARING else Vector3.BACK
 	member.wait = _rng.randf_range(2.5, 6.5)
 	member.speed = 1.46
