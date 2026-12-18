@@ -8,11 +8,12 @@ var _rng := RandomNumberGenerator.new()
 var _side := 1.0
 var _wait := 0.0
 var _strafe := 0.0
-var _evade := 0.0
+var _evade := 1.4
 
 
 func _init(actor: CharacterBody3D, bag: PlayerInventory) -> void:
 	super(actor, bag)
+	_animator.active = false
 	_rng.seed = actor.fighter_seed
 	equip(FIRE, true)
 
@@ -27,7 +28,7 @@ func retarget() -> void:
 	# Lose the windup on a broken sightline, but finish an existing throw.
 	if casting() and _elapsed < _cast.cast_time:
 		_interrupt()
-	_wait = _rng.randf_range(0.22, 0.47)
+	_wait = _rng.randf_range(0.34, 0.70)
 	_side = -1.0 if _rng.randf() < 0.5 else 1.0
 
 
@@ -49,7 +50,7 @@ func decide(foe: CharacterBody3D, delta: float) -> Vector3:
 
 	if distance < 2.5 and _evade <= 0 and facing > 0.5:
 		if fighter.request_dodge(lateral - forward):
-			_evade = _rng.randf_range(2.2, 3.0)
+			_evade = _rng.randf_range(3.8, 5.0)
 			_side *= -1.0
 			return Vector3.ZERO
 	var definition := _sheet.database.get_spell(FIRE)
@@ -58,13 +59,14 @@ func decide(foe: CharacterBody3D, delta: float) -> Vector3:
 		var origin := _animator.spell_socket(true).global_position
 		if _aim_point(origin).is_finite():
 			press(true)
-			_wait = _rng.randf_range(1.32, 1.82)
+			# Leave room for a melee opponent to close between casts.
+			_wait = _rng.randf_range(2.38, 3.10)
 			_side *= -1.0
 			return Vector3.ZERO
 		_strafe = 0.50
 		_wait = 0.17
-	var radial := clampf((distance - 11.0) * 0.72, -2.55, 3.6)
-	return forward * radial + lateral * (2.8 if _strafe > 0 else 1.10)
+	var radial := clampf((distance - 11.0) * 0.72, -1.15, 3.6)
+	return forward * radial + lateral * (2.8 if _strafe > 0 else 0.8)
 
 
 ## Predict a short intercept from observed motion. A long-range dodge or

@@ -23,7 +23,7 @@ var _elapsed := 0.0
 
 
 func _init(player: CharacterBody3D, inventory: PlayerInventory = null) -> void:
-	_bag = inventory if inventory else player.get_node("Inventory").bag
+	_bag = inventory
 	_player = player
 	_animator = player.animator
 	_sheet = player.combatant.sheet
@@ -104,7 +104,8 @@ func _on_stat_changed(id: StringName, previous: float, current: float) -> void:
 
 
 func _begin() -> void:
-	if _bag.quantity(spell(_left)) == 0:
+	var bag: PlayerInventory = _bag if _bag else _player.get_node("Inventory").bag
+	if bag.quantity(spell(_left)) == 0:
 		return
 	var definition := _sheet.database.get_spell(spell(_left))
 	if not definition:
