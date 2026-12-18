@@ -1,6 +1,6 @@
 extends SceneTree
 ## Sample solved bones and the real strike clock at 120 Hz.
-## godot --headless --path . -s res://tests/sword_branches.gd
+## godot --headless --path . -s res://tests/sword_kinematics.gd
 
 const DT := 1.0 / 120
 var model: Node3D
