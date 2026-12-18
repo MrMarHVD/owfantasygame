@@ -12,63 +12,78 @@ const MOULDING := [
 ]
 
 
+## Keep the fanlight and casing on the facade when the leaf swings inwards.
 static func door(m: CityMesh, x: float, style: int) -> void:
 	var old := m.frame
 	m.frame = old.translated_local(Vector3(x, 0, 0))
-	const R := 0.65
-	const SPRING := 2.07
-	var warm := style == 0 or style == 3
-	var timber: StringName = &"oak" if warm else &"walnut"
-	var grain: StringName = &"wood" if warm else &"bark"
-	m.box(Vector3(0, .07, .30), Vector3(1.89, .16, .64), &"limestone")
-	m.box(Vector3(0, .22, .19), Vector3(1.81, .14, .42), &"trim")
-	m.collider(Vector3(0, .135, .17), Vector3(1.81, .27, .38))
-	# A semicircular timber leaf fits under a taller, pointed stone tympanum.
-	_arch(m, R, SPRING, .22, &"cream")
-	m.box(Vector3(0, 1.18, .037), Vector3(2 * R, 1.78, .022), &"shadow")
-	for side in [-1.0, 1.0]:
-		var s: float = side
-		var post := s * .756
-		m.box(Vector3(post, 1.18, .091), Vector3(.212, 1.78, .18), &"limestone")
-		m.box(Vector3(post, .48, .14), Vector3(.269, .38, .27), &"sand")
-		m.box(Vector3(post, .675, .16), Vector3(.254, .075, .29), &"trim")
-		m.cylinder(Vector3(post, .71, .184), Vector3(post, 1.90, .184), .089, .073, &"marble")
-		m.cylinder(Vector3(post, 1.9, .184), Vector3(post, 2.035, .184), .08, .145, &"trim", 8)
-		m.box(Vector3(post, 2.043, .15), Vector3(.33, .081, .34), &"cream")
-		# Continue grain across the spring line and taper the stave ends into the arch.
-		for i in 20:
-			var a := acos(1.0 - i * .05)
-			var b := acos(1.0 - (i + 1) * .05)
-			var p := Vector3(s * R * cos(a), SPRING + R * sin(a), .054)
-			var q := Vector3(s * R * cos(b), SPRING + R * sin(b), .054)
-			_face(m, Vector3(p.x, .29, p.z), p, q, Vector3(q.x, .29, q.z), s,
-					grain if (i >= 4 and i < 8) or (i >= 16 and s < 0) else timber)
-		for i in range(1, 5):
-			var u := i * R / 5
-			_strip(m, Vector2(s * u, .29), Vector2(s * u, SPRING + sqrt(R * R - u * u)),
-					.009, .058, &"shadow")
-		for y in [.57, 1.81, 2.24]:
-			var h: float = y
-			_strip(m, Vector2(s * .09, h), Vector2(s * .628, h), .047, .066, &"iron")
-			_diamond(m, s * .115, h, .071, .07, &"iron")
-			for pin in [.13, .29, .49, .589]:
-				_diamond(m, s * float(pin), h, .019, .074, &"gold")
-		for i in 3:
-			var v := Vector2(0, 2.744 + i * .042)
-			var tip := v + Vector2(s * (.177 - i * .048), .075)
-			_strip(m, v, tip, .016, .056, &"gold")
-			_diamond(m, tip.x, tip.y, .029, .061, &"gold")
-	_strip(m, Vector2(0, .29), Vector2(0, 2.72), .016, .059, &"shadow")
-	_strip(m, Vector2(0, 2.72), Vector2(0, 2.9), .016, .059, &"gold")
-	_diamond(m, 0, 1.422, .091, .077, &"iron")
-	m.cylinder(Vector3(0, 1.418, .05), Vector3(0, 1.418, .165), .043, .034, &"gold", 8)
-	var center := Vector3(0, 1.31, .134)
-	for i in 12:
-		var a := Vector2.from_angle(i * TAU / 12) * .106
-		var b := Vector2.from_angle((i + 1) * TAU / 12) * .106
-		m.cylinder(center + Vector3(a.x, a.y, 0), center + Vector3(b.x, b.y, 0),
-				.018, .018, &"iron", 5)
+	const R := .65
+	const SPRING := 2.24
+	const SHIFT := .06
+	var timber := &"oak" if style == 0 or style == 3 else &"walnut"
+	# A gently sloping collision surface joins the street to the raised floor.
+	m.box(Vector3(0, .02, .18), Vector3(1.87, .10, .88), &"limestone")
+	var slope := Basis(Vector3.RIGHT, atan2(.044, .88))
+	m.collider(Vector3(0, .02, .18) - slope.y * .05, Vector3(1.84, .10, .882), slope)
+	_arch(m, R, SPRING, SHIFT, &"glass")
+	m.box(Vector3(0, 2.278, .058), Vector3(1.31, .076, .112), timber)
+	for side: float in [-1.0, 1.0]:
+		var post := side * .756
+		m.box(Vector3(post, 1.155, .091), Vector3(.212, 2.17, .18), &"limestone")
+		m.box(Vector3(post, .265, .14), Vector3(.267, .39, .27), &"sand")
+		m.box(Vector3(post, .495, .16), Vector3(.254, .075, .29), &"trim")
+		m.cylinder(Vector3(post, .53, .184), Vector3(post, 2.03, .184), .089, .073, &"marble")
+		m.cylinder(Vector3(post, 2.03, .184), Vector3(post, 2.165, .184), .08, .145, &"trim", 8)
+		m.box(Vector3(post, 2.202, .15), Vector3(.33, .076, .34), &"cream")
+		for i in range(1, 4):
+			var end := _arc_point(R, SHIFT, .062, i / 4.0, side, SPRING)
+			_strip(m, Vector2(0, SPRING), Vector2(end.x, end.y), .025, end.z, timber)
+			_diamond(m, end.x * .78, lerpf(SPRING, end.y, .78), .035, .07, &"gold")
+	m.box(Vector3(0, 2.625, .068), Vector3(.038, .643, .034), timber)
+	_diamond(m, 0, 2.751, .089, .09, &"gold")
+	_diamond(m, 0, 2.751, .054, .094, &"navy")
 	m.frame = old
+
+
+## Build a separate leaf in doorway space. The pivot is on its inside corner.
+static func leaf(m: CityMesh, style: int) -> void:
+	var old := m.frame
+	var warm := style == 0 or style == 3
+	var timber := &"oak" if warm else &"walnut"
+	var grain := &"wood" if warm else &"bark"
+	var hinge := -1.0 if style % 2 == 0 else 1.0
+	var center := Vector3(0, 1.157, -.214)
+	m.collider(center, Vector3(1.28, 2.15, .072))
+	m.box(center, Vector3(1.289, 2.15, .060), &"shadow")
+	for i in 10:
+		var offset := Vector3((i - 4.5) * .129, 0, 0)
+		m.box(center + offset, Vector3(.124, 2.15, .072), grain if i in [2, 5, 6] else timber)
+
+	# Long iron strap hinges, hammered brass studs and matching ring handles.
+	for y: float in [.394, 1.90]:
+		m.box(Vector3(hinge * .237, y, -.17), Vector3(.818, .061, .02), &"iron")
+		_diamond(m, -hinge * .172, y, .081, -.157, &"iron")
+		for x: float in [-.17, .032, .25, .46, .587]:
+			_diamond(m, hinge * x, y, .019, -.154, &"gold")
+		m.cylinder(Vector3(hinge * .643, y - .084, -.25),
+				Vector3(hinge * .643, y + .084, -.25), .023, .023, &"iron", 8)
+		m.box(Vector3(0, y, -.272), Vector3(1.25, .107, .044), grain)
+	_ring(m, -hinge * .451, -.178)
+	m.beam(Vector3(hinge * .538, .448, -.271), Vector3(-hinge * .538, 1.846, -.271),
+			.098, .042, timber)
+	m.frame = old.rotated_local(Vector3.UP, PI)
+	_ring(m, hinge * .451, .25)
+	m.frame = old
+
+
+static func _ring(m: CityMesh, x: float, z: float) -> void:
+	_diamond(m, x, 1.224, .105, z + .003, &"iron")
+	m.cylinder(Vector3(x, 1.22, z), Vector3(x, 1.22, z + .084), .046, .031, &"gold", 8)
+	var center := Vector3(x, 1.144, z + .067)
+	for i in 12:
+		var a := Vector2.from_angle(i * TAU / 12) * .081
+		var b := Vector2.from_angle((i + 1) * TAU / 12) * .081
+		m.cylinder(center + Vector3(a.x, a.y, 0), center + Vector3(b.x, b.y, 0),
+				.014, .014, &"iron", 5)
 
 
 ## Styles 0 and 2 are pointed, 1 and 3 use shutters, 4+ use the alley version.
