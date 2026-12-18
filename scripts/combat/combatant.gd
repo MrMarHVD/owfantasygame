@@ -20,6 +20,9 @@ const BUFFER := 0.15
 const BLOCK_COST := 200.0
 const EPSILON := 0.000001
 
+@export var has_blood := true
+@export var armored := false
+
 var sheet: CharacterSheet
 var action: StringName = &"ready"
 var elapsed := 0.0
@@ -183,11 +186,11 @@ func sample_blade(segment: PackedVector3Array) -> void:
 	if target and target.sheet:
 		_targets[contact.collider] = true
 		var offset: Vector3 = get_parent().global_position - contact.collider.global_position
-		target.receive_strike(self, _move, offset, contact.position)
+		target.receive_strike(self, _move, offset, contact.position, segment[1] - previous[1])
 
 
 ## Offset points from the defender to the attacker, independent of blade angle.
-func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: Vector3) -> void:
+func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: Vector3, sweep := Vector3.ZERO) -> void:
 	if action == &"death":
 		return
 	if action == &"dodge" and elapsed + EPSILON >= 0.08 and elapsed <= 0.25 + EPSILON:
@@ -210,5 +213,7 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 	sheet.stats.add_to_base_value(&"hp", -move.damage)
 	if action != &"death":
 		_change(reaction)
+	if has_blood and not armored and move.damage > 0.0 and is_inside_tree():
+		Wound.apply(get_parent().get_node("Model"), point, sweep, move.damage_type != &"slashing")
 	struck.emit(attacker, point, -direction, move.damage_type, move.damage)
 	impact.emit(action)
