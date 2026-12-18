@@ -21,10 +21,19 @@ extends Node3D
 
 const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZE * 0.5)
 
-const TREE_NEAR_END := 120.0
+## Trees and bushes switch LOD per plant with a dithered cross-fade in the
+## shaders (see `vegetation_lod_fade.gdshaderinc`), centred on *_LOD_DISTANCE
+## and *_LOD_BAND wide; the far LOD dissolves out over the last band before
+## *_FAR_END. Distances are from the camera to each plant.
+const TREE_LOD_DISTANCE := 100.0
+const TREE_LOD_BAND := 16.0
 const TREE_FAR_END := 700.0
-const BUSH_NEAR_END := 80.0
+const BUSH_LOD_DISTANCE := 60.0
+const BUSH_LOD_BAND := 10.0
 const BUSH_FAR_END := 260.0
+## Visibility ranges act on a whole chunk's MultiMesh (measured to its
+## centre), so they are widened by this much to cover every plant in it.
+const CHUNK_REACH := 50.0
 const FLOWER_END := 90.0
 const BOULDER_END := 400.0
 const STONE_END := 110.0
@@ -119,6 +128,9 @@ func _process(_delta: float) -> void:
 		return
 	if _plant_info.is_empty():
 		_snapshot_plant_info()
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		_library.set_lod_camera_position(camera.global_position)
 	_collect_finished_jobs()
 	_start_jobs()
 	_build_within_budget()
@@ -462,26 +474,18 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		_build_collision(root, item["shapes"])
 		return
 	var mesh: Mesh
-	var range_begin := 0.0
 	var range_end := 0.0
 	var cast_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var plant_fade := Vector4.ZERO
 	match kind:
 		"tree":
 			var tree: Dictionary = _library.trees[item["name"]]
 			mesh = tree[item["lod"]]
-			if item["lod"] == "near":
-				range_end = TREE_NEAR_END
-			else:
-				range_begin = TREE_NEAR_END - LOD_FADE_MARGIN
-				range_end = TREE_FAR_END
+			plant_fade = _plant_fade_range(item["lod"], TREE_LOD_DISTANCE, TREE_LOD_BAND, TREE_FAR_END)
 		"bush":
 			var bush: Dictionary = _library.bushes[item["name"]]
 			mesh = bush[item["lod"]]
-			if item["lod"] == "near":
-				range_end = BUSH_NEAR_END
-			else:
-				range_begin = BUSH_NEAR_END - LOD_FADE_MARGIN
-				range_end = BUSH_FAR_END
+			plant_fade = _plant_fade_range(item["lod"], BUSH_LOD_DISTANCE, BUSH_LOD_BAND, BUSH_FAR_END)
 		"flower":
 			mesh = _library.flowers[item["name"]]
 			range_end = FLOWER_END
@@ -499,12 +503,31 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	instance.multimesh = multimesh
 	instance.position = CHUNK_CENTER
 	instance.cast_shadow = cast_shadows
-	instance.visibility_range_begin = range_begin
-	instance.visibility_range_end = range_end
-	instance.visibility_range_begin_margin = LOD_FADE_MARGIN if range_begin > 0.0 else 0.0
-	instance.visibility_range_end_margin = LOD_FADE_MARGIN
-	instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if kind == "tree" or kind == "bush":
+		# Per-plant fading happens in the shader; the chunk-wide range only
+		# culls MultiMeshes that cannot contain a visible plant. No range
+		# begin for the far LOD: a chunk-wide begin hid far trees that were
+		# well outside it, and the shader already discards close far-LOD
+		# plants (its vertex cost is small).
+		instance.set_instance_shader_parameter("lod_fade_range", plant_fade)
+		instance.visibility_range_end = plant_fade.w + CHUNK_REACH
+	else:
+		# Flowers and rocks only fade out at the end of their range.
+		instance.visibility_range_end = range_end
+		instance.visibility_range_end_margin = LOD_FADE_MARGIN
+		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(instance)
+
+
+## Shader fade bands (see `vegetation_lod_fade.gdshaderinc`) for one LOD:
+## the near LOD fades out across the LOD band, the far LOD fades in across
+## the same band and out before `far_end`.
+func _plant_fade_range(lod: String, lod_distance: float, band: float, far_end: float) -> Vector4:
+	var band_start := lod_distance - band * 0.5
+	var band_end := lod_distance + band * 0.5
+	if lod == "near":
+		return Vector4(-2.0, -1.0, band_start, band_end)
+	return Vector4(band_start, band_end, far_end - band, far_end)
 
 
 func _build_collision(root: Node3D, shapes: Array) -> void:

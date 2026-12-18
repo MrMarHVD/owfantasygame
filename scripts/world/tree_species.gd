@@ -46,15 +46,19 @@ const BIRCH := {
 	"leaf": "birch", "bark": "birch",
 }
 
+## Norway spruce: a narrow cone of whorled tiers (16 whorls of five limbs). Low limbs leave the trunk
+## near horizontal, sag, then turn up at the tip; side shoots hang below
+## them like a comb, and foliage lies in flat sprays along each tier.
 const SPRUCE := {
-	"height": Vector2(13.0, 18.0), "trunk_radius": Vector2(0.28, 0.36), "trunk_taper": 1.0,
-	"trunk_lean": 0.015, "root_flare": 0.5, "root_lobes": 5, "bark_tile": 0.5,
-	"levels": 2, "children": [52, 6], "branch_start": 0.12, "child_start": [0.0, 0.0, 0.15],
-	"profile": "conical", "whorled": true, "flat_leaves": true,
-	"down_angle": [0.0, 78.0, 55.0], "length_ratio": [1.0, 0.25, 0.42],
-	"radius_ratio": [1.0, 0.3, 0.5], "up_attraction": [0.03, 0.03, 0.02],
-	"gravity": [0.0, 0.14, 0.12], "wobble": [0.01, 0.05, 0.1],
-	"leaf_levels_from": 1, "leaf_density": 3.0, "leaf_size": 1.4,
+	"height": Vector2(14.0, 19.0), "trunk_radius": Vector2(0.26, 0.34), "trunk_taper": 1.0,
+	"trunk_lean": 0.01, "root_flare": 0.5, "root_lobes": 5, "bark_tile": 0.5,
+	"levels": 2, "children": [80, 7], "branch_start": 0.08, "child_start": [0.0, 0.0, 0.1],
+	"profile": "conical", "whorled": true, "whorl_size": 5, "flat_leaves": true,
+	"down_angle": [0.0, 100.0, 62.0], "down_angle_top": 58.0, "angle_jitter": 0.5,
+	"length_ratio": [1.0, 0.25, 0.36], "min_limb_length": 0.45,
+	"radius_ratio": [1.0, 0.24, 0.45], "up_attraction": [0.03, 0.0, 0.0],
+	"gravity": [0.0, 0.22, 0.35], "tip_lift": [0.0, 0.5, 0.0], "wobble": [0.008, 0.04, 0.08],
+	"leaf_levels_from": 1, "leaf_density": 7.0, "leaf_size": 0.9, "leader_foliage": 0.1,
 	"leaf": "conifer", "bark": "spruce",
 }
 
@@ -91,6 +95,7 @@ const TREE_VARIANTS := [
 	{"name": "birch_a", "species": BIRCH, "seed": 505},
 	{"name": "birch_b", "species": BIRCH, "seed": 606},
 	{"name": "spruce_a", "species": SPRUCE, "seed": 707},
+	{"name": "spruce_b", "species": SPRUCE, "seed": 808},
 ]
 
 const BUSH_VARIANTS := [

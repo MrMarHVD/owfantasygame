@@ -29,7 +29,7 @@ const LEAF_TINTS := {
 	"birch": Color(0.78, 0.82, 0.58),
 	"shrub": Color(0.76, 0.78, 0.62),
 	"hazel": Color(0.74, 0.78, 0.6),
-	"conifer": Color(0.85, 0.9, 0.78),
+	"conifer": Color(0.9, 0.95, 0.92),
 }
 const ROCK_MODELS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round", "rock_stone_a", "rock_stone_b"]
 
@@ -77,6 +77,15 @@ func is_ready() -> bool:
 	_generated.clear()
 	_ready = true
 	return true
+
+
+## Tells the tree/bush shaders where the player camera is, for the per-plant
+## LOD cross-fade. Call every frame.
+func set_lod_camera_position(camera_position: Vector3) -> void:
+	for material: ShaderMaterial in bark_materials.values():
+		material.set_shader_parameter("lod_camera_position", camera_position)
+	for material: ShaderMaterial in leaf_materials.values():
+		material.set_shader_parameter("lod_camera_position", camera_position)
 
 
 ## Blocks until a running generation task has finished (used on exit).
@@ -135,6 +144,7 @@ func _create_materials() -> void:
 		material.set_shader_parameter("tint", BARK_TINTS[bark_name])
 		if bark_name == "birch":
 			material.set_shader_parameter("moss_amount", 0.15)
+			material.set_shader_parameter("birch_markings", 1.0)
 		bark_materials[bark_name] = material
 
 	var foliage_shader: Shader = load("res://assets/shaders/foliage.gdshader")

@@ -19,6 +19,8 @@ extends RefCounted
 enum Lod { NEAR, FAR }
 
 const GOLDEN_ANGLE := 2.39996
+## Far-LOD bark skips branches thinner than this at their base (metres).
+const FAR_MIN_BRANCH_RADIUS := 0.02
 
 
 class Branch:
@@ -39,6 +41,8 @@ class SurfaceArrays:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	## Optional per-vertex CUSTOM0 (RG float); bark uses it, leaves do not.
+	var custom0 := PackedFloat32Array()
 
 	func add_vertex(position: Vector3, normal: Vector3, tangent: Vector3, uv: Vector2, uv2: Vector2, color: Color) -> int:
 		vertices.append(position)
@@ -59,6 +63,8 @@ class SurfaceArrays:
 		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
+		if not custom0.is_empty():
+			arrays[Mesh.ARRAY_CUSTOM0] = custom0
 		return arrays
 
 
@@ -102,6 +108,9 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 
 	var bark := SurfaceArrays.new()
 	for branch in _branches:
+		# Far away, twigs under ~2 cm thick are sub-pixel; their leaves stay.
+		if _lod == Lod.FAR and branch.depth > 0 and branch.radii[0] < FAR_MIN_BRANCH_RADIUS:
+			continue
 		_emit_tube(bark, branch, trunk_radius)
 	var leaves := SurfaceArrays.new()
 	for attachment in leaf_attachments:
@@ -119,7 +128,11 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 ## Builds an ArrayMesh (surface 0 bark, surface 1 leaves) from `generate()` output.
 static func build_mesh(data: Dictionary, bark_material: Material, leaf_material: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["bark"])
+	var bark_arrays: Array = data["bark"]
+	var bark_flags := 0
+	if bark_arrays[Mesh.ARRAY_CUSTOM0] != null:
+		bark_flags = Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bark_arrays, [], {}, bark_flags)
 	mesh.surface_set_material(0, bark_material)
 	var leaf_arrays: Array = data["leaves"]
 	if (leaf_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0:
@@ -141,7 +154,14 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 	branch.depth = depth
 	branch.length = length
 	branch.phase = phase
-	var segment_length := clampf(length / 10.0, 0.18, 0.9) if depth > 0 else clampf(length / 18.0, 0.25, 0.8)
+	# Trunk and limbs curve visibly; thinner twigs need fewer rings.
+	var segment_length: float
+	if depth == 0:
+		segment_length = clampf(length / 18.0, 0.25, 0.8)
+	elif depth == 1:
+		segment_length = clampf(length / 10.0, 0.18, 0.9)
+	else:
+		segment_length = clampf(length / 5.0, 0.25, 0.9)
 	var segment_count := clampi(int(ceil(length / segment_length)), 3, 24)
 	if _lod == Lod.FAR:
 		segment_count = maxi(2, segment_count / 2)
@@ -149,6 +169,8 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 	var wobble := _level_value("wobble", depth)
 	var up_attraction := _level_value("up_attraction", depth)
 	var gravity := _level_value("gravity", depth) * clampf(length / (_height * 0.4), 0.2, 1.5)
+	# Optional upturn of the outer part (spruce limbs dip, then rise at the tip).
+	var tip_lift := _level_value("tip_lift", depth) if _params.has("tip_lift") else 0.0
 	var taper: float = _params.get("trunk_taper", 1.0) if depth == 0 else 1.0
 	var position := start
 	var current_direction := direction
@@ -162,7 +184,8 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 		branch.sway.append(clampf(sway_start + (t * length) / (_height * 0.55), 0.0, 1.0) if depth > 0 else 0.0)
 		var kink := _random_unit_vector() * wobble
 		var curve := bend_axis.cross(current_direction) * wobble * 0.6
-		current_direction = (current_direction + kink + curve + Vector3.UP * up_attraction * step - Vector3.UP * gravity * t * step).normalized()
+		var lift := Vector3.UP * tip_lift * smoothstep(0.5, 1.0, t) * step
+		current_direction = (current_direction + kink + curve + Vector3.UP * up_attraction * step - Vector3.UP * gravity * t * step + lift).normalized()
 		position += current_direction * step
 	return branch
 
@@ -186,7 +209,7 @@ func _spawn_children(parent: Branch) -> void:
 	var start_t: float = _params["branch_start"] if depth == 1 else _level_value("child_start", depth)
 	var whorled: bool = _params.get("whorled", false) and depth == 1
 	var azimuth := _rng.randf() * TAU
-	var whorl_size := 4
+	var whorl_size: int = _params.get("whorl_size", 4)
 	for child_index in count:
 		var t: float
 		if whorled:
@@ -203,9 +226,16 @@ func _spawn_children(parent: Branch) -> void:
 		var tangent: Vector3 = sample["tangent"]
 		var parent_radius: float = sample["radius"]
 		var side := _perpendicular(tangent).rotated(tangent, azimuth)
-		var angle := deg_to_rad(_level_value("down_angle", depth) + _rng.randf_range(-12.0, 12.0))
+		var down_angle := _level_value("down_angle", depth)
+		if depth == 1 and _params.has("down_angle_top"):
+			# Limbs angle differently near the top (e.g. conifers: drooping
+			# low limbs, rising ones toward the leader).
+			down_angle = lerpf(down_angle, _params["down_angle_top"], smoothstep(start_t, 1.0, t))
+		var angle := deg_to_rad(down_angle + _rng.randf_range(-12.0, 12.0) * _params.get("angle_jitter", 1.0))
 		var direction := (tangent * cos(angle) + side * sin(angle)).normalized()
 		var length := _child_length(parent, depth, t)
+		if depth == 1:
+			length = maxf(length, _params.get("min_limb_length", 0.0))
 		if length < 0.25:
 			continue
 		var base_radius := minf(parent_radius * _level_value("radius_ratio", depth), parent_radius * 0.85)
@@ -271,13 +301,35 @@ func _collect_leaf_attachments() -> Array[Dictionary]:
 			if leaf_index == count - 1:
 				t = 1.0
 			var sample := _sample_branch(branch, minf(t, 0.999))
+			# Cards should not overshoot short branches by much.
+			var card_size := minf(size * _rng.randf_range(0.8, 1.2), maxf(branch.length * 0.9, size * 0.45))
 			attachments.append({
 				"position": sample["position"],
 				"tangent": sample["tangent"],
 				"sway": branch.sway[branch.sway.size() - 1] * t + branch.sway[0] * (1.0 - t),
 				"phase": branch.phase,
-				"size": size * _rng.randf_range(0.8, 1.2),
+				"size": card_size,
 			})
+	# Conifers: foliage along the top of the leader so it does not end bare.
+	var leader_fraction: float = _params.get("leader_foliage", 0.0)
+	if leader_fraction > 0.0:
+		for branch in _branches:
+			if branch.depth != 0:
+				continue
+			var leader_length := branch.length * leader_fraction
+			var count := maxi(2, int(round(leader_length * density * 1.5)))
+			for leaf_index in count:
+				var t := lerpf(1.0 - leader_fraction, 0.995, (leaf_index + _rng.randf()) / count)
+				var sample := _sample_branch(branch, t)
+				var top_closeness := inverse_lerp(1.0 - leader_fraction, 1.0, t)
+				attachments.append({
+					"position": sample["position"],
+					"tangent": sample["tangent"],
+					"sway": 0.3,
+					"phase": branch.phase,
+					"size": size * lerpf(0.8, 0.4, top_closeness),
+					"upright": true,
+				})
 	return attachments
 
 
@@ -318,7 +370,7 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var up: Vector3
 	var side: Vector3
 	var card_normal: Vector3
-	if _params.get("flat_leaves", false):
+	if _params.get("flat_leaves", false) and not attachment.get("upright", false):
 		# Conifer sprays lie roughly flat along their branch, giving tiers.
 		up = (tangent + _random_unit_vector() * 0.2 + Vector3.DOWN * 0.1).normalized()
 		side = up.cross(Vector3.UP).normalized().rotated(up, _rng.randf_range(-0.35, 0.35))
@@ -364,7 +416,14 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 		var color := Color(vertex_sway, 1.0 if is_top else 0.25, fposmod(phase + brightness * 0.05, 1.0), ao)
 		# Per-card brightness is read from COLOR.b in the shader; keep phase coherent per limb.
 		color.b = fposmod(phase, 1.0) * 0.9 + brightness * 0.1
-		surface.add_vertex(corner, bent, tangent_side, uv, Vector2(_bend_weight(corner), card_random), color)
+		# The tangent must stay perpendicular to the bent normal, or the normal
+		# map's TBN basis collapses and the card lights up white.
+		var vertex_tangent := tangent_side - bent * bent.dot(tangent_side)
+		if vertex_tangent.length_squared() < 0.01:
+			var card_up := -up if flip_u else up
+			vertex_tangent = card_up.cross(bent)
+		vertex_tangent = vertex_tangent.normalized()
+		surface.add_vertex(corner, bent, vertex_tangent, uv, Vector2(_bend_weight(corner), card_random), color)
 	# Two folded halves; clockwise winding = front face in Godot.
 	for half in 2:
 		var bottom_left := first + half
@@ -376,16 +435,20 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 
 # --- Bark tubes ---------------------------------------------------------------
 
+## Sides per ring, from the branch's base radius (thin twigs are a few
+## pixels wide even up close).
 func _ring_segments(depth: int, radius: float) -> int:
 	var segments: int
 	if depth == 0:
 		segments = 14 if radius > 0.15 else 10
-	elif depth == 1:
+	elif radius > 0.05:
 		segments = 8
-	elif depth == 2:
+	elif radius > 0.025:
 		segments = 6
-	else:
+	elif radius > 0.012:
 		segments = 4
+	else:
+		segments = 3
 	if _lod == Lod.FAR:
 		segments = maxi(3, segments / 2)
 	return segments
@@ -426,7 +489,8 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			normal = (normal - tangent * normal.dot(tangent)).normalized()
 		var binormal := tangent.cross(normal)
 		var center := branch.points[index]
-		var radius := branch.radii[index]
+		# The last ring closes to a point so branch ends are not open tubes.
+		var radius := branch.radii[index] if index < point_count - 1 else 0.0
 		var height_above_ground := center.y
 		for segment in segments + 1:
 			var angle := TAU * segment / segments
@@ -441,13 +505,20 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			if root_flare > 0.0 and height_above_ground < 1.2:
 				# Flared base faces partly upward.
 				surface_normal = (radial + Vector3.UP * root_flare * 0.5 * exp(-maxf(height_above_ground, 0.0) / 0.55)).normalized()
-			var ao := 1.0
-			if branch.depth > 0 or center.y > _crown_center.y - _crown_radii.y:
-				ao = clampf(lerpf(0.4, 1.0, smoothstep(0.2, 1.1, _crown_distance(position))), 0.0, 1.0)
+			# Canopy AO fades in smoothly toward the crown base on the trunk
+			# (a hard cut-off left a dark band on the stem).
+			var canopy_ao := clampf(lerpf(0.4, 1.0, smoothstep(0.2, 1.1, _crown_distance(position))), 0.0, 1.0)
+			var crown_base := _crown_center.y - _crown_radii.y
+			var canopy_weight := 1.0 if branch.depth > 0 else smoothstep(crown_base - 2.0, crown_base + 2.0, center.y)
+			var ao := lerpf(1.0, canopy_ao, canopy_weight)
 			var color := Color(branch.sway[index], 0.0, branch.phase, ao)
 			var uv := Vector2(u_repeats * segment / segments, distance_along * v_scale)
 			var ring_tangent := (-normal * sin(angle) + binormal * cos(angle)).normalized()
 			surface.add_vertex(position, surface_normal, ring_tangent, uv, Vector2(_bend_weight(center), 0.0), color)
+			# CUSTOM0: texture repeats around the stem and metres per UV unit,
+			# so the bark shader can place markings at true scale and wrap
+			# them seamlessly around the stem.
+			surface.custom0.append_array([u_repeats, circumference / u_repeats])
 	var ring_size := segments + 1
 	for index in point_count - 1:
 		for segment in segments:
@@ -455,7 +526,10 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			var b := a + 1
 			var c := a + ring_size
 			var d := c + 1
-			surface.indices.append_array([a, b, d, a, d, c])
+			# Clockwise seen from outside = front face in Godot (the ring angle
+			# runs from `normal` toward `binormal`, i.e. clockwise around the
+			# tangent), so the outer wall is drawn and the inner one culled.
+			surface.indices.append_array([a, d, b, a, c, d])
 
 
 # --- Math helpers -------------------------------------------------------------
