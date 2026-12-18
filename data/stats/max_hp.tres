@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_wpidy")
-default_value = 100.0
+default_value = 1000.0
 category = &"resource"
 id = &"max_hp"
 display_name = "Max Health"
