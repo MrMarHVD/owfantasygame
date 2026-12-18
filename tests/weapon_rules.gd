@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_check_shield()
 	_check_axe()
 	_check_arrows()
+	_check_blood()
 	for body in _bodies:
 		body.free()
 	if not _failed:
@@ -156,3 +157,18 @@ func _check_arrows() -> void:
 	target.faction = &"skeleton"
 	_check(target.receive_arrow(bow, Vector3.ZERO, Vector3.FORWARD, 1100), "Lethal hit")
 	_check(target.action == &"death", "Death")
+
+func _check_blood() -> void:
+	var attacker := _fighter(&"battleaxe")
+	var victim := _fighter(&"longsword")
+	var hits := []
+	attacker.blade_blood.connect(func(): hits.append(true))
+	var edge := Combatant.weapon_move(&"battleaxe", &"cut_left")
+	victim.receive_arrow(attacker, Vector3.ZERO, Vector3.FORWARD, 20.0)
+	victim.receive_strike(attacker, edge.haft_blow(), Vector3.BACK, Vector3.ZERO)
+	victim.has_blood = false
+	victim.receive_strike(attacker, edge, Vector3.BACK, Vector3.ZERO)
+	_check(hits.is_empty(), "Blade stained by arrow, haft or skeleton")
+	victim.has_blood = true
+	victim.receive_strike(attacker, edge, Vector3.BACK, Vector3.ZERO)
+	_check(hits.size() == 1, "Missing edge stain")

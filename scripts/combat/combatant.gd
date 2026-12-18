@@ -9,6 +9,7 @@ signal ward_struck(point: Vector3, perfect: bool)
 signal axe_stopped(time: float)
 signal swing(clip: StringName)
 signal landed(clip: StringName)
+signal blade_blood()
 signal impact(kind: StringName)
 signal struck(attacker: Combatant, point: Vector3, direction: Vector3, damage_type: StringName, damage: float)
 
@@ -524,6 +525,8 @@ func _take_hit(attacker: Combatant, point: Vector3, direction: Vector3, sweep: V
 		Wound.apply(get_parent().get_node("Model"), point, sweep, damage_type != &"slashing")
 	if move and damage > 0.0:
 		attacker.landed.emit(move.clip)
+		if has_blood and damage_type != &"blunt":
+			attacker.blade_blood.emit()
 	struck.emit(attacker, point, direction, damage_type, damage)
 	if action != &"death":
 		impact.emit(&"hit" if ward else reaction)
