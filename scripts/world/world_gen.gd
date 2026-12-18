@@ -37,15 +37,14 @@ static var _forest_noise: FastNoiseLite
 static var _clearing_noise: FastNoiseLite
 
 
-
 ## Low frequencies define continents. Two shorter displacements cut bays
 ## into the shelf. The sign governs the shoreline at every terrain LOD.
 static func _coast(x: float, z: float) -> float:
 	var coast := _ocean_noise.get_noise_2d(x + 4200.0, z + 4000.0)
 	# A new seed must never begin under water. Fade this lower bound out
 	# before the first kilometre, leaving the default seed unaffected.
-	if x * x + z * z < 1000000.0:
-		coast = maxf(coast, 0.27 - maxf(0.0, sqrt(x * x + z * z) - 420.0) * 0.0012)
+	if coast < 0.27 and x * x + z * z < 900.0 * 900.0:
+		coast = lerpf(0.27, coast, smoothstep(420.0, 900.0, sqrt(x * x + z * z)))
 	return coast
 
 
@@ -70,6 +69,8 @@ static func _lake(cell: Vector2i, point: Vector2, enumerate: bool) -> Vector4:
 	# level even when sampling across a streamed cell boundary.
 	var ground := _land_height(center.x, center.y)
 	var level := ground - 2.0 - maxf(0.0, ground * 0.18)
+	if level <= SEA_LEVEL + 12.0:
+		return Vector4.ZERO
 	return Vector4(center.x, center.y, radius, level)
 
 
@@ -81,17 +82,12 @@ static func _lake_at(x: float, z: float) -> Vector4:
 static func get_height(x: float, z: float) -> float:
 	if not _noises_ready:
 		_ensure_noises()
-	return _height(x, z, _lake_at(x, z))
+	return _land_height(x, z, _lake_at(x, z))
 
 
-static func _height(x: float, z: float, lake: Vector4) -> float:
-	var height := _land_height(x, z)
-	if lake.z <= 0.0:
-		return height
+static func _carve_lake(x: float, z: float, height: float, lake: Vector4) -> float:
 	var local := Vector2(x - lake.x, z - lake.y)
 	var outer := lake.z + LAKE_FEATHER
-	if local.length_squared() >= outer * outer:
-		return height
 	# Each basin has an independent long axis. Small coves and peninsulas
 	# break up the waterline without cutting across its enclosing disk.
 	var axis := Vector2.from_angle(lake.x + lake.y)
@@ -125,7 +121,7 @@ class HeightSampler:
 			if not WorldGen._noises_ready:
 				WorldGen._ensure_noises()
 			_lake = WorldGen._lake(cell, Vector2.ZERO, true)
-		return WorldGen._height(x, z, _lake)
+		return WorldGen._land_height(x, z, _lake)
 
 	func get_normal(x: float, z: float, step := 0.5) -> Vector3:
 		return Vector3(get_height(x - step, z) - get_height(x + step, z), 2.0 * step,
@@ -135,23 +131,32 @@ class HeightSampler:
 ## For users already holding the actual ground height, skip evaluating
 ## the terrain noise again. Dry land has no finite surface.
 static func get_water_level_at_height(x: float, z: float, height: float) -> float:
-	if height < SEA_LEVEL:
-		return SEA_LEVEL
 	if not _noises_ready:
 		_ensure_noises()
-	var lake := _lake_at(x, z)
+	return _surface(x, z, height, _lake_at(x, z))
+
+
+static func _surface(x: float, z: float, height: float, lake: Vector4) -> float:
+	if height < SEA_LEVEL:
+		return SEA_LEVEL
 	if height < lake.w and Vector2(x - lake.x, z - lake.y).length_squared() < lake.z * lake.z:
 		return lake.w
 	return -INF
 
 
 static func get_water_level(x: float, z: float) -> float:
-	return get_water_level_at_height(x, z, get_height(x, z))
+	if not _noises_ready:
+		_ensure_noises()
+	var lake := _lake_at(x, z)
+	return _surface(x, z, _land_height(x, z, lake), lake)
 
 
 static func get_water_depth(x: float, z: float) -> float:
-	var height := get_height(x, z)
-	return maxf(0.0, get_water_level_at_height(x, z, height) - height)
+	if not _noises_ready:
+		_ensure_noises()
+	var lake := _lake_at(x, z)
+	var height := _land_height(x, z, lake)
+	return maxf(0.0, _surface(x, z, height, lake) - height)
 
 
 static func lakes_in_rect(rect: Rect2) -> Array[Dictionary]:
@@ -177,7 +182,7 @@ static func _dry_clearing(center: Vector2) -> bool:
 	return true
 
 
-static func _land_height(x: float, z: float) -> float:
+static func _land_height(x: float, z: float, lake := Vector4.ZERO) -> float:
 	var warp_x := _warp_noise.get_noise_2d(x, z) * 40.0
 	var warp_z := _warp_noise.get_noise_2d(x + 517.0, z - 291.0) * 40.0
 	var wx := x + warp_x
@@ -186,9 +191,13 @@ static func _land_height(x: float, z: float) -> float:
 	# Broad rolling landforms: long, gentle swells across hundreds of metres.
 	var continent := _continent_noise.get_noise_2d(wx, wz)
 	var height := continent * 24.0
-	var coast := _coast(x + warp_x * 0.4, z + warp_z * 0.4) + continent * 0.065
-	if coast < 0.0:
-		return SEA_LEVEL - 28.0 * (1.0 - exp(coast * 5.0)) + height * smoothstep(0.0, 0.3, -coast) * 0.25
+	# The protected inland region always lies above the shelf after
+	# allowing for both warp axes. Skip the ocean noise entirely there.
+	var coast := 1.0
+	if x * x + z * z > 396.0 * 396.0:
+		coast = _coast(x + warp_x * 0.4, z + warp_z * 0.4) + continent * 0.065
+		if coast < 0.0:
+			return SEA_LEVEL - 28.0 * (1.0 - exp(coast * 5.0)) + height * smoothstep(0.0, 0.3, -coast) * 0.25
 
 	# Hills: amplitude is modulated by the continent value so some areas are
 	# near-flat meadows and others become proper hill country.
@@ -204,7 +213,11 @@ static func _land_height(x: float, z: float) -> float:
 	# Small surface undulation so nothing is perfectly smooth up close.
 	height += _detail_noise.get_noise_2d(x, z) * 0.35
 	if coast < 0.20:
-		return lerpf(SEA_LEVEL + coast * 140.0, height, smoothstep(0.0, 0.20, coast))
+		height = lerpf(SEA_LEVEL + coast * 140.0, height, smoothstep(0.0, 0.20, coast))
+	if lake.z > 0.0:
+		var outer := lake.z + LAKE_FEATHER
+		if Vector2(x - lake.x, z - lake.y).length_squared() < outer * outer:
+			return _carve_lake(x, z, height, lake)
 	return height
 
 
