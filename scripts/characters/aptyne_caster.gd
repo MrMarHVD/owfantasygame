@@ -86,13 +86,13 @@ func _physics_process(delta: float) -> void:
 		_cooldowns[id] = maxf(0.0, _cooldowns[id] - delta)
 	_wait -= delta
 	var visible_foe := _senses.update(delta)
-	_summon.advance(delta, visible_foe != null or _senses.searching)
+	_summon.advance(delta)
 	if visible_foe != target:
 		# Redirect a gathering spell when the front rank changes. The
 		# Siphon link and a lance committed to a line cannot retarget.
-		if not visible_foe or _siphon.active:
+		if _siphon.active:
 			_interrupt()
-		elif not is_instance_valid(target):
+		elif visible_foe and not is_instance_valid(target):
 			_side = -1.0 if _rng.randf() < 0.5 else 1.0
 			_wait = maxf(_wait, _rng.randf_range(0.17, 0.32))
 		target = visible_foe
@@ -103,6 +103,9 @@ func _physics_process(delta: float) -> void:
 	aim_pitch = 0.0
 	if combatant.action != &"ready" or not is_on_floor():
 		_interrupt()
+	elif not target and _summon_at_rest(delta):
+		# Hold position while raising a guard, then resume the route.
+		motion = Vector3.ZERO
 	elif target or _senses.searching:
 		var point := target.global_position if target else _senses.last_known
 		var offset := (point - global_position).slide(Vector3.UP)
@@ -114,13 +117,11 @@ func _physics_process(delta: float) -> void:
 			aim_pitch = clampf(atan2(sight.y, sight.slide(Vector3.UP).length()), -0.53, 0.53)
 		elif offset.length() > 0.65:
 			motion = offset.limit_length(2.2)
-	else:
-		_interrupt()
-		if routine:
-			motion = routine.motion(self, delta)
-			var facing := routine.facing(self)
-			bearing = atan2(facing.x, facing.z)
-			activity = routine.activity(self)
+	elif routine:
+		motion = routine.motion(self, delta)
+		var facing := routine.facing(self)
+		bearing = atan2(facing.x, facing.z)
+		activity = routine.activity(self)
 
 	# Turning carries a little momentum. Ease out of a bank instead of
 	# stopping instantly as the target crosses the centre of the view.
@@ -143,6 +144,32 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
+func _begin_summon(forward: Vector3) -> bool:
+	var spell := AptyneSummon.SPELL
+	if not _summon.take_roll() or combatant.sheet.get_stat(&"mana") < spell.costs[&"mana"]:
+		return false
+	if not _summon.begin(self, forward, _side):
+		return false
+	_cast = spell
+	_aim = _summon._point
+	SpellAudio.cast(self, &"hush")
+	return true
+
+
+func _summon_at_rest(delta: float) -> bool:
+	if (_cast and _cast != AptyneSummon.SPELL) or _siphon.active or combatant.sheet.tags.has_tag(&"state.silenced"):
+		_interrupt()
+		return false
+	if _cast != AptyneSummon.SPELL:
+		# A prison visit can also be channeling Siphon without a combat target.
+		if cast_spell == SIPHON or cast_charge > 0.0 or cast_release > 0.0 or _wait > 0.0:
+			return false
+		if not _begin_summon(global_basis.z):
+			return false
+	_channel(delta, global_basis.z)
+	return true
+
+
 func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 	var silenced := combatant.sheet.tags.has_tag(&"state.silenced")
 	if silenced:
@@ -157,20 +184,17 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 	if _cast:
 		_channel(delta, forward)
 	elif cast_release <= 0.0 and not silenced and _wait <= 0.0 and global_basis.z.dot(forward) > 0.94:
-		var raise := AptyneSummon.SPELL
-		if _summon.take_roll() and combatant.sheet.get_stat(&"mana") >= raise.costs[&"mana"] \
-				and _summon.begin(self, forward, _side):
-			_cast = raise
-		elif _can_drain(forward, distance) and _siphon.begin(self, target.combatant):
-			cast_charge = _siphon.charge()
-			return Vector3.ZERO
-		else:
+		if not _begin_summon(forward):
+			if _can_drain(forward, distance) and _siphon.begin(self, target.combatant):
+				cast_charge = _siphon.charge()
+				return Vector3.ZERO
 			_cast = _select_spell(distance)
+			if _cast:
+				SpellAudio.cast(self, _cast.id)
+			else:
+				_wait = 0.2
 		if _cast:
-			SpellAudio.cast(self, &"hush" if _cast == AptyneSummon.SPELL else _cast.id)
 			_channel(delta, forward)
-		else:
-			_wait = 0.2
 
 	var tangent := forward.cross(Vector3.UP)
 	if is_on_wall():
@@ -242,7 +266,8 @@ func _channel(delta: float, forward: Vector3) -> void:
 	# lateral dodge can evade it, even at long range.
 	# A flanker can draw the caster's attention during windup, but
 	# keep the original aim until the hands can face the new target.
-	if (_cast.id != LANCE or cast_charge < 0.72) and global_basis.z.dot(forward) > 0.75:
+	if _cast != AptyneSummon.SPELL and (_cast.id != LANCE or cast_charge < 0.72) \
+			and global_basis.z.dot(forward) > 0.75:
 		_aim = _predict(_cast)
 	cast_spell = _cast.id
 	cast_charge = minf(1.0, cast_charge + delta / _cast.cast_time)

@@ -6,7 +6,7 @@ extends RefCounted
 const SPELL: SpellDef = preload("res://data/combat/summon_skeleton.tres")
 const BODY := preload("res://scenes/characters/sparring_partner.tscn")
 const KITS := [&"longsword", &"shortsword", &"battleaxe", &"bow", &"mage"]
-const LIMIT := 3
+const LIMIT := 2
 const INTERVAL := 10.0
 const CHANCE := 0.30
 const LIFETIME := 42.0
@@ -29,13 +29,8 @@ func _init() -> void:
 	_query.collision_mask = 1 | 2 | 4 | 8 | 16
 
 
-## Rolls follow combat time, independent of which spell is currently casting.
-## Keep at most one opportunity until the next roll or the end of battle.
-func advance(delta: float, in_combat: bool) -> void:
-	if not in_combat:
-		_elapsed = 0.0
-		_pending = false
-		return
+## Keep one casting opportunity until the next roll, even across combat transitions.
+func advance(delta: float) -> void:
 	_elapsed += delta
 	while _elapsed + 0.000001 >= INTERVAL:
 		_elapsed -= INTERVAL
@@ -119,12 +114,16 @@ func release(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator) -
 	ally.position = host.to_local(_point + Vector3.UP * 0.08)
 	ally.add_to_group(&"oreum_summons")
 	host.add_child(ally)
+	# Keep den patrol routes and the observer clear, just like the garrison.
+	for resident in caster.get_collision_exceptions():
+		ally.add_collision_exception_with(resident)
+		resident.add_collision_exception_with(ally)
 	ArmorLoadout.outfit(ally)
 	_allies.append(ally)
 	caster.tree_exiting.connect(ally.queue_free)
 	# The physical capsule reserves the seal as the bones rise through it.
 	# Combat becomes active at the end of the rise, when the hands are clear.
-	var facing := foe.global_position - _point
+	var facing := foe.global_position - _point if foe else _point - caster.global_position
 	ally.model.global_rotation.y = atan2(facing.x, facing.z)
 	ally.set_physics_process(false)
 	var rest: float = ally.model.position.y

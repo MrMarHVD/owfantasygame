@@ -111,11 +111,12 @@ func _physics_process(delta: float) -> void:
 		_stop()
 		return
 	if phase == Phase.APPROACH:
-		if _watch.at_cell(visitor):
+		if _watch.at_cell(visitor) and visitor.cast_charge <= 0.0 and visitor.cast_release <= 0.0:
 			_elapsed = 0.0
 			phase = Phase.DRAIN
 			_fx = AptyneSiphonFX.new()
 			visitor.add_child(_fx)
+			visitor.cast_spell = &"siphon"
 		elif _elapsed > 45.0:
 			_stop()
 		return
