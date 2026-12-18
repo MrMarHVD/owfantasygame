@@ -57,6 +57,21 @@ static func _hearth(m: CityMesh, rng: RandomNumberGenerator) -> void:
 		center.x = ix * 0.218
 		m.box(center, Vector3(0.153, 0.153, 0.018), &"sand", tile)
 		m.box(center + rake.z * 0.012, Vector3(0.117, 0.117, 0.008), color, tile)
+	# A pair of rosemary bundles drying below the mantel, clear of the pot.
+	for side: float in [-1.0, 1.0]:
+		var nail := Vector3(side * 0.63, 1.162, 0.891)
+		m.cylinder(nail - Vector3.BACK * 0.068, nail, 0.014, 0.019, &"iron", 5)
+		m.cylinder(nail, nail - Vector3.UP * 0.086, 0.009, 0.022, &"sand", 5)
+		var joint := nail - Vector3.UP * 0.076
+		for i in 12:
+			var theta := i * 2.40
+			var axis := Vector3(cos(theta), 0, sin(theta))
+			var tip := joint + axis * (0.079 - i * 0.003) - Vector3.UP * (0.155 + i * 0.013)
+			var wing := axis.cross(Vector3.UP) * 0.032
+			var mid := joint.lerp(tip, 0.61) + axis * 0.032
+			var tint := &"leaf_dark" if i % 2 else &"leaf"
+			m.tri(joint, mid + wing, tip, tint)
+			m.tri(joint, tip, mid - wing, tint)
 	# The hook, bail and pot share the same offset from the fireplace centre.
 	var x := rng.randf_range(-0.17, 0.17)
 	var pot := Vector3(x, 0.546, 0.48)
