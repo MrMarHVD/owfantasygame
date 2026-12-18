@@ -17,6 +17,20 @@ class Limb:
 
 static var _meshes: Dictionary[Mesh, ArrayMesh] = {}
 var _arms: Array[Limb] = []
+var _elbow := Vector3.ZERO
+var _wrist := Vector3.ZERO
+var _bell := Vector3.ZERO
+var _turn := 0.0
+
+
+## Successive delays carry the same gust through the elbow, wrist and
+## hanging cuff. Express the air relative to the gliding body.
+func follow_air(wind: Vector3, motion: Vector3, turn: float, delta: float) -> void:
+	var relative := (wind - motion).limit_length(7.0)
+	_elbow = _elbow.lerp(relative, 1.0 - exp(-9.0 * delta))
+	_wrist = _wrist.lerp(_elbow, 1.0 - exp(-6.5 * delta))
+	_bell = _bell.lerp(_wrist, 1.0 - exp(-5.0 * delta))
+	_turn = turn
 
 
 func setup(model: Node3D) -> void:
@@ -121,22 +135,32 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	var drift := clampf(motion.z * 0.19, -1.0, 1.0)
 	var bank := clampf(motion.x * side * 0.2, -1.0, 1.0)
 	var glide := minf(1.0, motion.length() * 0.23)
-	var wave := sin(clock * 1.58 + 0.61 * side)
-	var ripple := sin(clock * 2.39 + 1.15 * side)
-	# Absolute rotations from a vertical arm. The elbow leads the wrist at
-	# the start of a glide, the sleeve tips lag behind both.
-	var lift := 0.025 + 0.058 * wave - drift * 0.47
-	var spread := 0.31 + 0.04 * ripple + 0.37 * glide - 0.18 * bank
-	var reach := 0.39 + 0.08 * ripple - 0.59 * drift
-	var inward := -0.07 + 0.07 * wave - 0.13 * glide
-	var roll := 0.12 - 0.05 * ripple
-	var bend := -0.09 + 0.08 * wave - 0.10 * drift
-	var grip := 0.09 * ripple + 0.06 * glide
+	var swell := clock * 2.04 + 0.37 * sin(clock * 0.83)
+	var wave := sin(swell - 0.84 + 0.74 * side)
+	var ripple := sin(swell - 1.42 + 0.74 * side)
+	var eddy := sin(clock * 3.17 + 1.27 * side)
+	var drag := _turn * side
+	# Let the elbow rise first, roll the palm outwards, then uncurl the
+	# fingers. The outside hand sweeps back during a turn.
+	var lift := 0.081 + 0.132 * wave - drift * 0.41 + 0.024 * _elbow.z + 0.037 * drag
+	var spread := 0.34 + 0.12 * ripple + 0.37 * glide - 0.17 * bank + 0.022 * _elbow.x * side
+	var reach := 0.52 + 0.23 * ripple - 0.51 * drift + 0.047 * _wrist.z + 0.069 * drag
+	var inward := -0.08 + 0.15 * wave - 0.145 * glide - 0.03 * _wrist.x * side
+	var roll := 0.21 - 0.23 * ripple + 0.09 * eddy - 0.04 * drag
+	var bend := -0.09 + 0.22 * sin(swell - 2.13 + 0.74 * side) - 0.16 * drift + 0.024 * _bell.z
+	var grip := 0.08 + 0.18 * sin(swell - 2.61 + 0.74 * side) + 0.055 * eddy
 
 	# The gathering arc folds the elbow first. Drive through the last part
 	# of the windup so the palm already points at the foe at projectile birth.
-	var active := maxf(smoothstep(0.0, 0.64, charge), smoothstep(0.0, 0.44, release))
-	var thrust := maxf(smoothstep(0.64, 1.0, charge), smoothstep(0.1, 0.72, release))
+	var active := smoothstep(0.0, 0.64, charge)
+	var thrust := smoothstep(0.64, 1.0, charge)
+	# Unwind outwards on release, rather than pulling both hands through
+	# the same gathering arc in reverse.
+	var unwind := 0.0
+	if release > 0.0:
+		thrust = smoothstep(0.0, 0.81 + side * 0.045, release)
+		active = thrust
+		unwind = sin(thrust * PI)
 	var gather := active - thrust
 	var elevation := clampf(pitch, -0.56, 0.58)
 	var target_lift := 1.34 + elevation
@@ -183,6 +207,9 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	bend = bend * (1.0 - active) + 0.16 * gather + target_bend * thrust
 	grip = grip * (1.0 - active) + 0.22 * gather + target_grip * thrust
 
+	spread += 0.27 * unwind
+	inward -= 0.23 * unwind
+	bend += 0.18 * unwind
 	lift = lerpf(lift - 0.38 * hit, -0.31, fall)
 	reach = lerpf(reach + 0.24 * hit, 0.23, fall)
 	spread = lerpf(spread + 0.23 * hit, 0.59, fall)
@@ -192,6 +219,11 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	roll = lerpf(roll, 0.0, fall)
 
 	var rig := arm.rig
+	# Keep the top of the sleeve pinned to the mantle as the socket slides
+	# beneath it with the alternating rise and fall of each shoulder.
+	var socket_shift := Vector3(0, 0.021 * wave, -0.018 * ripple) * (1.0 - active)
+	socket_shift.z += 0.026 * thrust - 0.016 * gather
+	rig.set_bone_pose_position(SHOULDER, rig.get_bone_rest(SHOULDER).origin + socket_shift * (1.0 - fall))
 	var upper := Basis(Vector3.RIGHT, -lift) * Basis(Vector3.BACK, spread * side) * arm.upper_rest
 	var aim := Basis(Vector3.UP, -inward * side) * Basis(Vector3.RIGHT, -reach)
 	var lower := aim * arm.lower_rest
@@ -204,8 +236,11 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	# Fabric slides up the forearm when the caster raises its hands.
 	var cuff := rig.get_bone_rest(CUFF).origin
 	rig.set_bone_pose_position(CUFF, cuff * (1.0 - 0.39 * active * (1.0 - fall)))
-	var sag := 0.31 * reach + 0.08 * ripple - 0.16 * drift
-	rig.set_bone_pose_rotation(CUFF, Quaternion(Vector3.RIGHT, sag))
+	var flap := 0.053 * sin(swell * 2.06 - 0.91 * side) * minf(1.0, _bell.length() * 0.29)
+	var drag_z := 0.068 * _bell.z * (1.0 - 0.65 * active)
+	var sag := 0.31 * reach + (0.12 * ripple - drag_z + flap) * (1.0 - fall)
+	var swing := (0.047 * _bell.x + 0.056 * eddy + 0.05 * drag) * (1.0 - 0.68 * active)
+	rig.set_bone_pose_rotation(CUFF, Quaternion.from_euler(Vector3(sag, 0, swing * (1.0 - fall))))
 	var socket := rig.get_bone_global_pose(WRIST)
 	socket.origin += hand * arm.palm
 	arm.socket.transform = socket

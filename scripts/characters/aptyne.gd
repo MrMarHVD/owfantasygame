@@ -33,6 +33,8 @@ var _pitch := 0.0
 var _previous_yaw := 0.0
 var _turn := 0.0
 var _glide := Vector3.ZERO
+var _carry := Vector3.ZERO
+var _bank := 0.0
 var _recoil := Vector3.ZERO
 var _kick := Vector3.ZERO
 var _parts: Array[MeshInstance3D] = []
@@ -112,20 +114,30 @@ func _process(delta: float) -> void:
 	# shoulders retain their momentum instead of snapping through the turn.
 	var response := 1.0 - exp(-7.5 * delta)
 	_glide = _glide.lerp(velocity.slide(Vector3.UP), response)
-	var motion := global_basis.inverse() * _glide
+	_carry = _carry.lerp(_glide, 1.0 - exp(-4.15 * delta))
+	var local := global_basis.inverse()
+	var motion := local * _glide
+	# The difference between two delayed velocities leans the torso into
+	# acceleration and lets it rock past upright when the caster brakes.
+	var surge := local * (_glide - _carry).limit_length(1.8)
 	var yaw_step := angle_difference(_previous_yaw, rotation.y)
 	_previous_yaw = rotation.y
 	_turn = clampf(lerpf(_turn, yaw_step / maxf(delta, 0.001), response), -5.0, 5.0)
+	_bank = lerpf(_bank, _turn, 1.0 - exp(-9.0 * delta))
 	_pitch = lerpf(_pitch, aim_pitch, 1.0 - exp(-12.0 * delta))
 	_recoil = _recoil.lerp(_kick, 1.0 - exp(-25.0 * delta))
 	_kick *= exp(-9.0 * delta)
 	# Follow combat time exactly up to release. Ease back after a cancelled
 	# spell, or hold the final pose for the first frames of a successful cast.
-	var reach := maxf(cast_charge, smoothstep(0.68, 0.96, cast_release))
-	_charge = maxf(reach, _charge - delta * 6.5)
+	if cast_release > 0.0:
+		_charge = smoothstep(0.0, 0.81, cast_release)
+	else:
+		_charge = maxf(cast_charge, _charge - delta * 2.55)
 	if is_zero_approx(_charge) and cast_release <= 0.0:
 		cast_spell = &""
-	_pose_body(motion, fall)
+	_pose_body(motion, surge, fall)
+	_arms.follow_air(local * GarmentWind.velocity_at(global_position, _clock),
+			motion, _bank, delta)
 	_arms.pose(_clock, motion, cast_spell, _charge * alive, cast_release * alive,
 			fall, _recoil.length() * alive, _pitch + model.rotation.x)
 	_cloth.pose(_clock, motion, _turn, _charge * alive, cast_release * alive, fall)
@@ -135,29 +147,43 @@ func _process(delta: float) -> void:
 			part.transparency = fade
 
 
-func _pose_body(motion: Vector3, fall: float) -> void:
+func _pose_body(motion: Vector3, surge: Vector3, fall: float) -> void:
 	var alive := 1.0 - fall
-	var wave := sin(_clock * 2.18 + 0.24 * sin(_clock * 0.89))
+	var phase := _clock * 2.04 + 0.37 * sin(_clock * 0.83)
 	var travel := smoothstep(0.0, 3.6, motion.length())
-	var gather := smoothstep(0.0, 0.68, _charge) * (1.0 - smoothstep(0.68, 1.0, _charge))
-	var thrust := smoothstep(0.70, 1.0, _charge) * 0.075
-	var lift := 0.196 + 0.046 * wave + 0.013 * sin(_clock * 3.27)
-	lift += travel * 0.058 + gather * 0.046 + _charge * 0.036 - _recoil.length() * 0.075
-	var roll := 0.019 * sin(_clock * 1.26) - 0.031 * motion.x - 0.022 * _turn
-	var lean := 0.014 * sin(_clock * 1.61) + 0.036 * motion.z - 0.062 * gather + thrust
-	# Lean around the waist so that the feet trail behind and the head stays
-	# near the collision capsule. The physics root always tracks terrain.
+	var thrust := _charge if cast_release > 0.0 else smoothstep(0.68, 1.0, _charge)
+	var gather := 0.0 if cast_release > 0.0 else smoothstep(0.0, 0.68, _charge) - thrust
+	var balance := 1.0 - 0.74 * thrust
+	# The centre of mass traces a loose figure eight. Sideways motion leads
+	# the rise, with the chest rolling into each crest and the chin following.
+	var arc := sin(phase * 0.5 + 0.64)
+	var lift := 0.203 + 0.065 * sin(phase) + 0.012 * sin(phase * 1.58)
+	lift += travel * 0.051 + gather * 0.046 + _charge * 0.036 - _recoil.length() * 0.075
+	lift += 0.022 * surge.length() + 0.025 * travel * sin(phase * 1.27)
+	var roll := 0.046 * cos(phase * 0.5) - 0.031 * motion.x - 0.034 * surge.x - 0.034 * _bank
+	var lean := 0.038 * cos(phase - 0.42) + 0.035 * motion.z + 0.055 * surge.z
+	lean = lean * balance - 0.075 * gather + 0.068 * thrust
+	var twist := 0.076 * sin(phase * 0.74) + 0.048 * motion.x - 0.026 * surge.x
 	model.rotation = Vector3(
 			(lean + _recoil.z * 0.19) * alive + fall * 0.56,
-			(0.025 * sin(_clock * 0.91) - _turn * 0.027) * alive + 0.28 * fall,
-			(roll - _recoil.x * 0.17) * alive + 0.16 * fall)
-	var sway := Vector3(0.024 * sin(_clock * 1.13), lift, 0.018 * cos(_clock * 1.52))
+			(twist - _turn * 0.066) * balance * alive + 0.28 * fall,
+			(roll * balance - _recoil.x * 0.17) * alive + 0.16 * fall)
+	var sway := Vector3((0.082 + travel * 0.045) * arc, 0.0, 0.053 * sin(phase - 0.93))
+	sway = (sway - surge * 0.044) * balance
+	sway.y = lift
 	model.position = BALANCE_POINT - model.basis * BALANCE_POINT + sway * alive
 	model.position.y -= fall * 1.08
-	# The ears and mouth share geometry with the boots. Apply a neck turn
-	# only to their head vertices and use the same pivot for every eye layer.
-	var yaw := (0.088 * sin(_clock * 0.82) * (1.0 - _charge) + 0.058 * _turn) * alive
-	var nod := (-_pitch * 0.57 - lean * 0.64 + wave * 0.028) * alive + 0.16 * fall
+	# A fractional tick of travel between physics updates smooths the
+	# silhouette above 60 Hz. Never apply this offset to the collision body.
+	if not is_physics_interpolated_and_enabled():
+		var step := get_position_delta()
+		if step.length_squared() < 0.09:
+			var remaining := 1.0 - Engine.get_physics_interpolation_fraction()
+			model.position -= global_basis.inverse() * step * remaining * alive
+	var yaw := 0.14 * sin(_clock * 0.82) * (1.0 - _charge) + 0.053 * _bank - 0.45 * twist
+	var nod := -_pitch * 0.57 - lean * 0.78 + sin(phase - 0.53) * 0.055
+	yaw = clampf(yaw, -0.29, 0.29) * alive
+	nod = clampf(nod, -0.24, 0.24) * alive + 0.16 * fall
 	var gaze := Vector4(cos(yaw), sin(yaw), cos(nod), sin(nod))
 	for part in _head:
 		part.set_instance_shader_parameter(&"gaze", gaze)
