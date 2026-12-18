@@ -3,7 +3,10 @@ extends Aptyne
 ## A hovering Oreum caster. Use the faction fighters' awareness, damage and
 ## reactions, but channel through the medallion instead of a weapon socket.
 
-const HEALTH := 600.0
+const HEALTH := 1650.0
+const MANA := 1000.0
+const SPELL_POWER := 1.2
+const STORM_PRIORITY_RANGE := 7.6
 const ORIGIN := AptyneCues.FOCUS
 const SIPHON := &"siphon"
 const STORM := &"ice_storm"
@@ -37,7 +40,11 @@ func _ready() -> void:
 	sheet.name = "CharacterSheet"
 	add_child(sheet)
 	sheet.stats.set_base_value(&"max_hp", HEALTH)
-	sheet.stats.set_base_value(&"mana_regen", SpellHands.MANA_REGEN)
+	sheet.stats.set_base_value(&"hp", HEALTH)
+	sheet.stats.set_base_value(&"max_mana", MANA)
+	sheet.stats.set_base_value(&"mana", MANA)
+	sheet.stats.set_base_value(&"mana_regen", 16.0)
+	sheet.stats.set_base_value(&"spell_power", SPELL_POWER)
 	combatant.name = "Combatant"
 	combatant.faction = faction
 	add_child(combatant)
@@ -71,10 +78,14 @@ func _physics_process(delta: float) -> void:
 	_wait -= delta
 	var visible_foe := _senses.update(delta)
 	if visible_foe != target:
-		_interrupt()
+		# Redirect a gathering spell when the front rank changes. The
+		# Siphon link and a lance committed to a line cannot retarget.
+		if not visible_foe or _siphon.active:
+			_interrupt()
+		elif not is_instance_valid(target):
+			_side = -1.0 if _rng.randf() < 0.5 else 1.0
+			_wait = maxf(_wait, _rng.randf_range(0.17, 0.32))
 		target = visible_foe
-		_side = -1.0 if _rng.randf() < 0.5 else 1.0
-		_wait = maxf(_wait, _rng.randf_range(0.4, 0.72))
 
 	var motion := Vector3.ZERO
 	if combatant.action != &"ready" or not is_on_floor():
@@ -113,27 +124,27 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 			_end_siphon()
 		return Vector3.ZERO
 	if _cast:
-		_channel(delta)
-		return Vector3.ZERO
-	if cast_release > 0.0:
-		return Vector3.ZERO
-	if not silenced and _wait <= 0.0 and global_basis.z.dot(forward) > 0.94:
+		_channel(delta, forward)
+	elif cast_release <= 0.0 and not silenced and _wait <= 0.0 and global_basis.z.dot(forward) > 0.94:
 		if _can_drain(forward, distance) and _siphon.begin(self, target.combatant):
 			cast_charge = _siphon.charge()
 			return Vector3.ZERO
 		_cast = _select_spell(distance)
 		if _cast:
 			SpellAudio.cast(self, _cast.id)
-			_channel(delta)
-			return Vector3.ZERO
-		_wait = 0.2
+			_channel(delta, forward)
+		else:
+			_wait = 0.2
 
-	# Hold a mid-range orbit. Long windups and a slow retreat let a melee
-	# fighter close the distance. Reverse the orbit if pinned against a wall.
+	var tangent := forward.cross(Vector3.UP)
 	if is_on_wall():
-		_side = signf(get_wall_normal().dot(forward.cross(Vector3.UP)))
-	var radial := clampf((distance - 10.5) * 0.72, -1.2, 3.25)
-	return forward * radial + forward.cross(Vector3.UP) * _side * 1.05
+		_side = 1.0 if get_wall_normal().dot(tangent) >= 0.0 else -1.0
+	# Keep gliding at full pace when cornered, and ease into the
+	# release at a safer distance.
+	var radial := clampf((distance - 7.25) * 1.1, -2.6, 3.25)
+	var glide := forward * radial + tangent * _side * 1.55
+	var ease := smoothstep(2.0, 5.0, distance) * maxf(cast_charge, cast_release)
+	return glide * (1.0 - 0.5 * ease)
 
 
 ## The caster must hold still. Avoid starting a tether when a melee foe
@@ -150,12 +161,12 @@ func _can_drain(forward: Vector3, distance: float) -> bool:
 
 func _select_spell(distance: float) -> SpellDef:
 	var choices: Array[StringName] = []
-	if distance < 8.5 and not target.combatant.sheet.tags.has_tag(&"chilled"):
+	if distance < STORM_PRIORITY_RANGE and not target.combatant.sheet.tags.has_tag(&"chilled"):
 		choices.append(STORM)
 	if distance >= 14.0 or _last == FIRE:
 		choices.append(LANCE)
 	choices.append(FIRE)
-	if distance >= 8.5:
+	if distance >= STORM_PRIORITY_RANGE:
 		choices.append(STORM)
 	for id in choices:
 		var spell := combatant.sheet.database.get_spell(id)
@@ -175,7 +186,7 @@ func _predict(spell: SpellDef) -> Vector3:
 	if spell.id == FIRE:
 		travel = minf(0.65, model.to_global(ORIGIN).distance_to(point) / SpellDelivery.FIRE_SPEED)
 	elif spell.id == STORM:
-		travel = 0.3
+		travel = 0.55
 	return point + target.get_real_velocity().slide(Vector3.UP) * travel
 
 
@@ -186,10 +197,12 @@ func _clear_shot(origin: Vector3, point: Vector3) -> bool:
 	return hit.is_empty() or hit.collider == target
 
 
-func _channel(delta: float) -> void:
+func _channel(delta: float, forward: Vector3) -> void:
 	# The lance strikes instantly. Commit to the line before release so a
 	# lateral dodge can evade it, even at long range.
-	if _cast.id != LANCE or cast_charge < 0.72:
+	# A flanker can draw the caster's attention during windup, but
+	# keep the original aim until the hands can face the new target.
+	if (_cast.id != LANCE or cast_charge < 0.72) and global_basis.z.dot(forward) > 0.75:
 		_aim = _predict(_cast)
 	cast_charge = minf(1.0, cast_charge + delta / _cast.cast_time)
 	_cues.charge(_cast.id, cast_charge)
@@ -203,10 +216,10 @@ func _channel(delta: float) -> void:
 	SpellDelivery.launch(self, _cast, origin, _aim)
 	_last = _cast.id
 	# The field should have time to thaw and the lance cannot be chained.
-	var interval := 7.0 if _last == STORM else (5.0 if _last == LANCE else 0.0)
+	var interval := 4.5 if _last == STORM else (2.9 if _last == LANCE else 0.0)
 	_cooldowns[_last] = maxf(interval, _cast.cooldown)
 	_side *= -1.0
-	_wait = _rng.randf_range(1.98, 2.55)
+	_wait = _rng.randf_range(1.15, 1.5)
 	cast_charge = 0.0
 	cast_release = 1.0
 	_cast = null

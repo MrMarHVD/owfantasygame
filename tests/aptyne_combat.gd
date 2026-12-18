@@ -50,12 +50,19 @@ func _run() -> void:
 	var victim := knight.combatant.sheet
 	var sheet := actor.combatant.sheet
 	var mana := sheet.get_stat(&"mana")
+	_check(sheet.get_stat(&"hp") == AptyneCaster.HEALTH, "Start at full health")
+	_check(mana == 1000.0 and sheet.get_stat(&"max_mana") == mana, "Full Aptyne mana reserve")
+	_check(victim.get_stat(&"max_mana") == 100.0, "Knights retain ordinary mana")
 
 	await _charge(actor)
 	_check(actor.target == knight, "Aptyne must pick the opposing knight")
 	_check(sheet.get_stat(&"mana") == mana, "Wait for release to charge mana")
+	var windup := actor.position
 	await _release(actor)
-	_check(victim.get_stat(&"hp") == 700.0, "Pierce the line with Spark Lance")
+	_check(actor.position.distance_to(windup) > 0.35, "Glide while aiming the lance")
+	_check(sheet.get_stat(&"mana") >= mana - 24.0 and sheet.get_stat(&"mana") < mana - 23.0,
+			"Pay normal lance cost from the larger reserve")
+	_check(victim.get_stat(&"hp") == 640.0, "Pierce the line with Spark Lance")
 	_check(ally.combatant.sheet.get_stat(&"hp") == 1000.0, "Exempt fellow Oreum")
 	_check(bystander.combatant.sheet.get_stat(&"hp") == 1000.0, "Exempt unaffiliated bystanders")
 	ally.queue_free()
@@ -80,6 +87,7 @@ func _run() -> void:
 	for i in 230:
 		await physics_frame
 	_check(actor.cast_charge == 0.0 and sheet.get_stat(&"mana") >= mana, "Silence interrupts payment")
+	_check(sheet.get_stat(&"mana") == AptyneCaster.MANA, "Recover spent mana up to full capacity")
 	# A wounded caster risks holding still instead of retreating. The
 	# connection must break once the knight clears six metres.
 	sheet.stats.set_base_value(&"hp", 350.0)
