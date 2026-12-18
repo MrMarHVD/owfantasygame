@@ -16,11 +16,14 @@ const AZURE := Color("9ccff5")
 const RUST := Color("eda784")
 const VIOLET := Color("d3afff")
 const GEAR_LABELS := ["KNIGHT ARMOR", "RUSTED ARMOR", "MAGE ROBES"]
-const COMMAND_PITCH := 216
+const ARMOR_PITCH := 216
+const ARMOR_GROUP := {"knight": 0, "skeleton": 1, "mage": 2, "knight_archer": 0, "skeleton_archer": 1}
+const SUPPLY_COLUMNS := 9
 
 var _rows: Array = [[], [], [], []]
 var _row := 0
 var _column := 0
+var _last_command := 0
 var _slots: Array
 var _message := ""
 var _hover := Rect2()
@@ -37,7 +40,7 @@ func _ready() -> void:
 		elif definition.has("armor_set"):
 			_rows[1].append(id)
 		else:
-			_rows[2 if _rows[2].size() < 8 else 3].append(id)
+			_rows[2 if _rows[2].size() < SUPPLY_COLUMNS else 3].append(id)
 	visibility_changed.connect(_reset)
 
 
@@ -60,6 +63,8 @@ func selected_item() -> String:
 func _select(row: int, column: int) -> void:
 	_row = row
 	_column = column
+	if row == 0:
+		_last_command = column
 	_reset()
 
 
@@ -88,10 +93,15 @@ func handle_key(key: Key, echo: bool) -> void:
 		_select(_row, posmod(_column + step, _rows[_row].size()))
 	elif key == KEY_UP or key == KEY_DOWN:
 		var next := posmod(_row + (-1 if key == KEY_UP else 1), _rows.size())
-		# Down from a command starts at its headgear. Across the supply
-		# rows follow screen position, since they have fewer columns.
-		var col := _column * ARMOR.size() if _row == 0 and next == 1 else _closest_column(next)
-		_select(next, col)
+		# Archers share the armour of their faction. Return to the same
+		# command when navigating back up from its armour.
+		if _row == 0 and next == 1:
+			_select(1, _armor_group(_column) * ARMOR.size())
+		elif _row == 1 and next == 0:
+			var group := floori(float(_column) / ARMOR.size())
+			_select(0, _last_command if group == _armor_group(_last_command) else group)
+		else:
+			_select(next, _closest_column(next))
 	elif not echo:
 		if key >= KEY_0 and key <= KEY_9:
 			_take(BAR + (key - KEY_0 + 9) % 10)
@@ -101,6 +111,10 @@ func handle_key(key: Key, echo: bool) -> void:
 			_remove()
 		elif key == KEY_X:
 			_clear()
+
+
+func _armor_group(command: int) -> int:
+	return ARMOR_GROUP[ItemCatalog.ITEMS[_rows[0][command]].spawn]
 
 
 func _closest_column(row: int) -> int:
@@ -117,11 +131,11 @@ func _closest_column(row: int) -> int:
 
 func _item_rect(row: int, column: int) -> Rect2:
 	if row == 0:
-		return Rect2(125 + column * COMMAND_PITCH, 145, COMMAND_PITCH - 12, 76)
+		return Rect2(125 + column * 129, 145, 120, 76)
 	if row == 1:
 		var group := floori(float(column) / ARMOR.size())
-		return Rect2(125 + group * COMMAND_PITCH + (column % ARMOR.size()) * 53, 259, 45, 64)
-	return Rect2(125 + column * 81, 363 if row == 2 else 437, 69, 66)
+		return Rect2(125 + group * ARMOR_PITCH + (column % ARMOR.size()) * 53, 259, 45, 64)
+	return Rect2(125 + column * 72, 363 if row == 2 else 437, 60, 66)
 
 
 func _slot_rect(index: int) -> Rect2:
@@ -179,10 +193,10 @@ func _draw() -> void:
 	_button(INVENTORY, "I    Inventory")
 	_button(CLOSE, "P / Esc    Close")
 	_text("SPAWN COMMANDS", 125, 132, 300, CAPTION, GOLD)
-	for col in _rows[0].size():
-		var command := _item_rect(0, col)
-		_text(GEAR_LABELS[col], command.position.x, 249, command.size.x, CAPTION, _tint(_rows[0][col]))
-	_text("SUPPLIES", 125, 353, 300, CAPTION, GOLD)
+	for group in GEAR_LABELS.size():
+		var first := group * ARMOR.size()
+		_text(GEAR_LABELS[group], _item_rect(1, first).position.x, 249, ARMOR_PITCH, CAPTION, _tint(_rows[1][first]))
+	_text("WEAPONS & SUPPLIES", 125, 353, 300, CAPTION, GOLD)
 	for row in _rows.size():
 		for col in _rows[row].size():
 			_entry(row, col)
@@ -209,8 +223,8 @@ func _button(rect: Rect2, label: String, tint := PAPER) -> void:
 func _tint(id: String) -> Color:
 	var definition: Dictionary = ItemCatalog.ITEMS[id]
 	match String(definition.get("spawn", definition.get("armor_set", ""))):
-		"knight": return AZURE
-		"skeleton", "rust": return RUST
+		"knight", "knight_archer": return AZURE
+		"skeleton", "skeleton_archer", "rust": return RUST
 		"mage": return VIOLET
 		_: return GOLD
 
@@ -224,19 +238,24 @@ func _entry(row: int, col: int) -> void:
 	if selected:
 		_diamond(Vector2(rect.get_center().x, rect.end.y), 5, tint)
 	if row == 0:
-		_icon(ICONS.find(id), Rect2(rect.position + Vector2(6, 10), Vector2(56, 56)))
-		_text(ItemCatalog.ITEMS[id].name, rect.position.x + 68, 178, 130, BODY, PAPER)
-		var status := "Reusable"
+		_icon(ICONS.find(id), Rect2(rect.position + Vector2(36, 3), Vector2(48, 48)))
+		var label: String = ItemCatalog.ITEMS[id].name
+		if label.begins_with("Spawn "):
+			label = label.trim_prefix("Spawn ").capitalize()
+		_text(label, rect.position.x, rect.end.y - 9, rect.size.x, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:
-				status = "Slot %d" % ((i - BAR + 1) % 10)
-		_text(status, rect.position.x + 68, 201, 130, CAPTION, tint)
+				var key := Rect2(rect.position + Vector2(6, 6), Vector2(20, 20))
+				_box(key, INK, RULE, 5)
+				_text(str((i - BAR + 1) % 10), key.position.x, key.end.y - 5, 20, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
+				break
 	else:
-		var icon := Vector2(40, 40) if row == 1 else Vector2(52, 52)
+		var icon := Vector2(40, 40) if row == 1 else Vector2(50, 50)
 		_icon(ICONS.find(id), Rect2(rect.get_center() - icon * 0.5, icon))
 	for i in BAR:
 		if _slots[i].get("id") == id:
-			_diamond(rect.end - Vector2(9, 9), 4, MINT)
+			var owned := Vector2(rect.end.x - 9, rect.position.y + 10) if row == 0 else rect.end - Vector2(7, 7)
+			_diamond(owned, 4, MINT)
 			break
 
 
@@ -254,7 +273,8 @@ func _details() -> void:
 			equipped = i >= PACK
 	var center := Vector2(983, 211)
 	var tint := _tint(id)
-	_text(definition.category.to_upper(), 811, 132, 344, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
+	var category: String = "REUSABLE COMMAND" if definition.has("spawn") else definition.category.to_upper()
+	_text(category, 811, 132, 344, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
 	for radius in [68, 74]:
 		draw_arc(center, radius, 0, TAU, 80, Color(tint, 0.4), 1, true)
 	for side in [Vector2.LEFT, Vector2.RIGHT]:
