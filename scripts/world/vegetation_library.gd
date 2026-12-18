@@ -44,6 +44,7 @@ var rocks: Dictionary = {}
 
 var bark_materials: Dictionary = {}
 var leaf_materials: Dictionary = {}
+var _shadow_materials: Dictionary = {}
 var flower_material: ShaderMaterial
 var rock_material: ShaderMaterial
 
@@ -127,7 +128,28 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 	for lod: String in ["near", "far"]:
 		plant["woods_" + lod] = TreeGenerator.build_mesh(data[lod].woods, bark_material, leaf_material) \
 			if data[lod].has("woods") else plant[lod]
+	plant["shadow"] = _shadow_mesh(data.far.get("woods", data.far), _shadow_materials[species.leaf])
 	return plant
+
+
+## Join the two far surfaces for a single shadow draw per cascade. The
+## original colour, normals and UVs retain wind and leaf cutouts. The
+## shadow shader needs neither bark UV repeat metadata nor tangents.
+func _shadow_mesh(data: Dictionary, material: Material) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	for field in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		arrays[field] = data.bark[field].duplicate()
+		arrays[field].append_array(data.leaves[field])
+	var offset: int = data.bark[Mesh.ARRAY_VERTEX].size()
+	var indices: PackedInt32Array = data.bark[Mesh.ARRAY_INDEX].duplicate()
+	for index in data.leaves[Mesh.ARRAY_INDEX]:
+		indices.append(offset + index)
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	return mesh
 
 
 func _create_materials() -> void:
@@ -161,6 +183,10 @@ func _create_materials() -> void:
 		if leaf_name in ["shrub", "hazel"]:
 			material.set_shader_parameter("diffuse_wrap", 0.72)
 		leaf_materials[leaf_name] = material
+		var shadow := ShaderMaterial.new()
+		shadow.shader = preload("res://assets/shaders/forest_shadow.gdshader")
+		shadow.set_shader_parameter("leaf_texture", material.get_shader_parameter("leaf_texture"))
+		_shadow_materials[leaf_name] = shadow
 
 	flower_material = ShaderMaterial.new()
 	flower_material.shader = load("res://assets/shaders/foliage_flower.gdshader")

@@ -16,6 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var library := VegetationLibrary.new()
 	library.generate_now()
+	_check_shadow_meshes(library)
 	_vegetation._library = library
 	_vegetation._snapshot_plant_info()
 	for z in range(-2, 2):
@@ -53,7 +54,8 @@ func _scatter(chunk: Node3D, kind: String, names: Array, count: int) -> void:
 			continue
 		var shadow := colour.get_node("Shadow") as ForestBatch
 		_check(shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "Visible proxy")
-		_check(shadow.multimesh.mesh == colour.multimesh.mesh, "Lost leaf cutouts")
+		var plants: Dictionary = _vegetation._library.trees if kind == "tree" else _vegetation._library.bushes
+		_check(shadow.multimesh.mesh == plants[item.name].shadow, "Wrong shadow mesh")
 		_casters += _cost(shadow)
 		var fade: Vector4 = shadow.get_instance_shader_parameter("lod_fade_range")
 		for i in colour._roots.size():
@@ -71,6 +73,36 @@ func _scatter(chunk: Node3D, kind: String, names: Array, count: int) -> void:
 			_check(shadow.multimesh.visible_instance_count == 0, "Stale distant shadows")
 			colour.update_focus(point)
 			_check(not shadow._selected.has(index), "Resurrected a felled shadow")
+
+
+## The compact caster must carry the complete original geometry and
+## deformation, with opaque wood and the same cutout texture as the leaves.
+func _check_shadow_meshes(library: VegetationLibrary) -> void:
+	var shader := preload("res://assets/shaders/forest_shadow.gdshader")
+	_check(not shader.get_shader_uniform_list().is_empty(), "Shadow shader did not parse")
+	for plant: Dictionary in library.trees.values() + library.bushes.values():
+		var visible: ArrayMesh = plant.woods_far
+		var caster: ArrayMesh = plant.shadow
+		_check(caster.get_surface_count() == 1, "Shadow draw budget")
+		var material: ShaderMaterial = caster.surface_get_material(0)
+		var leaf: ShaderMaterial = visible.surface_get_material(1)
+		_check(material.shader == shader, "Wrong shadow shader")
+		_check(material.get_shader_parameter("leaf_texture") == leaf.get_shader_parameter("leaf_texture"), "Lost leaf cutouts")
+		var joined := caster.surface_get_arrays(0)
+		var bark := visible.surface_get_arrays(0)
+		var leaves := visible.surface_get_arrays(1)
+		var offset: int = bark[Mesh.ARRAY_VERTEX].size()
+		for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+			_check(joined[channel].slice(0, offset) == bark[channel], "Changed bark or wind data")
+			_check(joined[channel].slice(offset) == leaves[channel], "Changed card geometry or wind data")
+		for i in joined[Mesh.ARRAY_COLOR].size():
+			_check((joined[Mesh.ARRAY_COLOR][i].g > 0.1) == (i >= offset), "Incorrect leaf mask")
+		var indices: PackedInt32Array = joined[Mesh.ARRAY_INDEX]
+		var split: int = bark[Mesh.ARRAY_INDEX].size()
+		_check(indices.slice(0, split) == bark[Mesh.ARRAY_INDEX], "Missing wood triangles")
+		_check(indices.size() == split + leaves[Mesh.ARRAY_INDEX].size(), "Missing card triangles")
+		for i in leaves[Mesh.ARRAY_INDEX].size():
+			_check(indices[split + i] == leaves[Mesh.ARRAY_INDEX][i] + offset, "Incorrect card indices")
 
 
 func _cost(batch: ForestBatch) -> int:
