@@ -34,9 +34,10 @@ func _run() -> void:
 	_stage.position.y = -17.5
 	_box(Vector3(60, 1, 60), Vector3.DOWN * 0.5, 1)
 	var caster := AptyneCaster.new()
-	caster.appearance_seed = 1142
+	caster.appearance_seed = 1143
 	caster.position.y = 0.05
 	_stage.add_child(caster)
+	caster._summon._rng.seed = 9  # Miss at 10 seconds, succeed at 20.
 	var foe := FighterSpawner.PARTNER.instantiate() as CharacterBody3D
 	foe.set_script(FactionFighter)
 	foe.faction = &"knight"
@@ -53,11 +54,13 @@ func _run() -> void:
 	var saw_seal := false
 	var cost := 0.0
 	var ally: FactionFighter
-	for i in 640:
+	for i in 26 * Engine.physics_ticks_per_second:
 		var mana := sheet.get_stat(&"mana")
 		await physics_frame
-		if caster.cast_spell == spell.id and caster.cast_charge > 0.2:
-			saw_seal = is_instance_valid(caster._summon._seal)
+		if caster.cast_spell == spell.id:
+			_check(i >= 20 * Engine.physics_ticks_per_second, "No opening summon or summon on a missed roll")
+			if caster.cast_charge > 0.2:
+				saw_seal = is_instance_valid(caster._summon._seal)
 		ally = get_first_node_in_group(&"oreum_summons") as FactionFighter
 		if ally:
 			cost = mana - sheet.get_stat(&"mana")
@@ -65,7 +68,7 @@ func _run() -> void:
 	_check(saw_seal and ally != null, "Summon in sustained combat after a visible windup")
 	if ally:
 		_check(absf(cost - spell.costs[&"mana"]) < 1.0, "Pay once at release")
-		_check(caster._cooldowns[spell.id] > 15.9, "Start cooldown")
+		_check(caster._cooldowns.get(spell.id, 0.0) == 0.0, "No additional summon cooldown")
 		_check(ally.position.y < 0.1 and ally.position.y > 0.0, "Place on cave floor")
 		_check(ally.model.position.y < -1.5 and not ally.is_physics_processing(), "Rise from below the seal")
 		for i in 75:
@@ -120,9 +123,13 @@ func _run() -> void:
 		ally = summon._allies.back()
 		_check(ally.faction == &"skeleton" and ally.model.get_meta("skeletal", false), "Oreum skeleton appearance")
 		seen[&"mage" if ally.is_mage else ally.weapon_kind] = true
-		if i % 2 == 1:
-			_check(not summon.begin(caster, forward, 1.0), "No third active summon")
-			for actor in summon._allies:
+		if i % 3 == 2:
+			_check(not summon.begin(caster, forward, 1.0), "No fourth active summon")
+			ally.combatant.sheet.stats.set_base_value(&"hp", 0.0)
+			_check(ally.combatant.action == &"death" and summon.begin(caster, forward, 1.0),
+				"A dead summon frees its slot while the body remains")
+			summon.cancel()
+			for actor in get_nodes_in_group(&"oreum_summons"):
 				actor.free()
 			if seen.size() == AptyneSummon.KITS.size():
 				break
