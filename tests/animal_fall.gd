@@ -67,6 +67,8 @@ func _fall(species: String, side: int, hz: int) -> PackedVector3Array:
 	var peak_front := 0.0
 	var peak_rear := 0.0
 	var neck_turn := 0.0
+	var min_muzzle := INF
+	var max_twist := 0.0
 	for tick in range(1, hz * 2 + 1):
 		var before := Time.get_ticks_usec()
 		animal._physics_process(1.0 / hz)
@@ -76,6 +78,11 @@ func _fall(species: String, side: int, hz: int) -> PackedVector3Array:
 		peak_front = maxf(peak_front, rig.get_bone_pose_rotation(knee).get_angle())
 		peak_rear = maxf(peak_rear, rig.get_bone_pose_rotation(hock).get_angle())
 		neck_turn = maxf(neck_turn, neck_start.angle_to(rig.get_bone_pose_rotation(neck)))
+		if species == "wolf" and side > 0 and tick <= hz / 3:
+			var nose := model.to_global(model.muzzle_position())
+			min_muzzle = minf(min_muzzle, nose.y - WorldGen.get_height(nose.x, nose.z))
+			var right := rig.get_bone_pose(neck).basis.x
+			max_twist = maxf(max_twist, right.angle_to(Vector3.RIGHT))
 		if species == "cattle" and side > 0 and tick == hz * 2 / 15:
 			_check(peak_front > peak_rear + .08, "Cattle must shift weight before the hind legs fold")
 		if tick == hz / 6:
@@ -84,6 +91,9 @@ func _fall(species: String, side: int, hz: int) -> PackedVector3Array:
 			history.append(pose.origin)
 			history.append(rig.get_bone_global_pose(knee).origin)
 			history.append(model.head_position())
+	if species == "wolf" and side > 0:
+		_check(min_muzzle > .025, "Sniffing wolf buried the muzzle during collapse")
+		_check(max_twist < .3, "Sniffing wolf twisted its neck across the pitch boundary")
 	_check(peak_front > .75 and peak_rear > .75 and neck_turn > .12, species + " rigid limb or neck")
 	var end := rig.get_bone_pose(body)
 	if side != 0:
