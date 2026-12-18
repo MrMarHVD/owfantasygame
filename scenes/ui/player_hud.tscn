@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ui/hud/player_hud.gd" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/ui/inventory/inventory.tscn" id="3"]
 [ext_resource type="Script" path="res://scripts/ui/hud/frame_rate.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/ui/spellbook/spellbook_panel.gd" id="5"]
 
 [node name="Inventory" type="CanvasLayer"]
 process_mode = 3
@@ -22,6 +23,16 @@ mouse_filter = 2
 script = ExtResource("2")
 
 [node name="Panel" parent="." instance=ExtResource("3")]
+
+[node name="Spellbook" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("5")
 
 [node name="FrameRate" type="Control" parent="."]
 layout_mode = 3

@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Local player's inventory. This layer stays interactive while gameplay is paused.
 
+const Pages := preload("res://scripts/ui/spellbook/spellbook_pages.gd")
 const BAR := PlayerInventory.BAR
 const WEAPONS := {"longsword": &"sword", "axe": &"axe"}
 const DIRECTIONS := {
@@ -10,6 +11,7 @@ const DIRECTIONS := {
 
 @onready var player: CharacterBody3D = get_parent()
 @onready var panel: Control = $Panel
+@onready var book: Control = $Spellbook
 var bag := PlayerInventory.new()
 var opened := false
 var selected := 0
@@ -26,6 +28,11 @@ func _ready() -> void:
 	panel.clicked.connect(_click)
 	panel.activated.connect(_use.bind(MOUSE_BUTTON_RIGHT))
 	panel.moved.connect(_move)
+	panel.spellbook_requested.connect(_show_menu.bind(book))
+	book.close_requested.connect(_show_menu.bind(null))
+	book.inventory_requested.connect(_show_menu.bind(panel))
+	book.bind_requested.connect(_bind_spell)
+	book.clear_requested.connect(_clear_spell)
 	# Opponents and equipment are assigned after the player's children are ready.
 	_start.call_deferred()
 
@@ -71,7 +78,7 @@ func _bag_changed() -> void:
 	_refresh()
 
 
-func _refresh() -> void:
+func _refresh(open_book := false) -> void:
 	_weapon = _weapon_id()
 	var active := -1
 	if _weapon != "":
@@ -80,6 +87,12 @@ func _refresh() -> void:
 				active = index
 				break
 	var slots := bag.snapshot(_weapon, player.spells.spell(true), player.spells.spell(false))
+	if book.visible:
+		var pages := Pages.build(player.combatant.sheet, bag)
+		book.render(pages, slots, _message)
+		if open_book:
+			book.open_page(Pages.first_available(pages))
+		return
 	if bag.is_spell(selected):
 		var spell: SpellDef = player.combatant.sheet.database.get_spell(slots[selected].id)
 		slots[selected].category = "Spell  ·  %d mana" % spell.costs[&"mana"]
@@ -101,10 +114,44 @@ func _focus(index: int) -> void:
 func _move(source: int, destination: int) -> void:
 	if not opened:
 		return
-	if bag.move(source, destination):
+	if destination >= BAR and bag.is_spell(destination) and not bag.is_spell(source):
+		_tell("Unequip the spell with Del before assigning an item")
+	elif destination >= BAR and bag.is_spell(source) and not _can_bind(bag.item(source)):
+		return
+	elif bag.move(source, destination):
 		_focus(destination)
 	else:
 		_tell("That item does not fit here")
+
+
+func _can_bind(id: String) -> bool:
+	var sheet: CharacterSheet = player.combatant.sheet
+	var reason := Pages.binding_error(sheet, bag, sheet.database.get_spell(id))
+	if not reason.is_empty():
+		_tell(reason)
+		return false
+	return true
+
+
+func _bind_spell(id: String, index: int) -> void:
+	if book.visible and _can_bind(id) and bag.bind_spell(id, index):
+		_tell("%s bound to %d" % [PlayerInventory.ITEMS[id].name, (index - BAR + 1) % 10])
+
+
+func _clear_spell(index: int) -> void:
+	if index >= BAR and bag.is_spell(index):
+		bag.clear_shortcut(index)
+		_tell("Slot %d available for items" % ((index - BAR + 1) % 10))
+
+
+func _clear_selected_spell() -> void:
+	var id: String = book.selected_spell()
+	if id.is_empty():
+		return
+	for i in range(BAR, PlayerInventory.SLOTS):
+		if bag.item(i) == id:
+			_clear_spell(i)
+			return
 
 
 func _click(index: int) -> void:
@@ -122,6 +169,8 @@ func _use(index: int, button := MOUSE_BUTTON_NONE) -> void:
 		return
 	var definition: Dictionary = PlayerInventory.ITEMS[id]
 	if bag.is_spell(index):
+		if not _can_bind(id):
+			return
 		var left: bool = definition.default_left if button == MOUSE_BUTTON_NONE else button == MOUSE_BUTTON_LEFT
 		if not player.equip_spell(id, left):
 			_tell("Cannot change spells right now")
@@ -154,19 +203,29 @@ func _use(index: int, button := MOUSE_BUTTON_NONE) -> void:
 
 
 func _toggle() -> void:
-	opened = not opened
-	$Display.visible = not opened
-	if opened:
+	_show_menu(null if opened and panel.visible else panel)
+
+
+## Switching directly between menus keeps the original mouse mode and pause.
+func _show_menu(menu: Control) -> void:
+	if not opened and menu:
 		_previous_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		player._attack_pressed = false
 		player.spells.cancel_input()
-	else:
+	elif opened and not menu:
 		Input.mouse_mode = _previous_mouse
+	opened = menu != null
+	$Display.visible = not opened
+	book.visible = menu == book
+	panel.visible = not book.visible
 	get_tree().paused = opened
 	_message = ""
 	_remaining = 0.0
-	_refresh()
+	if book.visible:
+		# Reset pack dragging even when switching while holding an item.
+		panel.render([], selected, false, -1, "")
+	_refresh(book.visible)
 
 
 func _exit_tree() -> void:
@@ -204,7 +263,15 @@ func _pick_up() -> void:
 func _input(event: InputEvent) -> void:
 	if not opened and get_tree().paused:
 		return
-	if event.is_action_pressed("inventory") or (opened and event.is_action_pressed("toggle_mouse_capture")):
+	if opened and event.is_action_pressed("toggle_mouse_capture"):
+		get_viewport().set_input_as_handled()
+		_show_menu(null)
+		return
+	if event.is_action_pressed("spellbook"):
+		get_viewport().set_input_as_handled()
+		_show_menu(null if book.visible else book)
+		return
+	if event.is_action_pressed("inventory"):
 		get_viewport().set_input_as_handled()
 		_toggle()
 		return
@@ -223,12 +290,19 @@ func _input(event: InputEvent) -> void:
 		if event.echo:
 			return
 		var index := BAR + (key - KEY_0 + 9) % 10
-		if opened:
+		if book.visible:
+			book.assign(index)
+		elif opened:
 			if bag.item(selected) != "":
-				bag.move(selected, index)
-				_tell("Assigned to " + str(key - KEY_0))
+				_move(selected, index)
 		else:
 			_use(index)
+	elif book.visible:
+		get_viewport().set_input_as_handled()
+		if DIRECTIONS.has(key):
+			book.navigate(DIRECTIONS[key])
+		elif not event.echo and key in [KEY_DELETE, KEY_BACKSPACE]:
+			_clear_selected_spell()
 	elif opened:
 		get_viewport().set_input_as_handled()
 		if DIRECTIONS.has(key):
@@ -241,4 +315,7 @@ func _input(event: InputEvent) -> void:
 					if bag.is_spell(selected):
 						_use(selected, MOUSE_BUTTON_LEFT if key == KEY_J else MOUSE_BUTTON_RIGHT)
 				KEY_DELETE, KEY_BACKSPACE:
-					bag.clear_shortcut(selected)
+					if bag.is_spell(selected):
+						_clear_spell(selected)
+					else:
+						bag.clear_shortcut(selected)
