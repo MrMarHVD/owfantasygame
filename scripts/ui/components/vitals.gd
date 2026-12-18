@@ -4,6 +4,7 @@ const CARD_WIDTH := 364.0
 const TITLE_HEIGHT := 32.0
 const ROW_HEIGHT := 25.0
 const LOW_HEALTH := 0.25
+const MANA := Color("8bbcff")
 
 
 func _card_rect(view: Vector2, opponent: bool, rows: int) -> Rect2:
@@ -29,7 +30,9 @@ func _pool(rect: Rect2, row: int, stats: StatsComponent, pool: StringName, rever
 	var amount := stats.get_fraction(pool)
 	var health := pool == &"hp"
 	var low := health and amount <= LOW_HEALTH
-	var color := (DANGER if low else HEALTH) if health else MINT
+	var color := MANA if pool == &"mana" else MINT
+	if health:
+		color = DANGER if low else HEALTH
 	var height := 10 if health else 7
 	var y := rect.position.y + TITLE_HEIGHT + (row + 0.5) * ROW_HEIGHT
 	var track := Rect2(rect.position.x + 94, y - height * 0.5, rect.size.x - 158, height)
@@ -47,8 +50,12 @@ func _pool(rect: Rect2, row: int, stats: StatsComponent, pool: StringName, rever
 	_text(str(units), rect.end.x - 57, y + 5, 43, CAPTION, HEALTH if low else PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
-func _fighter(view: Vector2, stats: StatsComponent, title: String, reverse := false, locked := false) -> void:
-	var rect := _card_rect(view, reverse, 2)
+func _fighter(view: Vector2, stats: StatsComponent, title: String, reverse := false, locked := false,
+		show_mana := false) -> Rect2:
+	var rect := _card_rect(view, reverse, 3 if show_mana else 2)
 	_card(rect, title, locked)
 	_pool(rect, 0, stats, &"hp", reverse, "Health")
 	_pool(rect, 1, stats, &"stamina", reverse, "Stamina")
+	if show_mana:
+		_pool(rect, 2, stats, &"mana", reverse, "Mana")
+	return rect
