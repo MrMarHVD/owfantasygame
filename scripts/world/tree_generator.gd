@@ -456,7 +456,8 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 		var crown_height := clampf((corner.y - (_crown_center.y - _crown_radii.y)) / (2.0 * _crown_radii.y), 0.0, 1.0)
 		ao *= lerpf(0.7, 1.0, smoothstep(0.0, 0.7, crown_height))
 		var vertex_sway := clampf(sway + (0.12 if is_top else 0.0), 0.0, 1.0)
-		var color := Color(vertex_sway, 1.0 if is_top else 0.08, phase * 0.9 + brightness * 0.1, ao)
+		# The shared shadow mesh distinguishes leaves from bark by this channel.
+		var color := Color(vertex_sway, 1.0 if is_top else 0.25, phase * 0.9 + brightness * 0.1, ao)
 		# The tangent must stay perpendicular to the bent normal, or the normal
 		# map's TBN basis collapses and the card lights up white.
 		var vertex_tangent := tangent_side - bent * bent.dot(tangent_side)
