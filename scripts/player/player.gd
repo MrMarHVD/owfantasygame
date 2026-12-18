@@ -56,8 +56,13 @@ var target_locked := false
 var duel_over := false
 var _attack_pressed := false
 var _heavy_pressed := false
-var sword_drawn := false
+var sword_drawn := false  ## Physical weapon selected, including the bow and felling axe.
+var bow: BowHands
 var spells: SpellHands
+
+var _aim_blend := 0.0
+@onready var _orbit_fov := _orbit.fov
+@onready var _eyes_fov := _eyes.fov
 
 var _water := SwimMotion.new()
 var _stowed_spells: Array[StringName] = []
@@ -143,9 +148,10 @@ func equip_spell(id: StringName, left: bool) -> bool:
 	if id == &"" and spells.spell(left) == &"":
 		return true
 	if not spells.equipped() and (sword_drawn or opponent):
-		animator.sheathe_longsword()
+		_stow_weapon()
 		sword_drawn = false
 		combatant.using_axe = false
+		combatant.weapon_kind = &"longsword"
 	_attack_pressed = false
 	spells.equip(id, left)
 	if opponent and not spells.equipped():
@@ -156,21 +162,43 @@ func equip_spell(id: StringName, left: bool) -> bool:
 func equip_weapon(weapon: StringName) -> void:
 	if opponent and (weapon != &"sword" or not spells.equipped()):
 		return
-	if weapon not in [&"axe", &"sword", &""] or not _can_equip():
+	if weapon not in [&"axe", &"sword", &"shortsword", &"battleaxe", &"bow", &""] or not _can_equip():
 		return
 	spells.clear()
-	if weapon == &"" and sword_drawn:
-		animator.sheathe_longsword()
+	if sword_drawn and (bow or weapon in [&"", &"bow"]):
+		_stow_weapon()
 	sword_drawn = weapon != &"" and not opponent
 	combatant.using_axe = weapon == &"axe"
+	combatant.weapon_kind = &"longsword" if weapon in [&"sword", &"axe", &""] else weapon
 	if sword_drawn or opponent:
-		animator.equip_longsword(combatant.using_axe)
+		_draw_weapon()
 	_attack_pressed = false
+
+
+## Keep the selection across a swim, but discard any half-drawn shot.
+func _stow_weapon() -> void:
+	if bow:
+		bow.sheathe()
+		bow = null
+	else:
+		animator.sheathe_longsword()
+
+
+func _draw_weapon() -> void:
+	if combatant.weapon_kind == &"bow":
+		animator.finish_swim()
+		bow = BowHands.new(self)
+	elif combatant.using_axe:
+		animator.equip_longsword(true)
+	else:
+		animator.equip_weapon(combatant.weapon_kind)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_mouse_capture"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			if bow:
+				bow.cancel()
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -183,11 +211,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	var axe := event.is_action_pressed("toggle_axe")
 	if axe or event.is_action_pressed("toggle_sword"):
 		var weapon := &"axe" if axe else &"sword"
-		equip_weapon(&"" if sword_drawn and axe == combatant.using_axe else weapon)
+		var same := sword_drawn and combatant.weapon_kind == &"longsword" and axe == combatant.using_axe
+		equip_weapon(&"" if same else weapon)
 	# Only unhandled presses reach the game, including on the tick the pack closes.
 	if spells.equipped():
 		if event.is_action_pressed("attack") or event.is_action_pressed("guard"):
 			spells.press(event.is_action_pressed("attack"))
+	elif bow:
+		if event.is_action_pressed("guard"):
+			bow.cancel()
+		elif event.is_action_pressed("attack"):
+			bow.press()
+		elif event.is_action_released("attack"):
+			bow.release()
 	elif not is_swimming and (opponent or sword_drawn):
 		var heavy := event.is_action_pressed("heavy_attack") and _orbit_sword()
 		if heavy or event.is_action_pressed("attack"):
@@ -195,7 +231,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_heavy_pressed = heavy
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
-		rotate_camera(-motion.relative.x * MOUSE_SENSITIVITY, -motion.relative.y * MOUSE_SENSITIVITY)
+		var sensitivity := MOUSE_SENSITIVITY * (1.0 - 0.28 * _aim_blend)
+		rotate_camera(-motion.relative.x * sensitivity, -motion.relative.y * sensitivity)
 	if event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out"):
 		set_zoom(_target_zoom + (-ZOOM_STEP if event.is_action_pressed("zoom_in") else ZOOM_STEP))
 		_zoom_delay = ZOOM_STEP / ZOOM_SPEED
@@ -260,7 +297,9 @@ func _physics_process(delta: float) -> void:
 	if opponent or sword_drawn or spells.equipped():
 		_armed_step(delta, move_direction, -camera_basis.z)
 		spells.advance(delta)
-		if sword_drawn:
+		if bow:
+			bow.advance(delta)
+		elif sword_drawn:
 			combatant.sample_blade(animator.blade_segment())
 		return
 
@@ -299,6 +338,8 @@ func _physics_process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_flight_tap_time = 0.0
+		if bow:
+			bow.cancel()
 
 
 ## The first press still jumps. Only a second distinct press switches modes.
@@ -343,12 +384,14 @@ func _flight_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		_stop_flight()
 	_update_air_state(delta)
 	_update_facing(delta, aim)
-	if _attack_pressed and sword_drawn:
+	if _attack_pressed and sword_drawn and not bow:
 		combatant.request_attack(&"heavy" if _heavy_pressed else &"")
 	_attack_pressed = false
 	combatant.advance(delta, is_on_floor())
 	spells.advance(delta)
-	if sword_drawn or (opponent and not spells.equipped()):
+	if bow:
+		bow.advance(delta)
+	elif sword_drawn or (opponent and not spells.equipped()):
 		animator.update_combat(combatant.action, combatant.elapsed,
 				model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up())
 		if sword_drawn:
@@ -368,14 +411,14 @@ func _start_swim() -> void:
 		_stowed_spells.assign([spells.spell(true), spells.spell(false)])
 		spells.clear()
 	elif sword_drawn or opponent:
-		animator.sheathe_longsword()
+		_stow_weapon()
 
 
 func _leave_swim() -> void:
 	if not flying:
 		floor_snap_length = _ground_snap
 	if sword_drawn or opponent:
-		animator.equip_longsword(combatant.using_axe)
+		_draw_weapon()
 	for i in _stowed_spells.size():
 		if _stowed_spells[i] != &"":
 			equip_spell(_stowed_spells[i], i == 0)
@@ -397,13 +440,16 @@ func _swim_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 
 
 func enter_duel(target: CharacterBody3D) -> void:
+	if sword_drawn:
+		equip_weapon(&"")
 	opponent = target
 	spells.clear()
 	animator.equip_longsword()
 
 
 func _orbit_sword() -> bool:
-	return not first_person and not spells.equipped() and not combatant.using_axe and (opponent != null or sword_drawn)
+	return not first_person and not bow and not spells.equipped() and not combatant.using_axe \
+			and (opponent != null or sword_drawn)
 
 
 ## Use actual forward travel, so sprinting into a wall or holding Shift
@@ -478,12 +524,16 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		_camera_yaw = wrapf(_camera_yaw + turn, -PI, PI)
 	if not active:
 		direction = Vector3.ZERO
-	combatant.set_guard(active and grounded and not spells.equipped() and Input.is_action_pressed("guard"))
+	var ranged := bow != null or spells.equipped()
+	combatant.set_guard(active and grounded and not ranged and Input.is_action_pressed("guard"))
 	if not active:
 		spells.cancel_input()
-	elif spells.equipped():
+		if bow:
+			bow.cancel()
+	elif ranged:
 		if grounded and not spells.casting() and Input.is_action_just_pressed("dodge"):
-			combatant.request_dodge(direction)
+			if combatant.request_dodge(direction) and bow:
+				bow.cancel()
 		elif grounded and combatant.action == &"ready" and Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY * _water.wade_speed
 	else:
@@ -501,7 +551,9 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	if combatant.action in [&"ready", &"guard"]:
 		var speed := WALK_SPEED if is_walk_toggled or combatant.action == &"guard" else RUN_SPEED
 		var sprint := grounded and not direction.is_zero_approx() and Input.is_action_pressed("sprint")
-		if sprint and combatant.action == &"ready" and (not opponent or combatant.spend_sprint(delta)):
+		if bow and bow.drawing():
+			speed = WALK_SPEED
+		elif sprint and combatant.action == &"ready" and (not opponent or combatant.spend_sprint(delta)):
 			speed = SPRINT_SPEED
 		var acceleration := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
 		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed * mobility, acceleration * delta)
@@ -514,7 +566,7 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	velocity.z = motion.z
 	velocity.y -= gravity * delta
 	_move_with_step_up(delta, grounded)
-	if not spells.equipped():
+	if not ranged:
 		animator.update_combat(combatant.action, combatant.elapsed,
 				model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), opponent)
 
@@ -531,6 +583,14 @@ func _process(delta: float) -> void:
 	_orbit.v_offset = -0.05 * sin(phase * PI) * (1.0 - phase)
 	if first_person and combatant.action == &"death":
 		set_first_person(false)
+	# Tighten the lens during the draw without moving the camera or its aim ray.
+	if bow or _aim_blend > 0.0:
+		var aiming := bow != null and bow.drawing()
+		_aim_blend = lerpf(_aim_blend, 1.0 if aiming else 0.0, 1.0 - exp(-delta * 8.0))
+		if not aiming and _aim_blend < 0.001:
+			_aim_blend = 0.0
+		_orbit.fov = _orbit_fov - 14.0 * _aim_blend
+		_eyes.fov = _eyes_fov - 18.0 * _aim_blend
 	# A tap moves one wheel step. Continue at constant speed when held.
 	var held := Input.get_axis("zoom_in", "zoom_out")
 	var duration := maxf(0.0, delta - _zoom_delay)
