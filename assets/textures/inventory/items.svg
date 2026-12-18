@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1728" viewBox="0 0 480 864" xmlns:xlink="http://www.w3.org/1999/xlink" stroke-linejoin="round" stroke-linecap="round">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1920" viewBox="0 0 480 960" xmlns:xlink="http://www.w3.org/1999/xlink" stroke-linejoin="round" stroke-linecap="round">
 <defs>
 <linearGradient id="amber" x1="30%" y1="0%" x2="60%" y2="100%"><stop stop-color="#fff29c"/><stop offset=".42" stop-color="#ffad2a"/><stop offset="1" stop-color="#bd4913"/></linearGradient>
 <linearGradient id="peach" x1="0%" y1="25%" x2="85%" y2="80%"><stop stop-color="#ffe4ac"/><stop offset=".42" stop-color="#ffa875"/><stop offset="1" stop-color="#ec5772"/></linearGradient>
@@ -204,6 +204,55 @@
   <path d="M-9 -51V51" stroke="#1a1c20" stroke-width="5"/>
   <path d="M-9 -51V51" stroke="#fff6c6" stroke-width="2.5"/>
   <use xlink:href="#bow_frame"/>
+</g>
+<!-- Soldier. Warm silver plate and gilt relief over sewn brown leather. -->
+<linearGradient id="pearl_plate" x2="100%" y2="23%">
+  <stop stop-color="#736867"/><stop offset=".18" stop-color="#e7cdb1"/><stop offset=".34" stop-color="#fff9ed"/><stop offset=".57" stop-color="#b9ac9e"/><stop offset=".83" stop-color="#776f77"/><stop offset="1" stop-color="#f1dacc"/>
+</linearGradient>
+<linearGradient id="walnut" x2="71%" y2="76%">
+  <stop stop-color="#8b513d"/><stop offset=".26" stop-color="#cc9262"/><stop offset=".42" stop-color="#965636"/><stop offset=".7" stop-color="#472d27"/><stop offset="1" stop-color="#9f6641"/>
+</linearGradient>
+<g id="soldier_helm" stroke="#322733" stroke-width="2">
+  <path fill="url(#pearl_plate)" d="M12 47 Q13 16 45 12 Q76 10 82 42 L82 48 Q70 37 64 53 L43 47 33 55 14 53Z"/>
+  <path fill="#504858" stroke="none" d="M14 40Q35 19 57 36L53 31 60 20 62 33 70 26 81 38 74 37 60 46 51 39 32 36Z"/>
+  <path fill="none" stroke="#896139" stroke-width="3.4" d="M16 34Q39 11 56 30M67 29Q72 23 78 30"/>
+  <path fill="none" stroke="#fff2be" stroke-width="1.6" d="M16 33Q39 10 56 29M67 28Q72 22 78 29"/>
+  <path fill="url(#gold)" stroke-width="1.6" d="M12 49 Q39 20 59 39 Q74 24 82 42 L82 48 Q73 32 62 50 L58 50 Q43 29 12 55Z"/>
+  <path fill="url(#steel)" d="M12 50 28 41 35 42 34 57 38 74 24 79 10 74Z"/>
+  <path fill="none" stroke="#31262b" stroke-width="3" d="M14 56 33 49 M14 61 33 54 M14 66 33 59 M14 71 34 64 M18 75 35 69"/>
+  <path stroke="#ddccb4" stroke-dasharray="1 3.8" d="M13 55 32 48 M15 59 32 53 M13 65 33 58 M15 69 32 63 M18 74 34 68"/>
+  <path fill="url(#pearl_plate)" d="M11 48Q36 24 56 39L51 44 Q43 38 34 47 L30 53 12 56Z"/>
+  <path fill="url(#pearl_plate)" d="M33 5 Q60 7 63 32 L66 41 67 65 58 57 55 40 46 28 54 31Q50 13 33 5Z"/>
+  <path fill="#65525a" stroke="none" d="M63 40 66 62 62 57Z M41 8Q57 13 60 33L56 28Q54 16 41 8Z"/>
+  <path fill="none" stroke="#ffdf92" d="M34 5Q58 8 62 31M13 55 29 52 33 46M53 35 60 44 67 36"/>
+  <path fill="none" stroke="#fffde7" d="M23 42 36 37 M24 27 31 20 M61 46 63 56"/>
+  <path stroke="#ffd482" stroke-width="3" d="M18 49h.1M28 46h.1M14 74h.1M23 76h.1M33 73h.1"/>
+</g>
+<g id="soldier_shoulder" stroke="#39282a" stroke-width="1.8">
+  <path fill="url(#walnut)" d="M12 29 25 24 28 53 17 62 8 59 9 42Z"/>
+  <path fill="url(#pearl_plate)" d="M14 25 23 30 20 48 7 56 11 43 4 46 10 31Z"/>
+  <path fill="none" stroke="#f5ca72" d="M6 44 15 39 12 35 20 33M10 53 16 43 20 42"/>
+  <path fill="url(#pearl_plate)" d="M4 30Q13 20 24 10L30 30Q15 31 6 37Z"/>
+  <path fill="#786675" stroke="none" d="M24 14 18 26 7 31 28 28Z"/>
+  <path fill="none" stroke="#ffe48b" stroke-width="2" d="M7 35 15 32 27 30"/>
+  <path stroke="#fff" d="M10 27 19 20"/>
+</g>
+<g id="soldier_greave" stroke="#32272b" stroke-width="1.7">
+  <path fill="url(#pearl_plate)" d="M13 40 21 43 32 32 44 42 43 59 38 84 30 89 17 86 18 67Z"/>
+  <path fill="#514859" stroke="none" d="M21 46 30 52 23 55 28 62 30 84 20 58 22 53Z M39 46 36 55 39 58 31 84 34 62 30 55Z"/>
+  <path fill="url(#gold)" stroke-width="1" d="M14 42 20 45 32 36 43 44 44 40 32 31 21 41 13 37Z M17 83 30 86 39 82 39 86 30 90 17 87Z"/>
+  <path fill="url(#pearl_plate)" stroke="#b78341" d="M31 45 35 56 31 70 27 56Z"/>
+  <path fill="#fff8d8" stroke="none" d="M31 48 31 63 28 56Z M20 64 24 79 21 80Z"/>
+  <path fill="url(#gold)" d="M11 48H19V55H11Z M14 71H21V78H14Z"/>
+</g>
+<g id="soldier_boot" stroke="#291e25" stroke-width="1.9">
+  <path fill="#332122" d="M8 45 54 47 69 53 69 60Q44 69 24 58L23 62 7 60Z"/>
+  <path fill="url(#walnut)" d="M6 8 35 6 34 28 44 39 61 43 Q69 46 69 55 Q51 61 32 56 L8 54 8 41 11 34Z"/>
+  <path fill="none" stroke="#3b2428" d="M29 13 28 31 36 44 40 56M48 41Q57 46 54 57 M9 44 24 39 14 28"/>
+  <path fill="url(#pearl_plate)" d="M5 2 22 6 36 2 34 15 23 20 8 17Z"/>
+  <path fill="none" stroke="#ffcf78" d="M7 4 22 8 35 4 M8 16 23 18 33 14"/>
+  <path fill="none" stroke="#f5be82" stroke-width="2" d="M23 22 34 20 24 28 35 26 26 34 37 31 31 40 42 37"/>
+  <path fill="none" stroke="#e4a674" d="M12 24 18 24 M11 47 15 43 M39 48 48 46 52 48 M57 46 62 48 M47 57 65 55"/>
 </g>
 </defs>
 <g transform="translate(0 0)">
@@ -586,5 +635,61 @@
   <path fill="url(#oxblood)" d="M15 61 61 44 68 65 31 81Z" stroke="#301c1f" stroke-width="2"/>
   <use xlink:href="#skeleton_profile" transform="translate(2 4) scale(.82)"/>
   <use xlink:href="#archer_bow"/>
+</g>
+<!-- Soldier summon -->
+<g transform="translate(96 768)">
+  <circle cx="48" cy="48" r="43" fill="url(#heater)"/>
+  <use xlink:href="#seal"/>
+  <path fill="url(#pearl_plate)" stroke="#271f29" stroke-width="2" d="M10 71 25 61 65 59 86 72 68 84 48 79 31 84Z"/>
+  <path fill="#37394a" stroke="#ffd490" stroke-width="2" d="M25 76 17 70 32 67 52 79 72 70 80 72 68 79 53 83 32 74Z"/>
+  <g transform="translate(7 2) scale(.85)">
+    <path fill="#443135" stroke="#241d29" stroke-width="2.5" d="M60 37 80 41 83 70 75 72Z"/>
+    <path fill="#bc7650" d="M30 40 72 33 74 52 80 61 75 63 74 79 61 86 39 75 30 62Z" stroke="#221e2b" stroke-width="2.4"/>
+    <path fill="#ffc18a" d="M46 46 73 41 70 53 78 60 71 61 69 66 60 63 54 66 42 57Z"/>
+    <path fill="#ffe8ae" d="M56 55 45 54 48 58Z M71 54 78 60 72 60Z"/>
+    <path fill="#32232a" d="M41 47 55 49 58 54 52 52 48 53Z M68 50 73 46 74 50Z M37 51 42 59 53 66 61 62 75 63 76 70 68 67 60 69 67 71 74 71 74 79 62 86 40 77 35 68Z"/>
+    <path fill="#fff4db" d="M49 51 55 52 53 54Z"/>
+    <path stroke="#a36643" stroke-width="2" d="M49 68 53 74M51 74 59 80 M62 75 65 80"/>
+    <use xlink:href="#soldier_helm"/>
+  </g>
+</g>
+<!-- Crested helm -->
+<g transform="translate(192 768)">
+  <path fill="#211b24" stroke="#856a51" stroke-width="2" d="M18 45 71 35 76 77 57 85 31 82 21 70Z"/>
+  <path fill="#372b2b" d="M62 44 79 43 82 75 77 84 60 86Z"/>
+  <path fill="none" stroke="#b29372" stroke-width="2" stroke-dasharray="3 2" d="M68 53 71 82 M74 50 77 80"/>
+  <use xlink:href="#soldier_helm" transform="translate(-3 1) scale(1.08)"/>
+</g>
+<!-- Diamond cuirass -->
+<g transform="translate(288 768)" stroke="#352732" stroke-width="1.8">
+  <path fill="url(#walnut)" d="M12 25 29 14H67L84 25 73 44 70 67 74 84 47 91 22 84 26 67 23 44Z"/>
+  <use xlink:href="#soldier_shoulder"/>
+  <use xlink:href="#soldier_shoulder" transform="translate(96 0) scale(-1 1)"/>
+  <path fill="url(#pearl_plate)" d="M23 18 36 13H60L73 18Q72 30 79 46L69 65 71 78 48 86 25 78 27 65 17 46Q24 30 23 18Z"/>
+  <path fill="#786777" stroke="none" d="M20 48 32 54 44 74 28 62Z M76 48 63 54 52 74 69 62Z M24 20 45 34 48 79 51 34 71 20 48 29Z"/>
+  <path fill="none" stroke="#70503a" stroke-width="6" d="M25 23 39 35 32 44 42 54 48 82 54 54 64 44 57 35 71 23"/>
+  <path fill="none" stroke="#f6d088" stroke-width="4.6" d="M25 23 39 35 32 44 42 54 48 82 54 54 64 44 57 35 71 23"/>
+  <path fill="none" stroke="#38455c" stroke-width="2.6" d="M25 23 39 35 32 44 42 54 48 82 54 54 64 44 57 35 71 23"/>
+  <path fill="url(#gold)" stroke-width="1.2" d="M48 29 55 43 48 60 41 43Z"/>
+  <path fill="#686378" stroke="none" d="M48 34 52 43 48 54 44 43Z"/>
+  <path fill="#fff5d6" stroke="none" d="M48 34 48 46 44 43Z M24 29 29 36 22 42Z M32 60 39 67 41 74Z"/>
+  <path fill="url(#pearl_plate)" d="M29 6 43 11 48 19 53 11 67 6 65 20 48 28 31 20Z"/>
+  <path fill="none" stroke="#f7d78a" d="M32 8 42 12 48 23 54 12 64 8 M26 78 48 85 70 78"/>
+</g>
+<!-- Soldier's sash, trousers and greaves -->
+<g transform="translate(384 768)">
+  <path fill="#564546" d="M17 9 78 9 83 34 77 47 57 50 47 32 40 50 17 44 12 34Z" stroke="#221a24" stroke-width="2"/>
+  <use xlink:href="#soldier_greave"/>
+  <use xlink:href="#soldier_greave" transform="translate(96 0) scale(-1 1)"/>
+  <path fill="url(#walnut)" stroke="#2f1c29" stroke-width="2" d="M16 6 49 10 76 6 81 31 54 38 48 22 42 38 12 32Z"/>
+  <path fill="none" stroke="#ffc966" stroke-width="2" d="M14 30 39 36 45 20 M53 20 56 36 78 30 M22 27 29 23 32 29 26 31Z M59 29 64 22 71 25 66 31Z"/>
+  <path fill="url(#walnut)" stroke="#382124" stroke-width="2" d="M13 24 72 6 82 13 17 33Z M72 12 85 12 89 52 80 56Z"/>
+  <path fill="none" stroke="#ffd67b" stroke-width="2" d="M17 25 71 9 M19 30 72 14 M78 16 83 26 80 31 86 37 83 43 86 51"/>
+  <path fill="url(#gold)" stroke="#382124" stroke-width="1.6" d="M43 8H55V18H43Z M74 5 83 8 80 17 71 14Z"/>
+</g>
+<!-- Soldier's laced marching boots -->
+<g transform="translate(0 864)">
+  <use xlink:href="#soldier_boot" transform="translate(28 4) scale(.9 1.08)"/>
+  <use xlink:href="#soldier_boot" transform="translate(1 22) scale(1 1.06)"/>
 </g>
 </svg>
