@@ -12,6 +12,9 @@ var _contacts: BladePass
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _detour_side := 1.0
 var _detour_remaining := 0.0
+var _blocked := 0.0
+var _bypass: Array[Vector3] = []
+var _bypass_time := 0.0
 var _look_time := 0.0
 var _look_goal := 0.0
 var _look_yaw := 0.0
@@ -69,6 +72,8 @@ func _physics_process(delta: float) -> void:
 	var visible_foe := _senses.update(delta, _look_yaw)
 	if visible_foe != target:
 		combatant.set_guard(false)
+		_bypass.clear()
+		_blocked = 0.0
 		_tactics.reset()
 		target = visible_foe
 	var motion := Vector3.ZERO
@@ -78,7 +83,9 @@ func _physics_process(delta: float) -> void:
 		var lead := (target.get_real_velocity() * 0.12).limit_length(0.24)
 		_turn_toward(target.global_position + lead, delta)
 		if is_on_floor():
-			if combatant.action == &"ready" and _blade_obstructed():
+			if not _bypass.is_empty() and combatant.action == &"ready":
+				motion = _follow_bypass(delta)
+			elif combatant.action == &"ready" and _blade_obstructed():
 				# A visible head above a rock is not a clear line for a cut.
 				# Advance around it before attempting another attack.
 				motion = global_position.direction_to(target.global_position).slide(Vector3.UP) * 2.8
@@ -150,9 +157,14 @@ func _steer(motion: Vector3, delta: float) -> Vector3:
 	if motion.is_zero_approx():
 		return motion
 	var probe := motion.normalized() * clampf(motion.length() * 0.35, 0.85, 2.3)
-	_probe.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * 0.78)
 	if _clear(probe):
+		_blocked = maxf(0.0, _blocked - 0.5 * delta)
 		return motion
+	if target and _bypass.is_empty() and combatant.action == &"ready":
+		_blocked += delta
+		if _blocked > 0.75:
+			_blocked = 0.0
+			_plan_bypass()
 	var speed := minf(2.8, motion.length())
 	var route := Vector3.ZERO
 	var cost := INF
@@ -171,12 +183,61 @@ func _steer(motion: Vector3, delta: float) -> Vector3:
 	return route.normalized() * speed
 
 
-func _clear(offset: Vector3) -> bool:
-	if _wet(global_position + offset) or _wet(global_position + offset * 0.5):
+func _clear(offset: Vector3, start := global_position) -> bool:
+	if _wet(start + offset) or _wet(start + offset * 0.5):
 		return false
+	_probe.transform.origin = start + Vector3.UP * 0.78
 	_probe.motion = offset
 	return get_world_3d().direct_space_state.cast_motion(_probe)[0] >= 1.0
 
 
 func _wet(point: Vector3) -> bool:
 	return WorldGen.get_water_level(point.x, point.z) != -INF
+
+
+## A shallow enclosure can defeat local steering. Only after repeated
+## obstruction, try stepping away from the wall, then around either end.
+func _plan_bypass() -> void:
+	var start := global_position
+	var goal := target.global_position
+	var waist := Vector3.UP * 0.78
+	var ray := PhysicsRayQueryParameters3D.create(start + waist, goal + waist, 2)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or start.distance_to(hit.position) > 3.0:
+		return
+	var back: Vector3 = hit.normal.slide(Vector3.UP).normalized()
+	var tangent := back.cross(Vector3.UP) * _detour_side
+	var depth := minf(7.0, (start - goal).dot(back))
+	if depth <= 0.1:
+		return
+	for retreat: float in [0.0, 1.5, 3.0]:
+		var base := start + back * retreat
+		if retreat > 0 and not _clear(base - start):
+			break
+		for distance: float in [2.0, 4.0, 6.0]:
+			for side in [tangent, -tangent]:
+				var edge: Vector3 = base + side * distance
+				var end := edge - back * (depth + retreat)
+				# Allow room to round both corners without clipping the wall.
+				_probe.margin = 0.25
+				var clear := _clear(edge - base, base) and _clear(end - edge, edge)
+				_probe.margin = 0.0
+				if clear:
+					if retreat > 0:
+						_bypass.append(base)
+					_bypass.append(edge)
+					_bypass.append(end)
+					_bypass_time = 6.0
+					return
+
+
+func _follow_bypass(delta: float) -> Vector3:
+	_bypass_time -= delta
+	var direct := (target.global_position - global_position).slide(Vector3.UP)
+	if _bypass_time <= 0.0 or _clear(direct.limit_length(7.0)):
+		_bypass.clear()
+		return Vector3.ZERO
+	var offset := (_bypass[0] - global_position).slide(Vector3.UP)
+	if offset.length() < 0.15:
+		_bypass.pop_front()
+	return offset.limit_length(0.5) * 5.6
