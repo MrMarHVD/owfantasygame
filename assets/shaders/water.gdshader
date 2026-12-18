@@ -62,7 +62,7 @@ float wake(inout vec2 slope, float turbulence) {
 	float ridge = 1.0 - smoothstep(0.05, 0.43, abs(front));
 	slope += side * sign(lateral) * wash * ridge * 0.18 * cos(12.0 * front);
 	float froth = ring * (1.0 - smoothstep(0.25, 0.7, radius)) + wash * (ridge + step(front, 0.0) * 0.25);
-	return froth * smoothstep(0.26, 0.67, turbulence);
+	return froth * smoothstep(0.23, 0.81, turbulence);
 }
 
 void fragment() {
@@ -84,7 +84,7 @@ void fragment() {
 	vec4 fine = texture(wind, water_xz * 0.257 - TIME * mix(0.042, 0.085, ocean) * vec2(0.96, -0.28));
 	vec2 slope = transpose(rotation) * (ripples.rg - 0.5) + (fine.rg - 0.5) * 0.52;
 	slope = slope * mix(0.22, 0.37, ocean) * mix(0.15, 1.0, detail) + large_slope;
-	float bubbles = wake(slope, fine.a * 0.68 + ripples.b * 0.32);
+	float bubbles = wake(slope, fine.a * 0.47 + ripples.b * 0.53);
 	vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
 	float glancing = 1.0 - clamp(abs(dot(up, world_view)), 0.0, 1.0);
 	float fresnel = glancing * glancing * glancing * glancing * glancing;
@@ -92,13 +92,13 @@ void fragment() {
 
 	// Thin lace collects along the instantaneous intersection. Incoming
 	// breakers leave smaller separated fragments behind the leading edge.
-	float froth = ripples.a * 0.48 + fine.b * 0.32 + fine.a * 0.20;
+	float froth = ripples.a * 0.23 + fine.b * 0.24 + fine.a * 0.29 + ripples.b * 0.24;
 	float breaker = crest * 0.5 + 0.5;
-	float width = mix(0.055, 0.32, ocean) * (0.55 + breaker + ripples.b * 0.45);
+	float width = mix(0.055, 0.23, ocean) * (0.55 + breaker + ripples.b * 0.45);
 	float shoal = 1.0 - smoothstep(0.0, width, depth);
-	float surf = smoothstep(0.63, 0.87, froth + 0.55 * shoal) * shoal;
+	float surf = smoothstep(0.68, 1.02, froth + 0.56 * shoal) * shoal;
 	float caps = smoothstep(0.86, 1.15, crest + (froth - 0.34) * 0.45) * ocean;
-	float foam = clamp(bubbles + detail * (surf * mix(0.32, 1.0, ocean) + caps), 0.0, 1.0);
+	float foam = clamp(bubbles + detail * (surf * mix(0.36, 0.85, ocean) + caps), 0.0, 1.0);
 
 	vec3 clear_water = mix(lake_shallows, sea_shallows, ocean);
 	vec3 deep_water = mix(lake_depths, sea_depths, ocean);
