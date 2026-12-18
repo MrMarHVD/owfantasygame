@@ -9,12 +9,12 @@ import numpy as np
 TILE = 0.36
 # Linear glTF base-color factors. Share one woven pair across all dyed panels.
 DYES = {
-    "cloth":   (.355, .320, .307),
-    "lining":  (.142, .121, .116),
-    "hem":     (.546, .468, .396),
-    "frayed":  (.721, .603, .481),
-    "disc":    (.098, .083, .078),
-    "rope":    (.611, .460, .318),
+    "cloth":   (.199, .182, .176),
+    "lining":  (.098, .079, .071),
+    "hem":     (.311, .264, .211),
+    "frayed":  (.416, .358, .291),
+    "disc":    (.047, .039, .035),
+    "rope":    (.364, .265, .177),
     "thread":  (.917, .765, .575),
 }
 
@@ -67,7 +67,7 @@ def _yarn(rope):
         wear = np.clip(2.1 * (dust + .3 * noise(207) - .34), 0, 1)
         height = 1.27 * nap + .21 * slub + .14 * fiber + .071 * grain + .22 * wear
         tone = (.57 + .29 * (nap - .6) + .108 * slub + .079 * fiber
-                + .068 * grain + .156 * dust + wear * (.164 + .19 * grain))
+                + .068 * grain + .112 * dust + wear * (.127 + .19 * grain))
 
     dx, dy = [np.roll(height, 1, axis) - np.roll(height, -1, axis) for axis in (1, 0)]
     z = 1 / np.sqrt(dx * dx + dy * dy + 1)

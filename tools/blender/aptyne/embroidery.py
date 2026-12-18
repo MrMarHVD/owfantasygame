@@ -34,8 +34,12 @@ class _Detail:
                 distance += (point - p[i - 1]).length
             for j in range(sides):
                 angle = tau * j / sides
-                # Three counterlaid cords bulge through the outer fibre winding.
-                scale = 1 + 0.135 * cos(3 * angle - tau * 24 * distance) if twist else 1
+                # Three counterlaid cords roll together along the cincture.
+                # Keep vertices on the ridges so smoothing preserves the valleys.
+                scale = 1.
+                if twist:
+                    scale = .69 if j % 4 == 0 else (1.105 if j % 4 == 2 else .994)
+                    angle -= tau * 8.5 * distance
                 self.points.append(point + (u * cos(angle) + v * sin(angle) * flat) * (r * scale))
                 if i:
                     a, b = start + j, start + (j + 1) % sides
@@ -83,7 +87,7 @@ def _belt(surface, rope):
         loop = path[:-1]
         loop = [(loop[j - 1] + p * 2 + loop[(j + 1) % len(loop)]) / 4
                 for j, p in enumerate(loop)]
-        rope.tube(loop + [loop[0]], 0.0195, 9, twist=True)
+        rope.tube(loop + [loop[0]], 0.0195, 12, twist=True)
     center = surface(0.69, 1.264) + Vector((0.013, -0.029, 0))
     path = []
     for i in range(65):
@@ -91,7 +95,7 @@ def _belt(surface, rope):
         path.append(center + Vector((0.018 * (sin(a) + 2 * sin(2 * a)),
                                      0.025 * sin(3 * a),
                                      0.015 * (cos(a) - 2 * cos(2 * a)))))
-    rope.tube(path, 0.0185, 9, twist=True)
+    rope.tube(path, 0.0185, 12, twist=True)
     rng = Random(133)
     for s, length in ((-1, 0.52), (1, 0.335)):
         path = []
@@ -107,7 +111,7 @@ def _belt(surface, rope):
         for _ in range(6):
             smooth = [(p + q * 2 + r) / 4 for p, q, r in zip(path, path[1:], path[2:])]
             path = [path[0]] + smooth + [path[-1]]
-        rope.tube(path, 0.0135, 9, twist=True)
+        rope.tube(path, 0.0135, 12, twist=True)
         end = path[-1]
         for j in range(4):
             ring = [end + Vector((0.016 * cos(a * tau / 10), 0.016 * sin(a * tau / 10), 0.006 * (1 - j)))
