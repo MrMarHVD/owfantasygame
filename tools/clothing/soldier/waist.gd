@@ -99,7 +99,7 @@ func _tails() -> void:
 	for i in 2:
 		var height := 297 if not i else 163
 		var band := func(u: float, v: float, lift: float) -> Vector3:
-			var a := lerpf(0.795, 0.76, v/height) - 0.255*i + (u-55)*0.004
+			var a := lerpf(0.675, 0.76, v/height) - 0.255*i + (u-55)*0.004
 			var y := 1025 - height + v + (u-55)*0.24
 			var spread := 1.0 - smoothstep(836, 1045, y)
 			var r := 9*i + 5*sin(u*0.19 + v*0.02) + lift
