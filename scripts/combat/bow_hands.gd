@@ -9,7 +9,7 @@ const FULL := NOCK + DRAW
 const RECOVERY := 0.42
 const SNAP := 0.30
 const SPEED := 34.0
-const DAMAGE := 235.0
+const DAMAGE := 260.0
 
 var _actor: CharacterBody3D
 var _fighter: Combatant
@@ -28,8 +28,9 @@ var _rng := RandomNumberGenerator.new()
 var _side := 1.0
 var _pause := 0.0
 var _hold := 0.0
-var _evade := 1.2
+var _evade := 1.55
 var _strafe := 0.0
+var _pursuit := 0.0
 
 
 func _init(actor: CharacterBody3D) -> void:
@@ -216,18 +217,33 @@ func decide(foe: CharacterBody3D, delta: float) -> Vector3:
 	var forward := offset.normalized()
 	var lateral := forward.cross(Vector3.UP) * _side
 	var facing := _rig.global_basis.z.dot(forward)
+	# Run obliquely between shots. On the draw, slow to a retreating step
+	# and settle the shoulders for the loose. A close rush can pin the feet.
+	# Stay with the line when the enemy is occupied elsewhere. Only yield
+	# extra ground to a pursuer, and slow down as reserves run low.
+	var closing := foe.get_real_velocity().dot(-forward)
+	_pursuit = 1.0 if closing > 1.7 else maxf(0.0, _pursuit - delta)
+	var desired := lerpf(10.0, 16.0, _pursuit)
+	var room := smoothstep(2.4, 5.6, distance) * smoothstep(100, 335, _fighter.sheet.get_stat(&"stamina"))
+	var pressure := 1.0 - smoothstep(desired - 5.0, desired + 1.0, distance)
+	var threat: Combatant = foe.combatant
+	var danger := distance < 3.9 and threat.winding_up() and threat.elapsed > 0.15
+	if danger and _evade <= 0.0 and power() < 0.7 and _fighter.sheet.get_stat(&"stamina") > 440.0:
+		if _fighter.request_dodge(lateral - forward):
+			cancel()
+			_evade = _rng.randf_range(3.0, 5.0)
+			return Vector3.ZERO
 	if _pulling:
-		if _time >= FULL + _hold and facing > 0.91:
+		var rushed := distance < 5.0 or closing > 4.0
+		if _time >= FULL + (0.0 if rushed else _hold) and facing > 0.91:
 			release()
 			_pause = RECOVERY + _rng.randf_range(0.32, 0.64)
 			_side *= -1.0
 		elif _time > FULL + 0.75:
 			cancel()
-		return -forward * 0.7 if distance < 8.0 else Vector3.ZERO
+		var pace := lerpf(2.12, 1.05, power()) * pressure
+		return -forward * pace * room + lateral * 0.64 * (1.0 - power())
 
-	if distance < 2.8 and _evade <= 0.0 and _fighter.request_dodge(lateral - forward):
-		_evade = _rng.randf_range(3.0, 5.0)
-		return Vector3.ZERO
 	if _pause <= 0.0 and facing > 0.94 and distance <= FighterSenses.SIGHT:
 		var origin := _actor.global_position + Vector3.UP * 1.55
 		if _clear_arc(origin, _direction(origin) * SPEED):
@@ -236,5 +252,5 @@ func decide(foe: CharacterBody3D, delta: float) -> Vector3:
 		else:
 			_strafe = 0.58
 		_pause = 0.23
-	var radial := clampf((distance - 15.0) * 0.7, -1.5, 3.6)
-	return forward * radial + lateral * (2.9 if _strafe > 0.0 else 0.9)
+	var radial := clampf((distance - desired) * 0.8, -3.1, 3.6) * lerpf(0.35, 1.0, room)
+	return forward * radial + lateral * (2.9 if _strafe > 0.0 else 1.35)
