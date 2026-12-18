@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SpellDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/spell_def.gd" id="1_spell"]
+
+[resource]
+script = ExtResource("1_spell")
+id = &"summon_skeleton"
+display_name = "Summon Skeleton"
+description = "Raise a warrior, archer or mage to fight for the Oreum."
+targeting = 2
+costs = Dictionary[StringName, float]({&"mana": 105.0})
+cast_time = 1.08
+cooldown = 16.0
+cast_range = 3.0
