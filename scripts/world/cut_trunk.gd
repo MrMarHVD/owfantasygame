@@ -6,6 +6,7 @@ extends RefCounted
 const BARK_FORMAT := Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 var crown: ArrayMesh
 var _rings: Array
+var _roots: Vector4i
 var _stride: int
 var _top: int
 var _radius: float
@@ -22,7 +23,14 @@ func _init(tree: Dictionary) -> void:
 	while vertices[_top].y < 2.45:
 		_top += _stride
 	var arrays := _rings.duplicate()
-	arrays[Mesh.ARRAY_INDEX] = arrays[Mesh.ARRAY_INDEX].slice(6 * (_stride - 1) * (_top / _stride))
+	_roots = source.get_meta("root_span", Vector4i.ZERO)
+	var start := 6 * (_stride - 1) * (_top / _stride)
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if _roots != Vector4i.ZERO:
+		# The log and ivy fall together. Keep the buttresses with the stump.
+		arrays[Mesh.ARRAY_INDEX] = indices.slice(start, _roots.y) + indices.slice(_roots.w)
+	else:
+		arrays[Mesh.ARRAY_INDEX] = indices.slice(start)
 	crown = ArrayMesh.new()
 	crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, BARK_FORMAT)
 	crown.surface_set_material(0, source.surface_get_material(0))
@@ -74,6 +82,17 @@ func section(height: float, cuts: Array, upper: bool) -> ArrayMesh:
 			if i > 0 and row > 0:
 				var a := (row - 1) * _stride + i - 1
 				bark.indices.append_array([a, a+_stride+1, a+1, a, a+_stride, a+_stride+1])
+	if not upper and _roots != Vector4i.ZERO:
+		var shift := bark.vertices.size() - _roots.x
+		bark.vertices.append_array(_rings[Mesh.ARRAY_VERTEX].slice(_roots.x, _roots.z))
+		bark.normals.append_array(_rings[Mesh.ARRAY_NORMAL].slice(_roots.x, _roots.z))
+		bark.tangents.append_array(_rings[Mesh.ARRAY_TANGENT].slice(_roots.x * 4, _roots.z * 4))
+		bark.uvs.append_array(_rings[Mesh.ARRAY_TEX_UV].slice(_roots.x, _roots.z))
+		bark.uv2s.append_array(_rings[Mesh.ARRAY_TEX_UV2].slice(_roots.x, _roots.z))
+		bark.colors.append_array(_rings[Mesh.ARRAY_COLOR].slice(_roots.x, _roots.z))
+		bark.custom0.append_array(_rings[Mesh.ARRAY_CUSTOM0].slice(_roots.x * 2, _roots.z * 2))
+		for i in range(_roots.y, _roots.w):
+			bark.indices.append(_rings[Mesh.ARRAY_INDEX][i] + shift)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bark.to_mesh_arrays(), [], {}, BARK_FORMAT)
 	mesh.surface_set_material(0, crown.surface_get_material(0))

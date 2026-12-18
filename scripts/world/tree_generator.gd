@@ -145,12 +145,17 @@ func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool)
 	var spacing: float = _params["leaf_size"] * (0.78 if _lod == Lod.FAR else 0.40)
 	for attachment in attachments:
 		_emit_leaf_card(leaves, attachment, occupied, spacing if woods else 0.0)
+	var roots := Vector4i.ZERO
+	if _lod == Lod.NEAR and trunk_radius >= 0.3 and _params["leaf"] in ["oak", "ash"]:
+		var start := Vector2i(bark.vertices.size(), bark.indices.size())
+		_emit_roots(bark, trunk_radius)
+		roots = Vector4i(start.x, start.y, bark.vertices.size(), bark.indices.size())
 	# Colonise only a subset of mature broadleaves. The trunk phase is a
 	# stable random draw shared by both meshes, independent of leaf thinning.
 	if _lod == Lod.NEAR and trunk_radius > 0.36 and _branches[0].phase < 0.35 \
 			and _params["leaf"] in ["oak", "ash"]:
 		_emit_ivy(bark, leaves, trunk_radius)
-	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays()}
+	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays(), "roots": roots}
 
 
 ## Builds an ArrayMesh (surface 0 bark, surface 1 leaves) from `generate()` output.
@@ -162,6 +167,8 @@ static func build_mesh(data: Dictionary, bark_material: Material, leaf_material:
 		bark_flags = Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bark_arrays, [], {}, bark_flags)
 	mesh.surface_set_material(0, bark_material)
+	if data.get("roots", Vector4i.ZERO) != Vector4i.ZERO:
+		mesh.set_meta("root_span", data.roots)
 	var leaf_arrays: Array = data["leaves"]
 	if (leaf_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaf_arrays)
@@ -484,6 +491,64 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 		var top_left := first + half + 3
 		var top_right := first + half + 4
 		surface.indices.append_array([bottom_left, top_left, top_right, bottom_left, top_right, bottom_right])
+
+
+## Continue three buttresses into the soil. The upper crest stays below the
+## lowest axe bite, even on a tree scaled up to 1.6 times its original size.
+func _emit_roots(bark: SurfaceArrays, radius: float) -> void:
+	var stride := _ring_segments(0, radius) + 1
+	var trunk := _branches[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(trunk.phase * 100000)
+	for i in 3:
+		# Find the most prominent flute in each third of the first ground ring.
+		var direction := Vector3.ZERO
+		for j in range(i * (stride - 1) / 3, (i + 1) * (stride - 1) / 3):
+			var delta := (bark.vertices[stride + j] - trunk.points[1]).slide(Vector3.UP)
+			if delta.length_squared() > direction.length_squared():
+				direction = delta
+		var axis := direction.normalized()
+		var side := Vector3.UP.cross(axis)
+		var shoulder := trunk.points[1].slide(Vector3.UP) + direction * 0.82
+		var length := radius * rng.randf_range(1.75, 2.90)
+		var bend := rng.randf_range(-0.23, 0.23)
+		var girth := radius * rng.randf_range(0.32, 0.46)
+		_root_ridge(bark, shoulder, axis, length, girth, bend, false)
+		var elbow := shoulder + axis * (length * 0.5) + side * (bend * length)
+		var fork := axis.rotated(Vector3.UP, 0.68 if bend > 0.0 else -0.68)
+		_root_ridge(bark, elbow, fork, length * 0.78, girth * 0.64, -bend * 0.48, true)
+
+
+## The underside is buried. The tips dive below the surface to prevent exposed
+## ends on slopes, with no colliders or extra draw calls for individual roots.
+func _root_ridge(bark: SurfaceArrays, origin: Vector3, axis: Vector3, length: float,
+		girth: float, bend: float, fork: bool) -> void:
+	var steps := 3 if fork else 4
+	var sides := 3 if fork else 4
+	var side := Vector3.UP.cross(axis)
+	var phase := _branches[0].phase
+	for row in steps + 1:
+		var t := float(row) / steps
+		var center := origin + length * (axis * t + side * bend * sin(t * PI))
+		center.y = 0.058 - 0.36 * pow(t, 3.5)
+		if fork:
+			center.y += 0.056 * sin(PI * t)
+		var width := girth * (1.0 - 0.78 * t)
+		for j in sides + 1:
+			var u := float(j) / sides
+			var angle := PI * (u - 0.5)
+			var crest := cos(angle)
+			var p := center + side * (width * sin(angle))
+			p.y += width * crest - 0.19 * (1.0 - crest)
+			var tangent := side * crest - Vector3.UP * sin(angle)
+			var normal := axis.cross(tangent)
+			var uv := Vector2(u * 0.9, t * length / 0.57)
+			var color := Color(0.0, 0.0, phase, 0.52 + crest * 0.46)
+			var d := bark.add_vertex(p, normal, tangent, uv, Vector2.ZERO, color)
+			bark.custom0.append_array([1.0, 0.57])
+			if j and row:
+				var a := d - sides - 2
+				bark.indices.append_array([a, d, d - 1, a, a + 1, d])
 
 
 # --- Trunk climbers ----------------------------------------------------------

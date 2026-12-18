@@ -105,7 +105,10 @@ void vertex() {
 	birch_coords = vec3(around + offset.x, UV.y * CUSTOM0.y * scale + offset.y, repeats * CUSTOM0.y * scale);
 	UV = vec2(around * round(repeats * density), UV.y * density) + offset;
 	height_above_ground = VERTEX.y * scale;
-	moss_up = smoothstep(0.35, 0.9, NORMAL.y);
+	// A sheltered flank stays damp farther up the tree. Object space keeps
+	// patches fixed to the bark when a tree rotates during felling.
+	float shelter = smoothstep(0.12, 0.9, NORMAL.z) * (1.0 - smoothstep(0.45, 2.35, height_above_ground));
+	moss_up = smoothstep(0.35, 0.9, NORMAL.y) + 1.16 * shelter;
 	VERTEX = apply_tree_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	// Wind has consumed UV2. Reuse it for a coarser layer of fissures.
 	float wide_repeats = max(1.0, round(repeats * density * 0.4));
@@ -132,8 +135,10 @@ void fragment() {
 	albedo *= 1.0 + weather_contrast * (smoothstep(0.0, 0.38, weather) - 0.66);
 	albedo = mix(albedo, vec3(0.32, 0.35, 0.24), 0.43 * lichen);
 	float damp = 1.0 - smoothstep(0.0, 1.3, height_above_ground + 0.65 * (weather - 0.25));
-	float moss = moss_amount * mature * (moss_up + 1.65 * damp) * (1.0 - smoothstep(0.12, 0.31, ridge));
-	albedo = mix(albedo, moss_color * (0.6 + 2.0 * ridge), min(1.0, moss));
+	// Reuse the weathering scan for irregular cushions on the roots.
+	float cushion = 1.0 - smoothstep(0.125, 0.31 + 0.095 * damp, ridge);
+	float moss = min(1.0, moss_amount * mature * (moss_up + 2.12 * damp) * cushion);
+	albedo = mix(albedo, moss_color * (0.6 + 2.0 * ridge), moss);
 	albedo *= 1.0 - 0.35 * damp;
 
 	ALBEDO = albedo;
