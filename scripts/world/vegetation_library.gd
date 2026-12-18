@@ -144,6 +144,7 @@ func _create_materials() -> void:
 		material.set_shader_parameter("tint", BARK_TINTS[bark_name])
 		if bark_name == "birch":
 			material.set_shader_parameter("moss_amount", 0.15)
+			material.set_shader_parameter("birch_markings", 1.0)
 		bark_materials[bark_name] = material
 
 	var foliage_shader: Shader = load("res://assets/shaders/foliage.gdshader")

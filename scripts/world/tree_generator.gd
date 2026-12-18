@@ -39,6 +39,8 @@ class SurfaceArrays:
 	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	## Optional per-vertex CUSTOM0 (RG float); bark uses it, leaves do not.
+	var custom0 := PackedFloat32Array()
 
 	func add_vertex(position: Vector3, normal: Vector3, tangent: Vector3, uv: Vector2, uv2: Vector2, color: Color) -> int:
 		vertices.append(position)
@@ -59,6 +61,8 @@ class SurfaceArrays:
 		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
+		if not custom0.is_empty():
+			arrays[Mesh.ARRAY_CUSTOM0] = custom0
 		return arrays
 
 
@@ -119,7 +123,11 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 ## Builds an ArrayMesh (surface 0 bark, surface 1 leaves) from `generate()` output.
 static func build_mesh(data: Dictionary, bark_material: Material, leaf_material: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["bark"])
+	var bark_arrays: Array = data["bark"]
+	var bark_flags := 0
+	if bark_arrays[Mesh.ARRAY_CUSTOM0] != null:
+		bark_flags = Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bark_arrays, [], {}, bark_flags)
 	mesh.surface_set_material(0, bark_material)
 	var leaf_arrays: Array = data["leaves"]
 	if (leaf_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0:
@@ -491,6 +499,10 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			var uv := Vector2(u_repeats * segment / segments, distance_along * v_scale)
 			var ring_tangent := (-normal * sin(angle) + binormal * cos(angle)).normalized()
 			surface.add_vertex(position, surface_normal, ring_tangent, uv, Vector2(_bend_weight(center), 0.0), color)
+			# CUSTOM0: texture repeats around the stem and metres per UV unit,
+			# so the bark shader can place markings at true scale and wrap
+			# them seamlessly around the stem.
+			surface.custom0.append_array([u_repeats, circumference / u_repeats])
 	var ring_size := segments + 1
 	for index in point_count - 1:
 		for segment in segments:
