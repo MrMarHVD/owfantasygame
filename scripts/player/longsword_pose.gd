@@ -5,6 +5,11 @@ extends RefCounted
 
 const SWORD_SCENE := preload("res://scenes/weapons/longsword.tscn")
 const CLOSED_HANDS := preload("res://assets/models/weapons/grip_hands.res")
+const STRIKES := {
+	&"cut_left": Combatant.MOVES[0], &"cut_right": Combatant.MOVES[1], &"thrust": Combatant.MOVES[2],
+	&"spin": Combatant.SPIN, &"heavy": Combatant.HEAVY,
+	&"running_cut": Combatant.RUNNING_CUT, &"plunge": Combatant.PLUNGE,
+}
 var first_person := false
 var _rig: Skeleton3D
 var _weapon: Node3D
@@ -27,9 +32,12 @@ var _last_elapsed := 0.0
 var _transition := 1.0
 var _incline := 0.0
 var _advance := 0.0
+var _turn := 0.0
+var _interrupted_turn := 0.0
 var _step_direction := Vector3.ZERO
 var _link := LongswordMotion.new()
 var _link_time := 0.0
+var _rising_cut := false
 var _phase := 0.0
 var _speed := 0.0
 var _travel := Vector3.ZERO
@@ -106,7 +114,7 @@ func blade_segment() -> PackedVector3Array:
 ## Choose height once at commitment so an animal moving away can still evade.
 ## The physical blade and the visible sword always follow the same trajectory.
 func _wildlife_drop() -> float:
-	var nearest := 2.85
+	var nearest := 3.35 if _action == &"running_cut" else 2.85
 	var drop := 0.0
 	var forward := _rig.global_basis.z
 	for animal: HerdAnimal in _rig.get_tree().get_nodes_in_group("wildlife"):
@@ -169,8 +177,6 @@ func _carry(flat: Vector3, grounded: bool, delta: float, weight: float) -> void:
 	_pose.shift += weight * (0.02 * run + 0.024 * sprint - 0.032 * inertia.z)
 
 
-## Hip drive precedes the shoulder release. The pelvis brakes first
-## while the arms and point continue across the centreline.
 func _over_log() -> bool:
 	# Choose the stroke once. Only actual contact can split a section.
 	for dist in [1.02, .87, 1.17, .72, 1.32]:
@@ -190,7 +196,16 @@ func _over_log() -> bool:
 	return false
 
 
+## Wind the pelvis ahead of the shoulders, then brake before the arms.
 func _hip_lead(action: StringName, t: float) -> float:
+	if action == &"running_cut":
+		return 17 * smoothstep(.14, .25, t) * (1 - smoothstep(.25, .40, t))
+	if action == &"spin":
+		return -19 * smoothstep(.08, .24, t) * (1 - smoothstep(.45, .64, t))
+	if action == &"heavy":
+		return 13 * smoothstep(.32, .51, t) * (1 - smoothstep(.51, .76, t))
+	if action == &"plunge":
+		return -15 * smoothstep(.15, .31, t) * (1 - smoothstep(.31, .49, t))
 	if action == &"thrust":
 		return 14 * smoothstep(0.25, 0.35, t) * (1 - smoothstep(0.35, 0.49, t))
 	if action == &"cut_left" or action == &"cut_right":
@@ -204,22 +219,31 @@ func _hip_lead(action: StringName, t: float) -> float:
 
 func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float,
 		follow_up: StringName = &"", opponent: Node3D = null) -> void:
-	var attack := action in [&"cut_left", &"cut_right", &"thrust"]
+	var attack: MoveDef = STRIKES.get(action)
 	if action != _action or elapsed < _last_elapsed:
+		_interrupted_turn = wrapf(_turn, -PI, PI)
 		_previous = _pose
 		_pose = LongswordMotion.new()
 		_transition = 1.0 if _action == &"" else 0.0
 		_from_ready = _action == &"ready"
+		_rising_cut = not first_person and _action == &"cut_left" and action == &"cut_right" and _link_time > 0
 		_action = action
 		_crosscut = action == &"chop" and _over_log()
 		if action == &"chop":
 			_chop_recovery.sample(&"crosscut" if _crosscut else &"chop", .67)
-		_strike_drop = _wildlife_drop() if attack and (not opponent or opponent is HerdAnimal) else 0.0
+		# Overhead blows already cut through the full target height.
+		var low_target := attack and attack != Combatant.HEAVY and attack != Combatant.PLUNGE
+		_strike_drop = _wildlife_drop() if low_target and (not opponent or opponent is HerdAnimal) else 0.0
 		_link_time = 0.0
 		_advance = 0.0
 		_incline = 0.0
 		_step_direction = Vector3.ZERO
 	_last_elapsed = elapsed
+	# Rotate the entire skeleton, IK poles and weapon under the controller's
+	# fixed facing. A blow during the turn must unwind rather than snap.
+	_turn = _interrupted_turn * (1.0 - smoothstep(0, .20, elapsed))
+	if action == &"spin":
+		_turn -= TAU * smoothstep(.17, .64, elapsed)
 	var fast := action in [&"parry", &"hit", &"block"]
 	_transition = minf(1.0, _transition + delta / (0.055 if fast else 0.085))
 	# Arrest the head where it struck. Draw the bit out along the entry
@@ -227,6 +251,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	if action != &"chop" or elapsed < chop_stop:
 		chop_stop = 0.0
 	var clip := &"crosscut" if _crosscut else action
+	if _rising_cut:
+		clip = &"rising_cut"
 	if chop_stop > 0.0 and elapsed < .67:
 		var pull := smoothstep(chop_stop + .055, .67, elapsed)
 		_pose.sample(clip, chop_stop - .025 * pull)
@@ -245,55 +271,72 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	if _from_ready and (attack or action == &"dodge"):
 		carry = 1.0 - smoothstep(0.0, 0.13, elapsed)
 	_carry(flat, grounded, delta, carry)
-	var settle := 0.70 if action == &"thrust" else 0.615
+	var aim := 0.0
+	if attack:
+		var end := attack.wind_up + attack.active
+		aim = smoothstep(.05, attack.wind_up, elapsed) * (1.0 - smoothstep(end, attack.duration(), elapsed))
 	if _strike_drop > 0.0:
-		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, settle, elapsed))
+		var low := _strike_drop * aim
+		if attack == Combatant.RUNNING_CUT or _rising_cut:
+			# Lower the rising cut as it crosses the animal. Avoid
+			# sweeping through the ground during the low chamber.
+			low *= smoothstep(attack.wind_up - .02, attack.wind_up + .07, elapsed)
 		_pose.elevation -= 42.0 * low
 		_pose.grip.y -= 0.50 * low
 		_pose.dip += 0.30 * low
 	# Attacks start from READY already. A second ease here hid input
 	# during the first few frames and delayed visible anticipation.
-	if _transition < 1 and not (action in [&"cut_left", &"cut_right", &"thrust", &"dodge"] and _from_ready):
+	if _transition < 1 and not ((attack or action == &"dodge") and _from_ready):
 		_pose.blend_from(_previous, smoothstep(0, 1, _transition))
 	# Redirect the recovery into the next chamber without advancing
 	# contact or snapping the hilt back to neutral between cuts.
 	if follow_up != &"":
 		_link_time += delta
-		_link.sample(follow_up, Combatant.LINK)
+		var rising := not first_person and action == &"cut_left" and follow_up == &"cut_right"
+		_link.sample(&"rising_cut" if rising else follow_up, Combatant.LINK)
 		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
 	var dodge := 0.0
 	if attack:
 		# Aim across slopes during preparation only. Freeze before impact
 		# so a jump or sidestep still evades the visible weapon.
-		if opponent and not opponent is HerdAnimal and elapsed < 0.24 and (not opponent is CharacterBody3D or opponent.is_on_floor()):
+		if opponent and not opponent is HerdAnimal and grounded and elapsed < attack.wind_up and (not opponent is CharacterBody3D or opponent.is_on_floor()):
 			var offset := _rig.to_local(opponent.global_position)
 			var range_m := Vector2(offset.x, offset.z).length()
 			if offset.z > 0.6 * range_m and range_m < 2.8:
 				_incline = clampf(atan2(offset.y, range_m), -0.46, 0.40)
-		var aim := smoothstep(0.05, 0.28, elapsed) * (1.0 - smoothstep(0.48, settle, elapsed))
+		if action == &"plunge" or action == &"heavy":
+			# The descending blade covers the full target height. Preserve
+			# its high chamber and leave room for the elbows at the bottom.
+			var drive := smoothstep(attack.wind_up, attack.wind_up + .08, elapsed)
+			aim *= drive * (1.0 - smoothstep(attack.wind_up + .10, attack.wind_up + .17, elapsed))
 		_pose.elevation += rad_to_deg(_incline) * aim
 		_pose.grip.y += 0.42 * _incline * aim
 		_pose.dip += maxf(-_incline, 0) * 0.23 * aim
-		_advance = minf(0.48, _advance + maxf(flat.z, 0) * delta)
+		_advance = minf(attack.lunge, _advance + maxf(flat.z, 0) * delta)
 	elif action == &"dodge":
 		if _step_direction.is_zero_approx() and flat.length() > 0.01:
 			_step_direction = flat.normalized()
 		dodge = sin(PI * clampf(elapsed / 0.45, 0, 1))
 		_pose.grip += _step_direction * dodge * 0.07
 		_pose.twist += _step_direction.x * dodge * 17.0
-	var walk := grounded and action in [&"ready", &"guard", &"block"]
+	var walk := grounded and (action in [&"ready", &"guard", &"block"] or (action == &"running_cut" and elapsed < .17))
 	var amount := 1.0 - exp(-delta * 17.0)
 	_air = lerpf(_air, 0.0 if grounded else 1.0, amount)
 	_speed = lerpf(_speed, flat.length() if walk else 0.0, amount)
 	if walk and flat.length() > 0.01:
 		_travel = _travel.lerp(flat.normalized(), amount)
 	var stride := clampf(_speed * 0.65, 0.95, 3.65)
-	_phase = fmod(_phase + delta * _speed / stride, 1.0)
+	# During the braking stride, match the stance foot's travel to the
+	# actual distance covered by the body before the last plant.
+	var rate := _speed / stride
+	if action == &"running_cut":
+		rate = maxf(flat.z, 0.0) / minf(stride, 1.65)
+	_phase = fmod(_phase + delta * rate, 1.0)
 	var running := clampf(_speed / 3.8, 0.0, 1.0)
 	var bob := sin(_time * 2.5) * 0.005 - cos(_phase * TAU * 2.0) * running * 0.038
 	var fall := smoothstep(0.17, 0.84, elapsed) if action == &"death" else 0.0
 	bob *= 1.0 - fall
-	var collapse := Basis(Vector3.RIGHT, -fall * PI * 0.5)
+	var collapse := Basis(Vector3.UP, _turn) * Basis(Vector3.RIGHT, -fall * PI * 0.5)
 	var pivot := Vector3(0, 0.92, 0)
 	var displacement := Vector3(0, -0.777 * fall * fall, -0.52 * fall)
 	var root := Transform3D(collapse, pivot + displacement - collapse * pivot)
@@ -301,6 +344,9 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	hips += _step_direction * dodge * 0.065
 	var twist := deg_to_rad(_pose.twist)
 	var lean := 0.09 + running * 0.16 + _pose.shift * 0.7 + dodge * _step_direction.z * 0.22
+	if action == &"heavy" or action == &"plunge":
+		var drive := smoothstep(attack.wind_up, attack.wind_up + .16, elapsed)
+		lean += .24 * drive * (1.0 - smoothstep(attack.wind_up + .19, attack.duration(), elapsed))
 	if _crosscut:
 		lean += .30*smoothstep(.40,.46,elapsed)*(1.0-smoothstep(.49,.67,elapsed))
 	var hip_yaw := twist * 0.32 + deg_to_rad(_hip_lead(action, elapsed))
@@ -326,7 +372,10 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		var left: bool = side == "Left"
 		var sign_x := 1.0 if left else -1.0
 		var wrist := _sword * wrist_in_sword(left)
-		_solve(side + "UpperArm", side + "LowerArm", wrist.origin, collapse * Vector3(sign_x * 0.72, -1, -0.38))
+		var spread := .72
+		if _rising_cut or attack == Combatant.SPIN or attack == Combatant.RUNNING_CUT or attack == Combatant.HEAVY:
+			spread += .55 * smoothstep(.05, .2, elapsed) * (1 - smoothstep(attack.duration() - .2, attack.duration(), elapsed))
+		_solve(side + "UpperArm", side + "LowerArm", wrist.origin, collapse * Vector3(sign_x * spread, -1, -0.38))
 		_set_global(side + "Hand", wrist)
 		var foot := Vector3(sign_x * 0.195, 0.075, 0.014 + sign_x * 0.13)
 		var gait := fmod(_phase + (0.0 if left else 0.5), 1.0)
@@ -335,17 +384,35 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot += _travel * sweep * minf(stride, 1.65) * moving
 		foot.y += maxf(0, -sin(gait * TAU)) * moving * (0.09 + 0.23 * running)
 		foot += Vector3(0, 0.18 + sign_x * 0.09, -0.16) * _air
-		if attack:
+		if attack == Combatant.RUNNING_CUT:
+			# Carry the stride into a long braking step.
+			var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.16, .49, elapsed)
+			var target := Vector3(sign_x * .195, .075 + .17 * sin(PI * step), .014 + sign_x * .13)
+			var reach := .46 * (1.0 - smoothstep(.26, .46, elapsed))
+			target.z += minf(reach, attack.lunge - _advance) * step - .31 * (1.0 - step)
+			foot = foot.lerp(target, smoothstep(.12, .23, elapsed))
+		elif attack == Combatant.PLUNGE:
+			# Land in a wide split stance and push up off the front leg.
+			var land := smoothstep(.08, .27, elapsed)
+			var recover := smoothstep(.52, .78, elapsed) if left else smoothstep(.44, .68, elapsed)
+			foot.z += sign_x * .21 * land * (1.0 - recover)
+			foot.x += sign_x * .055 * land * (1.0 - recover)
+			foot.y += .079 * sin(PI * recover)
+		elif attack == Combatant.SPIN:
+			foot = _pivot_step(foot, left, elapsed)
+		elif attack and attack.lunge > 0:
 			# Lead foot lands at contact, rear foot catches up in recovery.
 			# Subtract actual travel to keep the planted foot still in world space.
-			var thrust := action == &"thrust"
-			var start := 0.18 if thrust else (0.15 if action == &"cut_left" else 0.14)
-			var end := start * 2.0 + (0.12 if thrust else 0.16)
-			var progress := smoothstep(start, end, elapsed)
-			var step := progress if left else smoothstep(end - 0.115, end + 0.17, elapsed)
-			var reach := 0.48 if thrust else 0.28
-			foot.z += minf(reach * step, _advance) - _advance
-			foot.y += sin(PI * step) * (0.071 if left else 0.086)
+			var start := attack.wind_up * .5
+			var end := attack.wind_up + attack.active
+			var step := smoothstep(start, end, elapsed) if left else smoothstep(end - .115, end + .17, elapsed)
+			if action == &"heavy":
+				step = smoothstep(.24, .56, elapsed) if left else smoothstep(.44, .77, elapsed)
+				var reach := .22 * (1.0 - smoothstep(.56, .78, elapsed))
+				foot.z += minf(attack.lunge * step, _advance + reach) - _advance
+			else:
+				foot.z += minf(attack.lunge * step, _advance) - _advance
+			foot.y += sin(PI * step) * (.071 if left else .086)
 		if action == &"dodge":
 			var toward := _step_direction.x if absf(_step_direction.x) > absf(_step_direction.z) else _step_direction.z
 			var lead := sign_x * signf(toward)
@@ -354,6 +421,34 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot = root * foot
 		_solve(side + "UpperLeg", side + "LowerLeg", foot, collapse * Vector3(sign_x * 0.25, 0, 1))
 		_orient(side + "Foot", collapse * PlayerRig.rest_global(side + "Foot").basis)
+
+
+## Alternate pivots under the spin. Keep each support ankle planted in
+## world space, lifting the free leg to step through the turn.
+func _pivot_step(foot: Vector3, left: bool, t: float) -> Vector3:
+	var plant := smoothstep(.11, .22, t) if left else smoothstep(.25, .37, t)
+	var release := smoothstep(.31, .56, t) if left else smoothstep(.52, .78, t)
+	var pivot := Vector3(.10, .075, .23) if left else Vector3(-.04, .075, .60)
+	pivot.z = clampf(pivot.z - _advance, -.26, .24)
+	foot.y += .16 * (sin(PI * plant) + sin(PI * release))
+	if left:
+		foot.z += .14 * sin(PI * release)
+		var land := smoothstep(.44, .57, t)
+		var reach := .14 * (1.0 - smoothstep(.57, .72, t))
+		var final := Vector3(.195, .075, .144 + minf(reach, Combatant.SPIN.lunge - _advance))
+		var goal := Basis(Vector3.UP, -_turn) * final
+		foot.x = lerpf(foot.x, goal.x, land)
+		foot.z = lerpf(foot.z, goal.z, land)
+	else:
+		var start := Vector3(-.195, .075, -.116 - minf(.12, _advance))
+		var goal := Basis(Vector3.UP, -_turn) * start
+		foot.x = lerpf(goal.x, foot.x, plant)
+		foot.z = lerpf(goal.z, foot.z, plant)
+	var planted := plant * (1.0 - release)
+	var local := Basis(Vector3.UP, -_turn) * pivot
+	foot.x = lerpf(foot.x, local.x, planted)
+	foot.z = lerpf(foot.z, local.z, planted)
+	return foot
 
 
 func _global(bone: String) -> Transform3D:
