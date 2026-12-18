@@ -45,11 +45,16 @@ static func equip(fighter: Combatant) -> void:
 	source.add_child(source._contact)
 	source.add_child(source._trace)
 	fighter.get_parent().add_child(source)
+	# Their blade trails and sparks stay visible from the player's eyes.
+	if fighter.faction != &"":
+		source._trace.layers = 1
 	fighter.swing.connect(source._play_swing)
 	fighter.landed.connect(source._play_hit)
 
 
 func _orbit_sword() -> bool:
+	if _fighter.faction != &"":
+		return true
 	var player := get_tree().get_first_node_in_group("player")
 	return not _fighter.using_axe and player and not player.first_person
 
