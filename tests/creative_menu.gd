@@ -49,6 +49,13 @@ func _layout(menu: Control) -> void:
 		for row in menu._rows.size():
 			for col in menu._rows[row].size():
 				var rect: Rect2 = menu._item_rect(row, col)
+				if row == 0:
+					var kind: StringName = ItemCatalog.ITEMS[menu._rows[row][col]].spawn
+					var faction: StringName = ItemCatalog.SPAWN_FACTIONS[kind]
+					var badge := ItemCatalog.faction_name(faction).to_upper()
+					var width := ThemeDB.fallback_font.get_string_size(
+							badge, HORIZONTAL_ALIGNMENT_CENTER, -1, menu.FACTION_CAPTION).x
+					_check(width > 0.0 and width < rect.size.x, "Faction label fits " + kind)
 				_check(grid.encloses(rect), "Item stays within the catalogue")
 				for tile in tiles:
 					_check(not tile.intersects(rect), "Item tiles must not overlap")

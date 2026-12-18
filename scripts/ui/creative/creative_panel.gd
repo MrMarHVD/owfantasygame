@@ -15,6 +15,7 @@ const REMOVE := Rect2(996, 459, 159, 42)
 const AZURE := Color("9ccff5")
 const RUST := Color("eda784")
 const VIOLET := Color("d3afff")
+const FACTION_CAPTION := 13
 const GEAR_LABELS := ["KNIGHT ARMOR", "RUSTED ARMOR", "MAGE ROBES", "SOLDIER ARMOR"]
 const ARMOR_PITCH := 161
 const ARMOR_GROUP := {
@@ -43,7 +44,7 @@ func _ready() -> void:
 			# The archer captions include a faction name and need wider tiles.
 			var width := 116 if id.ends_with("_archer") else 74
 			var x: float = 125.0 if _command_rects.is_empty() else _command_rects.back().end.x + 5.0
-			_command_rects.append(Rect2(x, 145, width, 76))
+			_command_rects.append(Rect2(x, 145, width, 85))
 			_rows[0].append(id)
 		elif definition.has("armor_set"):
 			_rows[1].append(id)
@@ -256,11 +257,16 @@ func _entry(row: int, col: int) -> void:
 	if selected:
 		_diamond(Vector2(rect.get_center().x, rect.end.y), 5, tint)
 	if row == 0:
-		_icon(ICONS.find(id), Rect2(rect.get_center() - Vector2(24, 35), Vector2(48, 48)))
-		var label: String = ItemCatalog.ITEMS[id].name
+		_icon(ICONS.find(id), Rect2(rect.get_center() - Vector2(21, 40), Vector2(42, 42)))
+		var definition: Dictionary = ItemCatalog.ITEMS[id]
+		var label: String = definition.name
 		if label.begins_with("Spawn "):
 			label = label.trim_prefix("Spawn ").capitalize()
-		_text(label, rect.position.x, rect.end.y - 9, rect.size.x, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(label, rect.position.x, rect.end.y - 27, rect.size.x, CAPTION, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		var faction: StringName = ItemCatalog.SPAWN_FACTIONS[definition.spawn]
+		var badge := ItemCatalog.faction_name(faction).to_upper()
+		_text(badge, rect.position.x, rect.end.y - 10, rect.size.x, FACTION_CAPTION,
+				AZURE if faction == &"knight" else RUST, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:
 				var key := Rect2(rect.position + Vector2(4, 4), Vector2(18, 18))
@@ -291,7 +297,10 @@ func _details() -> void:
 			equipped = i >= PACK
 	var center := Vector2(983, 211)
 	var tint := _tint(id)
-	var category: String = "REUSABLE COMMAND" if definition.has("spawn") else definition.category.to_upper()
+	var category: String = definition.category.to_upper()
+	if definition.has("spawn"):
+		var faction: StringName = ItemCatalog.SPAWN_FACTIONS[definition.spawn]
+		category = "%s FACTION   ·   REUSABLE COMMAND" % ItemCatalog.faction_name(faction).to_upper()
 	_text(category, 811, 132, 344, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
 	for radius in [68, 74]:
 		draw_arc(center, radius, 0, TAU, 80, Color(tint, 0.4), 1, true)

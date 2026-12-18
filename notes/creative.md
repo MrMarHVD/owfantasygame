@@ -4,7 +4,7 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 
 ## Playtest
 
-1. Press **P**. The knight command is selected on first open. Press **7**, **Right**, **8**, **Right**, **9** to bind the knight, skeleton warrior and skeletal mage to empty shortcuts. Mouse selection works too. **Enter** adds an item without assigning it. Remove a spell binding in the spellbook before reusing its slot.
+1. Press **P**. Each command shows its faction under the creature name. The knight command is selected on first open. Press **7**, **Right**, **8**, **Right**, **9** to bind the knight, skeleton warrior and skeletal mage to empty shortcuts. Mouse selection works too. **Enter** adds an item without assigning it. Remove a spell binding in the spellbook before reusing its slot.
 2. Close with **P** or **Esc**. Look down at clear ground and press **7**. Aim at the knight within 30 m and press **T** to pause. Click an armour piece or select with arrows and press Enter. **T** or **Esc** resumes play.
 3. Press **8** nearby. Press **9** behind the skeleton warrior to add a skeletal mage to its side. Both fight for Oreum against the knights. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears fighters. The selector also offers all four outfits to wear via **I**.
 4. Double-tap **Space** within 0.30 s to toggle flight. Hold Space to climb, Ctrl or C to descend, and Shift to boost. WASD flies level as you look around. Touching ground or entering deep water ends flight.
@@ -13,7 +13,7 @@ Placement uses the current camera's centre ray up to 48 m horizontally. Level ai
 
 ## Aptyne
 
-Select **Spawn Aptyne** at the end of the command row and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes fight for Oreum alongside the skeletons. Their spells include Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
+Select **Spawn Aptyne** at the end of the command row and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes fight for Oreum alongside the skeletons. They drain life at close range and cast Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
 
 ## Weapons and archers
 
