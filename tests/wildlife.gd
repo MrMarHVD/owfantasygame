@@ -38,6 +38,12 @@ func _run() -> void:
 	await _frames(24)
 	var player := current_scene.get_node("Player")
 	var world := current_scene.get_node("World")
+	# Check all streamed groups, including the woodland beyond the starter pasture.
+	for member: CharacterBody3D in world.find_children("*", "CharacterBody3D", true, false):
+		if member is HerdAnimal:
+			var point := member.global_position
+			_check(WorldGen.get_biome(point.x, point.z) == WorldGen.Biome.GRASSLAND,
+					"Herd spawned inside the forest at %s" % point)
 	var animals := {}
 	var moved := {}
 	var rested := {}

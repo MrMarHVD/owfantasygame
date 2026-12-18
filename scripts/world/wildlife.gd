@@ -49,6 +49,8 @@ func _populate(coord: Vector2i, chunk: Node3D) -> void:
 		if coord == START_PASTURE:
 			x = WorldGen.CHUNK_SIZE - x
 		var center := chunk.global_position + Vector3(x, 0, rng.randf_range(low, high))
+		if not _has_pasture(center):
+			continue
 		if WorldGen.get_slope_degrees(center.x, center.z) > 10 or TerrainSurface.get_dirt_amount(center.x, center.z) > 0.5:
 			continue
 		var count := rng.randi_range(minimum, maximum)
@@ -68,6 +70,18 @@ func _populate(coord: Vector2i, chunk: Node3D) -> void:
 			animal.start(center, rng.randi(), _player)
 			animal.combatant.struck.connect(_on_strike)
 		return
+
+
+## Sample the home and its perimeter, allowing 10 m of wandering and room
+## for the animal. Clearings still belong to the forest and may hold rocks.
+func _has_pasture(center: Vector3) -> bool:
+	if WorldGen.get_forest_weight(center.x, center.z) > 0.0:
+		return false
+	for i in 8:
+		var sample_point := Vector2(center.x, center.z) + Vector2.from_angle(i * TAU / 8.0) * 12.0
+		if WorldGen.get_forest_weight(sample_point.x, sample_point.y) > 0.0:
+			return false
+	return true
 
 
 func _on_strike(attacker: Combatant, point: Vector3, direction: Vector3, _type: StringName, damage: float) -> void:
