@@ -11,6 +11,7 @@ const LIMBS := [["ArmL", "KneeL"], ["HipR", "HockR"], ["ArmR", "KneeR"], ["HipL"
 const STRIDE := 0.72
 
 var coat_index := 0
+var _run := HerdRun.new(HerdRun.Species.SHEEP)
 var _time := 0.0
 var _elapsed := 0.0
 var _last_state: StringName
@@ -58,7 +59,7 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_elapsed += delta
 	_time += delta
 	_phase = fposmod(_phase + speed * delta / STRIDE, 1.0)
-	_walk = move_toward(_walk, float(state == &"walk"), delta * 6.0)
+	_walk = move_toward(_walk, float(state == &"walk" or (state == &"flee" and speed > 0.15)), delta * 6.0)
 	_graze = move_toward(_graze, float(state == &"graze"), delta * 1.45)
 	var graze := smoothstep(0.0, 1.0, _graze)
 	var recoil := sin(PI * minf(1.0, _elapsed / 0.30)) if state == &"hit" else 0.0
@@ -75,6 +76,7 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_rig.set_bone_pose_rotation(_bones.Tail, Quaternion(Vector3.BACK, 0.15 * sin(_time * 4)))
 	for i in 4:
 		_step(i, fposmod(_phase + i * 0.25, 1.0), bob, graze)
+	_run.apply(self, state == &"flee", delta, speed)
 
 
 func _step(i: int, phase: float, bob: float, graze: float) -> void:

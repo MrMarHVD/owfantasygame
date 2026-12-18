@@ -11,6 +11,7 @@ const TINTS := [
 const STRIDE := 1.24
 const LEGS := [["HindL","HockL"], ["FrontL","KneeL"], ["HindR","HockR"], ["FrontR","KneeR"]]
 var coat_index := 0
+var _run := HerdRun.new(HerdRun.Species.CATTLE)
 var _time := 0.0
 var _phase := 0.0
 var _grazing := 0.0
@@ -59,7 +60,7 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_time += delta
 	_phase = fposmod(_phase + speed * delta / STRIDE, 1.0)
 	_grazing = move_toward(_grazing, float(state == &"graze"), delta * 0.92)
-	_walking = move_toward(_walking, float(state == &"walk"), delta * 4.0)
+	_walking = move_toward(_walking, float(state == &"walk" or (state == &"flee" and speed > 0.15)), delta * 4.0)
 	var recoil := sin(PI * clampf(_elapsed / 0.3, 0, 1)) if state == &"hit" else 0.0
 	var graze := smoothstep(0.0, 1.0, _grazing)
 	var cycle := TAU * _phase
@@ -74,6 +75,7 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_rig.set_bone_pose_position(_bones.Body, Vector3(0.028 * _walking * cos(cycle), 1.01 + bob, -0.06 * recoil))
 	for i in 4:
 		_step(i, fposmod(_phase - i * 0.25, 1.0), graze, bob)
+	_run.apply(self, state == &"flee", delta, speed)
 
 
 func _step(i: int, phase: float, graze: float, bob: float) -> void:
