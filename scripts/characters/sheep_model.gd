@@ -1,6 +1,7 @@
 extends Node3D
 ## Short-striding ewe. Coordinates are in metres, with +Z toward the muzzle.
 
+const GROOM := preload("res://assets/shaders/sheep_groom.gdshader")
 const FLEECE := preload("res://assets/shaders/sheep_fleece.gdshader")
 const COATS := [
 	Vector3.ONE, Vector3(0.82, 0.62, 0.40), Vector3(0.135, 0.09, 0.075),
@@ -43,6 +44,7 @@ func set_coat(seed_value: int) -> void:
 		_wool.set_shader_parameter("tint", COATS[coat_index])
 		_wool.set_shader_parameter("marking", 1.0 if coat_index == 4 else 0.0)
 		_wool.set_shader_parameter("seed_offset", rng.randf_range(0, 100))
+		AnimalGroom.configure(_rig, GROOM, _wool)
 
 
 func head_position() -> Vector3:

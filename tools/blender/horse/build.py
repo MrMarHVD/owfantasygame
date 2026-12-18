@@ -166,16 +166,28 @@ for side in [-1,1]:
     section(.201,[(0,-.644,.064,.08),(.014,-.644,.067,.081),(.086,-.681,.05,.058),
                   (.092,-.682,.047,.05)],name='Hoof')
     oval((side*.142,1.202,1.789),(.021,.036,.023),-11,'Lid')
-    oval((side*.15,1.208,1.79),(.016,.029,.017),-12,'Eye')
+    oval((side*.15,1.208,1.79),(.016,.029,.018),-12,'Eye')
+    oval((side*.165,1.21,1.79),(.003,.019,.006),-11,'Nostril')
+    oval((side*.168,1.22,1.797),(.002,.003,.002),0,'Glint')
+    for j in range(13):
+        f=1.18+j*.004
+        z=1.804+.005*sin(j*.26)
+        strand([(side*.154,f,z),(side*.168,f,z+.002),(side*.178,f-.002,z+.01)],
+               [.0013,.0009,.0001],'Hair',3)
+        f=1.39+j*.006
+        z=1.412+.008*sin(j*2.7)
+        x=.093-.039*(j/12)**2
+        strand([(side*x,f,z),(side*(x+.021),f+.009,z-.004),(side*(x+.04),f+.015,z-.023)],
+               [.0009,.0005,.0001],'Hair',3)
     oval((side*.073,1.081,2.046),(.029,.012,.077),16,'Ear')
-    oval((side*.098,1.436,1.453),(.013,.039,.025),-42,'Lid')
-    oval((side*.108,1.446,1.453),(.008,.028,.017),-42,'Nostril')
+    oval((side*.098,1.436,1.453),(.008,.041,.027),-42,'Lid')
+    oval((side*.108,1.446,1.453),(.005,.030,.018),-42,'Nostril')
     strand([(side*x,y,z) for x,y,z in [(0,1.476,1.387),(.05,1.462,1.385),
           (.086,1.418,1.389),(.097,1.369,1.412),(.095,1.322,1.441)]],
           [.003,.004,.004,.003,.001],'Nostril')
 
 # Layered tapered locks. Outer tips vary independently of the dense core.
-for i in range(395):
+for i in range(480):
     t = random.random()
     f = .437+.601*t
     h = 1.57+.408*t+.035*sin(t*pi)
@@ -190,18 +202,32 @@ for i in range(395):
             lock(.283,-.083-random.random()*.032,-length)], [width*q for q in (1,1,1.05,1,.65,.025)],
             'Highlight' if i%5==1 else 'Hair',4)
 
-for i in range(35):
-    x = random.uniform(-.041,.041)
-    strand([(x,1.047,1.95),(x,1.10,2.0),(x,1.17,1.963),
-            (x+.014,1.234,1.89),(x+.032,1.28,1.808+random.random()*.087)],
-           [.008,.011,.012,.009,.0004],'Hair',4)
+# Fine, uneven wisps breaking up the crest and trailing locks.
+for i in range(130):
+    t = random.random()
+    f = .44+.60*t
+    z = 1.57+.408*t+.035*sin(t*pi)
+    drop = random.uniform(.13,.41)*(1-.55*t)
+    spread = random.uniform(.93,1.19)*(1-.35*t)
+    strand([(0,f,z),(-.037*spread,f+.012,z+.059),(-.108*spread,f+.017,z+.035),
+            (-.18*spread,f,z-.056),(-.244*spread,f-.048,z-.74*drop),
+            (-.299*spread,f-random.uniform(.064,.167),z-drop)],
+           [.002,.0017,.00145,.0013,.0009,.0002],'Highlight' if i%4==0 else 'Hair',3)
 
-for i in range(115):
+for i in range(60):
+    x = random.uniform(-.041,.041)
+    spread = random.uniform(-.025,.025)
+    width = random.uniform(.002,.008)
+    strand([(x,1.047,1.95),(x,1.10,1.978+spread),(x,1.148+spread,1.941),
+            (x+.014,1.199+spread,1.89),(x+.022+spread,1.254+spread,1.78+random.random()*.104)],
+           [.008,width,width,width*.76,.0003],'Hair',4)
+
+for i in range(170):
     a = random.random()*pi*2
     r = random.random()**.5
-    x = cos(a)*r
-    y = sin(a)*r
-    w = random.uniform(.009,.024)
+    x = cos(a)*(1.23 if i>110 else r)
+    y = sin(a)*(1.2 if i>110 else r)
+    w = random.uniform(.001,.004) if i>110 else random.uniform(.009,.024)
     strand([(x*.042,-.823,1.429), (x*.06,-.955+.045*y,1.404),
             (x*.069,-1.021+.075*y,1.288), (x*.073,-1.058+.072*y,1.079),
             (x*.075+.02,-1.104+.091*y,.854), (x*.089+.023,-1.111+.09*y,.605),
@@ -238,7 +264,7 @@ def material(name,col,rough=.60):
 
 
 materials = {n:material(n,col) for n,col in {
-    'Coat':(1,1,1), 'Lid':(.031,.014,.009), 'Ear':(.103,.057,.032),
+    'Coat':(1,1,1),'Glint':(.98,.97,.94), 'Lid':(.031,.014,.009), 'Ear':(.103,.057,.032),
     'Nostril':(.005,.003,.003),'Hair':(.009,.005,.004),
     'Highlight':(.034,.017,.01),'Hoof':(.033,.026,.021)}.items()}
 materials['Eye']=material('Eye',(.018,.006,.003),.07)
@@ -317,6 +343,9 @@ for loop in horse.data.loops:
 
 activate(horse)
 rig.select_set(True)
+sys.path.insert(0, str(root/'tools/blender'))
+import groom
+nap = groom.grow(horse, 'horse')
 if 'preview-only' not in sys.argv:
     bpy.ops.export_scene.gltf(filepath=str(root/'assets/models/horse/horse.glb'),
                           use_selection=True, export_animations=False,
@@ -400,6 +429,7 @@ def meadow():
     bpy.data.objects.remove(proto,do_unlink=True)
 
 def portrait():
+    groom.preview(nap, root)
     meadow()
     # Relaxed staggered stance at rest.
     for name,pitch in [('FrontL',-.092),('FrontR',.14),('HindL',-.012),('HindR',.12)]:
@@ -429,7 +459,7 @@ def portrait():
     camera.data.lens=50
     camera.data.dof.use_dof=True
     camera.data.dof.focus_distance=5.62
-    camera.data.dof.aperture_fstop=.83
+    camera.data.dof.aperture_fstop=4.8
     scene.view_settings.look='AgX - Medium High Contrast'
     bpy.ops.object.light_add(type='AREA',location=(1,3,4))
     rim=bpy.context.object
@@ -452,6 +482,8 @@ def portrait():
     scene.render.resolution_percentage=100
     scene.render.filepath=str(root/'screenshots/characters/horse.png')
     bpy.ops.render.render(write_still=True)
+    if 'closeup' in sys.argv:
+        groom.closeup(scene, 'horse', root)
 
 if "portrait" in sys.argv:
     portrait()

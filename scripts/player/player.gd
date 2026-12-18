@@ -25,6 +25,7 @@ const PITCH_MAX := deg_to_rad(50.0)
 const ZOOM_MIN := 1.2
 const ZOOM_MAX := 6.0
 const ZOOM_STEP := 0.4
+const ZOOM_SPEED := 3.0
 const CAMERA_HEIGHT_STANDING := 1.62
 const CAMERA_HEIGHT_SNEAKING := 1.15
 const SHOULDER_OFFSET := 0.45
@@ -54,6 +55,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9
 var _camera_yaw := 0.0
 var _camera_pitch := deg_to_rad(-12.0)
 var _target_zoom := 3.4
+var _zoom_delay := 0.0
 var _camera_height := CAMERA_HEIGHT_STANDING
 var _model_yaw := 0.0
 var _turn_rate := 0.0
@@ -104,12 +106,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		rotate_camera(-motion.relative.x * MOUSE_SENSITIVITY, -motion.relative.y * MOUSE_SENSITIVITY)
+	if event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out"):
+		set_zoom(_target_zoom + (-ZOOM_STEP if event.is_action_pressed("zoom_in") else ZOOM_STEP))
+		_zoom_delay = ZOOM_STEP / ZOOM_SPEED
 	if event is InputEventMouseButton and event.pressed:
 		var button := (event as InputEventMouseButton).button_index
 		if button == MOUSE_BUTTON_WHEEL_UP:
-			_target_zoom = clampf(_target_zoom - ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+			set_zoom(_target_zoom - ZOOM_STEP)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
-			_target_zoom = clampf(_target_zoom + ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+			set_zoom(_target_zoom + ZOOM_STEP)
 	if not opponent and not sword_drawn and event.is_action_pressed("sneak"):
 		_toggle_sneak()
 	if event.is_action_pressed("walk_toggle"):
@@ -220,6 +225,12 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	# A tap moves one wheel step. Continue at constant speed when held.
+	var held := Input.get_axis("zoom_in", "zoom_out")
+	var duration := maxf(0.0, delta - _zoom_delay)
+	_zoom_delay = maxf(0.0, _zoom_delay - delta)
+	if held != 0.0:
+		set_zoom(_target_zoom + held * ZOOM_SPEED * duration)
 	_update_camera(delta)
 
 
