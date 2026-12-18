@@ -9,7 +9,7 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 3. Press **8** nearby. The skeleton and knight will engage one another. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears fighters. The selector also offers both armour sets to wear via **I**.
 4. Double-tap **Space** within 0.30 s to toggle flight. Hold Space to climb, Ctrl or C to descend, and Shift to boost. WASD flies level as you look around. Touching ground or entering deep water ends flight.
 
-Placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. The scene keeps up to 16 fighters including bodies, retiring a body at capacity. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
+Placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
 
 ## Combat
 

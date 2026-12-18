@@ -7,7 +7,6 @@ const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
 const FIGHTER := preload("res://scripts/characters/faction_fighter.gd")
 const LOADOUT := preload("res://scripts/equipment/armor_loadout.gd")
 const TITLES := {&"knight": "Knight", &"skeleton": "Skeleton warrior"}
-const LIMIT := 16
 const REACH := 48.0
 const TERRAIN := 1
 const PROPS := 2
@@ -59,8 +58,6 @@ func _place(faction: StringName) -> String:
 	var spot := _free_spot(space, camera, target)
 	if not spot.is_finite():
 		return "Find more open ground"
-	if not _make_room():
-		return "%d fighters · Clear fighters in the selector" % LIMIT
 
 	_serial += 1
 	var fighter := PARTNER.instantiate() as CharacterBody3D
@@ -136,23 +133,6 @@ func _free_spot(space: PhysicsDirectSpaceState3D, camera: Camera3D, target: Vect
 		if space.intersect_shape(query, 1).is_empty():
 			return point
 	return Vector3.INF
-
-
-func _make_room() -> bool:
-	var count := 0
-	var fallen: CharacterBody3D
-	for fighter in get_children():
-		if fighter.is_queued_for_deletion():
-			continue
-		count += 1
-		if not fallen and fighter.combatant.action == &"death":
-			fallen = fighter
-	if count < LIMIT:
-		return true
-	if fallen:
-		fallen.queue_free()
-		return true
-	return false
 
 
 func _distance_squared(point: Vector3) -> float:
