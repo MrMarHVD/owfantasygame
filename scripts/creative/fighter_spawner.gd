@@ -96,6 +96,11 @@ func _place(kind: StringName) -> String:
 
 
 func _fighter(kind: StringName, actor_seed: int) -> CharacterBody3D:
+	return make_fighter(kind, actor_seed, _kit_salt)
+
+
+## World landmarks supply a stable kit salt. Creative spawns roll per session.
+static func make_fighter(kind: StringName, actor_seed: int, kit_salt: int) -> CharacterBody3D:
 	var fighter := PARTNER.instantiate() as CharacterBody3D
 	fighter.set_script(FIGHTER)
 	fighter.is_mage = kind == &"mage"
@@ -107,7 +112,7 @@ func _fighter(kind: StringName, actor_seed: int) -> CharacterBody3D:
 	elif fighter.is_soldier:
 		fighter.weapon_kind = &"shortsword"
 	elif not fighter.is_mage:
-		var roll := hash([_kit_salt, fighter.fighter_seed])
+		var roll := hash([kit_salt, fighter.fighter_seed])
 		fighter.weapon_kind = MELEE_WEAPONS[roll % MELEE_WEAPONS.size()]
 	return fighter
 

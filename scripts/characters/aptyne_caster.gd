@@ -14,6 +14,7 @@ const LANCE := &"spark_lance"
 const FIRE := &"fireball"
 const DISSOLVE_TIME := 1.65
 
+var routine: DenRoutine
 var faction: StringName = &"skeleton"
 var is_mage := true
 var fighter_seed: int
@@ -68,6 +69,7 @@ func _on_struck(attacker: Combatant, _point: Vector3, direction: Vector3,
 
 
 func _physics_process(delta: float) -> void:
+	activity = &""
 	if combatant.action == &"death":
 		if death_progress == 0.0:
 			_interrupt()
@@ -118,6 +120,11 @@ func _physics_process(delta: float) -> void:
 			motion = offset.limit_length(2.2)
 	else:
 		_interrupt()
+		if routine:
+			motion = routine.motion(self, delta)
+			var facing := routine.facing(self)
+			bearing = atan2(facing.x, facing.z)
+			activity = routine.activity(self)
 
 	# Turning carries a little momentum. Ease out of a bank instead of
 	# stopping instantly as the target crosses the centre of the view.

@@ -5,6 +5,7 @@ extends "res://scripts/combat/sparring_ai.gd"
 
 const MAGE_HEALTH := 600.0
 
+var routine: DenRoutine
 var faction: StringName
 var fighter_seed: int
 var weapon_kind: StringName = &"longsword"
@@ -50,8 +51,8 @@ func _ready() -> void:
 	var sphere := SphereShape3D.new()
 	sphere.radius = 0.30
 	_probe.shape = sphere
-	_probe.collision_mask = 2 | 4
 	_senses.setup(self)
+	_probe.collision_mask = 2 if routine and not combatant.intruder else 2 | 4
 
 
 func _equip() -> void:
@@ -136,6 +137,9 @@ func _physics_process(delta: float) -> void:
 		offset.y = 0
 		if offset.length() > 0.65 and model.global_basis.z.dot(offset.normalized()) > 0.3:
 			motion = offset.normalized() * minf(2.3, offset.length() * 1.5)
+	elif routine:
+		motion = routine.motion(self, delta)
+		_turn_toward(global_position + routine.facing(self), delta)
 
 	combatant.advance(delta, is_on_floor())
 	if combatant.action in [&"ready", &"guard"]:

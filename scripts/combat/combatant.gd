@@ -77,6 +77,7 @@ var weapon_kind: StringName = &"longsword":
 			_haft.clear()
 
 var faction: StringName
+var intruder: Combatant  ## Only den defenders treat an unaffiliated explorer as an enemy.
 var sheet: CharacterSheet
 var action: StringName = &"ready"
 var elapsed := 0.0
@@ -400,7 +401,7 @@ func _trace_segment(previous: PackedVector3Array, segment: PackedVector3Array,
 ## Faction strikes and blasts only harm opposing fighters. Unaffiliated
 ## players, animals and scripted encounters retain their usual targeting.
 func can_harm(target: Combatant) -> bool:
-	return faction == &"" or (target.faction != &"" and target.faction != faction)
+	return faction == &"" or target == intruder or (target.faction != &"" and target.faction != faction)
 
 
 func _resolve_contact(contact: Dictionary, sweep: Vector3, haft: bool) -> void:

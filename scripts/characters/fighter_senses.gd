@@ -27,6 +27,12 @@ var _ray := PhysicsRayQueryParameters3D.new()
 func setup(actor: CharacterBody3D) -> void:
 	_actor = actor
 	_actor.add_to_group(GROUP)
+	# The preview and creative mode are for observing the watch undisturbed.
+	# Reinforcements inherit the same allegiance from the garrison.
+	if actor.get_parent().is_in_group(&"oreic_defenders"):
+		var player := actor.get_tree().get_first_node_in_group("player")
+		if player and player.get("creative_mode") == false:
+			actor.combatant.intruder = player.get_node_or_null("Combatant")
 	_actor.combatant.projectile_hit.connect(_incoming_fire)
 	_ray.collision_mask = 1 | 2  # Terrain, trees and other solid props.
 	_ray.hit_from_inside = true
@@ -83,7 +89,8 @@ func update(delta: float, look_yaw := 0.0) -> CharacterBody3D:
 
 func _enemy(body: CharacterBody3D) -> bool:
 	return (is_instance_valid(body) and body.is_inside_tree() and not body.is_queued_for_deletion()
-			and body.is_in_group(GROUP) and body.faction != _actor.faction
+			and ((body.is_in_group(GROUP) and body.faction != _actor.faction)
+				or (is_instance_valid(_actor.combatant.intruder) and body == _actor.combatant.intruder.get_parent()))
 			and body.combatant.action != &"death")
 
 
@@ -98,6 +105,8 @@ func _scan() -> void:
 		if ally.combatant.action != &"death" and origin.distance_squared_to(ally.global_position) < 100.0:
 			engaged[ally.target] = engaged.get(ally.target, 0) + 1
 
+	if is_instance_valid(_actor.combatant.intruder):
+		fighters.append(_actor.combatant.intruder.get_parent())
 	var best: CharacterBody3D
 	var best_cost := INF
 	var heard: CharacterBody3D

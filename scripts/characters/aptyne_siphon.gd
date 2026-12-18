@@ -64,7 +64,7 @@ func _connected() -> bool:
 		return false
 	if _source.action != &"ready" or _source.sheet.tags.has_tag(&"state.silenced"):
 		return false
-	if _target.action == &"death" or _target.faction == _source.faction or _target.faction == &"":
+	if _target.action == &"death" or not _source.can_harm(_target):
 		return false
 	var victim := _target.get_parent() as Node3D
 	if not victim or victim.is_queued_for_deletion():

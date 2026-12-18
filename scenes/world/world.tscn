@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/world.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/world/terrain_streamer.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/world/grass_field.gd" id="4"]
 [ext_resource type="Material" path="res://assets/shaders/grass_material.tres" id="5"]
 [ext_resource type="Script" path="res://scripts/world/water_surface.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/world/cave_stream.gd" id="caves"]
 [ext_resource type="Script" path="res://scripts/world/day_night.gd" id="cycle"]
 [ext_resource type="Texture2D" path="res://assets/shaders/daylight_noise.tres" id="clouds"]
 
@@ -100,3 +101,6 @@ camera_attributes = SubResource("camera_attributes")
 
 [node name="DayNight" type="Node" parent="."]
 script = ExtResource("cycle")
+
+[node name="Caves" type="Node" parent="."]
+script = ExtResource("caves")
