@@ -57,6 +57,12 @@ def backdrop():
 
 
 def render(root, draft):
+    dragon = next(obj for obj in scene.objects if obj.type == "ARMATURE")
+    strike = bpy.data.actions["air_breath"]
+    dragon.animation_data_create()
+    dragon.animation_data.action = strike
+    dragon.animation_data.action_slot = strike.slots[0]
+    scene.frame_set(round(strike.frame_range.y * .5))
     scene.world = bpy.data.worlds.new("Sky")
     scene.world.color = (.083, .108, .16)
     lamp("Sunset", (9,-7,15), (1,.74,.51), 2920, 4)
@@ -74,7 +80,7 @@ def render(root, draft):
     light.shadow_soft_size = .29
     flame = bpy.data.objects.new("Furnace", light)
     scene.collection.objects.link(flame)
-    flame.location = V((1.36,-6.49,4.6))*SCALE
+    flame.location = dragon.matrix_world @ dragon.pose.bones["Ember"].head
 
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 3 if draft else 14
@@ -85,7 +91,8 @@ def render(root, draft):
     scene.render.resolution_percentage = 52 if draft else 100
     # Fit the physical silhouettes (including talons and wing tips) instead
     # of the axis-aligned object boxes, which vary widely with this pose.
-    geometry = {o.name: [o.matrix_world @ v.co for v in o.data.vertices]
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    geometry = {o.name: [o.matrix_world @ v.co for v in o.evaluated_get(depsgraph).data.vertices]
                 for o in scene.objects if o.type == "MESH"}
     bpy.ops.object.camera_add()
     cam = scene.camera = bpy.context.object
@@ -116,6 +123,6 @@ def render(root, draft):
         bpy.ops.render.render(write_still=True)
 
     shot('flight',(1.1,3.9,5.86),(1.,-.67,.06),44,2600,1410)
-    shot('head',(1.24,-5.78,4.96),(1.,-.26,.02),9.3,1850,1320)
+    shot('head',(0.,-6.5,3.85),(1.,-.26,.02),9.3,1850,1320)
     shot('profile',(0,5.3,5.18),(1.,-.10,.13),46,2480,1450)
     shot('reverse', (-.3,3.6,5.),(-.78,1.,.62),48,2250,1460)
