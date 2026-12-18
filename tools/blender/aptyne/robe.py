@@ -343,8 +343,15 @@ def assemble():
     mantle(cut, False)
     mantle(cut, True)
     hood(cut)
+    first_shoe = len(cut.verts)
     shoes(cut)
-    cut.finish('Eclipse vestments', materials)
+    robe = cut.finish('Eclipse vestments', materials)
+    # The footwear shares stitched edges and lining materials with the hem.
+    # UV2.x keeps rigid boots separate from the wind field, without extra draws.
+    mesh = robe.data
+    mask = mesh.uv_layers.new(name='Footwear', do_init=False)
+    mask.data.foreach_set('uv', [v for loop in mesh.loops
+                                 for v in (float(loop.vertex_index >= first_shoe), 0.)])
     for side, label in ((1, 'L'), (-1, 'R')):
         arm = Tailor()
         sleeve(arm, side)
