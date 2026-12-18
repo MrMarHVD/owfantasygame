@@ -13,7 +13,7 @@ extends SkeletonModifier3D
 ## collider (capsules and spheres grown by the chain's `radius`). Lifting only ever opens
 ## the garment away from the body, so a limb can push a tab or cape column up and aside but
 ## never drag it through to the body side, however fast it moves. Children inherit the
-## lifted bone, so the whole tab or column stays outside.
+## lifted joint position and get their own clearance check.
 
 ## Lift search: step size and limit (radians), then bisection steps for the minimum. When
 ## no swing up to MAX_LIFT clears the samples (a point pinned near the hinge, deep in a
@@ -119,6 +119,7 @@ func _solve(skeleton: Skeleton3D, entry: Dictionary, shapes: Dictionary, delta: 
 		names.append(collider.collider_name)
 	var parent := skeleton.get_bone_parent(bones[0])
 	var parent_global := skeleton.get_bone_global_pose(parent) if parent != -1 else Transform3D.IDENTITY
+	var spring_basis := parent_global.basis
 	var fall := 1.0 - exp(-chain.stiffness * delta)
 	for k in bones.size():
 		var bone := bones[k]
@@ -138,7 +139,11 @@ func _solve(skeleton: Skeleton3D, entry: Dictionary, shapes: Dictionary, delta: 
 				target = clampf(_gravity_swing(skeleton, bone, parent_global.basis * rest.basis, hinge) * chain.gravity, -inward, MAX_LIFT)
 			angle = lerpf(swing[k], target, fall) if _has_state else target
 		else:
-			base = Basis(skeleton.get_bone_pose_rotation(bone))
+			# Preserve the spring's skeleton-space direction. Inheriting a
+			# shoulder lift down the entire chain makes a small arm contact
+			# snap the hem back and forth. Each segment still clears the body.
+			spring_basis *= Basis(skeleton.get_bone_pose_rotation(bone))
+			base = parent_global.basis.inverse() * spring_basis
 		var origin := parent_global * rest.origin
 		var frame := parent_global.basis * base
 		if k < chain.bone_samples.size():

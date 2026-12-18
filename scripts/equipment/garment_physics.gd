@@ -24,6 +24,8 @@ const GRAVITY := 9.8
 var garment: GarmentDef
 ## The garment's SPRING chains (KINEMATIC ones are left to GarmentDeflector), in setting order.
 var _spring_chains: Array[GarmentChain] = []
+var _center := Node3D.new()
+var _step := Vector3.ZERO
 var _previous_position := Vector3.ZERO
 var _velocity := Vector3.ZERO
 var _has_previous := false
@@ -34,6 +36,9 @@ var _layer_collision_nodes: Array[SpringBoneCollision3D] = []
 
 func setup(garment_def: GarmentDef) -> void:
 	garment = garment_def
+	_center.name = "MotionCenter"
+	_center.top_level = true
+	add_child(_center)
 	name = "%sPhysics" % String(garment.garment_id).to_pascal_case()
 	for collider in garment.colliders:
 		add_child(_make_collision(collider))
@@ -44,6 +49,8 @@ func setup(garment_def: GarmentDef) -> void:
 	for index in _spring_chains.size():
 		var chain: GarmentChain = _spring_chains[index]
 		set_root_bone_name(index, chain.root_bone)
+		set_center_from(index, CENTER_FROM_NODE)
+		set_center_node(index, ^"MotionCenter")
 		set_end_bone_name(index, chain.end_bone)
 		set_extend_end_bone(index, true)
 		set_end_bone_direction(index, BONE_DIRECTION_PLUS_Y)
@@ -106,6 +113,22 @@ func _make_collision(collider: GarmentCollider) -> SpringBoneCollision3D:
 	return shape
 
 
+func _physics_process(delta: float) -> void:
+	var skeleton := get_skeleton()
+	if not active or not skeleton or delta <= 0.0:
+		return
+	var origin := skeleton.global_position
+	if _has_previous:
+		_step = origin - _previous_position
+		if _step.length() > 30.0 * delta:
+			# Never extrapolate a teleport or feed it into the wind response.
+			reset_motion()
+		else:
+			_velocity = _velocity.lerp(_step / delta, 1.0 - exp(-VELOCITY_SMOOTHING * delta))
+	_previous_position = origin
+	_has_previous = true
+
+
 func _process(delta: float) -> void:
 	if garment == null or delta <= 0.0 or not active:
 		return
@@ -113,14 +136,11 @@ func _process(delta: float) -> void:
 	var skeleton := get_skeleton()
 	if skeleton == null:
 		return
-	var origin := skeleton.global_position
-	if _has_previous:
-		var measured := (origin - _previous_position) / delta
-		if measured.length() > 30.0:
-			measured = _velocity  # teleport: keep the last plausible velocity
-		_velocity = _velocity.lerp(measured, 1.0 - exp(-VELOCITY_SMOOTHING * delta))
-	_previous_position = origin
-	_has_previous = true
+	# Spring bones run every rendered frame, but the wearer moves in discrete
+	# physics steps. Offset the simulation origin by the missing fraction of
+	# a step so the hem does not alternate between trailing and catching up.
+	_center.position = -_step * Engine.get_physics_interpolation_fraction()
+	var origin := skeleton.global_position - _center.position
 
 	var air := GarmentWind.velocity_at(origin, _time) - _velocity * MOTION_AIR
 	var force := air * AIR_DRAG * garment.wind_response
@@ -144,6 +164,8 @@ func _process(delta: float) -> void:
 
 ## Clears velocities (call after teleporting the wearer).
 func reset_motion() -> void:
+	_step = Vector3.ZERO
+	_center.position = Vector3.ZERO
 	_has_previous = false
 	_velocity = Vector3.ZERO
 	reset()
