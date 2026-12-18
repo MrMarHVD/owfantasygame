@@ -332,6 +332,10 @@ func _pick_up() -> void:
 		if candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
 			continue
 		var distance := player.global_position.distance_squared_to(candidate.global_position)
+		if candidate is RuinChest and distance <= RuinChest.REACH_SQUARED:
+			# Do not pick a flower underfoot instead of the prompted chest.
+			_tell(candidate.collect(bag))
+			return
 		if distance <= best:
 			best = distance
 			nearest = candidate
