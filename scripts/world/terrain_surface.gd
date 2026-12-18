@@ -22,9 +22,12 @@ static func warm_up() -> void:
 
 ## Amount of bare dirt/soil in [0, 1]. Patches are larger and more common where
 ## the ground is dry (low WorldGen moisture).
-static func get_dirt_amount(x: float, z: float) -> float:
-	_ensure_noises()
-	var dryness := 1.0 - WorldGen.get_moisture(x, z)
+static func get_dirt_amount(x: float, z: float, moisture := -1.0) -> float:
+	if _noise_seed != WorldGen.world_seed:
+		_ensure_noises()
+	if moisture < 0.0:
+		moisture = WorldGen.get_moisture(x, z)
+	var dryness := 1.0 - moisture
 	var patch := _dirt_noise.get_noise_2d(x, z) * 0.5 + 0.5
 	var detail := _dirt_detail_noise.get_noise_2d(x, z) * 0.5 + 0.5
 	var value := patch * 0.8 + detail * 0.2 + (dryness - 0.5) * 0.25

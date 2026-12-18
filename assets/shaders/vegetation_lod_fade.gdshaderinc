@@ -14,7 +14,6 @@
 //   z..w  fade-out band (hidden beyond w)
 // The default keeps the plant always visible (dev scenes, tools).
 
-uniform vec3 lod_camera_position = vec3(0.0);
 instance uniform vec4 lod_fade_range = vec4(-2.0, -1.0, 1.0e9, 2.0e9);
 
 varying float lod_fade_in;
@@ -22,10 +21,10 @@ varying float lod_fade_out;
 
 // Fade-in / fade-out amounts for a plant; call in vertex() and store in
 // `lod_fade_in` / `lod_fade_out` (varyings can only be written there). Uses
-// the player camera (not the shadow camera), so shadow casters fade exactly
-// like the geometry they belong to.
-vec2 lod_fade_amounts(mat4 model_matrix) {
-	float distance_to_camera = distance(model_matrix[3].xyz, lod_camera_position);
+// MAIN_CAM_INV_VIEW_MATRIX in all passes so culling, colour and shadows
+// agree even when the camera moves after the world's process callback.
+vec2 lod_fade_amounts(mat4 model_matrix, vec3 camera_position) {
+	float distance_to_camera = distance(model_matrix[3].xyz, camera_position);
 	return vec2(
 		smoothstep(lod_fade_range.x, lod_fade_range.y, distance_to_camera),
 		smoothstep(lod_fade_range.z, lod_fade_range.w, distance_to_camera));

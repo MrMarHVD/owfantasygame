@@ -37,10 +37,12 @@ var _finished_mutex := Mutex.new()
 ## Desired node set: key -> true. Keys are Vector3i(index_x, index_z, level).
 var _desired := {}
 var _desired_queue: Array[Vector3i] = []
+## Bounds shared by replacement and billboard coverage queries.
+var _missing_bounds: Array[Rect2] = []
+var _indexed_ready_count := -1
 var _focus := Vector3.ZERO
 var _focus_height_above_ground := 0.0
 var _last_update_focus := Vector3(INF, 0.0, INF)
-var _cleanup_needed := false
 
 
 func _ready() -> void:
@@ -62,14 +64,14 @@ func update_focus(focus: Vector3) -> void:
 		_last_update_focus = focus
 		_focus_height_above_ground = maxf(focus.y - WorldGen.get_height(focus.x, focus.z), 0.0)
 		_recompute_desired()
-		_cleanup_needed = true
+	elif _building.is_empty() and _desired_queue.is_empty() and _finished.is_empty():
+		return
 
 	_collect_finished_tasks()
 	_start_builds()
-	if _apply_finished_meshes():
-		_cleanup_needed = true
-	if _cleanup_needed:
-		_cleanup_needed = _remove_replaced_nodes()
+	# Coverage changes only when the desired set or ready meshes change.
+	if _apply_finished_meshes() or moved > update_threshold:
+		_remove_replaced_nodes()
 
 
 func node_size(level: int) -> float:
@@ -78,6 +80,7 @@ func node_size(level: int) -> float:
 
 func _recompute_desired() -> void:
 	_desired.clear()
+	_indexed_ready_count = -1
 	var root_size := node_size(max_level)
 	var min_x := floori((_focus.x - view_distance) / root_size)
 	var max_x := floori((_focus.x + view_distance) / root_size)
@@ -90,12 +93,14 @@ func _recompute_desired() -> void:
 				_select_nodes(key)
 
 	_desired_queue.clear()
+	var distances := {}
 	for key: Vector3i in _desired:
 		if not _ready_nodes.has(key) and not _building.has(key):
+			distances[key] = _distance_to_node(key)
 			_desired_queue.append(key)
 	# Fine, close nodes first; they matter most visually.
 	_desired_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		return _distance_to_node(a) > _distance_to_node(b))
+		return distances[a] > distances[b])
 
 
 func _select_nodes(key: Vector3i) -> void:
@@ -183,23 +188,20 @@ func _apply_finished_meshes() -> bool:
 		instance.name = "Node_%d_%d_L%d" % [key.x, key.y, key.z]
 		add_child(instance)
 		_ready_nodes[key] = instance
+		_indexed_ready_count = -1
 		applied += 1
 	return applied > 0
 
 
 ## Frees ready nodes that are no longer desired once their area is fully
-## covered by ready replacements. Returns true if some old nodes remain.
-func _remove_replaced_nodes() -> bool:
-	var still_waiting := false
+## covered by ready replacements.
+func _remove_replaced_nodes() -> void:
 	for key: Vector3i in _ready_nodes.keys():
 		if _desired.has(key):
 			continue
 		if _is_area_covered(key):
 			_ready_nodes[key].queue_free()
 			_ready_nodes.erase(key)
-		else:
-			still_waiting = true
-	return still_waiting
 
 
 func _is_area_covered(old_key: Vector3i) -> bool:
@@ -208,10 +210,13 @@ func _is_area_covered(old_key: Vector3i) -> bool:
 
 ## True once all requested meshes intersecting this footprint have loaded.
 func has_terrain_for(footprint: Rect2) -> bool:
-	for key: Vector3i in _desired:
-		if _ready_nodes.has(key):
-			continue
-		var rect := _node_rect(key)
+	if _indexed_ready_count != _ready_nodes.size():
+		_missing_bounds.clear()
+		for key: Vector3i in _desired:
+			if not _ready_nodes.has(key):
+				_missing_bounds.append(_node_rect(key))
+		_indexed_ready_count = _ready_nodes.size()
+	for rect in _missing_bounds:
 		if rect.intersects(footprint, false):
 			return false
 	return true

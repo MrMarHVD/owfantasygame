@@ -28,6 +28,11 @@ var _chunk_container: Node3D
 var _collision_container: Node3D
 ## coord -> Node3D content root.
 var _chunk_roots := {}
+## Completed neighbourhoods. In-flight loads must keep ticking even at rest.
+var _content_center: Vector2i
+var _content_radius_loaded := -1
+var _collision_center: Vector2i
+var _collision_radius_loaded := -1
 ## coord -> StaticBody3D, or null while its heights are being built.
 var _collision_bodies := {}
 ## coord -> WorkerThreadPool task id.
@@ -63,12 +68,14 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	var view_position := _view_position()
+	var player_position := _player_position()
+	var camera := get_viewport().get_camera_3d()
+	var view_position := camera.global_position if camera else player_position
 	_terrain.update_focus(view_position)
 	if _grass:
-		_grass.update_focus(view_position, _player_position())
+		_grass.update_focus(view_position, player_position)
 
-	var player_coord := WorldGen.chunk_coord_for(_player_position())
+	var player_coord := WorldGen.chunk_coord_for(player_position)
 	_update_chunk_roots(player_coord)
 	_update_collision(player_coord)
 
@@ -78,16 +85,9 @@ func get_chunk_root(coord: Vector2i) -> Node3D:
 	return _chunk_roots.get(coord)
 
 
-func _player_node() -> Node3D:
-	var players := get_tree().get_nodes_in_group("player")
-	if players.is_empty():
-		return null
-	return players[0] as Node3D
-
-
 ## Player feet position; falls back to the active camera, then the origin.
 func _player_position() -> Vector3:
-	var player := _player_node()
+	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player:
 		return player.global_position
 	var camera := get_viewport().get_camera_3d()
@@ -96,19 +96,14 @@ func _player_position() -> Vector3:
 	return Vector3.ZERO
 
 
-## Active camera position (drives terrain LOD and grass); falls back to the player.
-func _view_position() -> Vector3:
-	var camera := get_viewport().get_camera_3d()
-	if camera:
-		return camera.global_position
-	return _player_position()
-
-
 static func _chebyshev(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
 func _update_chunk_roots(center: Vector2i) -> void:
+	if center == _content_center and _content_radius_loaded == content_radius:
+		return
+	_content_radius_loaded = -1
 	# Unload with one chunk of hysteresis so walking along a border doesn't thrash.
 	for coord: Vector2i in _chunk_roots.keys():
 		if _chebyshev(coord, center) > content_radius + 1:
@@ -124,6 +119,8 @@ func _update_chunk_roots(center: Vector2i) -> void:
 			if not _chunk_roots.has(coord):
 				missing.append(coord)
 	if missing.is_empty():
+		_content_center = center
+		_content_radius_loaded = content_radius
 		return
 	missing.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return (a - center).length_squared() < (b - center).length_squared())
@@ -138,6 +135,12 @@ func _update_chunk_roots(center: Vector2i) -> void:
 
 
 func _update_collision(center: Vector2i) -> void:
+	if center == _collision_center and _collision_radius_loaded == collision_radius:
+		return
+	# After a teleport, an obsolete job can finish outside the unload radius.
+	# Keep scanning through the tick after its body is attached.
+	_collision_center = center
+	_collision_radius_loaded = collision_radius if _collision_tasks.is_empty() else -1
 	for coord: Vector2i in _collision_bodies.keys():
 		if _chebyshev(coord, center) > collision_radius + 1 and not _collision_tasks.has(coord):
 			var body: Node3D = _collision_bodies[coord]
@@ -149,6 +152,7 @@ func _update_collision(center: Vector2i) -> void:
 		for offset_x in range(-collision_radius, collision_radius + 1):
 			var coord := center + Vector2i(offset_x, offset_z)
 			if not _collision_bodies.has(coord):
+				_collision_radius_loaded = -1
 				_collision_bodies[coord] = null
 				_collision_tasks[coord] = WorkerThreadPool.add_task(
 					_build_collision_task.bind(coord), false, "terrain collision")

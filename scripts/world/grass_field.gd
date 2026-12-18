@@ -34,6 +34,24 @@ const FLOATS_PER_INSTANCE := 16  # 12 transform + 4 custom data.
 const FLAG_STALKS := 0.5
 const FLAG_WEEDS := 0.25
 
+
+## Retain the worker buffer only while the tile is resident. Assigning a
+## different mesh to a populated MultiMesh forces a synchronous GPU readback
+## in Godot 4.8 Forward+. Build the new LOD directly from the same clumps.
+class Tile extends MultiMeshInstance3D:
+	var clumps: PackedFloat32Array
+
+	func select_mesh(patch: ArrayMesh) -> void:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_custom_data = true
+		batch.mesh = patch
+		batch.instance_count = clumps.size() / FLOATS_PER_INSTANCE
+		if batch.instance_count > 0:
+			batch.buffer = clumps
+		multimesh = batch
+
+
 static var _noise_seed := -1
 static var _clump_height_noise: FastNoiseLite
 static var _clump_hue_noise: FastNoiseLite
@@ -42,7 +60,7 @@ static var _weed_noise: FastNoiseLite
 
 var _high_mesh: ArrayMesh
 var _low_mesh: ArrayMesh
-## tile coord -> MultiMeshInstance3D.
+## tile coord -> Tile.
 var _tiles := {}
 ## tile coord -> task id.
 var _building := {}
@@ -50,6 +68,11 @@ var _building := {}
 var _finished := {}
 var _finished_mutex := Mutex.new()
 var _focus := Vector3.ZERO
+var _tiles_current := false
+var _last_radius := -1.0
+var _last_lod := Vector4.ZERO
+var _scan_center := Vector2.ZERO
+var _scan_margin := 0.0
 
 
 func _ready() -> void:
@@ -79,36 +102,55 @@ func _exit_tree() -> void:
 ## Called every frame by World. `focus` is the camera, `player_position` is
 ## used by the shader to push grass aside.
 func update_focus(focus: Vector3, player_position: Vector3) -> void:
-	_focus = focus
 	if material is ShaderMaterial:
 		(material as ShaderMaterial).set_shader_parameter("player_position", player_position)
 		(material as ShaderMaterial).set_shader_parameter("fade_end", radius - 2.0)
 
-	var center := Vector2i(floori(focus.x / tile_size), floori(focus.z / tile_size))
+	# Tile requests and LOD depend only on horizontal camera position. Wind
+	# and player displacement still update when the camera is stationary.
+	var lod := Vector4(high_detail_distance, density_falloff_start, far_density_fraction, tile_size)
+	if _tiles_current and focus.x == _focus.x and focus.z == _focus.z and radius == _last_radius and lod == _last_lod:
+		return
+	if radius != _last_radius or tile_size != _last_lod.w:
+		_scan_margin = 0.0
+	_focus = focus
+	_last_radius = radius
+	_last_lod = lod
+	if not _tiles_current or Vector2(focus.x, focus.z).distance_to(_scan_center) >= _scan_margin:
+		_tiles_current = false
+		if _building.size() < max_concurrent_builds:
+			_request_missing_tiles()
+	_apply_finished_tiles()
+	_update_tile_lod()
+
+
+func _request_missing_tiles() -> void:
+	var center := Vector2i(floori(_focus.x / tile_size), floori(_focus.z / tile_size))
 	var tile_reach := ceili(radius / tile_size) + 1
-
-	# Drop tiles that are out of range.
-	for coord: Vector2i in _tiles.keys():
-		if _tile_distance(coord) > radius + tile_size:
-			_tiles[coord].queue_free()
-			_tiles.erase(coord)
-
-	# Request missing tiles, nearest first.
+	# The camera must travel at least this far before any missing tile can
+	# enter range. Half the unload margin also protects tiles dropped between
+	# scans, even if the camera turns back immediately.
+	_scan_center = Vector2(_focus.x, _focus.z)
+	_scan_margin = tile_size * 0.5
 	var missing: Array[Vector2i] = []
 	for offset_z in range(-tile_reach, tile_reach + 1):
 		for offset_x in range(-tile_reach, tile_reach + 1):
 			var coord := center + Vector2i(offset_x, offset_z)
-			if _tiles.has(coord) or _building.has(coord) or _tile_distance(coord) > radius:
+			if _tiles.has(coord) or _building.has(coord):
+				continue
+			var distance := _tile_distance(coord)
+			if distance > radius:
+				_scan_margin = minf(_scan_margin, distance - radius - 0.001)
 				continue
 			missing.append(coord)
+	if missing.is_empty():
+		_tiles_current = _building.is_empty()
+		return
 	missing.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _tile_distance(a) < _tile_distance(b))
 	for coord in missing:
 		if _building.size() >= max_concurrent_builds:
 			break
 		_building[coord] = WorkerThreadPool.add_task(_build_tile_task.bind(coord), false, "grass tile")
-
-	_apply_finished_tiles()
-	_update_tile_lod()
 
 
 func _tile_distance(coord: Vector2i) -> float:
@@ -127,16 +169,20 @@ func density_at(distance: float) -> float:
 
 
 func _update_tile_lod() -> void:
-	for coord: Vector2i in _tiles:
-		var tile: MultiMeshInstance3D = _tiles[coord]
+	for coord: Vector2i in _tiles.keys():
+		var tile: Tile = _tiles[coord]
 		var distance := _tile_distance(coord)
+		if distance > radius + tile_size:
+			tile.queue_free()
+			_tiles.erase(coord)
+			continue
+		var wanted_mesh := _high_mesh if distance < high_detail_distance else _low_mesh
+		if tile.multimesh.mesh != wanted_mesh:
+			tile.select_mesh(wanted_mesh)
 		var multimesh := tile.multimesh
 		var wanted := mini(multimesh.instance_count, ceili(multimesh.instance_count * density_at(distance)) + 8)
 		if multimesh.visible_instance_count != wanted:
 			multimesh.visible_instance_count = wanted
-		var wanted_mesh := _high_mesh if distance < high_detail_distance else _low_mesh
-		if multimesh.mesh != wanted_mesh:
-			multimesh.mesh = wanted_mesh
 
 
 func _apply_finished_tiles() -> void:
@@ -153,18 +199,13 @@ func _apply_finished_tiles() -> void:
 		var buffer: PackedFloat32Array = _finished[coord]
 		_finished.erase(coord)
 		_finished_mutex.unlock()
-		if _tile_distance(coord) > radius + tile_size:
+		var distance := _tile_distance(coord)
+		if distance > radius + tile_size:
 			continue
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.use_custom_data = true
-		multimesh.mesh = _high_mesh
-		multimesh.instance_count = buffer.size() / FLOATS_PER_INSTANCE
-		if multimesh.instance_count > 0:
-			multimesh.buffer = buffer
-		var tile := MultiMeshInstance3D.new()
+		var tile := Tile.new()
 		tile.name = "GrassTile_%d_%d" % [coord.x, coord.y]
-		tile.multimesh = multimesh
+		tile.clumps = buffer
+		tile.select_mesh(_high_mesh if distance < high_detail_distance else _low_mesh)
 		tile.material_override = material
 		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tile.extra_cull_margin = 1.5
@@ -212,10 +253,11 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 			var slope_degrees := rad_to_deg(acos(clampf(normal.y, -1.0, 1.0)))
 			var world_x := origin_x + x * spacing
 			var world_z := origin_z + z * spacing
-			var dirt_amount := TerrainSurface.get_dirt_amount(world_x, world_z)
+			var wetness := WorldGen.get_moisture(world_x, world_z)
+			var dirt_amount := TerrainSurface.get_dirt_amount(world_x, world_z, wetness)
 			var index := z * grid_row + x
 			coverage[index] = TerrainSurface.get_grass_coverage(slope_degrees, dirt_amount)
-			moisture[index] = WorldGen.get_moisture(world_x, world_z)
+			moisture[index] = wetness
 			dirt[index] = dirt_amount
 
 	var rng := RandomNumberGenerator.new()
@@ -233,20 +275,27 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		var keep_random := rng.randf()
 		var grid_x := local_x / spacing
 		var grid_z := local_z / spacing
-		var grass_coverage := _bilinear(coverage, grid_row, grid_x, grid_z)
+		# All four layers share a cell and interpolation weights. Heights
+		# have an extra ring around their grid for central differences.
+		var x := clampi(floori(grid_x), 0, cells - 1)
+		var z := clampi(floori(grid_z), 0, cells - 1)
+		var fx := clampf(grid_x - x, 0.0, 1.0)
+		var fz := clampf(grid_z - z, 0.0, 1.0)
+		var index := z * grid_row + x
+		var grass_coverage := _bilinear(coverage, grid_row, index, fx, fz)
 		# Thin, ragged edges near dirt and rock instead of a hard border.
 		if keep_random > grass_coverage * 1.15:
 			continue
-		var height := _bilinear(heights, row, grid_x + 1.0, grid_z + 1.0)
-		var local_moisture := _bilinear(moisture, grid_row, grid_x, grid_z)
-		var local_dirt := _bilinear(dirt, grid_row, grid_x, grid_z)
+		var height := _bilinear(heights, row, (z + 1) * row + x + 1, fx, fz)
+		var local_moisture := _bilinear(moisture, grid_row, index, fx, fz)
+		var local_dirt := _bilinear(dirt, grid_row, index, fx, fz)
 		var world_x := origin_x + local_x
 		var world_z := origin_z + local_z
-		var clump := _clump_attributes(world_x, world_z, local_moisture, local_dirt, colour_random)
-		var scale := lerpf(0.8, 1.15, size_random) * lerpf(0.85, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
-		var height_scale: float = scale * clump["height_scale"]
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, height_scale, scale))
 		var offset := written * FLOATS_PER_INSTANCE
+		var clump_height := _write_clump_attributes(buffer, offset, world_x, world_z, local_moisture, local_dirt, colour_random)
+		var scale := lerpf(0.8, 1.15, size_random) * lerpf(0.85, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
+		var height_scale := scale * clump_height
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, height_scale, scale))
 		buffer[offset + 0] = basis.x.x
 		buffer[offset + 1] = basis.y.x
 		buffer[offset + 2] = basis.z.x
@@ -259,18 +308,17 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		buffer[offset + 9] = basis.y.z
 		buffer[offset + 10] = basis.z.z
 		buffer[offset + 11] = local_z
-		buffer[offset + 12] = clump["dryness"]
 		buffer[offset + 13] = colour_random
 		buffer[offset + 14] = float(i) / candidate_count
-		buffer[offset + 15] = clump["flags"]
 		written += 1
 	buffer.resize(written * FLOATS_PER_INSTANCE)
 	return buffer
 
 
-## Per-instance clump look: { height_scale, dryness, flags }. Thread-safe once
-## `_ensure_clump_noises()` ran on the main thread.
-static func _clump_attributes(world_x: float, world_z: float, moisture: float, dirt: float, random_value: float) -> Dictionary:
+## Write the dryness and flags directly and return the height multiplier,
+## avoiding a temporary Dictionary per clump.
+static func _write_clump_attributes(buffer: PackedFloat32Array, offset: int, world_x: float,
+		world_z: float, moisture: float, dirt: float, random_value: float) -> float:
 	var clump_height := _clump_height_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var clump_hue := _clump_hue_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var height_scale := lerpf(0.75, 1.3, smoothstep(0.25, 0.75, clump_height)) * lerpf(0.9, 1.1, random_value)
@@ -283,7 +331,9 @@ static func _clump_attributes(world_x: float, world_z: float, moisture: float, d
 	var weed_value := (_weed_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5) * 0.85 + random_value * 0.15
 	if weed_value > 0.62:
 		flags += FLAG_WEEDS
-	return {"height_scale": height_scale, "dryness": dryness, "flags": flags}
+	buffer[offset + 12] = dryness
+	buffer[offset + 15] = flags
+	return height_scale
 
 
 static func _ensure_clump_noises() -> void:
@@ -306,11 +356,7 @@ static func _make_noise(noise_seed: int, frequency: float) -> FastNoiseLite:
 	return noise
 
 
-static func _bilinear(values: PackedFloat32Array, row: int, x: float, z: float) -> float:
-	var x0 := clampi(floori(x), 0, row - 2)
-	var z0 := clampi(floori(z), 0, row - 2)
-	var fx := clampf(x - x0, 0.0, 1.0)
-	var fz := clampf(z - z0, 0.0, 1.0)
-	var top := lerpf(values[z0 * row + x0], values[z0 * row + x0 + 1], fx)
-	var bottom := lerpf(values[(z0 + 1) * row + x0], values[(z0 + 1) * row + x0 + 1], fx)
+static func _bilinear(values: PackedFloat32Array, row: int, index: int, fx: float, fz: float) -> float:
+	var top := lerpf(values[index], values[index + 1], fx)
+	var bottom := lerpf(values[index + row], values[index + row + 1], fx)
 	return lerpf(top, bottom, fz)

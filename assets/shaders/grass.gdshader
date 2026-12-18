@@ -59,7 +59,7 @@ void vertex() {
 	float dryness = INSTANCE_CUSTOM.r;
 
 	// Seed stalks and weed rosettes only appear in flagged patches (clustered
-	// on the CPU by noise, see GrassField._clump_attributes()).
+	// on the CPU by noise, see GrassField._write_clump_attributes()).
 	float flags = INSTANCE_CUSTOM.a;
 	float stalks_on = step(0.49, flags);
 	float weeds_on = step(0.24, flags - stalks_on * 0.5);
@@ -81,60 +81,71 @@ void vertex() {
 	visibility *= 1.0 - smoothstep(fade_start, fade_end, distance_to_camera);
 	visibility *= type_visible;
 
-	vec3 offset = VERTEX - root;
-	vec3 side = normalize(TANGENT);
-	// Widen with distance so far blades still cover the ground.
-	float widen = min(1.0 + max(distance_to_camera - widen_start, 0.0) * widen_per_metre, widen_max);
-	float instance_scale = length(MODEL_MATRIX[0].xyz);
-	offset += side * UV2.x * instance_scale * (widen - 1.0);
-	// Clump height: scale the vertical, keep blade roots in place.
-	offset.y *= height_scale;
-	offset *= visibility;
+	// All vertices of a faded clump or disabled blade already land at
+	// the same root. Skip wind, the noise fetch, bending and lighting.
+	if (visibility == 0.0) {
+		VERTEX = root;
+		v_color = vec3(0.0);
+		v_height = 0.0;
+		v_ao = 0.0;
+		v_far = 0.0;
+		v_world_normal = vec3(0.0, 1.0, 0.0);
+	} else {
+		vec3 offset = VERTEX - root;
+		vec3 side = normalize(TANGENT);
+		// Widen with distance so far blades still cover the ground.
+		float widen = min(1.0 + max(distance_to_camera - widen_start, 0.0) * widen_per_metre, widen_max);
+		float instance_scale = length(MODEL_MATRIX[0].xyz);
+		offset += side * UV2.x * instance_scale * (widen - 1.0);
+		// Clump height: scale the vertical, keep blade roots in place.
+		offset.y *= height_scale;
+		offset *= visibility;
 
-	// Wind: large travelling gusts plus a faster per-instance flutter.
-	vec2 wind_dir = normalize(wind_direction);
-	float gust = texture(macro_noise, root.xz * wind_scale - wind_dir * TIME * wind_speed).r;
-	gust = smoothstep(0.25, 0.85, gust);
-	float flutter = sin(TIME * 2.6 + INSTANCE_CUSTOM.g * 6.2831 + root.x * 0.35 + blade_random * 1.5) * 0.25 + sin(TIME * 4.3 + root.z * 0.6) * 0.1;
-	float bend = (gust * 1.2 + 0.25 + flutter * (0.4 + gust)) * wind_strength;
-	vec3 wind_offset = vec3(wind_dir.x, 0.0, wind_dir.y) * bend;
-	// Low weed leaves barely move; tall stalks swing more.
-	wind_offset *= blade_type > 0.75 ? 0.15 : (blade_type > 0.25 ? 1.3 : 1.0);
+		// Wind: large travelling gusts plus a faster per-instance flutter.
+		vec2 wind_dir = normalize(wind_direction);
+		float gust = texture(macro_noise, root.xz * wind_scale - wind_dir * TIME * wind_speed).r;
+		gust = smoothstep(0.25, 0.85, gust);
+		float flutter = sin(TIME * 2.6 + INSTANCE_CUSTOM.g * 6.2831 + root.x * 0.35 + blade_random * 1.5) * 0.25 + sin(TIME * 4.3 + root.z * 0.6) * 0.1;
+		float bend = (gust * 1.2 + 0.25 + flutter * (0.4 + gust)) * wind_strength;
+		vec3 wind_offset = vec3(wind_dir.x, 0.0, wind_dir.y) * bend;
+		// Low weed leaves barely move; tall stalks swing more.
+		wind_offset *= blade_type > 0.75 ? 0.15 : (blade_type > 0.25 ? 1.3 : 1.0);
 
-	// Push grass away from the player.
-	vec2 away = root.xz - player_position.xz;
-	float away_length = length(away);
-	float push = (1.0 - smoothstep(player_push_radius * 0.3, player_push_radius, away_length)) * step(abs(root.y - player_position.y), 2.0);
-	vec3 push_offset = vec3(away / max(away_length, 0.001), 0.0).xzy * 0.5 * push;
-	push_offset.y = 0.0;
+		// Push grass away from the player.
+		vec2 away = root.xz - player_position.xz;
+		float away_length = length(away);
+		float push = (1.0 - smoothstep(player_push_radius * 0.3, player_push_radius, away_length)) * step(abs(root.y - player_position.y), 2.0);
+		vec3 push_offset = vec3(away / max(away_length, 0.001), 0.0).xzy * 0.5 * push;
+		push_offset.y = 0.0;
 
-	float clump_scale = length(MODEL_MATRIX[1].xyz) * visibility * height_scale;
-	vec3 horizontal = (wind_offset + push_offset) * height * height * clump_scale;
-	vec3 displaced = offset + horizontal;
-	// Lower the tip as it bends so the blade keeps roughly its length.
-	float vertex_height = max(offset.y, 0.02);
-	displaced.y -= min(dot(horizontal, horizontal) / (2.0 * vertex_height), vertex_height * 0.7);
-	VERTEX = root + displaced;
+		float clump_scale = length(MODEL_MATRIX[1].xyz) * visibility * height_scale;
+		vec3 horizontal = (wind_offset + push_offset) * height * height * clump_scale;
+		vec3 displaced = offset + horizontal;
+		// Lower the tip as it bends so the blade keeps roughly its length.
+		float vertex_height = max(offset.y, 0.02);
+		displaced.y -= min(dot(horizontal, horizontal) / (2.0 * vertex_height), vertex_height * 0.7);
+		VERTEX = root + displaced;
 
-	// Colour: clump dryness picks between lush and dry; per-instance and
-	// per-blade brightness jitter.
-	vec3 base = mix(color_lush, color_dry, dryness * 0.85);
-	base *= mix(0.86, 1.08, INSTANCE_CUSTOM.g) * mix(0.84, 1.12, blade_random);
-	// A few dead straw blades, more where it is dry.
-	if (blade_type < 0.25 && fract(blade_random * 7.13) < dead_blade_fraction * (0.5 + dryness * 1.5)) {
-		base = color_straw * mix(0.8, 1.1, blade_random);
+		// Colour: clump dryness picks between lush and dry; per-instance and
+		// per-blade brightness jitter.
+		vec3 base = mix(color_lush, color_dry, dryness * 0.85);
+		base *= mix(0.86, 1.08, INSTANCE_CUSTOM.g) * mix(0.84, 1.12, blade_random);
+		// A few dead straw blades, more where it is dry.
+		if (blade_type < 0.25 && fract(blade_random * 7.13) < dead_blade_fraction * (0.5 + dryness * 1.5)) {
+			base = color_straw * mix(0.8, 1.1, blade_random);
+		}
+		if (blade_type > 0.75) {
+			base = color_weed * mix(0.8, 1.15, blade_random) * mix(1.0, 1.2, dryness);
+		}
+		v_color = base;
+		v_height = blade_type > 0.75 ? 0.5 + height * 0.5 : height;
+		// Patch-centre blades and roots sit in each other's shade.
+		v_ao = mix(0.5, 1.0, smoothstep(0.0, 0.6, v_height)) * mix(0.85, 1.0, COLOR.b);
+		v_far = smoothstep(18.0, fade_end * 0.85, distance_to_camera);
+		// Rounded normals bent toward up: soft canopy-like shading, and fully up at
+		// distance to match the terrain's lighting.
+		v_world_normal = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), mix(0.6, 0.92, v_far)));
 	}
-	if (blade_type > 0.75) {
-		base = color_weed * mix(0.8, 1.15, blade_random) * mix(1.0, 1.2, dryness);
-	}
-	v_color = base;
-	v_height = blade_type > 0.75 ? 0.5 + height * 0.5 : height;
-	// Patch-centre blades and roots sit in each other's shade.
-	v_ao = mix(0.5, 1.0, smoothstep(0.0, 0.6, v_height)) * mix(0.85, 1.0, COLOR.b);
-	v_far = smoothstep(18.0, fade_end * 0.85, distance_to_camera);
-	// Rounded normals bent toward up: soft canopy-like shading, and fully up at
-	// distance to match the terrain's lighting.
-	v_world_normal = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), mix(0.6, 0.92, v_far)));
 }
 
 void fragment() {

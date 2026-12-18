@@ -48,10 +48,8 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 			var vertex_index := z * grid_row + x
 			vertices[vertex_index] = Vector3(local_x, height, local_z)
 			normals[vertex_index] = normal
-			colors[vertex_index] = Color(
-				WorldGen.get_moisture(world_x, world_z),
-				TerrainSurface.get_dirt_amount(world_x, world_z),
-				0.0, 1.0)
+			var moisture := WorldGen.get_moisture(world_x, world_z)
+			colors[vertex_index] = Color(moisture, TerrainSurface.get_dirt_amount(world_x, world_z, moisture), 0.0, 1.0)
 
 	# Skirt vertices: copies of the border vertices pushed straight down.
 	var skirt_depth := cell_size * 2.0 + 1.0

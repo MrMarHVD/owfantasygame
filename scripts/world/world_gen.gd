@@ -25,7 +25,8 @@ static var _ridge_noise: FastNoiseLite
 
 
 static func get_height(x: float, z: float) -> float:
-	_ensure_noises()
+	if not _noises_ready:
+		_ensure_noises()
 	var warp_x := _warp_noise.get_noise_2d(x, z) * 40.0
 	var warp_z := _warp_noise.get_noise_2d(x + 517.0, z - 291.0) * 40.0
 	var wx := x + warp_x
@@ -42,8 +43,9 @@ static func get_height(x: float, z: float) -> float:
 	height += hills * 13.0 * hilliness
 
 	# Ridges: sharp crests in hill country give steep, rocky slopes.
-	var ridge := 1.0 - absf(_ridge_noise.get_noise_2d(wx, wz))
-	height += ridge * ridge * ridge * 12.0 * smoothstep(0.35, 0.9, hilliness)
+	if hilliness > 0.35:  # Below this, the ridge weight is exactly zero.
+		var ridge := 1.0 - absf(_ridge_noise.get_noise_2d(wx, wz))
+		height += ridge * ridge * ridge * 12.0 * smoothstep(0.35, 0.9, hilliness)
 
 	# Small surface undulation so nothing is perfectly smooth up close.
 	height += _detail_noise.get_noise_2d(x, z) * 0.35
@@ -66,7 +68,8 @@ static func get_slope_degrees(x: float, z: float) -> float:
 
 ## Moisture in [0, 1]; drives vegetation density and colour variation.
 static func get_moisture(x: float, z: float) -> float:
-	_ensure_noises()
+	if not _noises_ready:
+		_ensure_noises()
 	return clampf(_moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
 
 
@@ -88,8 +91,6 @@ static func chunk_seed(coord: Vector2i, salt: int = 0) -> int:
 
 
 static func _ensure_noises() -> void:
-	if _noises_ready:
-		return
 	_continent_noise = _make_noise(world_seed, 0.0018, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_hill_noise = _make_noise(world_seed + 1, 0.009, 4, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_detail_noise = _make_noise(world_seed + 2, 0.06, 2, FastNoiseLite.TYPE_SIMPLEX)
