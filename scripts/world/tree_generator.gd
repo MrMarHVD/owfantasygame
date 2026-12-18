@@ -145,6 +145,11 @@ func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool)
 	var spacing: float = _params["leaf_size"] * (0.78 if _lod == Lod.FAR else 0.40)
 	for attachment in attachments:
 		_emit_leaf_card(leaves, attachment, occupied, spacing if woods else 0.0)
+	# Colonise only a subset of mature broadleaves. The trunk phase is a
+	# stable random draw shared by both meshes, independent of leaf thinning.
+	if _lod == Lod.NEAR and trunk_radius > 0.36 and _branches[0].phase < 0.35 \
+			and _params["leaf"] in ["oak", "ash"]:
+		_emit_ivy(bark, leaves, trunk_radius)
 	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays()}
 
 
@@ -479,6 +484,79 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 		var top_left := first + half + 3
 		var top_right := first + half + 4
 		surface.indices.append_array([bottom_left, top_left, top_right, bottom_left, top_right, bottom_right])
+
+
+# --- Trunk climbers ----------------------------------------------------------
+
+## Old oak and ash forks support a woody climbing stem and a younger runner.
+## Use the actual trunk triangles so both follow the bark through lean and
+## changes in taper. Below the last grip the tips hang from the crown and
+## follow it when felled. No extra surfaces, distant geometry or shadow pass.
+func _emit_ivy(bark: SurfaceArrays, leaves: SurfaceArrays, radius: float) -> void:
+	var trunk := _branches[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(trunk.phase * 1000000)
+	var stride := _ring_segments(0, radius) + 1
+	var start := rng.randf() * TAU
+	var sweep := rng.randf_range(1.6, 2.8) * (-1.0 if rng.randf() < 0.5 else 1.0)
+	var fork: float = _height * _params["branch_start"] + 0.94
+	for path in 2:
+		var stem := Branch.new()
+		stem.depth = 2
+		stem.phase = rng.randf()
+		var top: float = fork - path * 0.62
+		var end := rng.randf_range(0.48, 1.10) + path * 0.86
+		var steps := ceili((top - end) / 0.134)
+		var phase := rng.randf() * TAU
+		for i in steps + 1:
+			var t := float(i) / steps
+			var height := lerpf(top, end, t)
+			var angle := start + path * 0.36 + sweep * t * (1.0 if path == 0 else -0.86)
+			angle += 0.16 * sin(phase + height * 3.8) + 0.04 * sin(8.1 * height)
+			# Find the supporting triangle on the trunk's wrapped ring grid.
+			var row := (height + 0.6) * (trunk.points.size() - 1) / trunk.length
+			var col := fposmod(angle, TAU) * (stride - 1) / TAU
+			var a := floori(row) * stride + floori(col)
+			var x := col - floorf(col)
+			var y := row - floorf(row)
+			var b := a + (1 if x > y else stride)
+			var d := a + stride + 1
+			var surface := bark.vertices[a] * (1.0 - maxf(x, y)) + bark.vertices[b] * absf(x - y) + bark.vertices[d] * minf(x, y)
+			var normal := bark.normals[a].lerp(bark.normals[d], (x + y) * 0.5).normalized()
+			var drop := 1.0 - smoothstep(0.75, 2.35, height)
+			var point := surface + normal * (-0.025 if i == 0 else 0.009 + 0.066 * drop)
+			var thickness := lerpf(0.012 - path * 0.003, 0.003, t)
+			stem.points.append(point)
+			stem.radii.append(thickness)
+			stem.sway.append(0.0)
+			if i == 0:
+				continue
+			var sign_x := 1.0 if i % 2 == 0 else -1.0
+			var width := rng.randf_range(0.29, 0.48) * (1.0 - 0.30 * t * t)
+			_ivy_sprig(leaves, point, normal, sign_x, width, rng)
+			if rng.randf() < 0.85 - 0.28 * t:
+				_ivy_sprig(leaves, point, normal, -sign_x, width * 0.90, rng)
+		_emit_tube(bark, stem, radius, false)
+
+
+## Alternate the leaves across the stem, keeping their bases against the wood
+## while the tips curl out into the light. Reuse the tree's cutout and veins.
+func _ivy_sprig(leaves: SurfaceArrays, point: Vector3, normal: Vector3, side: float,
+		size: float, rng: RandomNumberGenerator) -> void:
+	var axis := normal.cross(Vector3.UP) * side + Vector3.UP * rng.randf_range(-1.35, 0.55)
+	axis = (axis + normal * rng.randf_range(0.21, 0.92)).normalized()
+	var across := normal.cross(axis).normalized().rotated(axis, rng.randf_range(-0.48, 0.48))
+	var facing := axis.cross(across).normalized()
+	var bounds: Vector3 = LEAF_BOUNDS[_params["leaf"]]
+	var brightness := rng.randf()
+	var phase := rng.randf()
+	var first := leaves.vertices.size()
+	for i in 4:
+		var uv := Vector2(bounds.x if i % 2 == 0 else bounds.y, 1.0 if i < 2 else bounds.z)
+		var corner := point + size * (across * (uv.x - 0.5) + axis * (1.0 - uv.y))
+		var color := Color(0.0, 0.25 if i < 2 else 0.56, phase, 0.48 if i < 2 else 0.89)
+		leaves.add_vertex(corner, facing, across, uv, Vector2(_bend_weight(corner), brightness), color)
+	leaves.indices.append_array([first, first + 2, first + 3, first, first + 3, first + 1])
 
 
 # --- Bark tubes ---------------------------------------------------------------
