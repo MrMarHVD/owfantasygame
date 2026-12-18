@@ -9,6 +9,9 @@ extends RefCounted
 enum Biome { GRASSLAND, FOREST }
 
 const CHUNK_SIZE := 64.0
+const SEA_LEVEL := -32.0
+const LAKE_CELL := 336.0
+const LAKE_FEATHER := 36.0
 
 # One jittered candidate per cell. Keep even the largest clearing's feather
 # inside the cell so each sample needs just one hash, including at seams.
@@ -21,6 +24,8 @@ static var world_seed := 1337:
 		world_seed = value
 		_noises_ready = false
 
+static var _lake_noise: FastNoiseLite
+static var _ocean_noise: FastNoiseLite
 static var _noises_ready := false
 static var _continent_noise: FastNoiseLite
 static var _hill_noise: FastNoiseLite
@@ -32,9 +37,147 @@ static var _forest_noise: FastNoiseLite
 static var _clearing_noise: FastNoiseLite
 
 
+
+## Low frequencies define continents. Two shorter displacements cut bays
+## into the shelf. The sign governs the shoreline at every terrain LOD.
+static func _coast(x: float, z: float) -> float:
+	var coast := _ocean_noise.get_noise_2d(x + 4200.0, z + 4000.0)
+	# A new seed must never begin under water. Fade this lower bound out
+	# before the first kilometre, leaving the default seed unaffected.
+	if x * x + z * z < 1000000.0:
+		coast = maxf(coast, 0.27 - maxf(0.0, sqrt(x * x + z * z) - 420.0) * 0.0012)
+	return coast
+
+
+## One jittered candidate per 336 m cell. The entire rim and its outer
+## feather stay inside the cell, so height needs just one local lookup.
+static func _lake(cell: Vector2i, point: Vector2, enumerate: bool) -> Vector4:
+	var bits := hash(hash(cell) ^ world_seed)
+	if (bits & 7) < 3:
+		return Vector4.ZERO
+	var size := float((bits >> 3) & 255) / 255.0
+	var radius := 26.0 + 48.0 * size * size
+	var margin := radius + LAKE_FEATHER
+	var jitter := Vector2((bits >> 11) & 1023, (bits >> 21) & 1023) / 1023.0
+	var center := Vector2(cell) * LAKE_CELL + Vector2.ONE * margin + jitter * (LAKE_CELL - 2.0 * margin)
+	if not enumerate and point.distance_squared_to(center) >= margin * margin:
+		return Vector4.ZERO
+	if center.length_squared() < 225.0 ** 2 or center.distance_squared_to(Vector2(29, 210)) < 150.0 ** 2:
+		return Vector4.ZERO
+	if _coast(center.x, center.y) < 0.27:
+		return Vector4.ZERO
+	# Cut below local ground. Both geometry and water use the same rounded
+	# level even when sampling across a streamed cell boundary.
+	var ground := _land_height(center.x, center.y)
+	var level := ground - 2.0 - maxf(0.0, ground * 0.18)
+	return Vector4(center.x, center.y, radius, level)
+
+
+static func _lake_at(x: float, z: float) -> Vector4:
+	var cell := Vector2i(floori(x / LAKE_CELL), floori(z / LAKE_CELL))
+	return _lake(cell, Vector2(x, z), false)
+
+
 static func get_height(x: float, z: float) -> float:
 	if not _noises_ready:
 		_ensure_noises()
+	return _height(x, z, _lake_at(x, z))
+
+
+static func _height(x: float, z: float, lake: Vector4) -> float:
+	var height := _land_height(x, z)
+	if lake.z <= 0.0:
+		return height
+	var local := Vector2(x - lake.x, z - lake.y)
+	var outer := lake.z + LAKE_FEATHER
+	if local.length_squared() >= outer * outer:
+		return height
+	# Each basin has an independent long axis. Small coves and peninsulas
+	# break up the waterline without cutting across its enclosing disk.
+	var axis := Vector2.from_angle(lake.x + lake.y)
+	var transverse := local.normalized().dot(axis)
+	var inlet := _lake_noise.get_noise_2d(x, z)
+	var edge := lake.z * clampf(0.73 - transverse * transverse * 0.30 + inlet * 0.29, 0.37, 0.81)
+	var distance := local.length()
+	var shore := distance - edge
+	var depth := lake.z * 0.14
+	var bed := -depth * smoothstep(0.0, edge + 2.0, 2.0 - shore)
+	# Blend back into existing slopes beyond the shallows. Only raise the
+	# ground on downhill banks where a level lake would otherwise spill.
+	var lip := lake.w + 1.5
+	var bank := lake.w + bed + 1.5 * smoothstep(-1.0, 5.0, shore)
+	bank = lerpf(bank, maxf(height, lip), smoothstep(edge + 4.0, lake.z + 18.0, distance))
+	return lerpf(bank, height, smoothstep(lake.z, outer, distance))
+
+
+## One sampler per worker job caches the surrounding lake cell. The bank
+## evaluation and ground samples are identical to point queries.
+class HeightSampler:
+	var _cell := Vector2i.MAX
+	var _seed := 0
+	var _lake := Vector4.ZERO
+
+	func get_height(x: float, z: float) -> float:
+		var cell := Vector2i(floori(x / LAKE_CELL), floori(z / LAKE_CELL))
+		if cell != _cell or _seed != WorldGen.world_seed:
+			_cell = cell
+			_seed = WorldGen.world_seed
+			if not WorldGen._noises_ready:
+				WorldGen._ensure_noises()
+			_lake = WorldGen._lake(cell, Vector2.ZERO, true)
+		return WorldGen._height(x, z, _lake)
+
+	func get_normal(x: float, z: float, step := 0.5) -> Vector3:
+		return Vector3(get_height(x - step, z) - get_height(x + step, z), 2.0 * step,
+				get_height(x, z - step) - get_height(x, z + step)).normalized()
+
+
+## For users already holding the actual ground height, skip evaluating
+## the terrain noise again. Dry land has no finite surface.
+static func get_water_level_at_height(x: float, z: float, height: float) -> float:
+	if height < SEA_LEVEL:
+		return SEA_LEVEL
+	if not _noises_ready:
+		_ensure_noises()
+	var lake := _lake_at(x, z)
+	if height < lake.w and Vector2(x - lake.x, z - lake.y).length_squared() < lake.z * lake.z:
+		return lake.w
+	return -INF
+
+
+static func get_water_level(x: float, z: float) -> float:
+	return get_water_level_at_height(x, z, get_height(x, z))
+
+
+static func get_water_depth(x: float, z: float) -> float:
+	var height := get_height(x, z)
+	return maxf(0.0, get_water_level_at_height(x, z, height) - height)
+
+
+static func lakes_in_rect(rect: Rect2) -> Array[Dictionary]:
+	if not _noises_ready:
+		_ensure_noises()
+	var lakes: Array[Dictionary] = []
+	for x in range(floori(rect.position.x / LAKE_CELL), floori(rect.end.x / LAKE_CELL) + 1):
+		for z in range(floori(rect.position.y / LAKE_CELL), floori(rect.end.y / LAKE_CELL) + 1):
+			var lake := _lake(Vector2i(x, z), Vector2.ZERO, true)
+			var center := Vector2(lake.x, lake.y)
+			if lake.z > 0.0 and center.distance_squared_to(center.clamp(rect.position, rect.end)) <= lake.z * lake.z:
+				lakes.append({"center": center, "radius": lake.z, "level": lake.w})
+	return lakes
+
+
+static func _dry_clearing(center: Vector2) -> bool:
+	if get_water_depth(center.x, center.y) > 0.0:
+		return false
+	for i in 8:
+		var p := center + Vector2.from_angle(i * TAU / 8.0) * 6.0
+		if get_water_depth(p.x, p.y) > 0.0:
+			return false
+	return true
+
+
+static func _land_height(x: float, z: float) -> float:
 	var warp_x := _warp_noise.get_noise_2d(x, z) * 40.0
 	var warp_z := _warp_noise.get_noise_2d(x + 517.0, z - 291.0) * 40.0
 	var wx := x + warp_x
@@ -43,6 +186,9 @@ static func get_height(x: float, z: float) -> float:
 	# Broad rolling landforms: long, gentle swells across hundreds of metres.
 	var continent := _continent_noise.get_noise_2d(wx, wz)
 	var height := continent * 24.0
+	var coast := _coast(x + warp_x * 0.4, z + warp_z * 0.4) + continent * 0.065
+	if coast < 0.0:
+		return SEA_LEVEL - 28.0 * (1.0 - exp(coast * 5.0)) + height * smoothstep(0.0, 0.3, -coast) * 0.25
 
 	# Hills: amplitude is modulated by the continent value so some areas are
 	# near-flat meadows and others become proper hill country.
@@ -57,6 +203,8 @@ static func get_height(x: float, z: float) -> float:
 
 	# Small surface undulation so nothing is perfectly smooth up close.
 	height += _detail_noise.get_noise_2d(x, z) * 0.35
+	if coast < 0.20:
+		return lerpf(SEA_LEVEL + coast * 140.0, height, smoothstep(0.0, 0.20, coast))
 	return height
 
 
@@ -125,7 +273,7 @@ static func get_clearings(coord: Vector2i) -> Array[Vector2]:
 		for z in range(floori(start.y / _CLEARING_CELL), ceili(end.y / _CLEARING_CELL)):
 			var cell := Vector2i(x, z)
 			var centre := _clearing_centre(cell, chunk_seed(cell, _CLEARING_SALT))
-			if bounds.has_point(centre) and get_forest_weight(centre.x, centre.y) == 1.0:
+			if bounds.has_point(centre) and get_forest_weight(centre.x, centre.y) == 1.0 and _dry_clearing(centre):
 				centres.append(centre)
 	return centres
 
@@ -194,6 +342,8 @@ static func _ensure_noises() -> void:
 	_ridge_noise = _make_noise(world_seed + 5, 0.005, 2, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_forest_noise = _make_noise(world_seed + 70, 0.0019, 4, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_clearing_noise = _make_noise(world_seed + 71, 0.058, 2, FastNoiseLite.TYPE_SIMPLEX)
+	_ocean_noise = _make_noise(world_seed + 78, 0.00022, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
+	_lake_noise = _make_noise(world_seed + 79, 0.011, 2, FastNoiseLite.TYPE_SIMPLEX)
 	_noises_ready = true
 
 
