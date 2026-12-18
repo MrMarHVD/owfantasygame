@@ -154,7 +154,8 @@ func _draw() -> void:
 	var y := card.position.y
 	_box(card, INK, RULE, 16)
 	_crest(Vector2(x + 7, y + 23), 7)
-	_text("EQUIPMENT", x + 23, y + 28, 195, CAPTION, GOLD)
+	var caption := "OREUM  ·  EQUIPMENT" if _fighter.faction == &"skeleton" else "EQUIPMENT"
+	_text(caption, x + 23, y + 28, 195, CAPTION, GOLD)
 	_text(_title, x, y + 63, 250, 25, PAPER)
 	_icon(ICONS.find(_weapon), Rect2(x, y + 75, 36, 36))
 	_text(ItemCatalog.ITEMS[_weapon].name, x + 44, y + 99, WIDTH - 84, BODY, MINT)

@@ -434,7 +434,9 @@
     <path fill="url(#bone)" d="M13 36 53 30 64 57 44 76 26 86 16 82 12 63 9 59 11 51Z" stroke="#271922" stroke-width="2"/>
     <path d="M11 45 20 48 Q20 57 13 56 L11 52Z M26 49 41 44 46 48 Q43 58 33 58 L27 55Z M23 54 28 64 19 63Z M39 59 49 58 41 70 36 66Z" fill="#22171e"/>
     <path d="M16 72 Q28 75 40 69M20 68 21 76M26 68 27 78M32 67 33 75" stroke="#483330" stroke-width="2" fill="none"/>
-    <path fill="#ff7d44" d="M14 50 18 50 16 54Z M30 52 41 49 36 55Z"/>
+    <ellipse cx="16" cy="51" rx="4" ry="4.5" fill="url(#soul)"/>
+    <ellipse cx="36" cy="52" rx="7" ry="5.2" fill="url(#soul)"/>
+    <path d="M14 50 18 52 M32 53 40 50" fill="none" stroke="#fff9ff" stroke-width="2.5"/>
     <use xlink:href="#iron_cap"/>
   </g>
 </g>

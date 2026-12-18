@@ -56,6 +56,9 @@ func _test_fighter(faction: StringName, armor_set: String, weapon: StringName) -
 		_check(bag.toggle_armour(PACK + i), "Unequip " + id)
 		_check(bag.item(1) == id and piece and not piece.visible, "Piece moved to pack")
 		if faction == &"skeleton":
+			var bones := model.skeleton.get_node("Bones") as MeshInstance3D
+			_check(bones.visible and bones.get_instance_shader_parameter(&"violet_eyes") == true,
+					"Oreum %s lost eye glow after removing %s" % [weapon, id])
 			for part in ["Torso", "Hair", "Head", "Hands", "Legs", "Feet"]:
 				_check(not model.skeleton.get_node(part).visible, "Hidden on skeleton " + part)
 			_check(not model.get_equipped(slot), "No human clothing restored on skeleton")
