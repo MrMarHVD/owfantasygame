@@ -6,8 +6,10 @@ signal close_requested
 const REACH := 30.0
 const WIDTH := 330
 const HEIGHT := 442
+const TITLES := {"knight": "Knight", "rust": "Skeleton warrior", "mage": "Skeletal mage"}
 
 var _fighter: CharacterBody3D
+var _title := ""
 var _bag: PlayerInventory
 var _pieces: Array[String] = []
 var _selected := 0
@@ -42,6 +44,8 @@ func inspect(player: CharacterBody3D) -> bool:
 
 	# Include pieces already taken off on a previous visit, in their original slots.
 	var armor_set := "knight" if fighter.faction == &"knight" else "rust"
+	if fighter.get("is_mage"):
+		armor_set = "mage"
 	_pieces.resize(BAR - PACK)
 	for id: String in ItemCatalog.ITEMS:
 		var item: Dictionary = ItemCatalog.ITEMS[id]
@@ -51,6 +55,7 @@ func inspect(player: CharacterBody3D) -> bool:
 		_pieces.clear()
 		return false
 
+	_title = TITLES[armor_set]
 	_fighter = fighter
 	_bag = bag
 	_fighter.tree_exiting.connect(_fighter_left)
@@ -144,8 +149,7 @@ func _draw() -> void:
 	_box(card, INK, RULE, 16)
 	_crest(Vector2(x + 7, y + 23), 7)
 	_text("ARMOUR", x + 23, y + 28, 195, CAPTION, GOLD)
-	var title := "Knight" if _fighter.faction == &"knight" else "Skeleton warrior"
-	_text(title, x, y + 63, 250, 25, PAPER)
+	_text(_title, x, y + 63, 250, 25, PAPER)
 	_banner(_close_button(), "×", PAPER, 24)
 	for i in _pieces.size():
 		_draw_piece(i)
