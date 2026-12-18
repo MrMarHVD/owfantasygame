@@ -7,13 +7,27 @@ extends RefCounted
 const DURATION := 2.0
 const STEP := 1.0 / 120.0
 
-# Barrel radius, half wheelbase, hoof radius, head radius, muzzle sphere (xyz,r).
+# Measurements from the skinned mesh in metres. Muzzle and tail contacts
+# are spheres (local xyz, radius) relative to their respective bones.
 const PROFILES := {
-	&"CattleRig": [.414, .57, .081, .195, Vector4(0, -.356, .332, .172)],
-	&"HorseRig": [.393, .56, .09, .211, Vector4(0, -.43, .28, .155)],
-	&"EweRig": [.286, .31, .038, .155, Vector4(0, -.16, .21, .087)],
-	&"WolfRig": [.198, .27, .055, .18, Vector4(0, -.017, .20, .068)],
+	&"CattleRig": {
+		"radius": .422, "span": .57, "hoof": .081, "cheek": .195,
+		"muzzle": Vector4(0, -.356, .332, .172), "tail": Vector4(.084, -1.061, -.11, .049),
+	},
+	&"HorseRig": {
+		"radius": .393, "span": .56, "hoof": .09, "cheek": .211,
+		"muzzle": Vector4(0, -.43, .28, .155), "tail": Vector4(-.026, -1.20, -.29, .10),
+	},
+	&"EweRig": {
+		"radius": .286, "span": .31, "hoof": .038, "cheek": .155,
+		"muzzle": Vector4(0, -.16, .21, .087), "tail": Vector4(0, -.20, -.05, .06),
+	},
+	&"WolfRig": {
+		"radius": .198, "span": .27, "hoof": .055, "cheek": .18,
+		"muzzle": Vector4(0, -.025, .263, .075), "tail": Vector4(0, -.43, -.26, .075),
+	},
 }
+
 
 class Leg:
 	var hip: int
@@ -52,7 +66,8 @@ class Leg:
 
 var _rig: Skeleton3D
 var _terrain: bool
-var _profile: Array
+var _profile: Dictionary
+var _cattle: bool
 var _body: int
 var _neck: int
 var _head: int
@@ -71,7 +86,8 @@ var _neck_speed := Vector3.ZERO
 var _head_speed := Vector3.ZERO
 var _neck_rest: float
 var _tail_rest: Quaternion
-var _ear: int = -1
+var _tail_angle := 0.0
+var _ear := -1
 var _ear_rest: Quaternion
 
 
@@ -79,6 +95,7 @@ func _init(rig: Skeleton3D, seed_value: int, velocity: Vector3, terrain: bool) -
 	_rig = rig
 	_terrain = terrain
 	_profile = PROFILES[rig.get_parent().name]
+	_cattle = rig.get_parent().name == &"CattleRig"
 	_body = rig.find_bone("Body")
 	_neck = rig.find_bone("Neck")
 	_head = rig.find_bone("Head")
@@ -115,8 +132,8 @@ func advance(delta: float) -> void:
 		_ear = _rig.find_bone("EarL" if _side > 0 else "EarR")
 		if _ear >= 0:
 			_ear_rest = _rig.get_bone_pose_rotation(_ear)
-	while delta > .000001 and _time < DURATION:
-		var dt := minf(delta, STEP)
+	while delta > .000001 and _time < DURATION - .000001:
+		var dt := minf(delta, minf(STEP, DURATION - _time))
 		_time += dt
 		delta -= dt
 		_move_body(dt)
@@ -124,13 +141,26 @@ func advance(delta: float) -> void:
 		for leg in _legs:
 			_move_leg(leg, body, dt)
 		_move_head(body, dt)
-		# Tail drapes behind the hind legs. Fold the low ear against the cheek.
-		var settle := smoothstep(.2, 1.4, _rotation.z)
-		var tail := Quaternion(Vector3.BACK, _side * .14) * Quaternion(Vector3.RIGHT, .39)
-		_rig.set_bone_pose_rotation(_tail, _tail_rest.slerp(tail, settle))
+		_move_tail(body, dt)
 		if _ear >= 0:
+			# Fold the low ear against the cheek.
 			var fold := Quaternion(Vector3.UP, _side * 1.12)
-			_rig.set_bone_pose_rotation(_ear, _ear_rest.slerp(fold, settle))
+			_rig.set_bone_pose_rotation(_ear, _ear_rest.slerp(fold, smoothstep(.2, 1.4, _rotation.z)))
+
+
+func _move_tail(body: Transform3D, dt: float) -> void:
+	var anchor := body * _rig.get_bone_rest(_tail).origin
+	var contact: Vector4 = _profile.tail
+	var swing := _tail_rest.slerp(Quaternion(Vector3.RIGHT, .39), smoothstep(.2, 1.4, _rotation.z))
+	var tip := swing * Vector3(contact.x, contact.y, contact.z)
+	# Delay the tuft behind the trunk, then let its weight pull it to earth.
+	_tail_angle = lerpf(_tail_angle, _side * .68 * smoothstep(.75, 1.5, _rotation.z), dt * 6.0)
+	var end := anchor + body.basis * tip.rotated(Vector3.BACK, _tail_angle)
+	var depth := _floor(end) + contact.w - end.y
+	if depth > 0.0:
+		var lever := body.basis.z.cross(end - anchor).y
+		_tail_angle += clampf(depth * lever / maxf(.01, lever * lever), -.08, .08)
+	_rig.set_bone_pose_rotation(_tail, Quaternion(Vector3.BACK, _tail_angle) * swing)
 
 
 func _floor(point: Vector3) -> float:
@@ -142,9 +172,9 @@ func _floor(point: Vector3) -> float:
 
 func _move_body(dt: float) -> void:
 	var position := _rig.get_bone_pose_position(_body)
-	var radius: float = _profile[0]
-	var axle: float = _profile[1]
-	var contact := smoothstep(.0, .13, _time) * (1.0 - smoothstep(radius, radius + .14, position.y))
+	var radius: float = _profile.radius
+	var half_span: float = _profile.span
+	var contact := smoothstep(0.0, .13, _time) * (1.0 - smoothstep(radius, radius + .14, position.y))
 	# Initially the legs still take part of the load. Once they buckle the
 	# chest accelerates freely and starts rolling over the folded near limbs.
 	var gravity := _rig.global_basis.inverse() * Vector3.DOWN * 9.81
@@ -160,16 +190,18 @@ func _move_body(dt: float) -> void:
 	var rolling := _side * _spin.z * radius * lerpf(.35, .9, contact)
 	position += (_velocity + Vector3.RIGHT * rolling) * dt
 	var yaw := Basis(Vector3.UP, _rotation.y)
-	var reach := yaw.z * axle
+	var reach := yaw.z * half_span
 	var fore := _floor(position + reach)
 	var hind := _floor(position - reach)
-	var tilt := atan2(hind - fore, 2 * axle)
-	var min_y := radius + .5 * (fore + hind) + axle * absf(sin(_rotation.x - tilt))
+	var tilt := atan2(hind - fore, 2 * half_span)
+	var min_y := radius + .5 * (fore + hind) + half_span * absf(sin(_rotation.x - tilt))
 	# Keep the middle of the rib cage clear of a convex patch between the
 	# two end contacts. Its widest point is below the pivot on the cow.
-	var support := _floor(position)
-	if _rig.get_parent().name == &"CattleRig":
+	var support: float
+	if _cattle:
 		support = _floor(position - yaw.x * _side * .13) + .13 * cos(_rotation.z)
+	else:
+		support = _floor(position)
 	min_y = maxf(min_y, radius + support)
 	if position.y <= min_y:
 		position.y = min_y
@@ -204,7 +236,7 @@ func _move_leg(leg: Leg, body: Transform3D, dt: float) -> void:
 	# Project a hoof contact onto its available hinge axes. The lever arm
 	# around each axis gives the vertical motion per radian. As the animal
 	# rolls onto its flank, abduction replaces flexion for ground clearance.
-	var radius: float = _profile[2]
+	var radius: float = _profile.hoof
 	var end := leg.end + Vector3.UP * radius
 	for iteration in 3:
 		var hip_frame := body.basis * Basis(Vector3.BACK, leg.angles.z)
@@ -213,11 +245,16 @@ func _move_leg(leg: Leg, body: Transform3D, dt: float) -> void:
 		var lower := thigh * Basis(Vector3.RIGHT, leg.angles.y)
 		var hoof := knee + lower * end
 		var depth := _floor(hoof) + radius - hoof.y
+		var heel := hoof - lower * Vector3(0, .016, radius)
 		var toe := hoof + lower * Vector3(0, -.021, radius * 1.22)
 		var toe_depth := _floor(toe) + radius * .77 - toe.y
 		if toe_depth > depth:
 			hoof = toe
 			depth = toe_depth
+		var heel_depth := _floor(heel) + radius * .77 - heel.y
+		if heel_depth > depth:
+			hoof = heel
+			depth = heel_depth
 		if not near_side:
 			# Allow room for the lower leg when the limbs stack on the flank.
 			depth += radius * settle
@@ -245,24 +282,23 @@ func _move_leg(leg: Leg, body: Transform3D, dt: float) -> void:
 
 func _move_head(body: Transform3D, dt: float) -> void:
 	var lean := _side * sin(_rotation.z)
-	var horns := _rig.get_parent().name == &"CattleRig"
 	var target := Vector3(_neck_rest, lean * .55, 0)
 	_neck_speed += ((target - _neck_angles) * 39.0 - _neck_speed * 9.5) * dt
 	_neck_angles += _neck_speed * dt
-	var nod := Vector3(-.4 * _neck_angles.x, 0, lean * (.51 if horns else .12))
+	var nod := Vector3(-.4 * _neck_angles.x, 0, lean * (.51 if _cattle else .12))
 	_head_speed += ((nod - _head_angles) * 43.0 - _head_speed * 9.5) * dt
 	_head_angles += _head_speed * dt
-	var muzzle: Vector4 = _profile[4]
+	var muzzle: Vector4 = _profile.muzzle
 	var anchor := body * _rig.get_bone_rest(_neck).origin
 	for iteration in 3:
 		var neck := body.basis * Basis.from_euler(_neck_angles)
 		var head := Transform3D(neck * Basis.from_euler(_head_angles), anchor + neck * _rig.get_bone_rest(_head).origin)
 		var nose := head * Vector3(muzzle.x, muzzle.y, muzzle.z)
 		var depth := _floor(nose) + muzzle.w - nose.y
-		var cheek: float = _floor(head.origin) + _profile[3] - head.origin.y
+		var cheek: float = _floor(head.origin) + _profile.cheek - head.origin.y
 		var point := nose if depth > cheek else head.origin
 		depth = maxf(depth, cheek)
-		if horns:
+		if _cattle:
 			var horn := head * Vector3(.439 * _side, .424, .113)
 			var tip := _floor(horn) - horn.y
 			if tip > depth:

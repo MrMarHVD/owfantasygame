@@ -23,6 +23,7 @@ func _ready() -> void:
 		coats[animal.model.coat_index] = true
 		animal.start(center, seed_value, _player)
 		animal.rotation.y = PI if hostile_pack else (1.25 if animal.position.x < center.x else -1.25)
+		animal._ground()
 		animal.combatant.struck.connect(_on_strike)
 	if hostile_pack:
 		_player.enter_duel(_members[0])
