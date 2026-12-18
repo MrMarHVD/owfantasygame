@@ -65,6 +65,21 @@ float wake(inout vec2 slope, float turbulence) {
 	return froth * smoothstep(0.23, 0.81, turbulence);
 }
 
+// A broken fringe at the waterline and a second, patchier band of
+// backwash. Wind texture alpha is a network of cells, blue is wave height.
+float whitewater(float depth, vec4 swell, vec4 chop) {
+	float lace = swell.a * 0.58 + chop.a * 0.42;
+	float lift = crest * 0.5 + 0.5;
+	float width = mix(0.075, 0.28, ocean) * (0.36 + lift + swell.b * 0.6);
+	float across = depth / width + (chop.b - 0.5) * 0.32;
+	float edge = 1.0 - smoothstep(0.02, 0.51, across);
+	float wash = smoothstep(0.22, 0.52, across) * (1.0 - smoothstep(0.52, 1.24, across));
+	float holes = smoothstep(0.19, 0.74, lace + (swell.b - 0.5) * 0.5);
+	float surf = edge * (0.38 + 0.62 * holes) + wash * holes * lift;
+	float breaking = smoothstep(0.63, 0.99, crest + (swell.b - 0.5) * 0.36);
+	return surf * mix(0.33, 0.92, ocean) + ocean * breaking * (0.15 + 0.85 * holes);
+}
+
 void fragment() {
 	// Forward+ uses reversed Z. Reconstruct distance along the viewing ray
 	// rather than using raw depth, which would change with the camera clip range.
@@ -76,41 +91,76 @@ void fragment() {
 	float range = length(VERTEX);
 	float detail = 1.0 - smoothstep(18.0, 130.0, range);
 
-	// Two wind-driven spectra at different scales and bearings. Rotate
-	// the second slope back into world XZ before adding it to the first.
-	mat2 rotation = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
-	vec2 drift = water_xz - TIME * mix(0.26, 0.62, ocean) * vec2(0.8, 0.6);
-	vec4 ripples = texture(wind, (rotation * drift) * 0.104);
-	vec4 fine = texture(wind, water_xz * 0.257 - TIME * mix(0.042, 0.085, ocean) * vec2(0.96, -0.28));
-	vec2 slope = transpose(rotation) * (ripples.rg - 0.5) + (fine.rg - 0.5) * 0.52;
-	slope = slope * mix(0.22, 0.37, ocean) * mix(0.15, 1.0, detail) + large_slope;
-	float bubbles = wake(slope, fine.a * 0.47 + ripples.b * 0.53);
+	// Explicit gradients let the horizon skip the ripple reads. Fade the
+	// small ripples first on grazing pixels that span many centimetres.
+	vec2 du = dFdx(water_xz);
+	vec2 dv = dFdy(water_xz);
+	float footprint = max(dot(du, du), dot(dv, dv));
+	float resolved = 1.0 - smoothstep(0.0004, 0.027, footprint);
+	vec2 slope = large_slope;
+	float foam = 0.0;
+	float caustic = 0.0;
+	float roughness = mix(0.275, 0.155, detail * resolved);
+	// Project light onto the bed rather than pinning it to the moving
+	// surface. Large derivatives at a silhouette blur the pattern away.
+	vec2 bottom = water_xz - world_view.xz * min(path, 12.0);
+	vec2 bed_u = dFdx(bottom);
+	vec2 bed_v = dFdy(bottom);
+	if (detail > 0.0) {
+		mat2 rotation = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
+		vec2 drift = water_xz - TIME * mix(0.26, 0.62, ocean) * vec2(0.8, 0.6);
+		vec4 swell = textureGrad(wind, rotation * drift * 0.104,
+				rotation * du * 0.104, rotation * dv * 0.104);
+		vec2 fine_uv = water_xz * 0.257 - TIME * mix(0.042, 0.085, ocean) * vec2(0.96, -0.28);
+		vec4 chop = textureGrad(wind, fine_uv, du * 0.257, dv * 0.257);
+		// Capillary waves ride the windward faces. Sheltered troughs give
+		// broader, uninterrupted reflections of the sky.
+		float gust = clamp(0.46 + crest * 0.4 + (swell.b - 0.5) * 1.6, 0.0, 1.0);
+		vec2 ripples = transpose(rotation) * (swell.rg - 0.5);
+		ripples += (chop.rg - 0.5) * resolved * (0.24 + gust * 0.58);
+		slope += ripples * mix(0.22, 0.37, ocean) * detail;
+		roughness += (gust - 0.5) * detail * resolved * 0.075;
+		float bubbles = wake(slope, chop.a * 0.47 + swell.b * 0.53);
+		foam = clamp(bubbles + detail * whitewater(depth, swell, chop), 0.0, 1.0);
+
+		// Only the near, sunlit shallows need an extra packed-map sample.
+		if (FRONT_FACING && range < 32.0 && depth < 2.25 && path < 5.0) {
+			float sunlit = smoothstep(0.01, 0.35, depth) * (1.0 - smoothstep(0.6, 2.25, depth));
+			sunlit *= (1.0 - smoothstep(16.0, 32.0, range)) * (1.0 - smoothstep(2.0, 5.0, path));
+			vec2 bend = large_slope * 0.056 + (swell.rg - 0.5) * 0.012;
+			float web = textureGrad(wind, bottom * 0.046 + bend, bed_u * 0.046, bed_v * 0.046).a;
+			caustic = smoothstep(0.42, 0.94, web) * sunlit * mix(0.22, 0.53, ocean);
+		}
+	}
+
 	vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
 	float glancing = 1.0 - clamp(abs(dot(up, world_view)), 0.0, 1.0);
 	float fresnel = glancing * glancing * glancing * glancing * glancing;
 	NORMAL = mat3(VIEW_MATRIX) * (FRONT_FACING ? up : -up);
 
-	// Thin lace collects along the instantaneous intersection. Incoming
-	// breakers leave smaller separated fragments behind the leading edge.
-	float froth = ripples.a * 0.23 + fine.b * 0.24 + fine.a * 0.29 + ripples.b * 0.24;
-	float breaker = crest * 0.5 + 0.5;
-	float width = mix(0.055, 0.23, ocean) * (0.55 + breaker + ripples.b * 0.45);
-	float shoal = 1.0 - smoothstep(0.0, width, depth);
-	float surf = smoothstep(0.68, 1.02, froth + 0.56 * shoal) * shoal;
-	float caps = smoothstep(0.86, 1.15, crest + (froth - 0.34) * 0.45) * ocean;
-	float foam = clamp(bubbles + detail * (surf * mix(0.36, 0.85, ocean) + caps), 0.0, 1.0);
-
 	vec3 clear_water = mix(lake_shallows, sea_shallows, ocean);
 	vec3 deep_water = mix(lake_depths, sea_depths, ocean);
-	vec3 water = mix(clear_water, deep_water, 1.0 - exp(-0.44 * path));
-	float opacity = 1.0 - exp(-path * mix(0.62, 0.43, ocean));
-	if (!FRONT_FACING) {
-		// The camera's underwater fog handles extinction below the surface.
-		water = mix(clear_water, vec3(0.59, 0.77, 0.81), 0.5 + fresnel * 0.5);
-		opacity = 0.27;
+	float transmission = exp(-path * mix(0.62, 0.43, ocean));
+	// Red disappears first. Mineral-rich lakes hold green, the sea holds
+	// blue. Share the path extinction term with opacity.
+	vec3 tint = mix(vec3(1.0, 0.0, 0.48), vec3(1.0, 0.24, 0.0), ocean);
+	vec3 filtered = mix(vec3(transmission), vec3(transmission * transmission), tint);
+	vec3 water = mix(deep_water, clear_water, filtered) * (1.0 + caustic);
+	float opacity = 1.0 - transmission;
+	if (FRONT_FACING) {
+		// Thin wave crests transmit some of the sun on their shaded side.
+		float lip = smoothstep(0.16, 0.9, crest) * (1.0 - foam);
+		BACKLIGHT = clear_water * lip * mix(0.20, 0.66, ocean);
+		water += clear_water * lip * glancing * 0.24;
+	} else {
+		// From below, the visible sky narrows to Snell's window. Outside
+		// this cone, approximate the reflected water column with its tint.
+		float window = smoothstep(0.61, 0.72, 1.0 - glancing);
+		water = mix(deep_water, clear_water, 0.24 + window * 0.76);
+		opacity = mix(0.96, 0.19, window);
 	}
 	ALBEDO = mix(water, foam_color, foam);
-	ROUGHNESS = mix(0.13 + 0.16 * (1.0 - detail), 0.73, foam);
+	ROUGHNESS = mix(roughness, 0.73, foam);
 	SPECULAR = 0.35;
 	// PBR supplies reflected sky and sunlight. Preserve those reflections
 	// even at grazing angles over transparent shallows.
