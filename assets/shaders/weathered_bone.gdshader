@@ -4,6 +4,7 @@ shader_type spatial;
 // articulated mesh. COLOR stores cavity exposure, enamel and the eye lights.
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 instance uniform float ember_strength = 1.0;
+instance uniform bool violet_eyes = false;
 varying vec3 rest;
 varying vec3 axis;
 
@@ -32,5 +33,15 @@ void fragment() {
 	SPECULAR = (.26 + .19 * enamel) * exposure;
 	ROUGHNESS = .72 + .13 * pits - .25 * enamel;
 	float core = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = vec3(2.6, .37, .04) * spark * ember_strength * (.34 + core * core);
+	vec3 light = vec3(2.6, .37, .04) * spark * (.34 + core * core);
+	if (violet_eyes) {
+		// Pin the soft pool of light to each sculpted socket in bind space.
+		// The bright core sits on the eye mesh and disappears behind the brow.
+		vec3 offset = vec3(abs(rest.x), rest.yz) - vec3(.032, 1.687, .108);
+		float halo = exp(-dot(offset, offset) / .00014);
+		vec3 violet = vec3(.42, .035, 1.5);
+		light = violet * halo * (1.0 - spark);
+		light += spark * mix(violet, vec3(3.4, .55, 9.0), core * core);
+	}
+	EMISSION = light * ember_strength;
 }
