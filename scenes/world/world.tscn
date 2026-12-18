@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/world.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/world/terrain_streamer.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/world/grass_field.gd" id="4"]
 [ext_resource type="Material" path="res://assets/shaders/grass_material.tres" id="5"]
 [ext_resource type="Script" path="res://scripts/world/water_surface.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/world/day_night.gd" id="cycle"]
 [ext_resource type="Texture2D" path="res://assets/shaders/daylight_noise.tres" id="clouds"]
 
 [sub_resource type="Shader" id="sky_shader"]
@@ -15,19 +16,23 @@ code = "shader_type sky;
 "
 
 [sub_resource type="ShaderMaterial" id="daylight"]
+resource_local_to_scene = true
 shader = SubResource("sky_shader")
 shader_parameter/sun_disk_degrees = 0.5
 shader_parameter/cloud_threshold = 0.535
 shader_parameter/cloud_noise = ExtResource("clouds")
 
 [sub_resource type="Sky" id="sky"]
+resource_local_to_scene = true
 sky_material = SubResource("daylight")
 radiance_size = 2
 
 [sub_resource type="Environment" id="environment"]
+resource_local_to_scene = true
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
+ambient_light_color = Color(0.255, 0.295, 0.375, 1)
 ambient_light_energy = 0.91
 reflected_light_source = 2
 tonemap_mode = 4
@@ -92,3 +97,6 @@ directional_shadow_max_distance = 96.0
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("environment")
 camera_attributes = SubResource("camera_attributes")
+
+[node name="DayNight" type="Node" parent="."]
+script = ExtResource("cycle")
