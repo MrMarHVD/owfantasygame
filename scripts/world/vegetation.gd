@@ -46,6 +46,8 @@ const LARGE_ROCK_RADIUS := 0.55
 const SMALL_ROCKS := ["rock_stone_a", "rock_stone_b"]
 const LARGE_ROCKS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round"]
 
+var _forest_batches: Dictionary[Vector2i, Array] = {}
+var _forest_camera := Vector3.INF
 var _cuts := {}
 var _distant := DistantTrees.new()
 var _terrain: TerrainStreamer
@@ -67,6 +69,9 @@ var _rock_noise: FastNoiseLite
 
 
 func _ready() -> void:
+	# The player updates the orbit camera during _process. Compact batches
+	# afterwards so even a camera mode switch uses the current frame's view.
+	process_priority = 1
 	add_child(_flower_pickup)
 	# Initialise WorldGen's lazily-built noises on the main thread before any
 	# worker thread samples them.
@@ -115,6 +120,7 @@ func _on_chunk_loaded(coord: Vector2i, chunk_root: Node3D) -> void:
 
 
 func _on_chunk_unloaded(coord: Vector2i) -> void:
+	_forest_batches.erase(coord)
 	if not _chunks.has(coord):
 		return
 	var chunk: Dictionary = _chunks[coord]
@@ -136,9 +142,22 @@ func _process(_delta: float) -> void:
 	if camera and _terrain:
 		_distant.update(self, _terrain, camera.global_position, _place_trees,
 			TREE_FAR_END - TREE_LOD_BAND, TREE_FAR_END)
+	if camera and camera.global_position.distance_squared_to(_forest_camera) >= ForestBatch.STEP ** 2:
+		_update_forest(camera.global_position)
 	_collect_finished_jobs()
 	_start_jobs()
 	_build_within_budget()
+
+
+func _update_forest(camera: Vector3) -> void:
+	_forest_camera = camera
+	for coord: Vector2i in _forest_batches:
+		var centre := WorldGen.chunk_origin(coord) + CHUNK_CENTER
+		var distance := Vector2(centre.x - camera.x, centre.z - camera.z)
+		# Skip whole chunks beyond the outermost fade plus a half diagonal.
+		if distance.length_squared() <= (DistantTrees.FOREST_FADE.y + WorldGen.CHUNK_SIZE) ** 2:
+			for batch: ForestBatch in _forest_batches[coord]:
+				batch.update_focus(camera)
 
 
 func _snapshot_plant_info() -> void:
@@ -221,17 +240,18 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 	var flowers := _place_flowers(coord, origin)
 	var rocks := _place_rocks(coord, origin)
 
+	var forest := DistantTrees.forest_chunk(origin)
 	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
 		var name: String = variant["name"]
 		var transforms: Array = trees.get(name, [])
 		if transforms.is_empty():
 			continue
-		_add_plant_batches(items, "tree", name, transforms)
+		_add_plant_batches(items, "tree", name, transforms, forest)
 		var info: Dictionary = _plant_info[name]
 		for index in transforms.size():
 			var transform: Transform3D = transforms[index]
 			var scale := transform.basis.get_scale().x
-			collision_shapes.append({"type": "trunk", "species": name,
+			collision_shapes.append({"type": "trunk", "species": name, "forest": forest,
 				"index": index, "placement": transform, "radius": info["trunk_radius"] * scale * 1.05,
 				"height": minf(info["height"] * 0.35, 5.0) * scale, "position": transform.origin})
 	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
@@ -239,7 +259,7 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 		var transforms: Array = bushes.get(name, [])
 		if transforms.is_empty():
 			continue
-		_add_plant_batches(items, "bush", name, transforms)
+		_add_plant_batches(items, "bush", name, transforms, forest)
 	for flower_name: String in FloraGenerator.SPECIES:
 		var transforms: Array = flowers.get(flower_name, [])
 		if transforms.is_empty():
@@ -264,7 +284,7 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 ## to each plant's roots. Their distance difference is bounded by the most
 ## distant root, including vertical separation on hills. Compute this once
 ## per LOD on the worker, with a small allowance for float rounding.
-func _add_plant_batches(items: Array, kind: String, plant: String, transforms: Array) -> void:
+func _add_plant_batches(items: Array, kind: String, plant: String, transforms: Array, forest: bool) -> void:
 	var buffer := _transforms_to_buffer(transforms)
 	for lod: String in ["near", "far"]:
 		var mesh_bounds: AABB = _plant_info[plant][lod]
@@ -277,7 +297,7 @@ func _add_plant_batches(items: Array, kind: String, plant: String, transforms: A
 		for t: Transform3D in transforms:
 			reach = maxf(reach, center.distance_to(t.origin))
 		items.append({"kind": kind, "name": plant, "lod": lod, "buffer": buffer,
-			"count": transforms.size(), "reach": reach + 0.1})
+			"count": transforms.size(), "reach": reach + 0.1, "forest": forest})
 
 
 func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
@@ -509,15 +529,23 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	var range_end := 0.0
 	var cast_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var plant_fade := Vector4.ZERO
+	var forest: bool = item.get("forest", false)
 	match kind:
 		"tree":
 			var tree: Dictionary = _library.trees[item["name"]]
 			mesh = tree[item["lod"]]
-			plant_fade = _plant_fade_range(item["lod"], TREE_LOD_DISTANCE, TREE_LOD_BAND, TREE_FAR_END)
+			if forest:
+				var fade := DistantTrees.FOREST_FADE
+				plant_fade = _plant_fade_range(item["lod"], 28.0, fade.y - fade.x, fade.y)
+			else:
+				plant_fade = _plant_fade_range(item["lod"], TREE_LOD_DISTANCE, TREE_LOD_BAND, TREE_FAR_END)
 		"bush":
 			var bush: Dictionary = _library.bushes[item["name"]]
 			mesh = bush[item["lod"]]
-			plant_fade = _plant_fade_range(item["lod"], BUSH_LOD_DISTANCE, BUSH_LOD_BAND, BUSH_FAR_END)
+			if forest:
+				plant_fade = _plant_fade_range(item["lod"], 18.0, 10.0, 68.0)
+			else:
+				plant_fade = _plant_fade_range(item["lod"], BUSH_LOD_DISTANCE, BUSH_LOD_BAND, BUSH_FAR_END)
 		"flower":
 			mesh = _library.flowers[item["name"]]
 			range_end = FLOWER_END
@@ -530,10 +558,14 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	multimesh.mesh = mesh
 	multimesh.instance_count = item["count"]
 	multimesh.buffer = item["buffer"]
-	var instance := MultiMeshInstance3D.new()
+	var instance := ForestBatch.new() if forest else MultiMeshInstance3D.new()
 	instance.name = "%s_%s" % [item["name"], item.get("lod", "")]
 	instance.multimesh = multimesh
 	instance.position = CHUNK_CENTER
+	if instance is ForestBatch:
+		instance.prepare(item["buffer"], plant_fade)
+		var coord := WorldGen.chunk_coord_for(root.global_position)
+		_forest_batches.get_or_add(coord, []).append(instance)
 	if kind == "tree":
 		for record: Dictionary in root.get_meta("promoted", []):
 			if record.species == item.name:
@@ -551,6 +583,8 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		instance.visibility_range_end_margin = LOD_FADE_MARGIN
 		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(instance)
+	if instance is ForestBatch and _forest_camera.is_finite():
+		instance.update_focus(_forest_camera)
 	if kind == "flower":
 		_flower_pickup.register_batch(instance, item["buffer"])
 
@@ -593,6 +627,9 @@ func _build_collision(root: Node3D, shapes: Array) -> void:
 
 
 func _hide_tree(batch: MultiMeshInstance3D, data: Dictionary) -> void:
+	if batch is ForestBatch:
+		batch.hide_tree(data.index)
+		return
 	if batch.multimesh.instance_count == 1:
 		batch.multimesh.visible_instance_count = 0
 		return
@@ -624,7 +661,8 @@ func _restore(root: Node3D, shape: CollisionShape3D, data: Dictionary) -> Fellin
 	tree.position = data.position
 	root.add_child(tree)
 	tree.fell.connect(_distant.remove_tree.bind(tree.global_position))
-	tree.setup(definition, _cuts[tree.global_position], shape, data.placement)
+	var fade := DistantTrees.FOREST_FADE if data.forest else Vector2(TREE_FAR_END - TREE_LOD_BAND, TREE_FAR_END)
+	tree.setup(definition, _cuts[tree.global_position], shape, data.placement, fade)
 	return tree
 
 
