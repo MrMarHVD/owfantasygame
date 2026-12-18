@@ -433,7 +433,8 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			normal = (normal - tangent * normal.dot(tangent)).normalized()
 		var binormal := tangent.cross(normal)
 		var center := branch.points[index]
-		var radius := branch.radii[index]
+		# The last ring closes to a point so branch ends are not open tubes.
+		var radius := branch.radii[index] if index < point_count - 1 else 0.0
 		var height_above_ground := center.y
 		for segment in segments + 1:
 			var angle := TAU * segment / segments
