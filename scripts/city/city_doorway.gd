@@ -7,11 +7,18 @@ var _pivot := Node3D.new()
 var _blocker: CollisionShape3D
 var _angle: float
 var _swing: Tween
+var _rooms: MeshInstance3D
+var _inside: AABB
 
 
-func install(lot: Dictionary, material: Material) -> void:
+func install(lot: Dictionary, material: Material, rooms: MeshInstance3D) -> void:
 	var side := -1.0 if lot.style % 2 == 0 else 1.0
 	transform = lot.frame.translated_local(Vector3(lot.width * 0.31 * side, 0, 0))
+	_rooms = rooms
+	_rooms.hide()
+	# Include a small margin for the camera crossing the jamb in either view.
+	_inside = AABB(Vector3(-lot.width * 0.5 - lot.width * 0.31 * side, 0, -lot.depth),
+			Vector3(lot.width, lot.floors * CityHouse.STOREY, lot.depth)).grow(0.12)
 	collision_layer = 0
 	collision_mask = 4 | 8
 	monitorable = false
@@ -31,6 +38,15 @@ func install(lot: Dictionary, material: Material) -> void:
 	_blocker = _pivot.find_children("*", "CollisionShape3D", true, false)[0]
 	body_entered.connect(_entered)
 	body_exited.connect(_exited)
+
+
+## With opaque windows a closed house needs no furniture or interior lights
+## outside. Collision stays active, including for NPCs behind closed doors.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var visible_inside := _blocker.disabled or (camera and _inside.has_point(to_local(camera.global_position)))
+	if _rooms.visible != visible_inside:
+		_rooms.visible = visible_inside
 
 
 func _entered(_body: Node3D) -> void:

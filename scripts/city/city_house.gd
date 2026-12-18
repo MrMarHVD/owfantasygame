@@ -72,6 +72,7 @@ static func _panel(m: CityMesh, left: float, right: float, low: float, high: flo
 	var size := Vector3(right - left, high - low, WALL)
 	m.box(center, size, &"cream")
 	m.collider(center, size)
+	m.occlude_wall(center, size)
 	m.quad(Vector3(left, low, 0.001), Vector3(right, low, 0.001),
 			Vector3(right, high, 0.001), Vector3(left, high, 0.001), &"mortar")
 

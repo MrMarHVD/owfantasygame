@@ -8,9 +8,12 @@ const WALK_RADIUS := 65.0
 
 var city := City.new()
 var player: CharacterBody3D
+var _previous_culling: bool
 
 
 func _ready() -> void:
+	_previous_culling = get_viewport().use_occlusion_culling
+	get_viewport().use_occlusion_culling = true
 	city.name = "City"
 	add_child(city)
 	city.generate(_read_seed())
@@ -25,6 +28,10 @@ func _ready() -> void:
 	add_child(player)
 	player.rotate_camera(0.0, deg_to_rad(18.0))
 	player.set_first_person(true)
+
+
+func _exit_tree() -> void:
+	get_viewport().use_occlusion_culling = _previous_culling
 
 
 func _read_seed() -> int:

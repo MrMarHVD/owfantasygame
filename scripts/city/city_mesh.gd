@@ -10,6 +10,7 @@ var colors := PackedColorArray()
 var indices := PackedInt32Array()
 var cards: CityMesh
 var uv := PackedVector2Array()
+var _walls := PackedVector3Array()
 var solids: Array[Transform3D] = []
 static var _swatches: Dictionary[StringName, Color] = {}
 
@@ -24,6 +25,28 @@ func _init() -> void:
 
 func collider(center: Vector3, size: Vector3, basis := Basis.IDENTITY) -> void:
 	solids.append(frame * Transform3D(basis.scaled_local(size), center))
+
+
+## Reuse the six wall panels as a low-cost occluder with a real doorway.
+func occlude_wall(center: Vector3, size: Vector3) -> void:
+	var origin := frame * center
+	var x := frame.basis.x * size.x * 0.5
+	var y := frame.basis.y * size.y * 0.5
+	_walls.append(origin - x - y)
+	_walls.append(origin - x + y)
+	_walls.append(origin + x + y)
+	_walls.append(origin + x - y)
+
+
+func _install_walls(node: Node3D) -> void:
+	var faces := PackedInt32Array()
+	for i in range(0, _walls.size(), 4):
+		faces.append_array(PackedInt32Array([i, i + 1, i + 2, i, i + 2, i + 3]))
+	var walls := ArrayOccluder3D.new()
+	walls.set_arrays(_walls, faces)
+	var instance := OccluderInstance3D.new()
+	instance.occluder = walls
+	node.add_child(instance)
 
 
 func tri(a: Vector3, b: Vector3, c: Vector3, mat: StringName) -> void:
@@ -193,6 +216,8 @@ func instantiate(parent: Node3D, label: String, material: Material, layer := 2) 
 	node.mesh = surface
 	node.material_override = material
 	parent.add_child(node)
+	if not _walls.is_empty():
+		_install_walls(node)
 	if cards:
 		cards.instantiate(node, "Foliage", CityPaint.leaves())
 	if solids.is_empty():

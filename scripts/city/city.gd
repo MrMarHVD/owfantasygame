@@ -14,11 +14,13 @@ func generate(seed_value: int) -> void:
 	_material = CityPaint.material()
 	plan = CityPlan.generate(seed_value)
 	build(plan, _add_batch, true)
-	for lot: Dictionary in plan.houses:
+	for i in plan.houses.size():
+		var lot: Dictionary = plan.houses[i]
+		var rooms := get_node("Rooms%02d" % i) as MeshInstance3D
 		var door := CityDoorway.new()
 		add_child(door)
-		door.install(lot, _material)
-		CityInterior.light_rooms(self, lot)
+		door.install(lot, _material, rooms)
+		CityInterior.light_rooms(rooms, lot)
 
 
 func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
