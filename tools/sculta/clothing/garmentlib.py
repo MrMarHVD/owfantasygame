@@ -37,6 +37,10 @@ import gen_player  # noqa: E402
 SCULTA = os.environ.get("SCULTA", "/Users/havardvd/git/clones/sculta/sculta/target/release/sculta")
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 EDGE_REACH = 0.06  # attributes further than this from an edge/seam are clamped
+# Hip joint centres of the PlayerRig skeleton (scripts/player/player_rig.gd): the thigh bones
+# pivot here, not at MakeHuman's upper-leg joints.
+HIP_JOINT_HEIGHT = 0.955
+HIP_JOINT_HALF_WIDTH = 0.095
 
 
 def godot(p):
@@ -338,7 +342,7 @@ def body_colliders(body, thigh=0.075, shin=0.06, upper_arm=0.06, forearm=0.05):
     result = []
     for side, prefix in (("l", "Left"), ("r", "Right")):
         sign = 1.0 if side == "l" else -1.0
-        hip = (sign * 0.095, j[side + "-upper-leg"][1], 0.955)
+        hip = (sign * HIP_JOINT_HALF_WIDTH, j[side + "-upper-leg"][1], HIP_JOINT_HEIGHT)
         result.append(capsule("thigh_" + side, prefix + "UpperLeg", hip, j[side + "-knee"], thigh))
         result.append(capsule("shin_" + side, prefix + "LowerLeg", j[side + "-knee"], mo.lerp(j[side + "-knee"], j[side + "-ankle"], 0.85), shin))
         result.append(capsule("arm_" + side, prefix + "UpperArm", j[side + "-shoulder"], j[side + "-elbow"], upper_arm))

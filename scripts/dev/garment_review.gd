@@ -65,8 +65,9 @@ func _ready() -> void:
 		_shots.call_deferred()
 	if _options.has("nophysics"):
 		await get_tree().process_frame
-		for physics in _model.find_children("*", "GarmentPhysics", true, false):
-			physics.active = false
+		for child in _model.get_node("Skeleton3D").get_children():
+			if child is GarmentPhysics or child is GarmentDeflector:
+				(child as SkeletonModifier3D).active = false
 	if _options.has("unequip"):
 		await get_tree().process_frame
 		for slot_name in String(_options["unequip"]).split(","):

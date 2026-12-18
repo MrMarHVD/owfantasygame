@@ -22,6 +22,8 @@ const VELOCITY_SMOOTHING := 12.0
 const GRAVITY := 9.8
 
 var garment: GarmentDef
+## The garment's SPRING chains (KINEMATIC ones are left to GarmentDeflector), in setting order.
+var _spring_chains: Array[GarmentChain] = []
 var _previous_position := Vector3.ZERO
 var _velocity := Vector3.ZERO
 var _has_previous := false
@@ -35,9 +37,12 @@ func setup(garment_def: GarmentDef) -> void:
 	name = "%sPhysics" % String(garment.garment_id).to_pascal_case()
 	for collider in garment.colliders:
 		add_child(_make_collision(collider))
-	setting_count = garment.chains.size()
-	for index in garment.chains.size():
-		var chain: GarmentChain = garment.chains[index]
+	for chain in garment.chains:
+		if chain.mode == GarmentChain.Mode.SPRING:
+			_spring_chains.append(chain)
+	setting_count = _spring_chains.size()
+	for index in _spring_chains.size():
+		var chain: GarmentChain = _spring_chains[index]
 		set_root_bone_name(index, chain.root_bone)
 		set_end_bone_name(index, chain.end_bone)
 		set_extend_end_bone(index, true)
@@ -71,8 +76,8 @@ func set_layer_colliders(colliders: Array[GarmentCollider]) -> void:
 
 
 func _assign_collisions() -> void:
-	for index in garment.chains.size():
-		var chain: GarmentChain = garment.chains[index]
+	for index in _spring_chains.size():
+		var chain: GarmentChain = _spring_chains[index]
 		var paths: Array[NodePath] = []
 		for collider_name in chain.collider_names:
 			paths.append(NodePath(collider_name))
@@ -127,8 +132,8 @@ func _process(delta: float) -> void:
 	# the airflow. Applied through each chain's gravity vector.
 	var air_speed := air.length()
 	var across := Vector3.UP.cross(air).normalized() if air_speed > 0.01 else Vector3.ZERO
-	for index in garment.chains.size():
-		var chain: GarmentChain = garment.chains[index]
+	for index in _spring_chains.size():
+		var chain: GarmentChain = _spring_chains[index]
 		var phase := float(index) * 1.7
 		var flutter := (sin(_time * 6.3 + phase) * 0.6 + sin(_time * 9.7 + phase * 1.9) * 0.4) * minf(air_speed, 8.0) * 0.06
 		var lift := sin(_time * 4.1 + phase * 0.8) * minf(air_speed, 8.0) * 0.03

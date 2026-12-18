@@ -135,6 +135,12 @@ func _bake() -> int:
 		centre /= maxf(count, 1)
 		var nearest := _nearest_in(anchor_grid, anchor_positions, centre)
 		var influences: Array = anchor_influences[nearest] if nearest >= 0 else _transferred(centre, {})
+		# garment.json "hardware_bones": part-name prefix -> bone, for hardware that hangs
+		# from something rigid (a pouch on the belt) rather than the surface nearest to it.
+		var hardware_bones: Dictionary = _config.get("hardware_bones", {})
+		for prefix in hardware_bones:
+			if String(part_name).begins_with(prefix):
+				influences = [[hardware_bones[prefix], 1.0]]
 		for surface in parts[part_name]:
 			var vertex_data := []
 			for i in surface["vertices"].size():
@@ -180,6 +186,23 @@ func _add_rig(garment: GarmentDef, rig: Dictionary) -> void:
 		chain.gravity = chain_data.get("gravity", 0.0)
 		chain.wind_factor = chain_data.get("wind_factor", 1.0)
 		chain.collider_names = PackedStringArray(chain_data.get("colliders", []))
+		chain.mode = GarmentChain.Mode.KINEMATIC if chain_data.get("mode", "spring") == "kinematic" else GarmentChain.Mode.SPRING
+		# Deflection samples: model-space points per chain bone -> that bone's rest space.
+		var samples: Array[PackedVector3Array] = []
+		var chain_bones: Array = chain_data.get("bones", [])
+		var sample_lists: Array = chain_data.get("samples", [])
+		for index in mini(chain_bones.size(), sample_lists.size()):
+			var rest: Transform3D = _bone_rests[chain_bones[index]]
+			var local := PackedVector3Array()
+			for point in sample_lists[index]:
+				local.append(rest.affine_inverse() * _vector(point))
+			samples.append(local)
+		chain.bone_samples = samples
+		chain.follow_bone = chain_data.get("follow_bone", "")
+		chain.follow = chain_data.get("follow", 0.0)
+		if chain_data.has("outward"):
+			var root_rest: Transform3D = _bone_rests[chain.root_bone]
+			chain.outward = (root_rest.basis.inverse() * _vector(chain_data["outward"])).normalized()
 		chains.append(chain)
 	garment.chains = chains
 	garment.colliders = _colliders(rig.get("colliders", []))

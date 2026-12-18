@@ -6,7 +6,7 @@
 	"wind_response": 1.0,
 	"materials": {
 		"wool": {
-			"shader": "cloth", "textures": "wool",
+			"sublayer": 0.0, "shader": "cloth", "textures": "wool",
 			"params": {
 				"albedo": [0.30, 0.09, 0.07], "use_lining": true, "lining_albedo": [0.50, 0.44, 0.34],
 				"texture_scale": 3.5, "texture_contrast": 1.3, "normal_strength": 1.0,
@@ -19,13 +19,13 @@
 			}
 		},
 		"bronze": {
-			"shader": "solid",
+			"check": false, "shader": "solid",
 			"params": {"albedo": [0.60, 0.44, 0.24], "metallic": 0.9, "roughness": 0.34, "specular": 0.6,
 				"dye_variation": 0.25, "dye_scale": 40.0, "piece_variation": 0.0, "ao_strength": 0.0,
 				"wear_albedo": [0.80, 0.64, 0.38], "wear_strength": 0.35, "grime_albedo": [0.20, 0.26, 0.18], "grime_strength": 0.35}
 		},
 		"iron": {
-			"shader": "solid",
+			"check": false, "shader": "solid",
 			"params": {"albedo": [0.46, 0.45, 0.43], "metallic": 0.9, "roughness": 0.42, "specular": 0.6,
 				"dye_variation": 0.25, "dye_scale": 40.0, "piece_variation": 0.0, "ao_strength": 0.0,
 				"wear_albedo": [0.62, 0.61, 0.58], "wear_strength": 0.3, "grime_albedo": [0.20, 0.13, 0.08], "grime_strength": 0.45}

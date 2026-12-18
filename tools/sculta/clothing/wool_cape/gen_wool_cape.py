@@ -2,18 +2,12 @@
 """Wool cape (CLOAK slot) for the default player: run via tools/clothing/build.sh wool_cape.
 
 A half-circle cape: its neckline sits around the base of the neck over the tunic's
-collar and shoulders, its front corners are held by two bronze clasps joined by a
-chain across the chest, and it falls behind the shoulders to below the knees.
+collar and over the shoulders, its front corners are held at the collarbones by two
+bronze clasps joined by a short chain, and it falls over the back to below the knees.
 
-1. An initial cloth grid is cut like a real half-circle cape pattern (rows are rings
-   around the neck, the hem is ~2x wider than the back it covers) and set loosely
-   around the wearer.
-2. Blender drapes it (tools/blender/clothing/drape.py): neckline rows pinned, gravity,
-   self-collision, colliding with the body plus the leather tunic it is worn over. The
-   folds come from the simulation, not from noise.
-3. The draped cape gets seven spring-bone chains (Cape<k>_1.._5) hanging from the
-   upper back; GarmentPhysics animates them with wind, the wearer's motion and body
-   colliders. The neckline follows the upper chest and shoulders.
+The mantle is lofted through fitted sections from clasp to shoulder to back.
+Seven spring chains animate the pleated lower panel while the yoke follows
+the upper chest.
 
 Sculta space: metres, Z up, facing -Y, left = +X.
 """
@@ -34,12 +28,9 @@ BRONZE = (0.58, 0.42, 0.22)
 IRON = (0.42, 0.41, 0.40)
 
 COLUMNS, ROWS = 47, 66
-SPREAD_DEG = 104.0           # neckline runs from -SPREAD (wearer's right front) over the back to +SPREAD
-LENGTH = 1.12                # neckline to hem along the cloth, metres
 CHAINS = 7
 CHAIN_BONES = 5
-STAND_OFF = 0.02             # metres of air between tunic and cape below the neckline
-CHAIN_ROOT_S = 0.17          # arc length below the neckline where the chains start
+YOKE_ROWS = 16
 
 
 class _NoRig:
@@ -56,8 +47,8 @@ class _NoRig:
 def tunic_proxy(body):
     """Body (without the A-pose arms) plus the tunic's outer layers, merged into one mesh."""
     centre = (0.0, -0.02)
-    pieces = [tunic.jerkin(body), tunic.collar(body, tunic.jerkin(body))]
-    pieces += tunic.shoulder_caps(body)
+    jerkin_piece = tunic.jerkin(body)
+    pieces = [jerkin_piece, tunic.collar(body, jerkin_piece)]
     pieces += tunic.skirt_tabs(body, _NoRig(), centre)
     belt_piece, _ = tunic.belt(pieces, centre)
     pieces.append(belt_piece)
@@ -71,66 +62,54 @@ def tunic_proxy(body):
     return positions, faces
 
 
-def neck_centre(body):
-    neck = body.landmarks.neck
-    return (0.0, neck[1] + 0.02)
+def section(points, t):
+    """Catmull-Rom interpolation through the fitted stations."""
+    x = t * (len(points) - 1)
+    i = min(int(x), len(points) - 2)
+    a, b, c, d = points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, len(points) - 1)]
+    f = x - i
+    return tuple(q + 0.5 * f * (r - p + f * (2 * p - 5 * q + 4 * r - s + f * (3 * (q - r)+s - p)))
+                 for p, q, r, s in zip(a, b, c, d))
 
 
-def neckline_point(body, proxy_hull_at, phi):
-    """Top edge of the cape at angle phi (radians from the back, + toward the left)."""
-    neck = body.landmarks.neck
-    centre = neck_centre(body)
-    side = mo.smoothstep(math.radians(80.0), math.radians(SPREAD_DEG), abs(phi))
-    z = neck[2] - 0.064 - 0.035 * side
-    direction = (math.sin(phi), math.cos(phi))
-    hull = proxy_hull_at(z)
-    r = gl.ray_hull_radius(hull, centre, math.atan2(direction[1], direction[0])) + 0.007
-    return (centre[0] + direction[0] * r, centre[1] + direction[1] * r, z), direction
-
-
-def initial_grid(body, proxy_hull_at):
-    """Cape pattern placed loosely: out over the shoulders, then down with a slight flare."""
+def mantle(body):
+    """Half sections run from the centre back around to the front closure.
+    The free edge sweeps back above the arm, so it cannot trap the sleeve.
+    """
+    profiles = [
+        [(0, 0.106, 1.51), (0.082, 0.102, 1.515), (0.123, 0.044, 1.531), (0.118, -0.048, 1.524), (0.067, -0.144, 1.454)],
+        [(0, 0.134, 1.49), (0.088, 0.126, 1.498), (0.154, 0.066, 1.519), (0.158, -0.047, 1.505), (0.103, -0.147, 1.428)],
+        [(0, 0.154, 1.453), (0.087, 0.141, 1.466), (0.168, 0.107, 1.49), (0.208, 0.007, 1.482), (0.167, -0.11, 1.465)],
+        [(0, 0.167, 1.398), (0.073, 0.161, 1.407), (0.143, 0.144, 1.424), (0.199, 0.103, 1.449), (0.24, 0.006, 1.47)],
+        [(0, 0.179, 1.333), (0.062, 0.174, 1.334), (0.124, 0.166, 1.338), (0.185, 0.151, 1.348), (0.231, 0.124, 1.369)],
+    ]
     positions = []
-    tops = []
-    for c in range(COLUMNS):
-        u = c / (COLUMNS - 1)
-        phi = math.radians((u - 0.5) * 2 * SPREAD_DEG)
-        tops.append(neckline_point(body, proxy_hull_at, phi))
-    for r in range(ROWS):
-        s = LENGTH * r / (ROWS - 1)
-        for c in range(COLUMNS):
-            top, direction = tops[c]
-            shoulder_run = min(s, 0.24)
-            out = shoulder_run * 0.86 + max(0.0, s - 0.24) * 0.08
-            down = shoulder_run * 0.5 + max(0.0, s - 0.24) * 0.997
-            positions.append((top[0] + direction[0] * out, top[1] + direction[1] * out, top[2] - down))
-    faces = gl.grid_faces(ROWS, COLUMNS)
-    return positions, faces
+    for row in range(ROWS):
+        v = min(1.0, row / YOKE_ROWS)
+        drop = max(0.0, (row - YOKE_ROWS) / (ROWS - 1 - YOKE_ROWS))
+        for column in range(COLUMNS):
+            u = 2 * column / (COLUMNS - 1) - 1
+            x, y, z = section([section(profile, abs(u)) for profile in profiles], v)
+            x = math.copysign(x + 0.074 * drop * abs(u), u)
+            y += 0.082 * mo.smoothstep(0.0, 0.61, drop) - 0.025 * drop * u * u
+            z -= drop * (0.925 - 0.05 * u * u)
+            # Deep pleats open into shallow ridges over the shoulders.
+            fold = math.cos(17 * u + 0.63 * math.sin(5 * u + 4 * drop)) + 0.28 * math.sin(31 * u + drop)
+            y += (0.014 + 0.012 * drop) * v * fold
+            z += 0.006 * fold * math.sin(math.pi * v) + body.landmarks.neck[2] - 1.55335
+            # Leave room for the raised leather collar and rotating shoulders.
+            shoulder = mo.smoothstep(0.04, 0.14, abs(x)) * (1.0 - mo.smoothstep(0.05, 0.155, abs(y)))
+            z += (0.035 + 0.032 * mo.smoothstep(0.145, 0.204, abs(x))) * shoulder + 0.013 * (1 - v)
+            y -= (0.014 + 0.026 * mo.smoothstep(0.112, 0.18, abs(x))) * mo.smoothstep(-0.01, -0.085, y)
+            positions.append((x, y, z))
+    return positions
 
 
 def build_cape(body, garment):
     proxy = tunic_proxy(body)
-    hull_cache = {}
-
-    def proxy_hull_at(z):
-        key = round(z, 4)
-        if key not in hull_cache:
-            points = clothing.plane_section(proxy[0], proxy[1], 2, z, lambda p: True)
-            hull_cache[key] = clothing.convex_hull_2d([(p[0], p[1]) for p in points])
-        return hull_cache[key]
-
-    positions, faces = initial_grid(body, proxy_hull_at)
-    pins = list(range(2 * COLUMNS))  # the neckline and the row under it are sewn/held
+    draped = mantle(body)
+    faces = clothing.orient_outward(draped, gl.grid_faces(ROWS, COLUMNS), lambda p: (0., -.05, p[2]))
     neck = body.landmarks.neck
-    draped = gl.drape("cape", HERE, positions, faces, pins, proxy, {
-        "frames": 120, "mass": 0.4, "tension": 30.0, "compression": 30.0, "shear": 15.0,
-        "bending": 0.9, "air_damping": 5.0, "grow_scale": 0.82, "grow_frames": 35,
-        "pivot": [0.0, neck[1], neck[2] - 0.05], "collision_distance": 0.007,
-    })
-    # Remove simulation noise (keep the neckline exactly where it was sewn).
-    draped = mo.laplacian_smooth(draped, faces, 2, 0.35, pinned=set(pins))
-    faces = clothing.orient_outward(draped, faces, lambda p: (0.0, neck_centre(body)[1] - 0.05, p[2]))
-    draped = stand_off(draped, faces)
     piece = gl.Piece("cloak__cape", draped, faces, gl.mat("wool", WOOL, 0.9))
     rig_cape(piece, draped, garment, body)
     gl.compute_edges(piece)
@@ -141,24 +120,6 @@ def build_cape(body, garment):
     gl.compute_shading(piece, occlusion, tint=0.5, wear_scale=0.4, seed=21)
     gl.add_hem(piece, 0.0035)
     return piece, draped, proxy
-
-
-def stand_off(draped, faces):
-    """Lift the cape off the tunic below the neckline.
-
-    The drape rests the wool within millimetres of the leather; at runtime the tunic's back follows
-    the shoulders and hips (sneak, reach) while the cape hangs from its chains, so that gap closes
-    and the leather shows through. A thicker air gap keeps the layers apart.
-    """
-    normals = mo.vertex_normals(draped, faces)
-    lifted = []
-    for index, p in enumerate(draped):
-        row = index // COLUMNS
-        s = LENGTH * row / (ROWS - 1)
-        lift = STAND_OFF * mo.smoothstep(0.02, 0.12, s)
-        n = normals[index]
-        lifted.append((p[0] + n[0] * lift, p[1] + n[1] * lift, p[2] + n[2] * lift))
-    return lifted
 
 
 def column_arc_lengths(draped, column):
@@ -187,7 +148,8 @@ def rig_cape(piece, draped, garment, body):
     for k, column in enumerate(chain_columns):
         lengths = column_arc_lengths(draped, column)
         total = lengths[-1]
-        joints = [point_at_arc(draped, column, lengths, CHAIN_ROOT_S + (total - CHAIN_ROOT_S) * b / CHAIN_BONES)
+        root_s = lengths[YOKE_ROWS]
+        joints = [point_at_arc(draped, column, lengths, root_s + (total - root_s) * b / CHAIN_BONES)
                   for b in range(CHAIN_BONES + 1)]
         # Bones run a little inside the cloth so the joints' collision spheres sit on it.
         names = []
@@ -197,16 +159,29 @@ def rig_cape(piece, draped, garment, body):
             garment.add_bone(name, parent, joints[b], joints[b + 1])
             names.append(name)
         edge = k in (0, CHAINS - 1)
+        # Sample the cloth between spring joints so a raised skirt cannot pass
+        # through a segment whose endpoints both clear the leg.
+        samples = []
+        for b in range(CHAIN_BONES):
+            points = []
+            for c in (column - 2, column, column + 2):
+                arcs = column_arc_lengths(draped, c)
+                for f in (0.33, 0.67, 1.0):
+                    s = arcs[YOKE_ROWS] + (arcs[-1] - arcs[YOKE_ROWS]) * (b + f) / CHAIN_BONES
+                    points.append(list(gl.godot(point_at_arc(draped, c, arcs, s))))
+            samples.append(points)
         garment.chains.append({
+            "bones": names, "samples": samples, "outward": list(gl.godot((0.0, 1.0, 0.0))),
             "root": names[0], "end": names[-1], "end_length": mo.length(mo.sub(joints[-1], joints[-2])) * 0.3,
             "radius": 0.04, "stiffness": 0.5 if not edge else 0.42, "drag": 0.22, "gravity": 1.6,
             "wind_factor": 1.4 if edge else 1.0,
             "colliders": ["upper_back", "lower_back", "hips", "skirt", "thigh_l", "thigh_r", "shin_l", "shin_r", "arm_l", "arm_r"],
         })
-        chain_bones.append((names, (total - CHAIN_ROOT_S) / CHAIN_BONES))
+        chain_bones.append((names, (total - root_s) / CHAIN_BONES))
 
     for c in range(COLUMNS):
         lengths = column_arc_lengths(draped, c)
+        root_s = lengths[YOKE_ROWS]
         # Neighbouring chains and the blend between them.
         k1 = 0
         while k1 < CHAINS - 2 and chain_columns[k1 + 1] <= c:
@@ -218,7 +193,7 @@ def rig_cape(piece, draped, garment, body):
             index = r * COLUMNS + c
             p = draped[index]
             s = lengths[r]
-            on_chain = mo.smoothstep(CHAIN_ROOT_S - 0.07, CHAIN_ROOT_S + 0.05, s)
+            on_chain = mo.smoothstep(root_s - 0.07, root_s + 0.05, s)
             weights = {}
             # Neckline: upper chest, shoulders at the sides.
             # Only the sewn neckline follows the shoulders; below it the cape hangs from the upper
@@ -229,7 +204,7 @@ def rig_cape(piece, draped, garment, body):
             weights[shoulder_bone] = (1 - on_chain) * shoulder
             for k, share in ((k1, 1.0 - across), (k2, across)):
                 names, bone_length = chain_bones[k]
-                position = max(0.0, s - CHAIN_ROOT_S) / bone_length
+                position = max(0.0, s - root_s) / bone_length
                 b = min(int(position), CHAIN_BONES - 1)
                 frac = position - b
                 if frac > 0.5 and b + 1 < CHAIN_BONES:
@@ -267,12 +242,12 @@ def clasps(garment, draped, proxy):
     normals = mo.vertex_normals(draped, gl.grid_faces(ROWS, COLUMNS))
     centres = []
     for side, column in (("l", COLUMNS - 2), ("r", 1)):
-        index = 1 * COLUMNS + column
+        index = 3 * COLUMNS + column
         p = draped[index]
         n = normals[index]
         if n[1] > 0:  # face the front of the wearer
             n = mo.mul(n, -1.0)
-        n = mo.normalize(mo.add(n, (0.0, -0.6, 0.15)))
+        n = mo.normalize(mo.add(n, (0.0, -2.0, 0.15)))
         centre = mo.add(p, mo.mul(n, 0.006))
         centres.append((centre, n))
         rx, ry, rz = gl.frame_rotation(n, (1.0, 0.0, 0.0))
@@ -301,7 +276,7 @@ def clasps(garment, draped, proxy):
     previous = None
     for i in range(links):
         t = (i + 0.5) / links
-        sag = 0.03 * math.sin(math.pi * t)
+        sag = 0.015 * math.sin(math.pi * t)
         p = resting(mo.add(mo.lerp(a, b, t), (0.0, 0.0, -sag)))
         if previous is None:
             previous = mo.lerp(a, b, 0.0)
