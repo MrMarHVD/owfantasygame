@@ -2,9 +2,13 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // CityPaint.COLORS indices travel with the mesh, so a district block needs
-// just one surface, including its windows, greenery and metalwork.
+// one opaque surface alongside the leaf cutouts.
 uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+
+uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bark_roughness : filter_linear_mipmap_anisotropic, repeat_enable;
 
 const int TRIM = 3;
 const int MARBLE = 4;
@@ -96,7 +100,15 @@ void fragment() {
 			color *= 1.0 - 0.27 * patina;
 			roughness -= 0.15;
 		}
-	} else if ((id >= CEDAR && id <= BLUE) || id == BARK) {
+	} else if (id == BARK) {
+		// Scale the oak fissures in metres and darken the root flare.
+		vec2 scale = vec2(1.75, -1.3);
+		vec2 uv = p * scale;
+		vec3 wood = textureGrad(bark, uv, dx * scale, dy * scale).rgb;
+		color = wood * vec3(0.79, 0.63, 0.47) * mix(0.60, 1.0, smoothstep(0.0, 0.7, position_m.y));
+		relief = (textureGrad(bark_normal, uv, dx * scale, dy * scale).rg * 2.0 - 1.0) * vec2(0.81, -0.81);
+		roughness = textureGrad(bark_roughness, uv, dx * scale, dy * scale).r;
+	} else if (id >= CEDAR && id <= BLUE) {
 		// Stretched detail follows upright planks. The shutter paint
 		// wears through to bare wood in isolated patches.
 		vec2 scale = vec2(1.13, 0.075);
