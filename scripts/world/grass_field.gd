@@ -253,12 +253,16 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 			var slope_degrees := rad_to_deg(acos(clampf(normal.y, -1.0, 1.0)))
 			var world_x := origin_x + x * spacing
 			var world_z := origin_z + z * spacing
-			var wetness := WorldGen.get_moisture(world_x, world_z)
-			var dirt_amount := TerrainSurface.get_dirt_amount(world_x, world_z, wetness)
+			var cover := TerrainSurface.get_cover(world_x, world_z, slope_degrees)
 			var index := z * grid_row + x
-			coverage[index] = TerrainSurface.get_grass_coverage(slope_degrees, dirt_amount)
-			moisture[index] = wetness
-			dirt[index] = dirt_amount
+			coverage[index] = cover.a
+			moisture[index] = cover.r
+			dirt[index] = cover.g
+			if cover.b > 0.0:
+				# Shade leaves short, green tufts in irregular pockets among the ferns.
+				var tuft := smoothstep(-0.15, 0.65, _clump_height_noise.get_noise_2d(world_x, world_z))
+				coverage[index] *= lerpf(1.0, 0.04 + 0.28 * tuft, cover.b)
+				moisture[index] += (1.0 - cover.r) * 0.45 * cover.b
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([WorldGen.world_seed, coord.x, coord.y, 7717])

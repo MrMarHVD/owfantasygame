@@ -9,7 +9,7 @@ extends RefCounted
 ## Vertex arrays for a square terrain node with its local origin at
 ## (origin_x, 0, origin_z), side length `size` and `cells` quads per side.
 ## Returns an Array ready for ArrayMesh.add_surface_from_arrays (indices
-## included). COLOR.r = moisture, COLOR.g = dirt amount.
+## included). COLOR.rgb = moisture, dirt, canopy (TerrainSurface).
 static func build_node_arrays(origin_x: float, origin_z: float, size: float, cells: int, indices: PackedInt32Array) -> Array:
 	var cell_size := size / cells
 	var row := cells + 3  # One extra sample on each side for normals.
@@ -48,8 +48,7 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 			var vertex_index := z * grid_row + x
 			vertices[vertex_index] = Vector3(local_x, height, local_z)
 			normals[vertex_index] = normal
-			var moisture := WorldGen.get_moisture(world_x, world_z)
-			colors[vertex_index] = Color(moisture, TerrainSurface.get_dirt_amount(world_x, world_z, moisture), 0.0, 1.0)
+			colors[vertex_index] = TerrainSurface.get_cover(world_x, world_z)
 
 	# Skirt vertices: copies of the border vertices pushed straight down.
 	var skirt_depth := cell_size * 2.0 + 1.0

@@ -34,6 +34,22 @@ static func get_dirt_amount(x: float, z: float, moisture := -1.0) -> float:
 	return smoothstep(0.62, 0.78, value)
 
 
+## R = available moisture, G = bare dirt, B = canopy. When the grass field
+## supplies a slope, compute blade coverage in A before packing to float32.
+static func get_cover(x: float, z: float, slope_degrees := -1.0) -> Color:
+	var moisture := WorldGen.get_moisture(x, z)
+	var dirt := get_dirt_amount(x, z, moisture)
+	var forest := WorldGen.get_forest_weight(x, z)
+	var clearing := 0.0
+	if forest > 0.0:
+		# Grass colonises the sunlit gaps between the trees.
+		clearing = forest * WorldGen.get_clearing_weight(x, z)
+		moisture += (1.0 - moisture) * 0.36 * clearing
+		dirt *= 1.0 - 0.68 * clearing
+	var coverage := get_grass_coverage(slope_degrees, dirt) if slope_degrees >= 0.0 else 1.0
+	return Color(moisture, dirt, forest - clearing, coverage)
+
+
 ## Grass coverage in [0, 1] from slope (degrees) and dirt amount.
 static func get_grass_coverage(slope_degrees: float, dirt_amount: float) -> float:
 	var slope_factor := 1.0 - smoothstep(GRASS_SLOPE_START, GRASS_SLOPE_END, slope_degrees)

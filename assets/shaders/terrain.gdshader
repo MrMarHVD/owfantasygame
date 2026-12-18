@@ -1,6 +1,6 @@
-// Grassland terrain: grass ground, dirt patches and triplanar rock on slopes.
+// Meadow and forest floor with triplanar rock on slopes.
 // Vertex COLOR carries WorldGen data baked by TerrainMesher:
-//   r = moisture (0 dry .. 1 lush), g = dirt amount (TerrainSurface).
+//   r = moisture (0 dry .. 1 lush), g = bare dirt, b = canopy (TerrainSurface).
 // Tiling is broken up by sampling every layer at two rotated scales blended by
 // a macro noise, plus large-scale brightness/hue variation. Beyond the grass
 // blade range the ground is tinted toward the grass blade colour so the
@@ -28,6 +28,8 @@ uniform float rock_scale = 0.12;
 uniform vec3 grass_tint_lush : source_color = vec3(0.55, 0.85, 0.3);
 uniform vec3 grass_tint_dry : source_color = vec3(0.8, 0.85, 0.45);
 uniform vec3 dirt_tint : source_color = vec3(0.78, 0.74, 0.64);
+uniform vec3 moss_tint : source_color = vec3(0.42, 0.64, 0.37);
+uniform vec3 duff_tint : source_color = vec3(0.53, 0.47, 0.42);
 uniform vec3 rock_tint : source_color = vec3(0.85, 0.85, 0.82);
 // Average colour of the grass blades; distant grassy ground fades to it.
 uniform vec3 grass_field_color : source_color = vec3(0.16, 0.25, 0.07);
@@ -44,12 +46,12 @@ uniform float normal_strength = 1.0;
 
 varying vec3 v_world_position;
 varying vec3 v_world_normal;
-varying vec2 v_cover;
+varying vec3 v_cover;
 
 void vertex() {
 	v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_cover = COLOR.rg;
+	v_cover = COLOR.rgb;
 }
 
 vec3 unpack_normal(vec4 texel) {
@@ -101,19 +103,25 @@ void fragment() {
 
 	float moisture = clamp(v_cover.r + (macro_medium - 0.5) * 0.5, 0.0, 1.0);
 	float slope = 1.0 - geometry_normal.y;
+	float canopy = v_cover.b;
 
 	// --- Grass ground ---
 	vec3 grass_tangent;
 	vec4 grass = sample_top_layer(grass_albedo, grass_normal, grass_roughness, world_xz, grass_scale, tiling_blend, grass_tangent);
 	vec3 grass_tint = mix(grass_tint_dry, grass_tint_lush, smoothstep(0.2, 0.8, moisture));
-	grass.rgb *= grass_tint * mix(0.85, 1.12, macro_large);
+	// The leafy layer includes both fallen leaves and live ground cover.
+	// Keep its warm hues on drier ground, with green cushions in damp hollows.
+	float moss = smoothstep(0.35, 0.72, moisture + (macro_small - 0.5) * 0.55);
+	vec3 forest_tint = mix(duff_tint, moss_tint, moss);
+	grass.rgb *= mix(grass_tint, forest_tint, canopy) * mix(0.85, 1.12, macro_large);
 
 	// --- Dirt ---
 	vec3 dirt_tangent;
 	vec4 dirt = sample_top_layer(dirt_albedo, dirt_normal, dirt_roughness, world_xz, dirt_scale, tiling_blend, dirt_tangent);
 	dirt.rgb = mix(dirt.rgb, vec3(luminance(dirt.rgb)), 0.3) * dirt_tint * mix(0.9, 1.1, macro_medium);
+	dirt.rgb *= 1.0 - 0.25 * canopy;
 
-	float dirt_mask = v_cover.g;
+	float dirt_mask = mix(v_cover.g, 1.0, canopy * (0.35 - 0.2 * moss));
 	dirt_mask += smoothstep(erosion_slope_start, erosion_slope_end, slope) * 0.6;
 	dirt_mask += (macro_small - 0.5) * 0.35;
 	float dirt_weight = height_blend(luminance(grass.rgb), luminance(dirt.rgb), clamp(dirt_mask, 0.0, 1.0), 0.12);
@@ -125,7 +133,7 @@ void fragment() {
 	vec3 world_normal = normalize(vec3(tangent_top.x + geometry_normal.x, geometry_normal.y * tangent_top.z, tangent_top.y + geometry_normal.z));
 
 	// Distant grassy ground takes on the grass blade colour.
-	float grass_presence = (1.0 - dirt_weight) * (1.0 - smoothstep(erosion_slope_start, erosion_slope_end, slope));
+	float grass_presence = (1.0 - canopy) * (1.0 - dirt_weight) * (1.0 - smoothstep(erosion_slope_start, erosion_slope_end, slope));
 	float field_fade = smoothstep(grass_field_start, grass_field_end, camera_distance) * grass_field_strength;
 	vec3 field_color = grass_field_color * mix(grass_tint_dry, grass_tint_lush, moisture) / grass_tint_lush;
 	field_color *= mix(0.8, 1.15, macro_large) * mix(0.9, 1.08, macro_medium);
