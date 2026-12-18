@@ -16,6 +16,8 @@ const HAIR := [
 
 @export var appearance_seed := 0
 
+## Den routine, set only while aligned with the seat. Clear to hover again.
+var activity: StringName
 var model: Node3D
 var cast_charge := 0.0
 var cast_release := 0.0
@@ -27,6 +29,7 @@ var aim_pitch := 0.0
 var _clock := 0.0
 var _arms := AptyneArms.new()
 var _cloth := AptyneCloth.new()
+var _work := AptyneActivity.new()
 var _head: Array[MeshInstance3D] = []
 var _charge := 0.0
 var _pitch := 0.0
@@ -135,19 +138,20 @@ func _process(delta: float) -> void:
 		_charge = maxf(cast_charge, _charge - delta * 2.55)
 	if is_zero_approx(_charge) and cast_release <= 0.0:
 		cast_spell = &""
-	_pose_body(motion, surge, fall)
+	_pose_body(motion, surge, fall, delta)
 	_arms.follow_air(local * GarmentWind.velocity_at(global_position, _clock),
 			motion, _bank, delta)
 	_arms.pose(_clock, motion, cast_spell, _charge * alive, cast_release * alive,
-			fall, _recoil.length() * alive, _pitch + model.rotation.x)
-	_cloth.pose(_clock, motion, _turn, _charge * alive, cast_release * alive, fall)
+			fall, _recoil.length() * alive, _pitch + model.rotation.x, _work)
+	_cloth.pose(_clock, motion, _turn, _charge * alive, cast_release * alive, fall,
+			Vector2(_work.weight, _work.lean))
 	if death_progress > 0.0:
 		var fade := smoothstep(0.07, 0.94, death_progress)
 		for part in _parts:
 			part.transparency = fade
 
 
-func _pose_body(motion: Vector3, surge: Vector3, fall: float) -> void:
+func _pose_body(motion: Vector3, surge: Vector3, fall: float, delta: float) -> void:
 	var alive := 1.0 - fall
 	var phase := _clock * 2.04 + 0.37 * sin(_clock * 0.83)
 	var travel := smoothstep(0.0, 3.6, motion.length())
@@ -184,6 +188,10 @@ func _pose_body(motion: Vector3, surge: Vector3, fall: float) -> void:
 	var nod := -_pitch * 0.57 - lean * 0.78 + sin(phase - 0.53) * 0.055
 	yaw = clampf(yaw, -0.29, 0.29) * alive
 	nod = clampf(nod, -0.24, 0.24) * alive + 0.16 * fall
+	var settled := velocity.length_squared() < 0.05 and _charge <= 0.0 and death_progress <= 0.0
+	_work.advance(model, activity if settled else &"", delta)
+	yaw = lerpf(yaw, _work.gaze.x, _work.weight)
+	nod = lerpf(nod, _work.gaze.y, _work.weight)
 	var gaze := Vector4(cos(yaw), sin(yaw), cos(nod), sin(nod))
 	for part in _head:
 		part.set_instance_shader_parameter(&"gaze", gaze)

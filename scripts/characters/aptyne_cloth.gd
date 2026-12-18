@@ -35,7 +35,8 @@ func setup(model: Node3D) -> void:
 		part.extra_cull_margin = 0.69
 
 
-func pose(clock: float, motion: Vector3, turn: float, charge: float, release: float, fall: float) -> void:
+func pose(clock: float, motion: Vector3, turn: float, charge: float, release: float, fall: float,
+		seat := Vector2.ZERO) -> void:
 	var delta := clampf(clock - _previous_clock, 0.0, 0.1) if _previous_clock >= 0.0 else 0.0
 	_previous_clock = clock
 	var facing := _actor.global_basis
@@ -58,7 +59,7 @@ func pose(clock: float, motion: Vector3, turn: float, charge: float, release: fl
 		_hem_velocity += ((_knee - _hem) * 76.0 - _hem_velocity * 9.0) * dt
 		_hem += _hem_velocity * dt
 
-	var alive := 1.0 - fall
+	var alive := (1.0 - fall) * (1.0 - seat.x)
 	var drift := _local(_drift, facing) * alive
 	var knee := _local(_knee, facing) * alive
 	var hem := _local(_hem.limit_length(0.43), facing) * alive
@@ -69,6 +70,7 @@ func pose(clock: float, motion: Vector3, turn: float, charge: float, release: fl
 		part.set_instance_shader_parameter(&"cloth_flow", flow)
 		part.set_instance_shader_parameter(&"cloth_cast", cast)
 		part.set_instance_shader_parameter(&"cloth_gust", gust)
+		part.set_instance_shader_parameter(&"cloth_seat", seat)
 
 
 static func _local(world: Vector2, facing: Basis) -> Vector2:

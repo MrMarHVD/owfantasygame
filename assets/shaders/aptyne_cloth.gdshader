@@ -61,6 +61,7 @@ void vertex() {
 			VERTEX.z += loose * (0.025 * (1.0 + swing) * alive
 					+ 0.27 * max(0.0, trail.y) + pulse * 0.10);
 		}
+		seated_pose(VERTEX, NORMAL, TANGENT, BINORMAL, false);
 	} else if (VERTEX.y < 1.73) {
 		// Mantle points are free below the shoulders. Keep the collar,
 		// chest medallion and belt anchored while the outer leaves flick up.
