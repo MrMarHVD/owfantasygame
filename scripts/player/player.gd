@@ -118,7 +118,7 @@ func _can_equip() -> bool:
 ## the final hand is cleared. Removing a lost item also cancels its cast.
 func equip_spell(id: StringName, left: bool) -> bool:
 	if id != &"":
-		if id not in [&"fireball", &"ice_storm"] or $Inventory.bag.quantity(id) == 0 or not _can_equip():
+		if not SpellRules.granted(id) or $Inventory.bag.quantity(id) == 0 or not _can_equip():
 			return false
 	if id == spells.spell(left):
 		id = &""
