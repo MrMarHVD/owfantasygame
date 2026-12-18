@@ -134,3 +134,23 @@ godot --headless --path . -s res://tests/longsword_motion.gd
 
 Rebake the grip after changing hand geometry. The standalone motion check
 waits until the scene tree is live before exercising Skeleton3D.
+
+## Individual human features
+
+For a spawned human, call `HumanFeatures.apply(model, seed_value)` once after
+the model enters the tree. For an authored character, start with
+`HumanFeatures.new()` or `HumanFeatures.from_seed(seed_value)`, set its
+exported values and call `features.fit(model)`. Reapplying starts from the
+original head, including when switching between shaved, short and full beards.
+
+All lengths in the portrait deformation use millimetres relative to the
+1.80 m baked human. Eight face controls shape the jaw, chin, cheekbones, brow
+depth and arch, nose width and profile, and mouth width. The eye sockets and
+neck seam stay in place. A local skin material spans the hands, head and body.
+Arm, leg, chest, shoulder and waist proportions use bone skin scales so existing
+skinned armour follows automatically. Bone origins, character reach and
+collision shapes stay unchanged.
+
+After rebaking the player or changing proportion ranges, run
+`godot --headless -s res://tests/human_features.gd`. Check the nose, cheeks
+and jaw against open helmets in a rendered build.
