@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/herd_animal.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/cattle_model.tscn" id="2"]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.44
+height = 1.36
+
+[sub_resource type="SphereShape3D" id="head"]
+radius = 0.24
+
+[node name="WildCattle" groups=["cattle"] instance=ExtResource("1")]
+strike_height = 1.0
+walk_speed = 1.05
+
+[node name="Chest" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.68, 0.46)
+shape = SubResource("body")
+
+[node name="Haunch" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.68, -0.46)
+shape = SubResource("body")
+
+[node name="Head" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.27, 1.22)
+shape = SubResource("head")
+
+[node name="Model" parent="." instance=ExtResource("2")]

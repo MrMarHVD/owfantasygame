@@ -39,10 +39,10 @@ func _run() -> void:
 		quit(1)
 		return
 	var coats := {}
-	for horse: WildHorse in get_nodes_in_group("horses"):
+	for horse: HerdAnimal in get_nodes_in_group("horses"):
 		coats[horse.model.coat_index] = true
 	_check(coats.size() > 1, "The world should contain varied coats")
-	var horse := horses[0] as WildHorse
+	var horse := horses[0] as HerdAnimal
 	var start := horse.global_position
 	print("Starting horse at ", start, " with ", horses.size(), " herd members")
 	var moved := false
@@ -50,7 +50,7 @@ func _run() -> void:
 	for i in 1150:
 		await physics_frame
 		moved = moved or horse.global_position.distance_to(start) > 0.2
-		for member: WildHorse in horses:
+		for member: HerdAnimal in horses:
 			grazed = grazed or member.state == &"graze"
 		if moved and grazed:
 			break

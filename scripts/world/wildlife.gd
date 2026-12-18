@@ -1,10 +1,19 @@
 extends Node
 ## A small, deterministic herd per suitable patch of streamed grassland.
-## The home radius keeps horses and corpses inside their owning chunk.
+## The home radius keeps animals and corpses inside their owning chunk.
 
 const HORSE := preload("res://scenes/characters/wild_horse.tscn")
+const SHEEP := preload("res://scenes/characters/wild_sheep.tscn")
+const CATTLE := preload("res://scenes/characters/wild_cattle.tscn")
+const WOLF := preload("res://scenes/characters/wild_wolf.tscn")
 const HERD_SALT := 710
 const START_PASTURE := Vector2i(-1, 0)
+const START_GROUPS := {
+	START_PASTURE: HORSE,
+	Vector2i(1, 0): SHEEP,
+	Vector2i(0, -1): CATTLE,
+	Vector2i(-1, -1): WOLF,
+}
 
 @onready var _world := $"../World"
 @onready var _player: CharacterBody3D = $"../Player"
@@ -17,9 +26,23 @@ func _ready() -> void:
 func _populate(coord: Vector2i, chunk: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(coord, HERD_SALT)
-	if coord != START_PASTURE and rng.randf() >= 0.075:
-		return
-	for attempt in 8:
+	# One species per patch. Keep the original horse roll and placement.
+	var species: PackedScene = START_GROUPS.get(coord)
+	if not species:
+		var roll := rng.randf()
+		if roll < 0.075:
+			species = HORSE
+		elif roll < 0.125:
+			species = SHEEP
+		elif roll < 0.165:
+			species = CATTLE
+		elif roll < 0.19:
+			species = WOLF
+		else:
+			return
+	var minimum := 2 if species == WOLF else 3
+	var maximum := 3 if species == WOLF else 5
+	for attempt in (48 if START_GROUPS.has(coord) else 8):
 		var low := 13.0
 		var high := 21.0 if coord == START_PASTURE else WorldGen.CHUNK_SIZE - low
 		var x := rng.randf_range(low, high)
@@ -28,7 +51,7 @@ func _populate(coord: Vector2i, chunk: Node3D) -> void:
 		var center := chunk.global_position + Vector3(x, 0, rng.randf_range(low, high))
 		if WorldGen.get_slope_degrees(center.x, center.z) > 10 or TerrainSurface.get_dirt_amount(center.x, center.z) > 0.5:
 			continue
-		var count := rng.randi_range(3, 5)
+		var count := rng.randi_range(minimum, maximum)
 		var points: Array[Vector3] = []
 		var angle := rng.randf() * TAU
 		for i in count:
@@ -36,14 +59,14 @@ func _populate(coord: Vector2i, chunk: Node3D) -> void:
 			var p := center + ray * rng.randf_range(3.0, 6.0)
 			if WorldGen.get_slope_degrees(p.x, p.z) < 14:
 				points.append(p)
-		if points.size() < 3:
+		if points.size() < minimum:
 			continue
 		for p in points:
-			var horse := HORSE.instantiate() as WildHorse
-			horse.position = chunk.to_local(p)
-			chunk.add_child(horse)
-			horse.start(center, rng.randi(), _player)
-			horse.combatant.struck.connect(_on_strike)
+			var animal := species.instantiate() as HerdAnimal
+			animal.position = chunk.to_local(p)
+			chunk.add_child(animal)
+			animal.start(center, rng.randi(), _player)
+			animal.combatant.struck.connect(_on_strike)
 		return
 
 

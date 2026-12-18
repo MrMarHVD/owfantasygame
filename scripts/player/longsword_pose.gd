@@ -20,6 +20,7 @@ var _phase := 0.0
 var _speed := 0.0
 var _travel := Vector3.ZERO
 var _air := 0.0
+var _strike_drop := 0.0
 var _time := 0.0
 
 
@@ -68,14 +69,37 @@ func blade_segment() -> PackedVector3Array:
 	return PackedVector3Array([world * _blade_base, world * _blade_tip])
 
 
+## Choose height once at commitment so an animal moving away can still evade.
+## The physical blade and the visible sword always follow the same trajectory.
+func _wildlife_drop() -> float:
+	var nearest := 2.85
+	var drop := 0.0
+	var forward := _rig.global_basis.z
+	for animal: HerdAnimal in _rig.get_tree().get_nodes_in_group("wildlife"):
+		if animal.state == &"death":
+			continue
+		var offset := animal.global_position - _rig.global_position
+		var ahead := forward.dot(offset)
+		if ahead > 0.0 and ahead < nearest and absf(_rig.global_basis.x.dot(offset)) < 0.85:
+			nearest = ahead
+			drop = clampf(1.25 - offset.y - animal.strike_height, 0.0, 1.15)
+	return drop
+
+
 func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float) -> void:
 	if action != _action:
 		_previous = _pose
 		_pose = LongswordMotion.new()
 		_transition = 1.0 if _action == &"" else 0.0
 		_action = action
+		_strike_drop = _wildlife_drop() if action in [&"cut_left", &"cut_right", &"thrust"] else 0.0
 	_transition = minf(1.0, _transition + delta / 0.085)
 	_pose.sample(action, elapsed)
+	if _strike_drop > 0.0:
+		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, 0.72, elapsed))
+		_pose.elevation -= 42.0 * low
+		_pose.grip.y -= 0.50 * low
+		_pose.dip += 0.30 * low
 	if _transition < 1:
 		_pose.blend_from(_previous, smoothstep(0, 1, _transition))
 	_time += delta
