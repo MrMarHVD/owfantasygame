@@ -11,6 +11,8 @@ var _weapon: Node3D
 var _axe: FellingAxe
 var _using_axe := false
 var chop_stop := 0.0
+var _crosscut := false
+var _crosscut_reach := 0.0
 var _chop_recovery := LongswordMotion.new()
 var _open_hands: Mesh
 var _blade_base: Vector3
@@ -168,6 +170,25 @@ func _carry(flat: Vector3, grounded: bool, delta: float, weight: float) -> void:
 
 ## Hip drive precedes the shoulder release. The pelvis brakes first
 ## while the arms and point continue across the centreline.
+func _over_log() -> bool:
+	# Choose the stroke once. Only actual contact can split a section.
+	for dist in [1.02, .87, 1.17, .72, 1.32]:
+		var start := _rig.to_global(Vector3(0,2.0,dist))
+		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN*2.7, 2)
+		var hit := _rig.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit and hit.collider.is_in_group("logs"):
+			var body: CollisionObject3D = hit.collider
+			var shape := body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) as CollisionShape3D
+			var axis := shape.global_basis.y
+			var offset := shape.global_position - _rig.global_position
+			var forward := _rig.global_basis.z
+			var across := forward.slide(axis)
+			var reach := offset.dot(across) / maxf(.01, across.length_squared())
+			_crosscut_reach = clampf(reach - 1.05, -.27, .19)
+			return true
+	return false
+
+
 func _hip_lead(action: StringName, t: float) -> float:
 	if action == &"thrust":
 		return 14 * smoothstep(0.25, 0.35, t) * (1 - smoothstep(0.35, 0.49, t))
@@ -189,6 +210,9 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_transition = 1.0 if _action == &"" else 0.0
 		_from_ready = _action == &"ready"
 		_action = action
+		_crosscut = action == &"chop" and _over_log()
+		if action == &"chop":
+			_chop_recovery.sample(&"crosscut" if _crosscut else &"chop", .67)
 		_strike_drop = _wildlife_drop() if attack and (not opponent or opponent is HerdAnimal) else 0.0
 		_link_time = 0.0
 		_advance = 0.0
@@ -201,13 +225,19 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	# path before recovering, instead of passing through the trunk.
 	if action != &"chop" or elapsed < chop_stop:
 		chop_stop = 0.0
+	var clip := &"crosscut" if _crosscut else action
 	if chop_stop > 0.0 and elapsed < .67:
 		var pull := smoothstep(chop_stop + .055, .67, elapsed)
-		_pose.sample(action, chop_stop - .025 * pull)
+		_pose.sample(clip, chop_stop - .025 * pull)
 		_pose.grip.z -= .085 * sin(PI * pull)
-		_pose.blend_from(_chop_recovery, pull)
+		_pose.blend_from(_chop_recovery, 1.0 - pull)
 	else:
-		_pose.sample(action, elapsed)
+		_pose.sample(clip, elapsed)
+	if _crosscut:
+		var t := minf(elapsed, chop_stop) if chop_stop > 0 else elapsed
+		var carry_out := 1.0 - smoothstep(.51,.67,elapsed)
+		_pose.grip.z += _crosscut_reach * smoothstep(.22,.35,t) * carry_out
+		_pose.grip.z += (-.17*smoothstep(.285,.35,t) + .36*smoothstep(.39,.455,t))*carry_out
 	_time += delta
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var carry := 1.0 if action == &"ready" else 0.0
@@ -270,6 +300,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	hips += _step_direction * dodge * 0.065
 	var twist := deg_to_rad(_pose.twist)
 	var lean := 0.09 + running * 0.16 + _pose.shift * 0.7 + dodge * _step_direction.z * 0.22
+	if _crosscut:
+		lean += .30*smoothstep(.40,.46,elapsed)*(1.0-smoothstep(.49,.67,elapsed))
 	var hip_yaw := twist * 0.32 + deg_to_rad(_hip_lead(action, elapsed))
 	_set_global("Hips", root * Transform3D(Basis(Vector3.UP, hip_yaw) * PlayerRig.rest_global("Hips").basis, hips))
 	for name in ["Spine", "Chest", "UpperChest", "Neck", "Head"]:
@@ -279,6 +311,9 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_orient(name, collapse * basis * PlayerRig.rest_global(name).basis)
 
 	var rotation := Basis(Vector3.UP, deg_to_rad(_pose.yaw)) * Basis(Vector3.RIGHT, deg_to_rad(90.0 - _pose.elevation))
+	if _crosscut:
+		var roll := smoothstep(.0,.21, elapsed) * (1.0-smoothstep(.55,.83,elapsed))
+		rotation = rotation * Basis(Vector3.UP, PI*.5*roll)
 	_sword = root * Transform3D(rotation, _pose.grip + Vector3(0, bob, 0))
 	# Project a single hilt back into both arm reach spheres, preserving grip spacing.
 	for iteration in 3:
