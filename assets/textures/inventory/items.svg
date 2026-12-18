@@ -170,6 +170,9 @@
   <path d="M9 18 22 24 M10 28 14 26 M8 35 16 33 M23 48 31 41 M46 48 54 49" stroke="#ebb0ff" fill="none" stroke-width="1.8"/>
   <use xlink:href="#amethyst" transform="translate(13 36) scale(.69)"/>
 </g>
+<linearGradient id="rawhide" x2="94%" y2="38%">
+  <stop stop-color="#56301f"/><stop offset=".31" stop-color="#b57445"/><stop offset=".62" stop-color="#8b5331"/><stop offset="1" stop-color="#45271e"/>
+</linearGradient>
 <linearGradient id="heater" x2="94%" y2="38%">
   <stop stop-color="#1a575c"/><stop offset=".37" stop-color="#30abaa"/><stop offset=".53" stop-color="#07636d"/><stop offset="1" stop-color="#0d2739"/>
 </linearGradient>
@@ -574,13 +577,15 @@
   <use xlink:href="#mage_boot" transform="translate(31 5) scale(.9 .95)"/>
   <use xlink:href="#mage_boot" transform="translate(6 23)"/>
 </g>
-<!-- Leaf blade with a teal firebird heater shield -->
+<!-- Leaf blade with a hide-covered heater shield -->
 <g transform="translate(96 672)" stroke="#16202a" stroke-width="1.8">
   <path fill="url(#plate)" d="M4 13 Q21 13 34 6 Q45 12 64 13 V35 Q63 61 34 82 Q5 61 4 35Z"/>
-  <path fill="url(#heater)" d="M9 18 Q25 16 34 12 Q42 16 59 18 V35 Q57 57 34 75 Q11 57 9 35Z"/>
+  <path fill="url(#rawhide)" d="M9 18 Q25 16 34 12 Q42 16 59 18 V35 Q57 57 34 75 Q11 57 9 35Z"/>
+  <path stroke="#e4ae76" stroke-width="1.3" fill="none" d="M12 30V20Q26 18 33 15 M17 51L21 56 M22 27L29 22 M18 27L21 25 M40 31L48 25 M29 63L35 59"/>
+  <path stroke="#482722" stroke-width="1.1" fill="none" d="M20 30L29 23 M41 31L45 28 M29 64L35 60 M13 40L18 37"/>
   <path stroke="#fffff6" stroke-width="1.5" fill="none" d="M6 33V15L24 12M12 55 22 67"/>
   <path stroke="#fdd77f" stroke-width="2.5" d="M7 17h.1M7 36h.1M14 55h.1M34 9h.1M61 17h.1M61 36h.1M54 55h.1M34 78h.1"/>
-  <path fill="url(#gold)" stroke="#432c21" stroke-width="1" d="M30 51 19 57 26 48 16 51 24 43 15 39 12 27 25 35 14 22 28 29 33 37 33 29 28 26 33 23 39 24 37 34 43 28 54 22 43 35 56 27 53 39 44 43 52 51 42 48 49 57 38 51 40 61 36 57 34 68 32 57 28 61Z"/>
+  <circle cx="35" cy="44" r="11" fill="#39231c" stroke="none"/>
   <circle cx="34" cy="42" r="11" fill="url(#gold)"/>
   <circle cx="34" cy="42" r="8" fill="url(#plate)"/>
   <circle cx="34" cy="42" r="3" fill="#ffdd92" stroke-width="1.2"/>
