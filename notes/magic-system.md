@@ -1,5 +1,33 @@
 # Magic system — designer decisions
 
+## Spellbook and Tier I · 2026-12-18
+
+**Crown is reserved for special cases.** Its progression data remains available, outside the six ordinary tabs. Each tab has three tiers. Only Tier I has playable definitions. The classless demo grants the six learned spells below. The two older Solar spells still come from reusable pack items. Grants bypass the need for a class or an open chakra, while a class that is present still imposes its tier cap, including favours. Level requirements apply. Casting also checks mana, cooldown and silence.
+
+Press **B** or click **Spellbook** in the pack. Choose a tab and spell, then click one of the ten belt slots or press **1–9** or **0**. Arrows left and right change tabs, up and down change spells. A violet frame with gold side gems marks a spell binding. Moving a spell onto an item replaces its shortcut and keeps the item. An item cannot replace a spell until you right-click its slot in the book or press Delete on the selected spell. In the pack, press Delete over the belt slot. Clearing a shortcut leaves hand assignments intact.
+
+During play, the number key toggles the default hand. In the inventory, left click or **J** assigns the left hand, right click or **K** assigns the right. The matching mouse button casts. Opening a menu cancels pending clicks and pauses the game. Mana and cooldowns apply on release.
+
+| Chakra | Learned spell | Default hand | Mana | Cast / cooldown | Effect |
+|---|---|---|---:|---|---|
+| Root | Brace | Left | 12 | 0.14 / 2 s | Ward the next physical blow for 0.9 s. Deflect completely in the first 0.25 s. Otherwise prevent stagger and absorb 70% of damage. |
+| Sacral | Mend | Left | 22 | 1.35 / 3 s | Restore 300 base HP. Taking damage breaks the channel. Full health prevents payment. |
+| Solar | Spark Lance | Right | 24 | 0.4 / 1 s | Pierce targets in a 28 m line for 300 base damage each. Stops at solid cover. |
+| Heart | Rally | Left | 26 | 0.5 / 10 s | Restore 180 stamina to the caster and visible allies within 8 m. Add 50% stamina regeneration and resist light stagger for 6 s. Allies use the `player_allies` group. |
+| Throat | Hush | Right | 18 | 0.28 / 4 s | Interrupt an aimed foe within 16 m and silence spells for 4 s. |
+| Brow | Second Sight | Left | 18 | 0.48 / 10 s | Reveal nearby creatures within 24 m for 8 s. Tracks show the previous 5 s of movement observed while held or active. Solid cover blocks detection. |
+
+### Ideas only for later tiers
+
+| Chakra | Tier II | Tier III |
+|---|---|---|
+| Root | Stone Refuge raises waist-high cover. | Bastion stores blows in a dome and releases a shockwave. |
+| Sacral | Second Wind trades mana for stamina and clears exhaustion. | Rebirth plants a seed that restores the caster there after a lethal hit. |
+| Solar | Thunderhead marks a target for delayed chain lightning. | Falling Sun steers a descending fire orb until detonation. |
+| Heart | Spirit Hound summons a flanking companion. | Shared Pulse shares healing across linked allies. |
+| Throat | Compel draws a foe out of formation. | Stillness holds a crowd until damage breaks the command. |
+| Brow | Afterimage leaves a decoy repeating the previous attack. | False Horizon makes the caster appear several metres away. |
+
 ## Starter attack spells · 2026-12-18
 
 The first two playable spells supersede the framework-only status of 2026-12-17. They are reusable starter items pending progression design. Both use the solar chakra at tier 1. Equipping either grants temporary access without changing the character's class or opening a chakra. Silence, resource and level restrictions still apply.
