@@ -2,10 +2,12 @@ extends SceneTree
 ## Inspect the real animal rigs through a lethal hit, without a renderer.
 ## godot --headless -s res://tools/animal_fall_sheet.gd -- cattle walk [slope] [reverse]
 ## Species: cattle, horse, sheep, wolf. Starting poses: idle, walk, graze.
+## Profile viewed from the attacker. Orange marks >1 cm below terrain.
 ## Samples the skinned mesh excluding the separate groom and wound overlays.
 ## Ground clearance is vertical, relative to WorldGen at each deformed vertex.
 
-const TICKS := [0, 8, 16, 24, 33, 42, 54, 84]
+const TICKS := [0, 8, 16, 24, 28, 33, 42, 54, 84, 132]
+const COLUMNS := 5
 const TILE := Vector2i(418, 525)
 const OUT := "res://screenshots/wildlife"
 const TEXT := Color("e6edf2")
@@ -22,6 +24,10 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var species := args[0] if not args.is_empty() else "cattle"
+	if species not in ["cattle", "horse", "sheep", "wolf"]:
+		push_error("Expected cattle, horse, sheep or wolf")
+		quit(1)
+		return
 	var pose: StringName = &"idle"
 	if "walk" in args:
 		pose = &"walk"
@@ -53,47 +59,47 @@ func _run() -> void:
 	attacker.free()
 	assert(animal.state == &"death")
 
-	var sheet := Image.create_empty(TILE.x * 4, TILE.y * 2 + 70, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create_empty(TILE.x * COLUMNS, TILE.y * 2 + 70, false, Image.FORMAT_RGBA8)
 	sheet.fill(Color("111a24"))
 	var slope := WorldGen.get_slope_degrees(start.x, start.z)
 	var heading := "%s    /    %s    /    %.1f°    /    hit from %sX" % [
 			species.capitalize(), pose, slope, "-" if "reverse" in args else "+"]
 	_label(sheet, heading, Vector2i(24, 42), 24, TEXT)
-	_label(sheet, "Profile and overhead     /     Lowest vertex relative to ground", Vector2i(640, 40), 17, MUTED)
-	_label(sheet, "Left limbs", Vector2i(1190, 40), 17, LEFT)
-	_label(sheet, "Right limbs", Vector2i(1310, 40), 17, RIGHT)
-	_label(sheet, "Below ground", Vector2i(1450, 40), 17, BELOW)
+	_label(sheet, "Profile and overhead     /     Lowest vertex relative to ground", Vector2i(770, 40), 17, MUTED)
+	_label(sheet, "Left limbs", Vector2i(1600, 40), 17, LEFT)
+	_label(sheet, "Right limbs", Vector2i(1720, 40), 17, RIGHT)
+	_label(sheet, "Below ground", Vector2i(1860, 40), 17, BELOW)
 	var scale := 83.0 if species in ["cattle", "horse"] else 137.0
-	var last := PackedVector3Array()
+	var settled := PackedVector3Array()
+	var drift := 0.0
 	for tick in 181:
-		if tick:
+		if tick and animal.is_physics_processing():
 			animal._physics_process(1.0 / 60)
-		if tick not in TICKS and tick != 180:
-			continue
+		if tick >= TICKS.back():
+			for i in rig.get_bone_count():
+				var joint := rig.global_transform * rig.get_bone_global_pose(i).origin
+				if tick == TICKS.back():
+					settled.append(joint)
+				else:
+					drift = maxf(drift, joint.distance_to(settled[i]))
 		var frame := TICKS.find(tick)
-		var tile := Vector2i(frame % 4, frame / 4) * TILE + Vector2i(0, 70)
-		if frame >= 0:
-			sheet.fill_rect(Rect2i(tile, TILE - Vector2i.ONE), Color("1a2734"))
-			_label(sheet, "%d ms" % roundi(tick * 1000.0 / 60), tile + Vector2i(18, 30), 19, TEXT)
-		var joints := PackedVector3Array()
-		for i in rig.get_bone_count():
-			joints.append(rig.global_transform * rig.get_bone_global_pose(i).origin)
-		var displacement := 0.0
-		if tick == 180:
-			for i in joints.size():
-				displacement = maxf(displacement, joints[i].distance_to(last[i]))
-			print("Peak change in joint position 1.4–3 s: %.2f cm" % (100 * displacement))
-			break
-		last = joints
-		_draw(sheet, tile, scale, rig, body, start)
+		if frame < 0:
+			continue
+		var tile := Vector2i(frame % COLUMNS, frame / COLUMNS) * TILE + Vector2i(0, 70)
+		sheet.fill_rect(Rect2i(tile, TILE - Vector2i.ONE), Color("1a2734"))
+		_label(sheet, "%d ms" % roundi(tick * 1000.0 / 60), tile + Vector2i(18, 30), 19, TEXT)
+		_draw(sheet, tile, scale, rig, body, start, offset.x, tick)
+	print("Peak change in joint position 2.2–3 s: %.2f cm" % (100 * drift))
 	animal.free()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-	var path := "%s/%s_fall.png" % [OUT, species]
+	var suffix := "_slope" if "slope" in args else ""
+	var path := "%s/%s%s_fall.png" % [OUT, species, suffix]
 	print(path)
 	quit(sheet.save_png(path))
 
 
-func _draw(sheet: Image, tile: Vector2i, scale: float, rig: Skeleton3D, body: MeshInstance3D, start: Vector3) -> void:
+func _draw(sheet: Image, tile: Vector2i, scale: float, rig: Skeleton3D, body: MeshInstance3D,
+		start: Vector3, side: float, tick: int) -> void:
 	var skin := body.skin
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
@@ -108,7 +114,7 @@ func _draw(sheet: Image, tile: Vector2i, scale: float, rig: Skeleton3D, body: Me
 	# Profile ground line runs under the starting spine. The colour check
 	# uses each vertex's own X/Z even when the body rolls off this line.
 	for x in range(12, TILE.x - 12):
-		var z := start.z + (x - TILE.x * 0.5) / scale + 0.42
+		var z := start.z - side * (x - TILE.x * 0.5) / scale + 0.42
 		var height := WorldGen.get_height(start.x, z) - start.y
 		var y := roundi(254 - height * scale)
 		if y > 0 and y < TILE.y:
@@ -151,15 +157,15 @@ func _draw(sheet: Image, tile: Vector2i, scale: float, rig: Skeleton3D, body: Me
 		for overhead in [false, true]:
 			var projected := PackedVector3Array()
 			for p in vertices:
-				var x := 0.5 * TILE.x + scale * (p.z - 0.42)
-				var y := 394.0 + scale * p.x if overhead else 254.0 - scale * p.y
-				projected.append(Vector3(x, y, p.y if overhead else -p.x))
+				var x := 0.5 * TILE.x - side * scale * (p.z - 0.42)
+				var y := 394.0 - side * scale * p.x if overhead else 254.0 - scale * p.y
+				projected.append(Vector3(x, y, p.y if overhead else side * p.x))
 			for j in range(0, indices.size(), 3):
 				var a := indices[j]
 				var b := indices[j + 1]
 				var c := indices[j + 2]
 				var normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a]).normalized()
-				var light := 0.63 + 0.35 * normal.dot(Vector3(-0.3, -0.8, -0.5))
+				var light := 0.63 + 0.35 * normal.dot(Vector3(-0.3 * side, -0.8, -0.5))
 				var color := (tints[a] + tints[b] + tints[c]) * (light / 3.0)
 				color.a = 1.0
 				_triangle(sheet, tile, depth, projected[a], projected[b], projected[c], color)
@@ -168,8 +174,8 @@ func _draw(sheet: Image, tile: Vector2i, scale: float, rig: Skeleton3D, body: Me
 	for joint in [knees + "L", knees + "R", "HockL", "HockR"]:
 		flex.append("%d" % roundi(rad_to_deg(rig.get_bone_pose_rotation(rig.find_bone(joint)).get_euler().x)))
 	var label := "%+.1f cm" % (100.0 * lowest)
-	print("min %s near %s %s, %.1f%% buried, distal flex L,R front / rear: %s°" % [
-			label, worst, offset.snappedf(0.001), 100.0 * buried / count, " ".join(flex)])
+	print("%d ms min %s near %s %s, %.1f%% buried, distal flex L,R front / rear: %s°" % [
+			roundi(tick * 1000.0 / 60), label, worst, offset.snappedf(0.001), 100.0 * buried / count, " ".join(flex)])
 	_label(sheet, label, tile + Vector2i(310, 30), 18, BELOW if lowest < -0.01 else MUTED)
 
 
