@@ -30,20 +30,26 @@ static func cancel(player: Node3D) -> void:
 		fade.tween_callback(source.queue_free)
 
 
-static func impact(parent: Node3D, id: StringName, point: Vector3) -> void:
+static func impact(parent: Node, id: StringName, point: Vector3) -> void:
 	if IMPACT.has(id):
-		_source(parent, IMPACT[id], parent.to_local(point), 4.5, 62.0)
+		_source(parent, IMPACT[id], point, 4.5, 62.0, true)
 
 
-static func _source(parent: Node3D, stream: AudioStreamWAV, position: Vector3,
-		near: float, distance: float) -> AudioStreamPlayer3D:
+static func _source(parent: Node, stream: AudioStreamWAV, position: Vector3,
+		near: float, distance: float, world_space := false) -> AudioStreamPlayer3D:
 	var source := AudioStreamPlayer3D.new()
 	source.stream = stream
+	source.top_level = world_space
 	source.position = position
 	source.unit_size = near
 	source.max_distance = distance
 	source.max_db = -6.0
-	source.finished.connect(source.queue_free)
 	parent.add_child(source)
-	source.play()
+	if AudioServer.get_driver_name() == "Dummy":
+		# The dummy mixer uses wall time. Keep sources inspectable for their
+		# normal lifetime in game time without starting voices that outlive tests.
+		source.create_tween().tween_callback(source.queue_free).set_delay(stream.get_length())
+	else:
+		source.finished.connect(source.queue_free)
+		source.play()
 	return source
