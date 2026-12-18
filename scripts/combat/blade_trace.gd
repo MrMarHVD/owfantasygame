@@ -68,12 +68,16 @@ func _physics_process(delta: float) -> void:
 	_ribbon.surface_end()
 
 
-## A guard resolves at the body. Project the flash onto the closest part
-## of the defender's posed blade, without adding a second collision rule.
-func clash(defender: PlayerAnimator, attacker: PlayerAnimator, parry: bool) -> void:
-	var guard := defender.blade_segment()
-	var strike := attacker.blade_segment()
-	var point := Geometry3D.get_closest_points_between_segments(guard[0], guard[1], strike[0], strike[1])[0]
+## A guard resolves at the body. Place the flash on the posed shield boss
+## or blade without adding a second collision rule.
+func clash(defender: PlayerAnimator, attacker: PlayerAnimator, parry: bool, boss: Marker3D = null) -> void:
+	var point: Vector3
+	if boss and boss.is_visible_in_tree():
+		point = boss.global_position
+	else:
+		var guard := defender.blade_segment()
+		var strike := attacker.blade_segment()
+		point = Geometry3D.get_closest_points_between_segments(guard[0], guard[1], strike[0], strike[1])[0]
 	var sparks := CPUParticles3D.new()
 	sparks.name = "SteelSparks"
 	sparks.layers = layers

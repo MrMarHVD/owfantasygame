@@ -3,6 +3,8 @@ extends AudioStreamPlayer3D
 ## Separate 3D channels let contact cut through a trailing swing. Both
 ## fighters share a small bank of deterministic, synthesized mono samples.
 
+const AXE_SWINGS := {&"slash": &"axe", &"heavy": &"cleave", &"spin": &"cleave", &"thrust": &"hook"}
+
 static var _cut: AudioStreamWAV
 static var _point: AudioStreamWAV
 static var _rushes := {}
@@ -22,6 +24,10 @@ static func equip(fighter: Combatant) -> void:
 			&"thrust": _rush(0.225, 0.45, 0.07),
 			&"heavy": _rush(0.32, 0.78, 0.22),
 			&"spin": _rush(0.43, 0.72, 0.14),
+			&"short": _rush(0.25, 0.61, 0.045),
+			&"hook": _rush(0.28, 0.57, 0.32),
+			&"axe": _rush(0.32, 0.61, 0.43),
+			&"cleave": _rush(0.36, 0.72, 0.56),
 		}
 		_contacts = {
 			&"slash": _impact(0.20, 98),
@@ -30,6 +36,10 @@ static func equip(fighter: Combatant) -> void:
 			&"block": _impact(0.28, 575, true),
 			&"parry": _impact(0.54, 1020, true),
 			&"guard_break": _impact(0.18, 372, true),
+			&"axe": _impact(0.26, 78),
+			&"cleave": _impact(0.32, 61),
+			&"shield": _impact(0.24, 522, true, 132),
+			&"shield_parry": _impact(0.43, 873, true, 174),
 		}
 	var source := BladeAudio.new()
 	source.name = "BladeAudio"
@@ -52,8 +62,10 @@ static func equip(fighter: Combatant) -> void:
 	fighter.landed.connect(source._play_hit)
 
 
-func _orbit_sword() -> bool:
-	if _fighter.faction != &"":
+## First-person longsword and felling axe keep their original close cues.
+## The camera layer mask hides any other first-person blade trails.
+func _use_full_feedback() -> bool:
+	if _fighter.faction != &"" or _fighter.weapon_kind in [&"shortsword", &"battleaxe"]:
 		return true
 	var player := get_tree().get_first_node_in_group("player")
 	return not _fighter.using_axe and player and not player.first_person
@@ -61,20 +73,30 @@ func _orbit_sword() -> bool:
 
 func _play_swing(clip: StringName) -> void:
 	pitch_scale = 1.045 if clip == &"cut_right" else 1.0
-	if _orbit_sword():
+	if _use_full_feedback():
 		volume_db = -5.0
-		if clip != &"thrust":
+		# The axe chain ends in a descending hook, still a swinging edge.
+		if clip != &"thrust" or _fighter.weapon_kind == &"battleaxe":
 			_trace.start(_fighter)
+		var kind := &"slash"
 		match clip:
 			&"heavy", &"plunge":
-				stream = _rushes[&"heavy"]
+				kind = &"heavy"
 				pitch_scale = 1.07 if clip == &"plunge" else 1.0
 			&"spin", &"thrust":
-				stream = _rushes[clip]
-			_:
-				stream = _rushes[&"slash"]
-				if clip == &"running_cut":
-					pitch_scale = 1.1
+				kind = clip
+			&"running_cut":
+				pitch_scale = 1.1
+		match _fighter.weapon_kind:
+			&"shortsword":
+				if kind == &"slash":
+					kind = &"short"
+				pitch_scale *= 1.08
+			&"battleaxe":
+				if kind == &"spin":
+					pitch_scale = 0.74
+				kind = AXE_SWINGS[kind]
+		stream = _rushes[kind]
 	else:
 		volume_db = 0.0
 		stream = _point if clip == &"thrust" else _cut
@@ -82,7 +104,7 @@ func _play_swing(clip: StringName) -> void:
 
 
 func _play_hit(clip: StringName) -> void:
-	if not _orbit_sword():
+	if not _use_full_feedback():
 		return
 	var kind := &"slash"
 	if clip in [&"heavy", &"plunge", &"spin"]:
@@ -90,13 +112,32 @@ func _play_hit(clip: StringName) -> void:
 	elif clip == &"thrust":
 		kind = &"thrust"
 	_contact.pitch_scale = 0.94 if clip in [&"plunge", &"cut_right"] else 1.0
+	match _fighter.weapon_kind:
+		&"shortsword":
+			_contact.pitch_scale *= 1.12
+		&"battleaxe":
+			kind = &"cleave" if kind == &"heavy" else &"axe"
 	_contact.stream = _contacts[kind]
 	_play_voice(_contact)
 
 
 func clash(kind: StringName, attacker: PlayerAnimator) -> void:
-	_trace.clash(get_parent().get_node("Model/AnimationTree"), attacker, kind == &"parry")
+	var model := get_parent().get_node("Model")
+	var parry := kind == &"parry"
+	var boss: Marker3D
 	_contact.pitch_scale = 1.0
+	if _fighter.weapon_kind == &"shortsword":
+		boss = model.get_node_or_null("Skeleton3D/ShieldHand/Shield/Boss")
+		match kind:
+			&"block":
+				kind = &"shield"
+			&"parry":
+				kind = &"shield_parry"
+			&"guard_break":
+				_contact.pitch_scale = 0.72
+	elif _fighter.weapon_kind == &"battleaxe":
+		_contact.pitch_scale = 0.81
+	_trace.clash(model.get_node("AnimationTree"), attacker, parry, boss)
 	_contact.stream = _contacts[kind]
 	_play_voice(_contact)
 
@@ -135,7 +176,7 @@ static func _rush(duration: float, strength: float, weight := 0.0) -> AudioStrea
 
 ## Short, noisy edge transient. Steel rings at inharmonic frequencies,
 ## while a body hit drops in pitch as the initial blow dissipates.
-static func _impact(duration: float, frequency: float, steel := false) -> AudioStreamWAV:
+static func _impact(duration: float, frequency: float, steel := false, board_hz := 0.0) -> AudioStreamWAV:
 	var sound := AudioStreamWAV.new()
 	sound.format = AudioStreamWAV.FORMAT_16_BITS
 	sound.mix_rate = 22050
@@ -155,6 +196,10 @@ static func _impact(duration: float, frequency: float, steel := false) -> AudioS
 			wave += 0.24 * sin(phase) * exp(-5 * decay)
 			wave += (0.17 * sin(phase * 2.67) + 0.11 * sin(phase * 4.49)) * exp(-9 * decay)
 			wave += 0.24 * sin(TAU * 185 * t) * exp(-75 * t)
+			if board_hz > 0.0:
+				# The iron boss rings over a much shorter, hollow wooden knock.
+				var board := TAU * board_hz * t
+				wave = 0.66 * wave + (0.33 * sin(board) + 0.165 * sin(1.68 * board)) * exp(-49 * t)
 		else:
 			var drop := phase + 4.5 * (1.0 - exp(-120 * t))
 			wave += 0.49 * sin(drop) * exp(-6 * decay)
