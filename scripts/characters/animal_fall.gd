@@ -9,10 +9,10 @@ const STEP := 1.0 / 120.0
 
 # Barrel radius, half wheelbase, hoof radius, head radius, muzzle sphere (xyz,r).
 const PROFILES := {
-	&"CattleRig": [.414, .57, .081, .195, Vector4(0, -.30, .30, .12)],
-	&"HorseRig": [.393, .56, .09, .166, Vector4(0, -.40, .21, .11)],
-	&"EweRig": [.286, .31, .038, .132, Vector4(0, -.16, .21, .074)],
-	&"WolfRig": [.198, .27, .046, .129, Vector4(0, -.017, .20, .068)],
+	&"CattleRig": [.414, .57, .081, .195, Vector4(0, -.356, .332, .172)],
+	&"HorseRig": [.393, .56, .09, .211, Vector4(0, -.43, .28, .155)],
+	&"EweRig": [.286, .31, .038, .155, Vector4(0, -.16, .21, .087)],
+	&"WolfRig": [.198, .27, .055, .18, Vector4(0, -.017, .20, .068)],
 }
 
 class Leg:
@@ -21,6 +21,7 @@ class Leg:
 	var foot := -1
 	var offset: Vector3
 	var end: Vector3
+	var initial: Vector3
 	var sign_pitch: float
 	var angles: Vector3  # Hip pitch, knee flexion and hip abduction.
 	var rate := Vector3.ZERO
@@ -44,8 +45,9 @@ class Leg:
 			flexion *= .69
 		angles = Vector3(rig.get_bone_pose_rotation(hip).get_euler().x,
 				rig.get_bone_pose_rotation(knee).get_euler().x, 0)
-		rest_bend = flexion * rng.randf_range(.33, .77)
-		rest_swing = angles.x * .27 + rng.randf_range(-.24, .24)
+		initial = angles
+		rest_bend = flexion * rng.randf_range(.23, .62)
+		rest_swing = angles.x * .18 + rng.randf_range(-.17, .17) - .084
 
 
 var _rig: Skeleton3D
@@ -69,6 +71,8 @@ var _neck_speed := Vector3.ZERO
 var _head_speed := Vector3.ZERO
 var _neck_rest: float
 var _tail_rest: Quaternion
+var _ear: int = -1
+var _ear_rest: Quaternion
 
 
 func _init(rig: Skeleton3D, seed_value: int, velocity: Vector3, terrain: bool) -> void:
@@ -85,7 +89,7 @@ func _init(rig: Skeleton3D, seed_value: int, velocity: Vector3, terrain: bool) -
 	_side = 1.0 if rng.randf() > .5 else -1.0
 	_roll_rest = rng.randf_range(1.43, 1.68)
 	_velocity = velocity
-	_spin = Vector3(rng.randf_range(.18, .63), rng.randf_range(-.25, .25), rng.randf_range(.67, 1.15))
+	_spin = Vector3(rng.randf_range(.12, .42), rng.randf_range(-.25, .25), rng.randf_range(.37, .82))
 	_neck_angles = rig.get_bone_pose_rotation(_neck).get_euler()
 	_head_angles = rig.get_bone_pose_rotation(_head).get_euler()
 	_neck_rest = rng.randf_range(.35, .76) + _neck_angles.x * .33
@@ -102,11 +106,15 @@ func strike(point: Vector3, direction: Vector3) -> void:
 	_velocity += impulse
 	var torque := (point - _rig.get_bone_pose_position(_body)).cross(impulse)
 	_spin.y += clampf(torque.y * 1.6 / _height, -.81, .81)
-	_spin.z += absf(direction.x) * .55
+	_spin.z += absf(direction.x) * .31
 	_spin.x += clampf(point.z / _height * .38, -.7, .7)
 
 
 func advance(delta: float) -> void:
+	if _time == 0.0:
+		_ear = _rig.find_bone("EarL" if _side > 0 else "EarR")
+		if _ear >= 0:
+			_ear_rest = _rig.get_bone_pose_rotation(_ear)
 	while delta > .000001 and _time < DURATION:
 		var dt := minf(delta, STEP)
 		_time += dt
@@ -116,9 +124,13 @@ func advance(delta: float) -> void:
 		for leg in _legs:
 			_move_leg(leg, body, dt)
 		_move_head(body, dt)
-		# The tail trails the turn and hangs downhill on the resting flank.
-		_rig.set_bone_pose_rotation(_tail, _tail_rest.slerp(
-				Quaternion(Vector3.BACK, _side * .26), smoothstep(.08, .83, _time)))
+		# Tail drapes behind the hind legs. Fold the low ear against the cheek.
+		var settle := smoothstep(.2, 1.4, _rotation.z)
+		var tail := Quaternion(Vector3.BACK, _side * .14) * Quaternion(Vector3.RIGHT, .39)
+		_rig.set_bone_pose_rotation(_tail, _tail_rest.slerp(tail, settle))
+		if _ear >= 0:
+			var fold := Quaternion(Vector3.UP, _side * 1.12)
+			_rig.set_bone_pose_rotation(_ear, _ear_rest.slerp(fold, settle))
 
 
 func _floor(point: Vector3) -> float:
@@ -142,15 +154,23 @@ func _move_body(dt: float) -> void:
 	_spin.y *= exp(-dt * (1.0 + 13.0 * contact))
 	_spin.x *= exp(-dt * 2.2)
 	var load := smoothstep(.78, 1.38, _rotation.z)
-	_spin.z += lerpf(8.7 / _height, (_roll_rest - _rotation.z) * 146.0 - _spin.z * 15.5, load) * dt
+	_spin.z += lerpf(10.3 / _height, (_roll_rest - _rotation.z) * 146.0 - _spin.z * 15.5, load) * dt
 	_rotation += _spin * dt
-	position += _velocity * dt
+	# Convert the roll into lateral travel as the shoulder takes weight.
+	var rolling := _side * _spin.z * radius * lerpf(.35, .9, contact)
+	position += (_velocity + Vector3.RIGHT * rolling) * dt
 	var yaw := Basis(Vector3.UP, _rotation.y)
 	var reach := yaw.z * axle
 	var fore := _floor(position + reach)
 	var hind := _floor(position - reach)
 	var tilt := atan2(hind - fore, 2 * axle)
 	var min_y := radius + .5 * (fore + hind) + axle * absf(sin(_rotation.x - tilt))
+	# Keep the middle of the rib cage clear of a convex patch between the
+	# two end contacts. Its widest point is below the pivot on the cow.
+	var support := _floor(position)
+	if _rig.get_parent().name == &"CattleRig":
+		support = _floor(position - yaw.x * _side * .13) + .13 * cos(_rotation.z)
+	min_y = maxf(min_y, radius + support)
 	if position.y <= min_y:
 		position.y = min_y
 		if _velocity.y < -1.0:
@@ -170,9 +190,14 @@ func _move_leg(leg: Leg, body: Transform3D, dt: float) -> void:
 	var near_side := signf(anchor.x) == _side
 	var settle := smoothstep(.7, 1.52, _rotation.z)
 	var bend := lerpf(leg.flexion, leg.rest_bend, settle) * leg.sign_pitch
-	var splay := _side * (.2 if near_side else .58)
-	var target := Vector3(leg.rest_swing - .52 * bend, bend, splay * settle)
-	var stiffness := lerpf(179.0 if near_side else 110.0, 68.0, settle)
+	var splay := _side * (.39 if near_side else .64)
+	var target := Vector3(leg.rest_swing - .52 * bend, bend, splay * smoothstep(.3, 1.34, _rotation.z))
+	# The hindquarters take the remaining weight as the forelegs give way.
+	# Let a loaded hoof continue to support the animal until it rolls free.
+	var fore := anchor.z > 0.0
+	var unlock := smoothstep(0, .09 if fore else .21, _time)
+	target = leg.initial.lerp(target, unlock)
+	var stiffness := lerpf(112.0 if near_side else 63.0, 76.0, settle)
 	leg.rate += ((target - leg.angles) * stiffness - leg.rate * sqrt(stiffness) * 1.45) * dt
 	leg.angles += leg.rate * dt
 
@@ -185,11 +210,24 @@ func _move_leg(leg: Leg, body: Transform3D, dt: float) -> void:
 		var hip_frame := body.basis * Basis(Vector3.BACK, leg.angles.z)
 		var thigh := hip_frame * Basis(Vector3.RIGHT, leg.angles.x)
 		var knee := hip + thigh * leg.offset
-		var hoof := knee + thigh * Basis(Vector3.RIGHT, leg.angles.y) * end
+		var lower := thigh * Basis(Vector3.RIGHT, leg.angles.y)
+		var hoof := knee + lower * end
 		var depth := _floor(hoof) + radius - hoof.y
+		var toe := hoof + lower * Vector3(0, -.021, radius * 1.22)
+		var toe_depth := _floor(toe) + radius * .77 - toe.y
+		if toe_depth > depth:
+			hoof = toe
+			depth = toe_depth
+		if not near_side:
+			# Allow room for the lower leg when the limbs stack on the flank.
+			depth += radius * settle
 		var joint_depth := _floor(knee) + radius - knee.y
 		if maxf(depth, joint_depth) < .001:
-			break
+			if not near_side or iteration > 0 or _rotation.z > 1.08:
+				break
+			# Limit traction to the stance phase. A lifted hoof can swing free.
+			depth = clampf(depth, -.012, 0.0) * (1.0 - smoothstep(.68, 1.08, _rotation.z))
+			joint_depth = -INF
 		var point := hoof if depth > joint_depth else knee
 		var jacobian := Vector3(hip_frame.x.cross(point - hip).y,
 				hip_frame.x.cross(point - knee).y, body.basis.z.cross(point - hip).y)
@@ -209,10 +247,10 @@ func _move_head(body: Transform3D, dt: float) -> void:
 	var lean := _side * sin(_rotation.z)
 	var horns := _rig.get_parent().name == &"CattleRig"
 	var target := Vector3(_neck_rest, lean * .55, 0)
-	_neck_speed += ((target - _neck_angles) * 39.0 - _neck_speed * 7.5) * dt
+	_neck_speed += ((target - _neck_angles) * 39.0 - _neck_speed * 9.5) * dt
 	_neck_angles += _neck_speed * dt
 	var nod := Vector3(-.4 * _neck_angles.x, 0, lean * (.51 if horns else .12))
-	_head_speed += ((nod - _head_angles) * 43.0 - _head_speed * 6.8) * dt
+	_head_speed += ((nod - _head_angles) * 43.0 - _head_speed * 9.5) * dt
 	_head_angles += _head_speed * dt
 	var muzzle: Vector4 = _profile[4]
 	var anchor := body * _rig.get_bone_rest(_neck).origin
