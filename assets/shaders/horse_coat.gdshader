@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
-instance uniform vec3 coat_tint = vec3(1.);
-instance uniform float patch_seed = 0.;
-instance uniform float paint_amount = 0.;
+uniform vec3 coat_tint = vec3(1.);
+uniform float patch_seed = 0.;
+uniform float paint_amount = 0.;
 
 float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * vec3(0.1031,0.1030,0.0973));
