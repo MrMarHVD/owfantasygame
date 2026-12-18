@@ -19,6 +19,23 @@ func _check_controls(hud: Control) -> void:
 	_check(width + 4 * hud.MARGIN <= hud.BASE.x, "Control hints fit the narrowest layout")
 
 
+func _check_frame_rate(counter: Control, hud: Control, view: Vector2) -> void:
+	_check(counter.is_visible_in_tree() and counter.size == hud.size, "FPS overlay follows the viewport")
+	_check(counter.mouse_filter == Control.MOUSE_FILTER_IGNORE, "FPS overlay passes clicks through")
+	_check(counter._fps >= 0, "FPS sampled from the engine")
+	var rect: Rect2 = counter._readout_rect(view)
+	_check(Rect2(Vector2.ZERO, view).encloses(rect), "FPS fits the viewport")
+	_check(view.x - rect.end.x < 40 and rect.position.y <= hud.MARGIN, "FPS anchored top right")
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size("1000 FPS", HORIZONTAL_ALIGNMENT_LEFT, -1, hud.BODY).x
+	_check(width <= rect.size.x, "FPS fits four digits")
+	if not hud._opponents.is_empty():
+		var card: Rect2 = hud._card_rect(view, true, 2)
+		var title_width := font.get_string_size(hud._title, HORIZONTAL_ALIGNMENT_LEFT, -1, hud.CAPTION).x
+		_check(card.position.x + 39 + title_width < rect.position.x, "FPS clears the encounter title")
+		_check(rect.end.y <= card.position.y + hud.TITLE_HEIGHT, "FPS clears the opponent bars")
+
+
 func _check_aim(player: CharacterBody3D, hud: Control, view: Vector2, first_person: bool) -> void:
 	player.set_first_person(first_person)
 	player.target_locked = true
@@ -40,6 +57,7 @@ func _run() -> void:
 		var layer := player.get_node("Inventory")
 		var hud := layer.get_node("Display")
 		var panel := layer.get_node("Panel")
+		var counter := layer.get_node("FrameRate")
 		var stats: StatsComponent = current_scene.get_node("Player/CharacterSheet").stats
 		_check(stats == hud._stats and stats.stat_changed.is_connected(hud._refresh), "Live player stats")
 		var count: int = {"main": 0, "dev/longsword_duel": 1, "dev/wolf_pack": 2}[path]
@@ -75,8 +93,11 @@ func _run() -> void:
 			var bottom: float = panel._slot_rect(28).end.y + panel._offset().y / panel._scale_factor()
 			_check(bottom < view.y - (hud.HINT_INSET if count else 0), "Belt clears controls")
 			if count:
-				await _check_aim(player, hud, view, false)
-				await _check_aim(player, hud, view, true)
+				for first_person in [false, true]:
+					await _check_aim(player, hud, view, first_person)
+					_check_frame_rate(counter, hud, view)
+			else:
+				_check_frame_rate(counter, hud, view)
 		if path == "main":
 			player.spells.press(true)
 			for i in 30:
@@ -87,6 +108,7 @@ func _run() -> void:
 			_check(not hud._cooling, "Ready hands stop animating cooldown")
 		layer._toggle()
 		_check(not hud.visible, "Inventory must hide encounter controls")
+		_check(counter.is_visible_in_tree() and counter.can_process(), "FPS stays live in the inventory")
 		layer._toggle()
 		_check(hud.visible, "HUD must return")
 		for pool in [&"mana", &"stamina", &"hp"]:
