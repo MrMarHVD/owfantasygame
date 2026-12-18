@@ -1,0 +1,171 @@
+class_name FighterSpawner
+extends Node3D
+## Creative summons belong to the scene, independent of any one terrain chunk.
+## This container is created only when a spawn command is used.
+
+const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
+const FIGHTER := preload("res://scripts/characters/faction_fighter.gd")
+const LOADOUT := preload("res://scripts/equipment/armor_loadout.gd")
+const TITLES := {&"knight": "Knight", &"skeleton": "Skeleton warrior"}
+const LIMIT := 16
+const REACH := 48.0
+const TERRAIN := 1
+const PROPS := 2
+const BODIES := 4 | 8 | 16  # Player, living characters and ragdolls.
+const MAX_SLOPE := deg_to_rad(32.0)
+
+var _player: CharacterBody3D
+var _serial := 0
+var _next_check := 0.0
+
+
+static func spawn(player: CharacterBody3D, faction: StringName) -> String:
+	if not player.creative_mode or not TITLES.has(faction):
+		return "Spawn command unavailable"
+	var host := player.get_parent().get_node_or_null("CreativeFighters") as FighterSpawner
+	if not host:
+		host = FighterSpawner.new()
+		host.name = "CreativeFighters"
+		host._player = player
+		player.tree_exiting.connect(host.queue_free)
+		player.get_parent().add_child(host)
+	return host._place(faction)
+
+
+static func clear(player: CharacterBody3D) -> String:
+	if not player.creative_mode:
+		return "Creative mode only"
+	var host := player.get_parent().get_node_or_null("CreativeFighters")
+	if not host or not host.get_child_count():
+		return "No fighters to clear"
+	for fighter in host.get_children():
+		fighter.queue_free()
+	return "Fighters cleared"
+
+
+func _place(faction: StringName) -> String:
+	var camera := _player.get_viewport().get_camera_3d()
+	if not camera:
+		return "No active camera"
+	var space := _player.get_world_3d().direct_space_state
+	var hit := _aim(space, camera)
+	if hit.is_empty() or not (hit.collider.collision_layer & TERRAIN):
+		return "Aim at open ground within %d m" % int(REACH)
+	var target: Vector3 = hit.position
+	if not _dry(target):
+		return "Aim at dry ground"
+	if hit.normal.y < cos(MAX_SLOPE):
+		return "Ground too steep"
+	var spot := _free_spot(space, camera, target)
+	if not spot.is_finite():
+		return "Find more open ground"
+	if not _make_room():
+		return "%d fighters · Clear fighters in the selector" % LIMIT
+
+	_serial += 1
+	var fighter := PARTNER.instantiate() as CharacterBody3D
+	fighter.set_script(FIGHTER)
+	fighter.faction = faction
+	fighter.fighter_seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
+	fighter.name = "%s%d" % [TITLES[faction].replace(" ", ""), _serial]
+	fighter.position = to_local(spot + Vector3.UP * 0.08)
+	var facing := _player.global_position - spot
+	fighter.get_node("Model").rotation.y = atan2(facing.x, facing.z)
+	add_child(fighter)
+	LOADOUT.outfit(fighter)
+	return "%s spawned" % TITLES[faction]
+
+
+## Use the centre ray even with the offset shoulder camera. A level view over
+## flat ground usually has no hit, so project a nearby point down in that case.
+func _aim(space: PhysicsDirectSpaceState3D, camera: Camera3D) -> Dictionary:
+	var center := camera.get_viewport().get_visible_rect().get_center()
+	var origin := camera.project_ray_origin(center)
+	var direction := camera.project_ray_normal(center)
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin + direction * 160.0, TERRAIN | PROPS)
+	ray.hit_from_inside = true
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty() and _distance_squared(hit.position) <= REACH * REACH:
+		return hit
+	if absf(direction.y) > 0.12:
+		return {}
+	var forward := direction.slide(Vector3.UP).normalized()
+	var ahead := origin + forward * (7.0 + forward.dot(_player.global_position - origin))
+	ray.from = ahead
+	ray.to = ahead + Vector3.DOWN * 160.0
+	hit = space.intersect_ray(ray)
+	if hit.is_empty() or not _visible(space, origin, hit.position):
+		return {}
+	return hit
+
+
+func _visible(space: PhysicsDirectSpaceState3D, origin: Vector3, spot: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(origin, spot + Vector3.UP * 0.15, TERRAIN | PROPS)
+	ray.hit_from_inside = true
+	return space.intersect_ray(ray).is_empty()
+
+
+func _dry(spot: Vector3) -> bool:
+	return WorldGen.get_water_depth(spot.x, spot.z) == 0.0
+
+
+## Repeated commands on an occupied spot can form a small group. Only allow
+## nearby alternatives on the same side of cover and at a similar elevation.
+func _free_spot(space: PhysicsDirectSpaceState3D, camera: Camera3D, target: Vector3) -> Vector3:
+	var clearance := CylinderShape3D.new()
+	clearance.height = 2.0
+	clearance.radius = 0.55
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = clearance
+	query.collision_mask = BODIES | PROPS
+	for attempt in 9:
+		var point := target
+		if attempt:
+			var offset := Vector3.RIGHT.rotated(Vector3.UP, (attempt - 1) * TAU / 8.0) * 1.85
+			var probe := target + offset
+			var ray := PhysicsRayQueryParameters3D.create(probe + Vector3.UP, probe + Vector3.DOWN, TERRAIN)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty() or hit.normal.y < cos(MAX_SLOPE):
+				continue
+			point = hit.position
+			if _distance_squared(point) > REACH * REACH or not _dry(point):
+				continue
+			if not _visible(space, camera.global_position, point):
+				continue
+		query.transform = Transform3D(Basis.IDENTITY, point + Vector3.UP)
+		if space.intersect_shape(query, 1).is_empty():
+			return point
+	return Vector3.INF
+
+
+func _make_room() -> bool:
+	var count := 0
+	var fallen: CharacterBody3D
+	for fighter in get_children():
+		if fighter.is_queued_for_deletion():
+			continue
+		count += 1
+		if not fallen and fighter.combatant.action == &"death":
+			fallen = fighter
+	if count < LIMIT:
+		return true
+	if fallen:
+		fallen.queue_free()
+		return true
+	return false
+
+
+func _distance_squared(point: Vector3) -> float:
+	return (point - _player.global_position).slide(Vector3.UP).length_squared()
+
+
+## Terrain collision is guaranteed for one chunk around the player. Flight
+## height must not evict fighters under observation.
+func _physics_process(delta: float) -> void:
+	_next_check -= delta
+	if _next_check > 0.0:
+		return
+	_next_check = 0.25
+	for fighter in get_children():
+		if _distance_squared(fighter.global_position) > WorldGen.CHUNK_SIZE * WorldGen.CHUNK_SIZE:
+			fighter.queue_free()
