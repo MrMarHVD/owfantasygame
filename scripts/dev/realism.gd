@@ -4,32 +4,38 @@ extends Node3D
 const PLAYER := preload("res://scenes/player/player.tscn")
 const COLLISION := "res://assets/models/realism/collision.json"
 const START := Vector3(0, 0.3, 8)
-const PORTAL := Vector3(-0.7, 2, 0)
+const PORTAL := Vector3(-0.7, 2.24, 0)
 
 var player: CharacterBody3D
 
 
 func _ready() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(COLLISION))
-	_build_collision(data.ground, data.boxes)
+	_build_collision(data.boxes)
 	player = PLAYER.instantiate()
 	player.creative_mode = true
 	player.position = START
 	var forward := PORTAL - START
 	player.get_node("Model").rotation.y = atan2(forward.x, forward.z)
-	player.get_node("CameraRig/Pitch/Eyes").fov = 49.0
+	player.get_node("CameraRig/Pitch/Eyes").fov = 57.22
 	player.get_node("Inventory/Map").configure(GroveMap.new(data.boxes), "Grove", GroveMap.KEY,
 			[0.035, 0.07, 0.14], 0.24)
 	add_child(player)
 	# The player rig starts with a downward pitch of twelve degrees.
-	player.rotate_camera(0.0, deg_to_rad(14.3))
+	player.rotate_camera(0.0, deg_to_rad(16.0))
 	player.set_first_person(true)
 
 
-func _build_collision(ground: Array, boxes: Array) -> void:
+func _build_collision(boxes: Array) -> void:
+	# Use the exported soil triangles directly, excluding litter and vegetation.
+	var mesh: ArrayMesh = $Ruin.mesh
+	var surface := mesh.surface_get_arrays(mesh.surface_find_by_name("soil"))
+	var verts: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = surface[Mesh.ARRAY_INDEX]
 	var points := PackedVector3Array()
-	for i in range(0, ground.size(), 3):
-		points.append(Vector3(ground[i], ground[i + 1], ground[i + 2]))
+	points.resize(indices.size())
+	for i in indices.size():
+		points[i] = verts[indices[i]]
 	var terrain := ConcavePolygonShape3D.new()
 	terrain.backface_collision = true
 	terrain.set_faces(points)

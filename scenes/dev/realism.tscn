@@ -95,9 +95,9 @@ collision_mask = 0
 environment = SubResource("morning")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-49.76, -113.2, 0)
+rotation_degrees = Vector3(-44.31, -49.4, 0)
 light_color = Color(1, 0.866, 0.656, 1)
-light_energy = 4.0
+light_energy = 5.0
 light_volumetric_fog_energy = 1.28
 shadow_enabled = true
 shadow_bias = 0.026
@@ -109,6 +109,12 @@ directional_shadow_split_2 = 0.32
 directional_shadow_split_3 = 0.58
 directional_shadow_blend_splits = true
 directional_shadow_max_distance = 47.0
+
+[node name="SkyFill" type="OmniLight3D" parent="."]
+position = Vector3(-1, 5.7, 6)
+light_color = Color(0.78, 0.88, 1.0, 1)
+light_energy = 3.0
+omni_range = 9.0
 
 [node name="WestLamp" type="OmniLight3D" parent="."]
 position = Vector3(-3.73, 2.45, 1.5)
