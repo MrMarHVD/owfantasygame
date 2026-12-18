@@ -10,11 +10,7 @@ Start with `docs/overview.md` (handoff overview of decisions, implemented system
 - Godot: `godot` (4.8, `/Applications/Godot.app`). Run all commands from the project root.
 - Re-import after adding assets: `perl -e 'alarm 120; exec @ARGV' godot --headless --path . --import`
 - Script/parse check: same import command, then grep the output for `ERROR`/`SCRIPT ERROR`.
-- Screenshot for visual review (needs a window, never `--headless`; always wrap in the perl alarm since a stuck window never exits; `--position -20000,-20000` keeps the window off-screen so it does not disturb the user):
-  `perl -e 'alarm 90; exec @ARGV' godot --path . --position -20000,-20000 res://scenes/dev/capture.tscn -- --out=$PWD/screenshots/<domain>/shot.png --frames=180 --cam=x,h,z --look=x,h,z`
-  `h` is height above ground. Omit `--cam` to use the player camera. See `scripts/dev/capture.gd`.
-- Save screenshots under `screenshots/<domain>/` (gitignored; domains: `world`, `vegetation`, `player`, `integrated`), never only in `/tmp`.
-- Agents running windowed Godot must also have a local, gitignored `override.cfg` in the project root containing `[display]` with `window/size/no_focus=true` and `window/size/borderless=true`, so test windows never take the user's focus. Batch screenshots to keep windowed launches rare.
+- Agents run Godot with `--headless` only. Offscreen windows still take focus on this Mac, even with `no_focus` and `borderless`. Review existing captures under `screenshots/<domain>/` and report any visual checks that need a new render.
 - Sculta (3D modeling, our model source): `/Users/havardvd/git/clones/sculta/sculta/target/release/sculta`.
   Read `/Users/havardvd/git/clones/sculta/sculta/SKILL.md` first. Sculta is Z-up; GLB export converts to Y-up.
   Keep every `.sculta` source in `tools/sculta/` and export to `assets/models/`. Regenerate models from source, never hand-edit GLBs.

@@ -21,7 +21,7 @@ State as of 2026-12-18. This is the entry point for a new orchestrator. The deta
   - Haiku for trivial lookups.
 - **Quality bar:** agents must self-review against reference images or photos, write an honest critique, and fix blockers before delivering. They must report remaining weaknesses honestly.
 - **No disturbance to the user:**
-  - Windowed Godot runs use `--position -20000,-20000` plus a local, gitignored `override.cfg` (no_focus, borderless). Batch screenshots to keep windowed launches rare.
+  - Agents use headless Godot only. Even offscreen capture windows can take focus. Use existing screenshots for review.
   - Blender always runs headless with `-b`.
 - **Screenshots:** go in `screenshots/<domain>/`, which is gitignored and never only in `/tmp`.
 - **Communication:** be very concise. Lead with the result, then risks and trade-offs.
