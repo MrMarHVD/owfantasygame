@@ -5,6 +5,7 @@ extends Node
 
 signal axe_stopped(time: float)
 signal swing(clip: StringName)
+signal landed(clip: StringName)
 signal impact(kind: StringName)
 signal struck(attacker: Combatant, point: Vector3, direction: Vector3, damage_type: StringName, damage: float)
 
@@ -16,14 +17,19 @@ const MOVES: Array[MoveDef] = [
 	preload("res://data/combat/longsword/cut_right.tres"),
 	preload("res://data/combat/longsword/thrust.tres"),
 ]
+const HEAVY := preload("res://data/combat/longsword/heavy.tres")
+const SPIN := preload("res://data/combat/longsword/spin.tres")
+const RUNNING_CUT := preload("res://data/combat/longsword/running_cut.tres")
+const PLUNGE := preload("res://data/combat/longsword/plunge.tres")
+const PLUNGE_HOLD := 0.20
 const DURATION := {
 	&"parry": 0.62, &"recoil": 0.65, &"guard_break": 0.70, &"block": 0.20,
 	&"dodge": 0.45, &"hit": 0.30, &"deflected": 0.40,
 }
 const REGEN_DELAY := 0.6
 const BUFFER := 0.15
+const CHAIN_RESET := 0.90
 const LINK := 0.08
-const BLOCK_COST := 200.0
 const EPSILON := 0.000001
 
 @export var has_blood := true
@@ -38,6 +44,8 @@ var _guard_held := false
 var _next_move := 0
 var _move: MoveDef
 var _queued: StringName
+var _queued_move: MoveDef
+var _dodge_link := false
 var _queued_direction := Vector3.ZERO
 var _hit_stop := 0.0
 var _regen_delay := 0.0
@@ -67,6 +75,8 @@ func _change(next: StringName) -> void:
 	_previous_time = 0.0
 	_move = null
 	_queued = &""
+	_queued_move = null
+	_dodge_link = false
 	_hit_stop = 0.0
 	_targets.clear()
 	_update_regen()
@@ -108,34 +118,72 @@ func set_guard(held: bool) -> void:
 
 ## One buffered input, captured in world space even if lock-on turns.
 ## Interruption clears it. Stamina is charged only at execution.
-func _buffer(command: StringName, cost: float, direction := Vector3.ZERO) -> bool:
+func _buffer(command: StringName, cost: float, direction := Vector3.ZERO, dodge_link := false) -> bool:
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
 	var open := duration - BUFFER
 	if _move and command == &"attack":
 		open = _move.wind_up
+	elif dodge_link:
+		# Commit the follow-up from the dodge midpoint, after direction locks.
+		open = duration * 0.5
+	elif command == &"dodge" and _move in [HEAVY, PLUNGE, SPIN, RUNNING_CUT]:
+		open = _move.wind_up + _move.active
 	if _queued != &"" or elapsed + EPSILON < open or sheet.get_stat(&"stamina") < cost:
 		return false
 	_queued = command
 	_queued_direction = direction
+	_dodge_link = dodge_link
 	return true
 
 
+func active_move() -> MoveDef:
+	return _move
+
+
 func follow_up() -> StringName:
-	if not using_axe and _move and _queued == &"attack" and elapsed >= _move.wind_up + _move.active:
-		return MOVES[_next_move].clip
+	if _dodge_link and elapsed >= DURATION[&"dodge"] - BUFFER:
+		return _queued_move.clip
+	if not using_axe and _move and _queued_move and elapsed >= _move.wind_up + _move.active:
+		return _queued_move.clip
 	return &""
 
 
-func request_attack() -> bool:
-	var next: MoveDef = CHOP if using_axe else MOVES[_next_move]
-	if action not in [&"ready", &"guard"]:
-		return _buffer(&"attack", next.stamina_cost)
+## Resolve intent when pressed so the animation and eventual cost agree.
+## Running and aerial openers require the controller's current movement.
+func request_attack(variant: StringName = &"") -> bool:
+	var available := action in [&"ready", &"guard"]
+	var next: MoveDef
+	if using_axe:
+		if variant != &"":
+			return false
+		next = CHOP
+	else:
+		match variant:
+			&"": next = MOVES[_next_move]
+			&"light": next = MOVES[0] if available and elapsed >= CHAIN_RESET else MOVES[_next_move]
+			&"heavy":
+				next = SPIN if action == &"dodge" or _move in MOVES or _move == RUNNING_CUT else HEAVY
+			&"thrust": next = MOVES[2]
+			&"running_cut" when available: next = RUNNING_CUT
+			&"plunge" when action == &"ready": next = PLUNGE
+			_: return false
+	if available:
+		return _commit_attack(next)
+	var dodge_link := action == &"dodge" and variant in [&"heavy", &"thrust"]
+	if not _buffer(&"attack", next.stamina_cost, Vector3.ZERO, dodge_link):
+		return false
+	_queued_move = next
+	return true
+
+
+func _commit_attack(next: MoveDef) -> bool:
 	if not _pay(next.stamina_cost):
 		return false
 	_change(next.clip)
 	_move = next
 	if not using_axe:
-		_next_move = (_next_move + 1) % MOVES.size()
+		# Special moves are outside the light chain and reset to its opener.
+		_next_move = (MOVES.find(next) + 1) % MOVES.size()
 	return true
 
 
@@ -168,6 +216,8 @@ func advance(delta: float, grounded := true) -> void:
 	var paused := minf(delta, _hit_stop)
 	_hit_stop -= paused
 	elapsed += delta - paused
+	if _move == PLUNGE and not grounded and _previous_time <= PLUNGE_HOLD:
+		elapsed = minf(elapsed, PLUNGE_HOLD)
 	if _move and _previous_time < _move.wind_up - 0.06 and elapsed >= _move.wind_up - 0.06:
 		swing.emit(action)
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
@@ -176,11 +226,12 @@ func advance(delta: float, grounded := true) -> void:
 		# At this point no blade sweep or forward movement has been skipped.
 		var linked := follow_up() != &""
 		var command := _queued
+		var queued_move := _queued_move
 		_change(&"guard" if _guard_held else &"ready")
 		if grounded:
 			match command:
 				&"attack":
-					if request_attack() and linked:
+					if _commit_attack(queued_move) and linked:
 						elapsed = LINK
 				&"parry": request_parry()
 				&"dodge": request_dodge(_queued_direction)
@@ -197,10 +248,18 @@ func movement_velocity(forward: Vector3) -> Vector3:
 		var duration: float = DURATION[action]
 		return dodge_direction * 2.5 * (smoothstep(0.0, duration, elapsed) - smoothstep(0.0, duration, _previous_time)) / delta
 	if _move:
-		var start := _move.wind_up * 0.5
-		var end := _move.wind_up + _move.active
-		return forward * _move.lunge * (smoothstep(start, end, elapsed) - smoothstep(start, end, _previous_time)) / delta
+		return forward * _move.lunge * (_lunge_progress(elapsed) - _lunge_progress(_previous_time)) / delta
 	return Vector3.ZERO
+
+
+func _lunge_progress(time: float) -> float:
+	if _move == RUNNING_CUT:
+		# Cubic Hermite with sprint speed at takeoff and zero at the end.
+		var t := clampf(time / (_move.wind_up + _move.active), 0.0, 1.0)
+		return smoothstep(0.0, 1.0, t) + 1.66 * t * (1.0 - t) * (1.0 - t)
+	if _move == SPIN:
+		return smoothstep(0.16, 0.68, time)
+	return smoothstep(_move.wind_up * 0.5, _move.wind_up + _move.active, time)
 
 
 func winding_up() -> bool:
@@ -261,7 +320,7 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		return
 	var reaction := &"hit"
 	if frontal and action in [&"guard", &"block"]:
-		if _pay(BLOCK_COST):
+		if _pay(move.block_cost):
 			attacker._change(&"deflected")
 			_change(&"block")
 			impact.emit(&"block")
@@ -269,11 +328,13 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		_pay(sheet.get_stat(&"stamina"))
 		reaction = &"guard_break"
 	if attacker._move:
-		attacker._hit_stop = 0.033
+		attacker._hit_stop = move.hit_stop
 	sheet.stats.add_to_base_value(&"hp", -move.damage)
 	if action != &"death":
 		_change(reaction)
 	if has_blood and not armored and move.damage > 0.0 and is_inside_tree():
 		Wound.apply(get_parent().get_node("Model"), point, sweep, move.damage_type != &"slashing")
+	if move.damage > 0.0:
+		attacker.landed.emit(move.clip)
 	struck.emit(attacker, point, -direction, move.damage_type, move.damage)
 	impact.emit(action)
