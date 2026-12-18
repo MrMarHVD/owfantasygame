@@ -12,7 +12,7 @@ Layers, inside out (all fitted to the CC0 MakeHuman body, see garmentlib.Body):
                      below the armpit, with the leather thinning to a bound edge that lies on
                      the shirt
   belt               wide belt with iron buckle, keeper, hanging tongue, studs and a pouch
-  skirt tabs         six overlapping tabs below the belt; each is a kinematic three-bone chain
+  skirt tabs         six split tabs below the belt; each is a kinematic three-bone chain
                      (bones Tab<n>_1.._3) that GarmentDeflector rotates out of the thigh/knee
                      colliders every frame, so the legs lift the leather instead of passing
                      through it
@@ -36,13 +36,13 @@ LINEN = (0.74, 0.68, 0.56)
 IRON = (0.42, 0.41, 0.40)
 BRASS = (0.62, 0.48, 0.26)
 
-BELT_LOW, BELT_HIGH = 0.978, 1.030
-JERKIN_HEM = 0.985
-TAB_TOP, TAB_BOTTOM = 1.0, 0.685
+BELT_LOW, BELT_HIGH = 1.085, 1.137
+JERKIN_HEM = 1.036
+TAB_TOP, TAB_BOTTOM = 1.106, 0.685
 TAB_COUNT = 6
 TAB_WIDTH_DEG = 63.0
 TAB_BONES = 3
-TAB_FOLLOW = {30: 0.85, 90: 0.8, 150: 0.0}  # share of the thigh's rotation, by |tab angle|
+TAB_FOLLOW = {30: 0.24, 90: 0.17, 150: 0.0}  # share of the thigh's rotation, by |tab angle|
 
 JERKIN_OFFSET = 0.019        # leather panels stand this far off the skin (over the shirt)
 JERKIN_EDGE_OFFSET = 0.0125  # ... and come down to this at the armholes and the V, onto the shirt
@@ -227,11 +227,13 @@ def jerkin(body):
         down = mo.smoothstep(EDGE_TAPER, 0.0, to_edge)
         down = max(down, 0.5 * mo.smoothstep(0.03, 0.0, neckline(p)))
         d = JERKIN_OFFSET + (JERKIN_EDGE_OFFSET - JERKIN_OFFSET) * down
+        # Flare the lower hem over the waistband of the trousers.
+        d += 0.018 * mo.smoothstep(BELT_LOW, JERKIN_HEM, p[2])
         # Panels puff a little between seams; seams themselves pull in.
         seam_distance = min(abs(f(p)) for f, _ in seams)
         d += 0.0025 * mo.smoothstep(0.004, 0.03, seam_distance) - 0.0018 * math.exp(-(seam_distance / 0.005) ** 2)
         # Leather gathers above the belt in a few broad, soft folds (flanks and small of the back).
-        above_belt = mo.smoothstep(1.13, 1.04, p[2]) * mo.smoothstep(JERKIN_HEM, 1.03, p[2])
+        above_belt = mo.smoothstep(BELT_HIGH + 0.1, BELT_HIGH, p[2]) * mo.smoothstep(BELT_LOW, BELT_HIGH, p[2])
         warp = mo.fbm(mo.mul(p, 6), 2, 41) - 0.5
         flank = mo.smoothstep(0.04, 0.12, abs(p[0])) * 0.7 + 0.3
         d += above_belt * flank * (0.004 + 0.006 * clothing.folds(p[2] + 0.025 * warp + 0.01 * math.sin(7 * p[0]), 0.045, 1.6))
@@ -382,6 +384,8 @@ def belt(under, centre):
     faces = gl.grid_faces(len(rows), count, closed=True)
     faces = clothing.orient_outward(positions, faces, lambda p: (centre[0], centre[1], p[2]))
     piece = gl.Piece("chest__belt", positions, faces, gl.mat("belt", DARK_LEATHER, 0.5))
+    # Keep the belt rigid about the pelvis as the knees rise.
+    piece.rig = [{"Hips": 1.0} for _ in positions]
     gl.compute_edges(piece)
     gl.compute_shading(piece, tint=0.5, seed=6, wear_scale=1.3)
     gl.add_hem(piece, 0.005)
@@ -401,7 +405,7 @@ def front_angle_to_xy(angle_deg):
 
 
 def skirt_tabs(body, garment, centre):
-    """Six leather tabs hanging from under the belt, each on its own spring chain."""
+    """Six leather tabs hanging from under the belt, each on its own kinematic chain."""
     hulls = {}
     z_samples = [TAB_BOTTOM + (TAB_TOP - TAB_BOTTOM) * k / 14 for k in range(15)]
     for z in z_samples:
@@ -412,7 +416,7 @@ def skirt_tabs(body, garment, centre):
     for index, centre_deg in enumerate(tab_centres()):
         outer = index in (0, 2, 3, 5)  # front and back tabs lie over the side tabs
         layer = 0.011 if outer else 0.0
-        half = TAB_WIDTH_DEG / 2
+        half = 25.0 if abs(centre_deg) == 90 else TAB_WIDTH_DEG / 2
         # Profile per column: radius needed at each height (hull + trousers + clearance),
         # then a straight (stiff leather) line from the top that clears all of them.
         column_profiles = []
@@ -424,12 +428,12 @@ def skirt_tabs(body, garment, centre):
             needed = []
             for z in z_samples:
                 r = gl.ray_hull_radius(hulls[z], centre, polar)
-                needed.append((z, r + 0.034 + layer))
+                needed.append((z, r + 0.043 + layer))
             top_r = needed[-1][1]
             slope = 0.0
             for z, r in needed[:-1]:
                 slope = max(slope, (r - top_r) / (TAB_TOP - z))
-            slope = max(slope, 0.10) + 0.03  # a slight A-line flare
+            slope = min(0.255, max(slope, 0.10) + 0.03)  # a slight A-line flare
             column_profiles.append((direction, top_r, slope))
         positions = []
         for r_index in range(rows):
@@ -512,9 +516,13 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
                 inner = (p[0] - radial[0] * LEATHER_THICKNESS, p[1] - radial[1] * LEATHER_THICKNESS, p[2])
                 points.append(list(gl.godot(inner)))
         samples.append(points)
+    # Front tabs hinge across the waist so a high knee pushes them forward,
+    # rather than splaying them diagonally into the forearms.
+    if abs(centre_deg) == 30:
+        direction = (0.0, -1.0)
     garment.chains.append({
         "mode": "kinematic", "root": names[0], "end": names[-1], "bones": names,
-        "end_length": (TAB_HINGE - TAB_BOTTOM) / TAB_BONES, "radius": 0.006, "stiffness": 5.0, "gravity": 0.4,
+        "end_length": (TAB_HINGE - TAB_BOTTOM) / TAB_BONES, "radius": 0.006, "stiffness": 9.0, "gravity": 0.45,
         "colliders": LEG_COLLIDERS, "samples": samples, "outward": list(gl.godot((direction[0], direction[1], 0.0))),
         # Front and side tabs swing with their thigh (lying on it when it is raised); the back
         # tabs only get pushed (a raised thigh moves away from them).
@@ -528,7 +536,7 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
         s = (i % columns) / (columns - 1) * 2 - 1
         on_chain = mo.smoothstep(TAB_HINGE + 0.004, TAB_HINGE - 0.012, p[2])
         neighbour = (index - 1) % count if s < 0 else (index + 1) % count
-        shared = 0.3 * mo.smoothstep(0.72, 1.0, abs(s))
+        shared = 0.06 * mo.smoothstep(0.72, 1.0, abs(s))
         weights = {"Hips": 1.0 - on_chain}
         position = max(0.0, min(TAB_BONES - 1e-6, t * TAB_BONES))
         b = int(position)
@@ -677,11 +685,12 @@ def main():
     garment = gl.Garment("leather_tunic", HERE)
     centre = (0.0, -0.02)
     jerkin_piece = jerkin(body)
-    shirt = garment.add(undershirt(body, jerkin_piece))
+    garment.add(undershirt(body, jerkin_piece))
     garment.add(jerkin_piece)
     garment.add(collar(body, jerkin_piece))
     tabs = [garment.add(t) for t in skirt_tabs(body, garment, centre)]
-    belt_piece, belt_radii = belt([jerkin_piece, shirt] + tabs, centre)
+    # Sleeves cross the waist plane in the bind pose and must not size the belt.
+    belt_piece, belt_radii = belt([jerkin_piece] + tabs, centre)
     garment.add(belt_piece)
     hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre)
     garment.colliders = fit_colliders_to_rest(default_colliders(body), garment.chains)
