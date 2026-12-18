@@ -34,6 +34,24 @@ const FLOATS_PER_INSTANCE := 16  # 12 transform + 4 custom data.
 const FLAG_STALKS := 0.5
 const FLAG_WEEDS := 0.25
 
+
+## Retain the worker buffer only while the tile is resident. Assigning a
+## different mesh to a populated MultiMesh forces a synchronous GPU readback
+## in Godot 4.8 Forward+. Build the new LOD directly from the same clumps.
+class Tile extends MultiMeshInstance3D:
+	var clumps: PackedFloat32Array
+
+	func select_mesh(patch: ArrayMesh) -> void:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_custom_data = true
+		batch.mesh = patch
+		batch.instance_count = clumps.size() / FLOATS_PER_INSTANCE
+		if batch.instance_count > 0:
+			batch.buffer = clumps
+		multimesh = batch
+
+
 static var _noise_seed := -1
 static var _clump_height_noise: FastNoiseLite
 static var _clump_hue_noise: FastNoiseLite
@@ -42,7 +60,7 @@ static var _weed_noise: FastNoiseLite
 
 var _high_mesh: ArrayMesh
 var _low_mesh: ArrayMesh
-## tile coord -> MultiMeshInstance3D.
+## tile coord -> Tile.
 var _tiles := {}
 ## tile coord -> task id.
 var _building := {}
@@ -152,19 +170,19 @@ func density_at(distance: float) -> float:
 
 func _update_tile_lod() -> void:
 	for coord: Vector2i in _tiles.keys():
-		var tile: MultiMeshInstance3D = _tiles[coord]
+		var tile: Tile = _tiles[coord]
 		var distance := _tile_distance(coord)
 		if distance > radius + tile_size:
 			tile.queue_free()
 			_tiles.erase(coord)
 			continue
+		var wanted_mesh := _high_mesh if distance < high_detail_distance else _low_mesh
+		if tile.multimesh.mesh != wanted_mesh:
+			tile.select_mesh(wanted_mesh)
 		var multimesh := tile.multimesh
 		var wanted := mini(multimesh.instance_count, ceili(multimesh.instance_count * density_at(distance)) + 8)
 		if multimesh.visible_instance_count != wanted:
 			multimesh.visible_instance_count = wanted
-		var wanted_mesh := _high_mesh if distance < high_detail_distance else _low_mesh
-		if multimesh.mesh != wanted_mesh:
-			multimesh.mesh = wanted_mesh
 
 
 func _apply_finished_tiles() -> void:
@@ -181,18 +199,13 @@ func _apply_finished_tiles() -> void:
 		var buffer: PackedFloat32Array = _finished[coord]
 		_finished.erase(coord)
 		_finished_mutex.unlock()
-		if _tile_distance(coord) > radius + tile_size:
+		var distance := _tile_distance(coord)
+		if distance > radius + tile_size:
 			continue
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.use_custom_data = true
-		multimesh.mesh = _high_mesh
-		multimesh.instance_count = buffer.size() / FLOATS_PER_INSTANCE
-		if multimesh.instance_count > 0:
-			multimesh.buffer = buffer
-		var tile := MultiMeshInstance3D.new()
+		var tile := Tile.new()
 		tile.name = "GrassTile_%d_%d" % [coord.x, coord.y]
-		tile.multimesh = multimesh
+		tile.clumps = buffer
+		tile.select_mesh(_high_mesh if distance < high_detail_distance else _low_mesh)
 		tile.material_override = material
 		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tile.extra_cull_margin = 1.5

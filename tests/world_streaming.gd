@@ -28,8 +28,15 @@ func _run() -> void:
 		await process_frame
 	_check(first == _world.get_chunk_root(Vector2i.ZERO), "Replaced a stationary content root")
 	# The camera and player can move independently.
+	var grass: GrassField = _world.get_node("Grass")
+	var tile: MultiMeshInstance3D = grass._tiles[Vector2i.ZERO]
+	var clumps := tile.multimesh.buffer
+	_camera.position.x = -16.0
+	await _settle()
+	_check(tile.multimesh.mesh == grass._low_mesh and tile.multimesh.buffer == clumps, "Low LOD changed grass placement")
 	_camera.position = Vector3(-1, 4, -1)
 	await _settle()
+	_check(tile.multimesh.mesh == grass._high_mesh and tile.multimesh.buffer == clumps, "High LOD changed grass placement")
 	for i in 40:
 		_camera.position.x += 0.4 if i < 20 else -0.4
 		await _settle()
@@ -82,7 +89,11 @@ func _settle() -> void:
 			if grass._tile_distance(key) <= grass.radius:
 				_check(grass._tiles.has(key), "Missing grass tile %s" % key)
 	for key: Vector2i in grass._tiles:
-		_check(grass._tile_distance(key) <= grass.radius + grass.tile_size, "Stale grass tile %s" % key)
+		var distance := grass._tile_distance(key)
+		_check(distance <= grass.radius + grass.tile_size, "Stale grass tile %s" % key)
+		var batch: MultiMesh = grass._tiles[key].multimesh
+		var wanted := mini(batch.instance_count, ceili(batch.instance_count * grass.density_at(distance)) + 8)
+		_check(batch.visible_instance_count == wanted, "Wrong grass density on tile %s" % key)
 
 
 func _check_chunks(loaded: Dictionary, center: Vector2i, radius: int) -> void:
