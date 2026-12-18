@@ -17,16 +17,35 @@ var _side := 1.0
 var _guard_cooldown := 0.0
 var _can_link := false
 var _last_opener: StringName
+var _fatal_impulse := Vector3.ZERO
+var _fatal_point := Vector3.ZERO
+var _open_hands: Mesh
 
 
 func _ready() -> void:
 	combatant.setup($CharacterSheet)
 	BladeAudio.equip(combatant)
 	animator.setup($Model/AnimationPlayer)
+	_open_hands = $Model/Skeleton3D/Hands.mesh
 	animator.equip_longsword()
+	combatant.struck.connect(_on_struck)
+
+
+func _on_struck(_attacker: Combatant, point: Vector3, direction: Vector3, _kind: StringName, damage: float) -> void:
+	if combatant.action == &"death":
+		_fatal_impulse = direction * clampf(damage * 0.16, 36.0, 72.0)
+		_fatal_point = point
 
 
 func _physics_process(delta: float) -> void:
+	if combatant.action == &"death":
+		var ragdoll := HumanoidRagdoll.new()
+		add_child(ragdoll)
+		$Model/Skeleton3D/Hands.mesh = _open_hands
+		ragdoll.start($Model/Skeleton3D, get_real_velocity(), _fatal_impulse, _fatal_point)
+		$CollisionShape3D.disabled = true
+		set_physics_process(false)
+		return
 	var offset := target.global_position - global_position
 	offset.y = 0.0
 	var direction := offset.normalized()
