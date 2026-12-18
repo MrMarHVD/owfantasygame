@@ -44,7 +44,7 @@ func set_coat(seed_value: int) -> void:
 		_coat.set_shader_parameter("coat_tint", TINTS[coat_index])
 		_coat.set_shader_parameter("patch_seed", rng.randf_range(0, 100))
 		_coat.set_shader_parameter("paint_amount", 1.0 if rng.randf() < 0.28 else 0.0)
-		AnimalGroom.configure(_rig, GROOM, _coat)
+		AnimalGroom.configure(_rig, GROOM, _coat, true)
 
 
 func head_position() -> Vector3:

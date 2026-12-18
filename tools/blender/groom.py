@@ -38,15 +38,28 @@ def stroke(species, p, normal, rng):
         horse = species == 'horse'
         if f > (1.34 if horse else 1.39):
             return
-        length = .023 if horse else .031
-        lift = .36 if horse else .46
+        # Broad, overlapping fans of short hair. A small secondary population
+        # of lifted tips breaks the silhouette at the crest and belly.
+        outer = rng.random() < .23
+        length = .041 if horse else .049
+        lift = .34 if horse else .49
+        if outer:
+            length *= 1.18
+            lift += .32
+        if z < .83 or z > 1.33:
+            lift += .07
+        if f < -.46:
+            flow.z -= .45
+        if .24 < f < .72:
+            flow.z -= .29
+        flow.z += .14*sin(16*f + z*11)
         if f > 1:
-            length *= .61
+            length *= .55
             flow.z = .56
         if z < .77:
             flow = Vector((0, .32, -1))
             if z < .18:
-                length *= 1.5
+                length *= 1.05
         if z > 1.4 and f > .38:
             flow = Vector((x, .61, -.69))
         elif abs(x) > .25:
@@ -59,6 +72,10 @@ def stroke(species, p, normal, rng):
     drift = rng.uniform(-.5, .5) if species == 'sheep' else rng.uniform(-.25, .25)
     direction = (side.cross(normal) + side * drift + normal * lift).normalized()
     span = length * rng.uniform(.13, .27)
+    if species in ('horse','cattle'):
+        span *= 1.35 if outer else 2.12
+        if z < .52:
+            span *= .64
     return direction * length, side * span
 
 
@@ -101,13 +118,15 @@ def grow(body, species):
         if not result:
             continue
         d, w = result
-        r = p - n * .0009
+        short = species in ('horse', 'cattle')
+        r = p - n * (.00045 if short else .0009)
         verts.extend((r+w, r-w, p+d))
         normals.extend([n]*3)
         column = 3 if fleece else rng.randrange(3)
         coords.extend((uv, ((column+x)/4, y)) for x,y in [(.008,.002),(.992,.002),(.5,.996)])
-        col *= rng.uniform(.75, 1.12)
-        pigments.extend([(*col, 1), (*col, 1), (*(col*1.24), 1)])
+        col *= rng.uniform(.68, 1.06) if short else rng.uniform(.75, 1.12)
+        tip = col * (1.52 if short else 1.24)
+        pigments.extend([(*col, 1), (*col, 1), (*tip, 1)])
         weights.append(skin)
     groom = bpy.data.meshes.new('Groom')
     groom.from_pydata(verts, [], [(i,i+1,i+2) for i in range(0,len(verts),3)])
@@ -133,6 +152,7 @@ def grow(body, species):
     groom.normals_split_custom_set_from_vertices(normals)
     mat = bpy.data.materials.new('Groom')
     mat.use_nodes = True
+    mat['short'] = species in ('horse', 'cattle')
     groom.materials.append(mat)
     obj.select_set(True)
     print('Groom locks:',len(weights))
@@ -148,7 +168,8 @@ def preview(mat, root):
     uv = nodes.new('ShaderNodeUVMap')
     uv.uv_map = 'Locks'
     tex = nodes.new('ShaderNodeTexImage')
-    tex.image = bpy.data.images.load(str(root/'assets/shaders/coat_locks.png'))
+    atlas = 'short_locks.png' if mat['short'] else 'coat_locks.png'
+    tex.image = bpy.data.images.load(str(root/'assets/shaders'/atlas))
     link(uv.outputs[0], tex.inputs[0])
     link(attr.outputs[0], shader.inputs['Base Color'])
     link(tex.outputs['Alpha'], shader.inputs['Alpha'])
