@@ -12,6 +12,7 @@ const TITLES := {
 	&"mage": "Skeletal mage",
 	&"knight_archer": "Knight archer",
 	&"skeleton_archer": "Skeleton archer",
+	&"soldier": "Soldier",
 }
 const MELEE_WEAPONS: Array[StringName] = [&"longsword", &"shortsword", &"battleaxe"]
 const REACH := 48.0
@@ -74,11 +75,14 @@ func _place(kind: StringName) -> String:
 	var fighter := PARTNER.instantiate() as CharacterBody3D
 	fighter.set_script(FIGHTER)
 	fighter.is_mage = kind == &"mage"
-	fighter.faction = &"knight" if kind in [&"knight", &"knight_archer"] else &"skeleton"
+	fighter.is_soldier = kind == &"soldier"
+	fighter.faction = &"knight" if kind in [&"knight", &"knight_archer", &"soldier"] else &"skeleton"
 	fighter.fighter_seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
 	# The rig and combat controller both read the kit on entry to the tree.
 	if kind in [&"knight_archer", &"skeleton_archer"]:
 		fighter.weapon_kind = &"bow"
+	elif fighter.is_soldier:
+		fighter.weapon_kind = &"shortsword"
 	elif not fighter.is_mage:
 		var roll := hash([_kit_salt, fighter.fighter_seed])
 		fighter.weapon_kind = MELEE_WEAPONS[roll % MELEE_WEAPONS.size()]

@@ -11,6 +11,7 @@ var _bag: PlayerInventory
 var _clothes := {}
 var _pieces := {}
 var _worn := {}
+var _bare_hands: Material
 
 
 ## Called after the fighter has equipped its weapon or spell. Load the relevant visual
@@ -23,7 +24,11 @@ static func outfit(fighter: CharacterBody3D) -> PlayerInventory:
 		load("res://scripts/characters/skeleton_body.gd").apply(model, mage)
 		armor_set = "mage" if mage else "rust"
 	else:
-		load("res://scripts/characters/human_features.gd").apply(model, fighter.fighter_seed)
+		var human := HumanFeatures.from_seed(fighter.fighter_seed)
+		if fighter.get("is_soldier") == true:
+			armor_set = "soldier"
+			human.beard = HumanFeatures.Beard.FULL
+		human.fit(model)
 
 	# The caster already owns the pack its spell hands check at release.
 	var bag: PlayerInventory
@@ -54,6 +59,7 @@ func _ready() -> void:
 	if not _model.get_meta("skeletal", false):
 		for slot in Slot.values():
 			_clothes[slot] = _model.get_equipped(slot)
+	_bare_hands = _model.skeleton.get_node("Hands").material_override
 	_bag.changed.connect(_sync)
 	_sync()
 
@@ -74,6 +80,9 @@ func _sync() -> void:
 				_pieces[id] = factory.make_piece(slot)
 			_model.equip(slot, _pieces[id])
 		if slot == Slot.CHEST:
+			var hands := _model.skeleton.get_node("Hands") as MeshInstance3D
+			hands.material_override = load("res://assets/models/clothing/soldier/gloves.tres") \
+					if armor_set == "soldier" else _bare_hands
 			if armor_set.is_empty():
 				_restore(Slot.CLOAK)
 			else:

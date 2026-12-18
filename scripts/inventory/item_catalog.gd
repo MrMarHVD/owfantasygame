@@ -48,6 +48,8 @@ const ITEMS := {
 		"description": "Summon an archer to support the knights. Give them a clear line of fire."},
 	"spawn_skeleton_archer": {"name": "Skeleton archer", "category": "Command", "spawn": &"skeleton_archer",
 		"description": "Summon an undead archer to support skeleton warriors and mages."},
+	"spawn_soldier": {"name": "Spawn soldier", "category": "Command", "spawn": &"soldier",
+		"description": "Summon an armoured soldier with a shortsword and shield to support the knights."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,
@@ -72,6 +74,14 @@ const ITEMS := {
 		"description": "Long pleated panels split for an easy stride."},
 	"mage_boots": {"name": "Mage’s boots", "category": "Feet", "armor_set": "mage", "slot": 27,
 		"description": "Soft boots wrapped in dark cloth."},
+	"soldier_helm": {"name": "Soldier’s helm", "category": "Head", "armor_set": "soldier", "slot": 24,
+		"description": "A crested silver helm with a nasal guard and hanging mail."},
+	"soldier_cuirass": {"name": "Soldier’s cuirass", "category": "Chest", "armor_set": "soldier", "slot": 25,
+		"description": "Gilt-edged plate with a raised diamond over a quilted gambeson."},
+	"soldier_greaves": {"name": "Soldier’s greaves", "category": "Legs", "armor_set": "soldier", "slot": 26,
+		"description": "Pointed silver greaves, a leather belt and an embroidered sash."},
+	"soldier_boots": {"name": "Soldier’s boots", "category": "Feet", "armor_set": "soldier", "slot": 27,
+		"description": "Laced brown marching boots with reinforced soles."},
 }
 
 ## Known through the spellbook. These never occupy physical pack slots.

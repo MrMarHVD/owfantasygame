@@ -10,6 +10,7 @@ var fighter_seed: int
 var weapon_kind: StringName = &"longsword"
 var bow: BowHands
 var is_mage := false
+var is_soldier := false
 var spells: MageHands
 
 var _senses := FighterSenses.new()
