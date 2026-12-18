@@ -29,7 +29,7 @@ func _sleeve(upper: String, lower: String, hand: float) -> void:
 		var bulge := absf(cos(t * 4.0) - cos((p.y + 372) * TAU / 72))
 		var elbow := exp(-pow((p.y + 285) / 62.0, 2.0))
 		var fold := p.y * 0.18 + hand * sin(2.0 * t + p.y * 0.061)
-		var puff := 5.4 * sqrt(bulge) + elbow * (5.0 + 5.2 * sin(fold))
+		var puff := 6.8 * sqrt(bulge) + elbow * (5.0 + 5.2 * sin(fold))
 		p.y += 3.7 * sin(t * 3.0 + p.y * 0.035) * elbow
 		return p + Vector3(sin(t), 0, cos(t)) * puff
 	var start := colors.size()
@@ -37,6 +37,8 @@ func _sleeve(upper: String, lower: String, hand: float) -> void:
 	for i in rows.size():
 		for j in 33:
 			var k := start + 33 * i + j
+			# Match the shader's diagonal stitch pitch through the gathered elbow.
+			coords[k] = Vector2(360.0 * j / 32.0, rows[i][0])
 			if (j + i) % 8 == 0 or (j - i) % 8 == 0:
 				colors[k].g *= .63
 	_bind(upper)
@@ -104,10 +106,11 @@ func _pauldron(upper: String, shoulder: String, hand: float) -> void:
 	var crown := func(p: Vector3, t: float, _j: int) -> Vector3:
 		var peak := smoothstep(45, 122, p.y)
 		var ridge := pow(maxf(0, 1.0 - absf(cos(t)) * 4), 1.6)
+		var facet := maxf(0, 1.0 - absf(sin(t)*hand - .383) * 5.0)
 		var root := 1.0 - smoothstep(-13, 68, p.y)
 		p.y += root * (-30 * sin(t) * hand + 12 * absf(cos(t)))
 		p.x += hand * (19 * peak + 9 * ridge * (1.0 - peak))
-		p.z *= 1 + .055 * ridge
+		p.z *= 1 + .055 * ridge + .077 * facet * (1.0 - peak)
 		return p
 	_shell(STEEL, [[-27, 92, 96, 0, .4], [-19, 109, 116, 0], [0, 106, 112, 0],
 			[25, 94, 100, 0], [49, 78, 83, 0], [78, 43, 46, 0], [95, 21, 23, 0],
