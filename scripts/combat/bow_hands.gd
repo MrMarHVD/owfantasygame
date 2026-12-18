@@ -3,7 +3,7 @@ extends RefCounted
 ## One clock for the visible draw, string tension and physical arrow. Input
 ## only queues the loose. Advance after movement to fire from this tick's hand.
 
-const NOCK := 0.42
+const NOCK := 0.52
 const DRAW := 0.61
 const FULL := NOCK + DRAW
 const RECOVERY := 0.42
@@ -57,7 +57,7 @@ func power() -> float:
 func press() -> void:
 	if _pulling or _time > 0.0 or _recovery > 0.0 or _fighter.action != &"ready":
 		return
-	if _fighter.sheet.get_stat(&"stamina") < 80.0:
+	if _fighter.sheet.get_stat(&"stamina") < 90.0:
 		return
 	_pulling = true
 
@@ -150,9 +150,12 @@ func _speed() -> float:
 ## for the tip starting one shaft length ahead of the nock.
 static func intercept(offset: Vector3, motion: Vector3, speed: float) -> Vector3:
 	var aim := offset
+	var shaft_time := ArrowFlight.LENGTH / speed
 	for i in 4:
-		var travel := maxf(0.0, aim.length() - ArrowFlight.LENGTH) / speed
-		aim = offset + motion * travel + Vector3.UP * (0.5 * ArrowFlight.GRAVITY * travel * travel)
+		var travel := maxf(0.0, aim.length() / speed - shaft_time)
+		# The tip also pitches down as flight bends the shaft's tangent.
+		var drop := ArrowFlight.GRAVITY * travel * (0.5 * travel + shaft_time)
+		aim = offset + motion * travel + Vector3.UP * drop
 	return aim.normalized()
 
 
