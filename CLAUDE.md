@@ -3,6 +3,8 @@
 Third-person open-world fantasy game. GDScript only (no C#). Forward+ renderer, Jolt physics.
 Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 
+Start with `docs/overview.md` (handoff overview of decisions, implemented systems, status and next steps).
+
 ## Tooling
 
 - Godot: `godot` (4.8, `/Applications/Godot.app`). Run all commands from the project root.
