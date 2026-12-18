@@ -10,6 +10,15 @@ const GUARD := [0.0, Vector3(-0.045, 1.34, 0.46), -62, 52, -5, 0.04, -0.02]
 const CLIPS := {
 	# Load over the rear shoulder. Lead with the hips, sink through contact,
 	# release the bit with a short backswing and return to the carry.
+	&"crosscut": [READY,
+		[.20, Vector3(.10,1.66,.25), 6, 94, 8, .03, -.06],
+		[.28, Vector3(.06,1.74,.29), 3, 104, 3, .04, -.04],
+		[.335, Vector3(.025,1.46,.49), 0, 47, 0, .11, .03],
+		[.39, Vector3(.0,1.07,.59), 0, -6, -2, .22, .09],
+		[.455, Vector3(.0,.68,.44), 0, -50, -3, .39, .12],
+		[.52, Vector3(.0,.70,.42), 0, -51, -4, .38, .11],
+		[.67, Vector3(.01,1.13,.37), 9, 6, 2, .09, .01],
+		[.86, READY[1], 5, 47, 10, 0, 0]],
 	&"chop": [READY,
 		[.19, Vector3(.20,1.51,.27), 92, 48, 41, .04, -.055],
 		[.275, Vector3(.22,1.54,.28), 108, 39, 36, .075, -.045],

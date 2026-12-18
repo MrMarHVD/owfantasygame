@@ -231,10 +231,10 @@ func sample_blade(segment: PackedVector3Array) -> void:
 	if using_axe:
 		if not _targets.is_empty():
 			return
-		if contact.collider is StaticBody3D:
+		if contact.collider is StaticBody3D or contact.collider is RigidBody3D:
 			_targets[contact.collider] = true
 			axe_stopped.emit(elapsed)
-			var body: StaticBody3D = contact.collider
+			var body: CollisionObject3D = contact.collider
 			var shape := body.shape_owner_get_owner(body.shape_find_owner(contact.shape))
 			if shape and shape.has_meta("chop"):
 				shape.get_meta("chop").call(contact.position, get_parent().global_position)
