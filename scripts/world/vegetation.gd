@@ -769,6 +769,10 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	instance.position = CHUNK_CENTER
 	if instance is ForestBatch:
 		instance.prepare(item["buffer"], plant_fade)
+		cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if item.get("lod") == "far":
+			var shadow_band := Vector2(46.0, 64.0) if kind == "tree" else Vector2(18.0, 30.0)
+			instance.add_shadow(shadow_band, item["reach"])
 		var coord := WorldGen.chunk_coord_for(root.global_position)
 		_forest_batches.get_or_add(coord, []).append(instance)
 	if kind == "tree":
