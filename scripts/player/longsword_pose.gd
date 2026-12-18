@@ -14,8 +14,16 @@ var _left_grip: Vector3
 var _sword := Transform3D.IDENTITY
 var _pose := LongswordMotion.new()
 var _previous := LongswordMotion.new()
+var _from_ready := false
 var _action: StringName
+var _last_elapsed := 0.0
 var _transition := 1.0
+var _incline := 0.0
+var _advance := 0.0
+var _step_direction := Vector3.ZERO
+var _link := LongswordMotion.new()
+var _link_start := 0.0
+var _link_time := 0.0
 var _phase := 0.0
 var _speed := 0.0
 var _travel := Vector3.ZERO
@@ -68,18 +76,57 @@ func blade_segment() -> PackedVector3Array:
 	return PackedVector3Array([world * _blade_base, world * _blade_tip])
 
 
-func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float) -> void:
-	if action != _action:
+func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float,
+		follow_up: StringName = &"", opponent: Node3D = null) -> void:
+	if action != _action or elapsed < _last_elapsed:
 		_previous = _pose
 		_pose = LongswordMotion.new()
 		_transition = 1.0 if _action == &"" else 0.0
+		_from_ready = _action == &"ready"
 		_action = action
-	_transition = minf(1.0, _transition + delta / 0.085)
-	_pose.sample(action, elapsed)
-	if _transition < 1:
+		_link_start = smoothstep(0.0, 0.15, _link_time) * 0.08 if action in [&"cut_left", &"cut_right", &"thrust"] else 0.0
+		_link_time = 0.0
+		_advance = 0.0
+		_incline = 0.0
+		_step_direction = Vector3.ZERO
+	_last_elapsed = elapsed
+	var fast := action in [&"parry", &"guard", &"hit", &"block"]
+	_transition = minf(1.0, _transition + delta / (0.055 if fast else 0.085))
+	var chamber := _link_start * (1.0 - smoothstep(0.0, 0.21, elapsed))
+	_pose.sample(action, elapsed + chamber)
+	# Attacks start from READY already. A second ease here hid input
+	# during the first few frames and delayed visible anticipation.
+	if _transition < 1 and not (action in [&"cut_left", &"cut_right", &"thrust", &"dodge"] and _from_ready):
 		_pose.blend_from(_previous, smoothstep(0, 1, _transition))
+	# Redirect the recovery into the next chamber without advancing
+	# contact or snapping the hilt back to neutral between cuts.
+	if follow_up != &"":
+		_link_time += delta
+		_link.sample(follow_up, 0.080)
+		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
 	_time += delta
 	var flat := Vector3(velocity.x, 0, velocity.z)
+	var attack := action in [&"cut_left", &"cut_right", &"thrust"]
+	var dodge := 0.0
+	if attack:
+		# Aim across slopes during preparation only. Freeze before impact
+		# so a jump or sidestep still evades the visible weapon.
+		if opponent and elapsed < 0.24 and (not opponent is CharacterBody3D or opponent.is_on_floor()):
+			var offset := _rig.to_local(opponent.global_position)
+			var range_m := Vector2(offset.x, offset.z).length()
+			if offset.z > 0.6 * range_m and range_m < 2.8:
+				_incline = clampf(atan2(offset.y, range_m), -0.46, 0.40)
+		var aim := smoothstep(0.05, 0.28, elapsed) * (1.0 - smoothstep(0.48, 0.73, elapsed))
+		_pose.elevation += rad_to_deg(_incline) * aim
+		_pose.grip.y += 0.42 * _incline * aim
+		_pose.dip += maxf(-_incline, 0) * 0.23 * aim
+		_advance = minf(0.48, _advance + maxf(flat.z, 0) * delta)
+	elif action == &"dodge":
+		if _step_direction.is_zero_approx() and flat.length() > 0.01:
+			_step_direction = flat.normalized()
+		dodge = sin(PI * clampf(elapsed / 0.45, 0, 1))
+		_pose.grip += _step_direction * dodge * 0.07
+		_pose.twist += _step_direction.x * dodge * 17.0
 	var walk := grounded and action in [&"ready", &"guard", &"block"]
 	var amount := 1.0 - exp(-delta * 17.0)
 	_air = lerpf(_air, 0.0 if grounded else 1.0, amount)
@@ -97,12 +144,14 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	var displacement := Vector3(0, -0.777 * fall * fall, -0.52 * fall)
 	var root := Transform3D(collapse, pivot + displacement - collapse * pivot)
 	var hips := Vector3(0, 0.926 - _pose.dip + bob, _pose.shift)
+	hips += _step_direction * dodge * 0.065
 	var twist := deg_to_rad(_pose.twist)
-	var lean := 0.09 + running * 0.16 + _pose.shift * 0.7
+	var lean := 0.09 + running * 0.16 + _pose.shift * 0.7 + dodge * _step_direction.z * 0.22
 	_set_global("Hips", root * Transform3D(Basis(Vector3.UP, twist * 0.32) * PlayerRig.rest_global("Hips").basis, hips))
 	for name in ["Spine", "Chest", "UpperChest", "Neck", "Head"]:
 		var weight: float = {"Spine":0.55, "Chest":0.80, "UpperChest":1.0, "Neck":0.5, "Head":0.10}[name]
 		var basis := Basis(Vector3.UP, twist * weight) * Basis(Vector3.RIGHT, lean * weight)
+		basis = Basis(Vector3.BACK, -dodge * _step_direction.x * 0.21 * weight) * basis
 		_orient(name, collapse * basis * PlayerRig.rest_global(name).basis)
 
 	var rotation := Basis(Vector3.UP, deg_to_rad(_pose.yaw)) * Basis(Vector3.RIGHT, deg_to_rad(90.0 - _pose.elevation))
@@ -126,11 +175,22 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot += _travel * sweep * minf(stride, 1.65) * moving
 		foot.y += maxf(0, -sin(gait * TAU)) * moving * (0.09 + 0.23 * running)
 		foot += Vector3(0, 0.18 + sign_x * 0.09, -0.16) * _air
+		if attack:
+			# Lead foot lands at contact, rear foot catches up in recovery.
+			# Subtract actual travel to keep the planted foot still in world space.
+			var thrust := action == &"thrust"
+			var start := 0.18 if thrust else (0.15 if action == &"cut_left" else 0.14)
+			var end := start * 2.0 + (0.12 if thrust else 0.16)
+			var progress := smoothstep(start, end, elapsed)
+			var step := progress if left else smoothstep(end - 0.115, end + 0.17, elapsed)
+			var reach := 0.48 if thrust else 0.28
+			foot.z += minf(reach * step, _advance) - _advance
+			foot.y += sin(PI * step) * (0.071 if left else 0.086)
 		if action == &"dodge":
-			var step := sin(PI * clampf(elapsed / 0.45, 0, 1))
-			var lead := sign_x if absf(flat.x) >= absf(flat.z) else 1.0
-			foot += flat.normalized() * step * lead * 0.22
-			foot.y += step * (0.14 + 0.065 * lead)
+			var toward := _step_direction.x if absf(_step_direction.x) > absf(_step_direction.z) else _step_direction.z
+			var lead := sign_x * signf(toward)
+			foot += _step_direction * dodge * lead * 0.23
+			foot.y += dodge * (0.11 + 0.06 * lead)
 		foot = root * foot
 		_solve(side + "UpperLeg", side + "LowerLeg", foot, collapse * Vector3(sign_x * 0.25, 0, 1))
 		_orient(side + "Foot", collapse * PlayerRig.rest_global(side + "Foot").basis)

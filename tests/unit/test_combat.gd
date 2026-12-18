@@ -115,3 +115,50 @@ func test_lethal_damage_clears_queued_attack() -> void:
 	assert_false(target.request_attack())
 	assert_eq(target.action, &"death")
 	assert_near(target.sheet.get_stat(&"hp"), 0)
+
+
+func test_late_defence_buffer_respects_recovery_and_grounding() -> void:
+	var fighter := _fighter()
+	fighter.request_attack()
+	fighter.advance(0.649)
+	assert_false(fighter.request_dodge(Vector3.LEFT))
+	fighter.advance(0.001)
+	assert_true(fighter.request_dodge(Vector3.LEFT))
+	assert_false(fighter.request_attack())
+	assert_near(fighter.sheet.get_stat(&"stamina"), 820)
+	fighter.advance(0.149)
+	assert_eq(fighter.action, &"cut_left")
+	fighter.advance(0.001)
+	assert_eq(fighter.action, &"dodge")
+	assert_eq(fighter.dodge_direction, Vector3.LEFT)
+	assert_near(fighter.sheet.get_stat(&"stamina"), 570)
+	fighter.advance(0.34)
+	assert_true(fighter.request_parry())
+	fighter.advance(0.11, false)
+	assert_eq(fighter.action, &"ready")
+	assert_near(fighter.sheet.get_stat(&"stamina"), 570)
+
+
+func test_contact_stop_preserves_total_lunge_and_guard_deflects() -> void:
+	for rate in [30, 60, 120]:
+		var fighter := _fighter()
+		var target := _fighter()
+		fighter.request_attack()
+		var delta := 1.0 / float(rate)
+		var distance := 0.0
+		for i in rate:
+			fighter.advance(delta)
+			target.advance(delta)
+			distance += fighter.movement_velocity(Vector3.BACK).z * delta
+			if i == int(rate * 0.36):
+				_strike(target, fighter)
+		assert_near(distance, 0.28)
+		assert_eq(fighter.action, &"ready")
+		fighter.request_attack()
+		fighter.advance(0.35)
+		target.set_guard(true)
+		_strike(target, fighter)
+		assert_eq(fighter.action, &"deflected")
+		assert_near(target.sheet.get_stat(&"hp"), 750)
+		fighter.advance(0.40)
+		assert_eq(fighter.action, &"ready")

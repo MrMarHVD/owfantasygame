@@ -3,6 +3,7 @@ extends Node
 ## Shared longsword rules. The controller supplies requests, advances time,
 ## moves the body, poses the sword and finally samples its blade each tick.
 
+signal swing(clip: StringName)
 signal impact(kind: StringName)
 signal struck(attacker: Combatant, point: Vector3, direction: Vector3, damage_type: StringName, damage: float)
 
@@ -13,7 +14,7 @@ const MOVES: Array[MoveDef] = [
 ]
 const DURATION := {
 	&"parry": 0.62, &"recoil": 0.65, &"guard_break": 0.70, &"block": 0.20,
-	&"dodge": 0.45, &"hit": 0.30,
+	&"dodge": 0.45, &"hit": 0.30, &"deflected": 0.40,
 }
 const REGEN_DELAY := 0.6
 const BUFFER := 0.15
@@ -28,9 +29,12 @@ var dodge_direction := Vector3.ZERO
 var _guard_held := false
 var _next_move := 0
 var _move: MoveDef
-var _queued := false
+var _queued: StringName
+var _queued_direction := Vector3.ZERO
+var _hit_stop := 0.0
 var _regen_delay := 0.0
 var _regen_paused := false
+var _step := 0.0
 var _previous_time := 0.0
 var _blade := PackedVector3Array()
 var _targets := {}
@@ -54,7 +58,8 @@ func _change(next: StringName) -> void:
 	elapsed = 0.0
 	_previous_time = 0.0
 	_move = null
-	_queued = false
+	_queued = &""
+	_hit_stop = 0.0
 	_targets.clear()
 	_update_regen()
 
@@ -93,14 +98,26 @@ func set_guard(held: bool) -> void:
 		_change(&"ready")
 
 
+## One buffered input, captured in world space even if lock-on turns.
+## Interruption clears it. Stamina is charged only at execution.
+func _buffer(command: StringName, cost: float, direction := Vector3.ZERO) -> bool:
+	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
+	if _queued != &"" or elapsed + EPSILON < duration - BUFFER or sheet.get_stat(&"stamina") < cost:
+		return false
+	_queued = command
+	_queued_direction = direction
+	return true
+
+
+func follow_up() -> StringName:
+	return MOVES[_next_move].clip if _move and _queued == &"attack" else &""
+
+
 func request_attack() -> bool:
 	var next := MOVES[_next_move]
-	if _move and elapsed + EPSILON >= _move.duration() - BUFFER:
-		if _queued or sheet.get_stat(&"stamina") < next.stamina_cost:
-			return false
-		_queued = true
-		return true
-	if action not in [&"ready", &"guard"] or not _pay(next.stamina_cost):
+	if action not in [&"ready", &"guard"]:
+		return _buffer(&"attack", next.stamina_cost)
+	if not _pay(next.stamina_cost):
 		return false
 	_change(next.clip)
 	_move = next
@@ -109,14 +126,18 @@ func request_attack() -> bool:
 
 
 func request_parry() -> bool:
-	if action not in [&"ready", &"guard"] or not _pay(100.0):
+	if action not in [&"ready", &"guard"]:
+		return _buffer(&"parry", 100.0)
+	if not _pay(100.0):
 		return false
 	_change(&"parry")
 	return true
 
 
 func request_dodge(direction: Vector3) -> bool:
-	if action not in [&"ready", &"guard"] or not _pay(250.0):
+	if action not in [&"ready", &"guard"]:
+		return _buffer(&"dodge", 250.0, direction)
+	if not _pay(250.0):
 		return false
 	dodge_direction = Vector3(direction.x, 0.0, direction.z).normalized()
 	if dodge_direction.is_zero_approx():
@@ -125,23 +146,32 @@ func request_dodge(direction: Vector3) -> bool:
 	return true
 
 
-func advance(delta: float) -> void:
+func advance(delta: float, grounded := true) -> void:
 	_regen_delay = maxf(0.0, _regen_delay - delta)
+	_step = delta
 	_previous_time = elapsed
-	elapsed += delta
+	# A brief catch on a landed edge, local to the attacking weapon.
+	var paused := minf(delta, _hit_stop)
+	_hit_stop -= paused
+	elapsed += delta - paused
+	if _move and _previous_time < _move.wind_up - 0.06 and elapsed >= _move.wind_up - 0.06:
+		swing.emit(action)
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
 	if elapsed + EPSILON >= duration:
-		var attack := _queued
+		var command := _queued
 		_change(&"guard" if _guard_held else &"ready")
-		if attack:
-			request_attack()
+		if grounded:
+			match command:
+				&"attack": request_attack()
+				&"parry": request_parry()
+				&"dodge": request_dodge(_queued_direction)
 	_update_regen()
 
 
 ## Integrate a smooth step over the physics interval to avoid frame-rate
 ## dependent displacement. Lunge starts just before the blade becomes live.
 func movement_velocity(forward: Vector3) -> Vector3:
-	var delta := elapsed - _previous_time
+	var delta := _step
 	if delta <= 0.0:
 		return Vector3.ZERO
 	if action == &"dodge":
@@ -202,11 +232,14 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 	var reaction := &"hit"
 	if frontal and action in [&"guard", &"block"]:
 		if _pay(BLOCK_COST):
+			attacker._change(&"deflected")
 			_change(&"block")
 			impact.emit(&"block")
 			return
 		_pay(sheet.get_stat(&"stamina"))
 		reaction = &"guard_break"
+	if attacker._move:
+		attacker._hit_stop = 0.033
 	sheet.stats.add_to_base_value(&"hp", -move.damage)
 	if action != &"death":
 		_change(reaction)
