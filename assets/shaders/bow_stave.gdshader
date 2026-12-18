@@ -1,5 +1,7 @@
 shader_type spatial;
 
+#include "res://assets/shaders/equipment_relief.gdshaderinc"
+
 instance uniform float bend = 0.0;
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 wood;
@@ -23,7 +25,9 @@ float stripe(float d, float width) {
 void fragment() {
 	float y = abs(wood.y);
 	float x = abs(wood.x);
-	float rings = texture(grain, vec2(wood.x + wood.z*0.32, y*0.042)*14.0).r;
+	// Growth grain runs continuously through both limbs. The two nocks
+	// share the same fittings but never repeat the same maple markings.
+	float rings = texture(grain, vec2(wood.x + wood.z*0.32, wood.y*0.042)*14.0).r;
 	float width = mix(0.022, 0.011, clamp((y-0.24)/0.41, 0.0, 1.0));
 	float bevel = smoothstep(0.78, 0.92, x/width);
 	vec3 maple = mix(vec3(0.117,0.032,0.009), vec3(0.47,0.18,0.044), rings);
@@ -37,6 +41,8 @@ void fragment() {
 		* smoothstep(0.21,0.216,y) * (1.0-smoothstep(0.53,0.536,y));
 	float brass = max(max(cap,collar),max(chevron,vein));
 	ALBEDO = mix(colour,vec3(0.78,0.40,0.087),brass);
-	ROUGHNESS = mix(0.35 + 0.15*rings,0.27,brass);
+	float scuff = smoothstep(0.56, 0.78, rings) * (1.0 - bevel);
+	ROUGHNESS = mix(0.35 + 0.15*rings, 0.23 + 0.12*scuff, brass);
+	NORMAL = equipment_normal(VERTEX, NORMAL, rings * 0.12 + brass * 0.16);
 	METALLIC = 0.74*brass;
 }
