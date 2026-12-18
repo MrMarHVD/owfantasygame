@@ -4,6 +4,11 @@ from math import cos, sin, pi
 from kit import Batch, V
 
 
+# Keep vertex spans at construction time. The hind claws cross the shin in
+# projection, so nearest-bone weights would glue the talons to the ankle.
+legs = {}
+
+
 def _shield(b, at, out, along, length, width, depth, mat="plate"):
     """An elongated, vaulted scute, with the basal rim bedded into the hide."""
     z = V(out).normalized()
@@ -46,6 +51,7 @@ def _armour(b, stations, outside, width):
 
 def _digit(b, root, reach, bend, r, length):
     """Two flexed phalanges, then a horny sheath tapering into a hook."""
+    first = len(b.points)
     root = V(root)
     d = V(reach).normalized()
     u = d.cross(V(bend)).normalized()
@@ -66,14 +72,17 @@ def _digit(b, root, reach, bend, r, length):
     # The claws arc out from heavy cuticles and recurve towards the palm.
     tip = path([(.69, .053), (.77, .096), (.87, .151), (1., .295),
                 (1.056, .492), (1.018, .684), (.897, .884)])
+    nail = len(b.points)
     b.tube("horn", tip, [(r * k * .72, r * k) for k in (.68, .94, .86, .70, .488, .252, .009)],
            sides=12, steps=3, up=u)
+    b.digits.append((first, nail, len(b.points), root, tip[0], tip[-1], d, v))
 
 
 def _foreleg(b, side):
     s = side
     lift = .075 * s
     # Lift one wrist and rotate the other toward the prey.
+    spans = [len(b.points)]
     shoulder = V((s * .71, -.26, 3.19))
     elbow = V((s * 1.16, -.19 + lift, 2.01 + lift))
     wrist = V((s * 1.56, -1.52 + lift, 2.53 + lift * 2.2))
@@ -117,6 +126,7 @@ def _foreleg(b, side):
         _shield(b, base + outside * .057, outside, axis,
                 .39, .20, .117, "ridge")
 
+    spans.append(len(b.points))
     delta = wrist - elbow
     axis = delta.normalized()
     lower = V((0, -axis.z, axis.y)).normalized()
@@ -139,6 +149,8 @@ def _foreleg(b, side):
                [v * (1. if i == 0 else .77) for v in (.142, .119, .071, .04, .003)], sides=12)
 
     # Grasping hands with a separately opposed inner thumb.
+    spans.append(len(b.points))
+    b.digits = []
     hand = V((s * .036, -.74, .66)).normalized()
     palm = wrist + hand * .316
     b.tube("skin", [wrist - hand * .075, wrist, wrist + hand * .137, palm,
@@ -153,11 +165,13 @@ def _foreleg(b, side):
                 hand, .24, .082, .04)
     _digit(b, wrist + hand * .15 - outside * .087, (-s * .755, -.76, -.77),
            (-s * .23, -.31, 1.), .116, .59)
+    legs[("Fore", s)] = ([shoulder, elbow, wrist, palm], spans + [len(b.points)], b.digits)
 
 
 def _hindleg(b, s):
     advance = .15 * s
     outside = V((s, 0, 0))
+    spans = [len(b.points)]
     hip = V((s * .5, 3.78, 2.125))
     knee = V((s * .904, 3.53 - advance, .978 + advance * .4))
     hock = V((s * .898, 4.825 - advance * .8, 1.131 + advance))
@@ -172,6 +186,7 @@ def _hindleg(b, s):
     _shield(b, knee + V((.098 * s, -.198, -.082)), (.32 * s, -.7, -.6),
             (0, .45, -.76), .4, .226, .107, "plate")
 
+    spans.append(len(b.points))
     calf = [(knee.lerp(hock, t) + V((.03 * s, 0, -.08 * sin(pi * t))), r)
             for t, r in [(0., .215), (.17, .24), (.36, .264), (.51, .245),
                          (.68, .202), (.87, .157), (1., .174)]]
@@ -181,18 +196,23 @@ def _hindleg(b, s):
     b.ball("skin", hock, (.181, .196, .188), sides=16, rings=10)
     b.tube("ridge", [hock + V((s * .08 * t, .63 * t, .269 * t * t))
                      for t in (0, .38, .72, 1.)], [.142, .11, .054, .003])
+    spans.append(len(b.points))
     shin = [(hock.lerp(foot, t) + V((0, -.072 * sin(pi * t), 0)), r)
             for t, r in [(0., .174), (.14, .16), (.31, .142), (.48, .121),
                          (.64, .149), (.81, .173), (1., .23), (1.08, .16)]]
     b.tube("skin", [p for p, _ in shin], [(r, r * 1.08) for _, r in shin],
            sides=16, up=outside)
     _armour(b, shin[1:-1], (s * .45, -1., .04), .173)
+    spans.append(len(b.points))
+    b.digits = []
     for j in (-1, 0, 1):
         root = foot + outside * (j * .157)
         direction = (s * (j * .58 + .075), .37 + advance - .10 * j, -.93)
         _digit(b, root, direction, (-s * .12, 1., .26), .105, .745 if not j else .615)
     _digit(b, foot + V((-.065 * s, .027, .064)), (-s * .55, .872, -.19),
            (.33 * s, .29, -.9), .092, .502)
+    legs[("Hind", s)] = ([hip, knee, hock, foot, foot + V((0, .1, -.2))],
+                          spans + [len(b.points)], b.digits)
 
 
 def build():
