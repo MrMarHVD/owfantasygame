@@ -26,6 +26,7 @@ func _run() -> void:
 			root.add_child(chunk)
 			_scatter(chunk, "tree", ["oak_a", "oak_b", "ash_a", "ash_b", "birch_a", "birch_b"], 110)
 			_scatter(chunk, "bush", ["shrub_a", "shrub_b", "hazel_a"], 140)
+	_check_grove_ranges()
 	print("Tree and shrub shadow triangles per pass: ", _visible, " -> ", _casters)
 	_check(_casters > 0 and _casters * 3 < _visible, "Shadow budget exceeded")
 	_vegetation._flower_pickup.free()
@@ -73,6 +74,33 @@ func _scatter(chunk: Node3D, kind: String, names: Array, count: int) -> void:
 			_check(shadow.multimesh.visible_instance_count == 0, "Stale distant shadows")
 			colour.update_focus(point)
 			_check(not shadow._selected.has(index), "Resurrected a felled shadow")
+
+
+## Mixed terrain still uses the wider grove bands. Start beside an
+## isolated oak, then jump beyond the woodland radius in one update.
+func _check_grove_ranges() -> void:
+	var chunk := Node3D.new()
+	chunk.position = WorldGen.chunk_origin(Vector2i(12, 5))
+	root.add_child(chunk)
+	var items := []
+	var plants := [Transform3D(Basis.IDENTITY, _vegetation.CHUNK_CENTER)]
+	_vegetation._add_plant_batches(items, "tree", "oak_a", plants, false)
+	_vegetation._add_plant_batches(items, "bush", "hazel_a", plants, false)
+	for item: Dictionary in items:
+		_vegetation._build_item(chunk, item)
+	var focus: Vector3 = chunk.position + _vegetation.CHUNK_CENTER
+	var oak := chunk.get_node("oak_a_far") as ForestBatch
+	var hazel := chunk.get_node("hazel_a_far") as ForestBatch
+	var shadow := oak.get_node("Shadow") as ForestBatch
+	_vegetation._update_forest(focus)
+	_check(shadow.multimesh.visible_instance_count == 1, "Missing grove shadow")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 170.0)
+	_check(oak.multimesh.visible_instance_count == 1, "Lost oak in billboard fade")
+	_check(shadow.multimesh.visible_instance_count == 0, "Distant grove still casts shadows")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 270.0)
+	_check(hazel.multimesh.visible_instance_count == 0, "Distant shrub still submitted")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 254.0)
+	_check(hazel.multimesh.visible_instance_count == 1, "Lost grove shrub in fade")
 
 
 ## The compact caster must carry the complete original geometry and
