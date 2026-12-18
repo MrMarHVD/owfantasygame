@@ -10,11 +10,11 @@ from mathutils import Vector
 # The two outside locks cross *in front* of the cowl. The remainder falls
 # behind the ears, then follows the shoulder blades.
 GUIDES = [
-    [(0,-133,2007),(9,-143,2021),(40,-148,2037),(70,-146,2028),
-     (89,-144,2005),(100,-142,1967),(106,-139,1920),(109,-139,1860),
-     (104,-139,1810),(97,-152,1750),(108,-169,1680),(106,-179,1600),
+    [(0,-124,2015),(12,-140,2023),(40,-149,2030),(66,-149,2021),
+     (84,-148,1997),(95,-146,1967),(100,-149,1920),(98,-148,1860),
+     (91,-154,1810),(88,-163,1750),(108,-169,1680),(106,-179,1600),
      (97,-180,1530),(103,-183,1450)],
-    [(0,-119,2026),(12,-132,2043),(41,-134,2052),(72,-132,2041),
+    [(0,-117,2028),(12,-132,2040),(41,-137,2049),(72,-136,2036),
      (99,-125,2010),(111,-121,1966),(116,-115,1918),(119,-118,1855),
      (112,-124,1811),(114,-144,1750),(121,-161,1680),(124,-157,1600),
      (114,-164,1530),(122,-166,1450)],
@@ -71,7 +71,7 @@ def _material(name, shade, rough):
     mat.diffuse_color = (*shade, 1)
     shader.inputs['Base Color'].default_value = mat.diffuse_color
     shader.inputs['Roughness'].default_value = rough
-    shader.inputs['Specular IOR Level'].default_value = .22 if shade[0] < .08 else .41
+    shader.inputs['Specular IOR Level'].default_value = .121 if shade[0] < .03 else .26
     return mat
 
 
@@ -80,13 +80,13 @@ def build(skin):
     rng = Random(88271)
     uniform = rng.uniform
     mats = [
-        _material('Raven', (.008, .008, .010), .55),
-        _material('Ink', (.013, .015, .019), .46),
-        _material('Umber', (.029, .024, .021), .47),
-        _material('Cinder', (.040, .041, .046), .45),
-        _material('Pewter', (.107, .104, .10), .43),
-        _material('Frost', (.272, .265, .251), .38),
-        _material('Moonlight', (.46, .44, .39), .39),
+        _material('Raven', (.002, .002, .003), .71),
+        _material('Ink', (.004, .005, .006), .61),
+        _material('Umber', (.009, .008, .008), .57),
+        _material('Cinder', (.012, .014, .016), .56),
+        _material('Pewter', (.031, .033, .037), .51),
+        _material('Frost', (.077, .083, .091), .48),
+        _material('Moonlight', (.224, .212, .198), .43),
     ]
     verts, faces, colors = [], [], []
     columns = list(zip(*GUIDES))
@@ -114,12 +114,21 @@ def build(skin):
             p += outer * (wave + layer + frizz*curl)*fade
             p += across * (1.5*sin(1.4*t+phase)+frizz*sin(2.3*t+drift))*fade
             if t < 5:
-                p.z += min(0.0,u) * 8 * sin(.628*t)
+                p.z += min(0.0,u) * 3 * sin(.628*t)
             if u < 0:
-                p.y += 10 * u * fade
+                p.y += 14 * u * fade
             p.x += 1.8*sin(4*u) * side + 1.5*sin(2.1*t+phase)*fade
             if t < 7.5 and u < 2 and frizz < 4:
-                p.x = max(p.x, 99 - 3.7*(t-6)**2)
+                p.x = max(p.x, 96 - 4.4*(t-6)**2)
+            if t < 2.2 and u < .4:
+                # Scatter the roots across the leading edge rather than
+                # collecting them in a single point.
+                w = (1-t/2.2)**2
+                p.x += 9 * w * (.36 + sin(drift))
+                p.z += 4 * w * sin(phase)
+                p.y += 2 * w * cos(drift)
+            if t > 4 and u < 1.5 and radius > 1:
+                p.x += 3 * min(1, t-4)
             if t > 2:
                 arc = exp(-((t-6.1)/1.63)**2)
                 if wisp == 1:
@@ -128,9 +137,9 @@ def build(skin):
                     p.x -= 7*arc
                 elif .3 < u < 3.8:
                     p.x -= min(1.0, (u-.3)*.73) * 22 * arc
-                    p.y -= min(1.0, (u-.3)*.73) * 5 * arc
+                    p.y -= min(1.0, (u-.3)*.73) * 23 * arc
                 elif 3.8 < u < 5.4:
-                    p.x += (6.8 if side > 0 else 12.0)*arc
+                    p.x += (21 if side > 0 else 25)*exp(-((t-6.5)/2.34)**2)
                     p.y += arc * 7
             if u < -.1 and t > 5.8:
                 factor = min(1, (t-5.8)*.54)
@@ -145,6 +154,16 @@ def build(skin):
                 sweep = exp(-((t-(8.1+.42*side))/1.44)**2)
                 p.x -= sweep * (22 + 3*sin(phase*4))
                 p.y -= sweep * 19
+            if wisp == 3:
+                # A wispy veil remains in front of the swept-back ears.
+                p.x += (16+7*sin(phase)) * exp(-((t-6.1)/1.87)**2)
+                p.y -= 12 * exp(-((t-5.9)/1.82)**2)
+            if wisp == 4:
+                # Let the temple strands separate at the helical rim.
+                p.x += 12 * exp(-((t-6.1)/1.56)**2)
+                p.y += 3 * exp(-((t-5.9)/1.44)**2)
+            if u < .4:
+                p.x -= min(1.0, (.4-u)*3) * 4.4 * exp(-((t-5)/1.8)**2)
             if t > 7:
                 p.x += (t-7) * (2*sin(1.8*t + phase) + .9*sin(2.7*t+drift))
             scale = (.35 + .65*fade) * (1.0-.13*f) * max(.012, 1-f**4)
@@ -215,6 +234,22 @@ def build(skin):
             shade = rng.choice([1, 2, 3, 4, 4, 5])
             lock(uniform(4.3,8.9), side, uniform(0,2*pi), uniform(8,12.2), radius, radius, 7.7,
                  shade, 3, 33, uniform(.8, 3.1))
+        for i in range(116):
+            u = uniform(-.36,.4)
+            radius = uniform(.093, .228)
+            shade = rng.choice([0,1,1,2,2,3,3,4,5,6])
+            lock(u, side, uniform(0,2*pi), uniform(6.6,11.1), radius, radius, uniform(-5,3),
+                 shade, 3, 38, uniform(.4, 1.9))
+        for i in range(70):
+            radius = uniform(.09, .23)
+            shade = rng.choice([0,1,1,2,2,3,3,4,5])
+            lock(uniform(1.5,3.4), side, uniform(0,2*pi), uniform(7.5,10.5), radius, radius, uniform(4,10),
+                 shade, 3, 38, uniform(1.1, 4.2), 3)
+        for i in range(53):
+            radius = uniform(.11, .28) if i > 10 else uniform(.41, 1.6)
+            shade = rng.choice([0,1,1,2,2,3,3,4,5]) if i > 10 else 0
+            lock(uniform(2.65,3.42), side, uniform(0,2*pi), uniform(7.6,10.3), radius, radius,
+                 uniform(1.1,5.8), shade, 4, 29, uniform(.6,2.0), 4)
     mesh = bpy.data.meshes.new('Vesper | swept silver locks')
     mesh.from_pydata(verts, [], faces)
     for m in mats:
