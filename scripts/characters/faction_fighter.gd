@@ -1,6 +1,6 @@
 class_name FactionFighter
 extends "res://scripts/combat/sparring_ai.gd"
-## An autonomous longsword wielder. The creator assigns faction and seed
+## An autonomous fighter. The creator assigns role, faction and seed
 ## before entering the tree. All decisions use the shared combat clock.
 
 var faction: StringName
@@ -9,7 +9,7 @@ var is_mage := false
 var spells: MageHands
 
 var _senses := FighterSenses.new()
-var _tactics := FighterTactics.new()
+var _tactics: FighterTactics
 var _contacts: BladePass
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _detour_side := 1.0
@@ -57,6 +57,7 @@ func _equip() -> void:
 		spells = MageHands.new(self, bag)
 		return
 	super._equip()
+	_tactics = FighterTactics.new()
 	combatant.weapons_clashed.connect(_on_clash)
 	_contacts = BladePass.new()
 	_contacts.process_physics_priority = 10
