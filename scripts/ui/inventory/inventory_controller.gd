@@ -12,6 +12,7 @@ const DIRECTIONS := {
 @onready var player: CharacterBody3D = get_parent()
 @onready var panel: Control = $Panel
 @onready var book: Control = $Spellbook
+@onready var map: Control = $Map
 var bag := PlayerInventory.new()
 var opened := false
 var selected := 0
@@ -33,6 +34,8 @@ func _ready() -> void:
 	book.inventory_requested.connect(_show_menu.bind(panel))
 	book.bind_requested.connect(_bind_spell)
 	book.clear_requested.connect(_clear_spell)
+	map.open_requested.connect(_show_menu.bind(map))
+	map.close_requested.connect(_show_menu.bind(null))
 	# Opponents and equipment are assigned after the player's children are ready.
 	_start.call_deferred()
 
@@ -80,6 +83,8 @@ func _bag_changed() -> void:
 
 func _refresh(open_book := false) -> void:
 	_weapon = _weapon_id()
+	if map.expanded:
+		return
 	var active := -1
 	if _weapon != "":
 		for index in range(BAR, PlayerInventory.SLOTS):
@@ -218,11 +223,13 @@ func _show_menu(menu: Control) -> void:
 	opened = menu != null
 	$Display.visible = not opened
 	book.visible = menu == book
-	panel.visible = not book.visible
+	panel.visible = not book.visible and menu != map
+	map.visible = not opened or menu == map
+	map.set_expanded(menu == map)
 	get_tree().paused = opened
 	_message = ""
 	_remaining = 0.0
-	if book.visible:
+	if not panel.visible:
 		# Reset pack dragging even when switching while holding an item.
 		panel.render([], selected, false, -1, "")
 	_refresh(book.visible)
@@ -267,6 +274,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_show_menu(null)
 		return
+	if event.is_action_pressed("map"):
+		get_viewport().set_input_as_handled()
+		_show_menu(null if map.expanded else map)
+		return
 	if event.is_action_pressed("spellbook"):
 		get_viewport().set_input_as_handled()
 		_show_menu(null if book.visible else book)
@@ -278,6 +289,8 @@ func _input(event: InputEvent) -> void:
 	# Guard polls Input directly. Keep a held menu click from guarding on resume.
 	if opened and event.is_action_pressed("guard"):
 		Input.action_release("guard")
+	if map.expanded:
+		return
 	if not opened and event.is_action_pressed("pick_up"):
 		get_viewport().set_input_as_handled()
 		_pick_up()
