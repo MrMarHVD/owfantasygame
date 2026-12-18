@@ -11,7 +11,7 @@ const LAKE := Color("49a7b1")
 const OCEAN := Color("295779")
 const SHOAL := Color("8cd0bf")
 const DEEP := Color("1b3658")
-const SNOW_ROCK := Color("dccea7")
+const RIDGE := Color("dccea7")
 const DRY := Color("dcbb76")
 
 const SIZE := 96
@@ -61,14 +61,19 @@ func paint(key: Vector3i) -> void:
 				# North-west illumination. Keep slopes legible without
 				# drowning the forest and glade boundary in shadows.
 				var rise := heights[i+1] - heights[i-1] + heights[i+ROW] - heights[i-ROW]
-				var shade := clampf(rise / (step * 2.0), -0.3, 0.3)
-				color *= 1.0 + shade + grain.get_noise_2d(wx, wz) * (0.065 + cover * 0.15)
+				var slope := rise / (step * 2.0)
+				var shade := slope / (1.0 + absf(slope) * 3.2)
+				# Fine contour lines fade out at the regional scale.
+				if step <= 2.0:
+					var distance := absf(fposmod(h + 2.5, 5.0) - 2.5)
+					shade -= 0.10 * (1.0 - smoothstep(0.0, 0.20, distance))
+				color *= 1.0 + shade + grain.get_noise_2d(wx, wz) * (0.05 + cover * 0.15)
 			image.set_pixel(x - 1, z - 1, color)
 
 
 static func _land(height: float, moisture: float, cover: float) -> Color:
 	var grass := DRY.lerp(MEADOW, smoothstep(0.12, 0.64, moisture))
-	var high := HIGHLAND.lerp(SNOW_ROCK, smoothstep(18.0, 32.0, height))
+	var high := HIGHLAND.lerp(RIDGE, smoothstep(18.0, 32.0, height))
 	var base := grass.lerp(high, smoothstep(5.0, 19.0, height))
 	var trees := FOREST.lerp(Color("60905b"), 1.0 - moisture)
 	return base.lerp(trees, smoothstep(0.0, 0.96, cover))
