@@ -17,6 +17,8 @@ const TRUNK := Color("412b20")
 const FERN := Color("89ba3a")
 const SORREL := Color("fbefe0")
 const LITTER := Color("be7934")
+const PLANTAIN := Color("bfc657")
+const BRAMBLE := Color("449c96")
 const TINT := {
 	"oak": Color("597f43"), "ash": Color("327259"),
 	"birch": Color("91a844"), "spruce": Color("20594e"),
@@ -35,7 +37,8 @@ var _overview := Image.create_empty(1280, 960, false, Image.FORMAT_RGB8)
 var _detail := Image.create_empty(640, 640, false, Image.FORMAT_RGB8)
 var _page := Image.create_empty(2040, 1160, false, Image.FORMAT_RGB8)
 var _trees := 0
-var _counts := {"Trunks": 0, "Shrubs": 0, "Rocks": 0, "Ferns": 0, "Wood sorrel": 0, "Leaf litter": 0}
+var _counts := {"Trunks": 0, "Shrubs": 0, "Rocks": 0, "Ferns": 0, "Wood sorrel": 0,
+	"Leaf litter": 0, "Plantain": 0, "Bramble": 0}
 
 
 func _initialize() -> void:
@@ -133,6 +136,8 @@ func _plot() -> void:
 				"fern": _mark(clump, "Ferns", FERN, 0.43)
 				"wood_sorrel": _mark(clump, "Wood sorrel", SORREL, 0.23)
 				"leaf_litter": _mark(clump, "Leaf litter", LITTER, 0.17)
+				"plantain": _mark(clump, "Plantain", PLANTAIN, 0.34)
+				"bramble": _mark(clump, "Bramble", BRAMBLE, 0.4)
 	for species: String in canopy:
 		for tree: Transform3D in canopy[species]:
 			_mark(tree, "Trunks", TRUNK, maxf(0.35, library.trees[species].trunk_radius))
@@ -251,11 +256,11 @@ func _compose() -> void:
 		_spawn_marker(Vector2i(1373, 812))
 		_label("Player start", 1400, 820, 21)
 	_label("Ground layer counts", 1360, 868, 27)
-	var colors := [TRUNK, BUSH, ROCK, FERN, SORREL, LITTER]
+	var colors := [TRUNK, BUSH, ROCK, FERN, SORREL, LITTER, PLANTAIN, BRAMBLE]
 	var index := 0
 	for key: String in _counts:
 		var x := 1372 + 312 * (index % 2)
-		var y := 922 + 69 * floori(index / 2.0)
+		var y := 921 + 63 * floori(index / 2.0)
 		_disc(_page, Vector2(x, y - 9), 12, colors[index])
 		_label("%s   %d" % [key, _counts[key]], x + 27, y, 23)
 		index += 1

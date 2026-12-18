@@ -496,9 +496,11 @@ func _trunk_mask(trees: Dictionary, radius: float) -> Dictionary:
 
 ## Sample the same alternating one-metre triangles as TerrainMesher. Low
 ## leaves otherwise float or disappear where the noise curves between vertices.
-func _forest_ground(x: float, z: float) -> Plane:
-	var gx := floori(x)
-	var gz := floori(z)
+func _forest_ground(x: float, z: float, origin: Vector3, heights: PackedFloat32Array) -> Plane:
+	const ROW := int(WorldGen.CHUNK_SIZE) + 1
+	# A jitter offset can round to the exact upper chunk boundary.
+	var gx := mini(floori(x), ROW - 2)
+	var gz := mini(floori(z), ROW - 2)
 	var fx := x - gx
 	var fz := z - gz
 	var even := (gx + gz) % 2 == 0
@@ -508,9 +510,19 @@ func _forest_ground(x: float, z: float) -> Plane:
 	var dz := -1 if bottom else 1
 	gx += int(right)
 	gz += int(bottom)
-	var h := WorldGen.get_height(gx, gz)
-	var slope_x := (WorldGen.get_height(gx + dx, gz) - h) * dx
-	var slope_z := (WorldGen.get_height(gx, gz + dz) - h) * dz
+	# Dense colonies reuse most of the same terrain vertices.
+	var i := gx + gz * ROW
+	var j := i + dx
+	var k := i + dz * ROW
+	if heights[i] == INF:
+		heights[i] = WorldGen.get_height(origin.x + gx, origin.z + gz)
+	if heights[j] == INF:
+		heights[j] = WorldGen.get_height(origin.x + gx + dx, origin.z + gz)
+	if heights[k] == INF:
+		heights[k] = WorldGen.get_height(origin.x + gx, origin.z + gz + dz)
+	var h := heights[i]
+	var slope_x := (heights[j] - h) * dx
+	var slope_z := (heights[k] - h) * dz
 	# Express the plane relative to this plant to retain precision far from spawn.
 	return Plane(Vector3(-slope_x, 1.0, -slope_z).normalized(), Vector3(gx - x, h, gz - z))
 
@@ -523,13 +535,21 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 	const SPECIES := ["fern", "wood_sorrel", "leaf_litter", "plantain", "bramble"]
 	const STEP := 2.0
 	const CELLS := int(WorldGen.CHUNK_SIZE / STEP)
+	const ROW := int(WorldGen.CHUNK_SIZE) + 1
+	var heights := PackedFloat32Array()
+	heights.resize(ROW * ROW)
+	heights.fill(INF)
+	var glades := WorldGen.ClearingSampler.new()
 	# A single location sample supports several layers. Independent patches
 	# prevent straight borders between banks of ferns, sorrel and fallen leaves.
 	for z in CELLS:
 		for x in CELLS:
 			var cell := Vector3(x * STEP, 0.0, z * STEP)
 			var world := origin + cell + Vector3(STEP * 0.5, 0, STEP * 0.5)
-			var canopy := WorldGen.get_canopy(world.x, world.z)
+			var canopy := WorldGen.get_forest_weight(world.x, world.z)
+			if canopy <= 0.0:
+				continue
+			canopy *= 1.0 - glades.get_clearing_weight(world.x, world.z)
 			if canopy <= 0.0:
 				continue
 			var moisture := WorldGen.get_moisture(world.x, world.z)
@@ -550,15 +570,18 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 				var local := cell + Vector3(rng.randf() * STEP, 0.0, rng.randf() * STEP)
 				if occupied.has(Vector2i(int(local.x), int(local.z))):
 					continue
-				var point := origin + local
-				var plane := _forest_ground(point.x, point.z)
+				var plane := _forest_ground(local.x, local.z, origin, heights)
 				if plane.normal.y < 0.8:
 					continue
 				local.y = plane.d / plane.normal.y
-				var scale := rng.randf_range(0.86, 1.52)
-				var up := Vector3.UP.lerp(plane.normal, 0.6).normalized() if layer == 0 else plane.normal
+				var species: String = SPECIES[layer]
+				var scale := rng.randf_range(0.7, 1.46) if species == "plantain" else rng.randf_range(0.86, 1.52)
+				var up := plane.normal
+				if species == "fern":
+					scale *= 1.06
+					up = Vector3.UP.lerp(plane.normal, 0.6).normalized()
 				var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
-				result.get_or_add(SPECIES[layer], []).append(Transform3D(basis, local))
+				result.get_or_add(species, []).append(Transform3D(basis, local))
 	return result
 
 
