@@ -1,7 +1,7 @@
 class_name VegetationLibrary
 extends RefCounted
 ## Shared vegetation resources: materials, generated tree/bush meshes (near
-## and far LOD), flower clump meshes and rock meshes.
+## and far LOD), flower clumps, forest ground cover and rock meshes.
 ##
 ## Plant meshes are grown on a worker thread (`start_generation()`); poll
 ## `is_ready()` before using them. Everything is deterministic.
@@ -38,6 +38,7 @@ var trees: Dictionary = {}
 var bushes: Dictionary = {}
 ## name -> Mesh
 var flowers: Dictionary = {}
+var forest_plants: Dictionary = {}
 ## name -> { "mesh": Mesh, "radius": float (bounding radius at scale 1) }
 var rocks: Dictionary = {}
 
@@ -55,6 +56,7 @@ func _init() -> void:
 	_create_materials()
 	_load_rocks()
 	flowers = FloraGenerator.build_flower_clumps(flower_material)
+	forest_plants = ForestFlora.new().build_clumps()
 
 
 ## Kicks off plant mesh generation on a worker thread.
