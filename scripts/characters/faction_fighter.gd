@@ -5,6 +5,8 @@ extends "res://scripts/combat/sparring_ai.gd"
 
 var faction: StringName
 var fighter_seed: int
+var is_mage := false
+var spells: MageHands
 
 var _senses := FighterSenses.new()
 var _tactics := FighterTactics.new()
@@ -38,10 +40,6 @@ func _ready() -> void:
 	if faction == &"skeleton":
 		combatant.has_blood = false
 		_open_hands = null # Do not restore flesh when dropping the sword.
-	combatant.weapons_clashed.connect(_on_clash)
-	_contacts = BladePass.new()
-	_contacts.process_physics_priority = 10
-	add_child(_contacts)
 	_rng.seed = fighter_seed
 	_detour_side = -1.0 if _rng.randf() < 0.5 else 1.0
 	var sphere := SphereShape3D.new()
@@ -49,6 +47,20 @@ func _ready() -> void:
 	_probe.shape = sphere
 	_probe.collision_mask = 2 | 4
 	_senses.setup(self)
+
+
+func _equip() -> void:
+	if is_mage:
+		var bag := PlayerInventory.new()
+		bag.add("fireball")
+		set_meta("inventory", bag)
+		spells = MageHands.new(self, bag)
+		return
+	super._equip()
+	combatant.weapons_clashed.connect(_on_clash)
+	_contacts = BladePass.new()
+	_contacts.process_physics_priority = 10
+	add_child(_contacts)
 
 
 func _on_clash(attacker: Combatant, kind: StringName) -> void:
@@ -65,7 +77,10 @@ func _on_struck(attacker: Combatant, point: Vector3, direction: Vector3, kind: S
 
 func _physics_process(delta: float) -> void:
 	if combatant.action == &"death":
-		_contacts.set_physics_process(false)
+		if _contacts:
+			_contacts.set_physics_process(false)
+		if spells:
+			spells.extinguish()
 		super._physics_process(delta) # Drop the sword and hand the posed rig to Jolt.
 		return
 
@@ -74,7 +89,10 @@ func _physics_process(delta: float) -> void:
 		combatant.set_guard(false)
 		_bypass.clear()
 		_blocked = 0.0
-		_tactics.reset()
+		if spells:
+			spells.retarget()
+		else:
+			_tactics.reset()
 		target = visible_foe
 	var motion := Vector3.ZERO
 	if target:
@@ -85,6 +103,8 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor():
 			if not _bypass.is_empty() and combatant.action == &"ready":
 				motion = _follow_bypass(delta)
+			elif spells:
+				motion = spells.decide(target, delta)
 			elif combatant.action == &"ready" and _blade_obstructed():
 				# A visible head above a rock is not a clear line for a cut.
 				# Advance around it before attempting another attack.
@@ -113,8 +133,11 @@ func _physics_process(delta: float) -> void:
 	velocity.z = motion.z
 	velocity.y -= get_gravity().length() * delta
 	move_and_slide()
-	animator.update_combat(combatant.action, combatant.elapsed, model.global_basis.inverse() * get_real_velocity(),
-			is_on_floor(), delta, combatant.follow_up(), target)
+	if spells:
+		spells.advance(delta)
+	else:
+		animator.update_combat(combatant.action, combatant.elapsed, model.global_basis.inverse() * get_real_velocity(),
+				is_on_floor(), delta, combatant.follow_up(), target)
 	_look_around(delta)
 
 

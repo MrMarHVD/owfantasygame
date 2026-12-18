@@ -12,6 +12,7 @@ const MANA_REGEN := 8.0
 var _player: CharacterBody3D
 var _animator: PlayerAnimator
 var _sheet: CharacterSheet
+var _bag: PlayerInventory
 var _hands: Dictionary[bool, StringName] = {true: &"", false: &""}
 var _glows: Dictionary[bool, Node3D] = {}
 var _cooldown: Dictionary[StringName, float] = {}
@@ -21,7 +22,8 @@ var _cast: SpellDef
 var _elapsed := 0.0
 
 
-func _init(player: CharacterBody3D) -> void:
+func _init(player: CharacterBody3D, inventory: PlayerInventory = null) -> void:
+	_bag = inventory if inventory else player.get_node("Inventory").bag
 	_player = player
 	_animator = player.animator
 	_sheet = player.combatant.sheet
@@ -102,7 +104,7 @@ func _on_stat_changed(id: StringName, previous: float, current: float) -> void:
 
 
 func _begin() -> void:
-	if _player.get_node("Inventory").bag.quantity(spell(_left)) == 0:
+	if _bag.quantity(spell(_left)) == 0:
 		return
 	var definition := _sheet.database.get_spell(spell(_left))
 	if not definition:
@@ -166,10 +168,15 @@ func advance(delta: float) -> void:
 		if _cast.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
 			notice.emit("Health full")
 			_cast = null
+			return
+		var origin := _animator.spell_socket(_left).global_position
+		var aim := _aim_point(origin) if _cast.cast_range > 0.0 else _player.global_position
+		if not aim.is_finite():
+			# An ally may have moved in front of an AI caster during windup.
+			SpellAudio.cancel(_player)
+			_cast = null
 		elif SpellRules.pay(_sheet, _cast):
 			_cooldown[_cast.id] = _cast.cooldown
-			var origin := _animator.spell_socket(_left).global_position
-			var aim := _aim_point(origin) if _cast.cast_range > 0.0 else _player.global_position
 			SpellDelivery.launch(_player, _cast, origin, aim)
 		else:
 			notice.emit("Cannot cast " + _cast.display_name)
