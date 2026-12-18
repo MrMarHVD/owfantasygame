@@ -474,24 +474,71 @@ func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
 				if stone_local.x < 0.0 or stone_local.z < 0.0 or stone_local.x >= WorldGen.CHUNK_SIZE or stone_local.z >= WorldGen.CHUNK_SIZE:
 					continue
 				_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, stone_local, rng.randf_range(0.4, 1.4), rng)
+	# Reproduce nearby formations on either side of a seam. Each chunk
+	# keeps only its own rocks, regardless of streaming order.
+	var bounds := Rect2(Vector2(origin.x, origin.z), Vector2.ONE * WorldGen.CHUNK_SIZE).grow(6.0)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for centre in WorldGen.get_clearings(coord + Vector2i(x, z)):
+				if bounds.has_point(centre) and clearing_has_boulders(centre):
+					_place_outcrop(result, origin, centre)
 	return result
 
 
-func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Vector3, scale: float, rng: RandomNumberGenerator) -> void:
+static func clearing_has_boulders(centre: Vector2) -> bool:
+	return WorldGen.chunk_seed(Vector2i(centre.floor()), 422) % 100 < 43
+
+
+## One prominent boulder, sometimes flanked by smaller broken shoulders
+## and a fan of loose stones. Keep the whole formation in the open core.
+func _place_outcrop(result: Dictionary, origin: Vector3, centre: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(Vector2i(centre.floor()), 431)
+	var offset := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 1.5)
+	var base := Vector3(centre.x, 0.0, centre.y) + Vector3(offset.x, 0.0, offset.y)
+	var primary: String = ["rock_boulder_a", "rock_boulder_b", "rock_round"][rng.randi_range(0, 2)]
+	var radius := rng.randf_range(1.35, 2.15)
+	_add_rock(result, primary, origin, base - origin, radius / _rock_info.get(primary, {"radius": 1.0})["radius"], rng, true)
+	var axis := rng.randf() * TAU
+	for index in rng.randi_range(0, 2):
+		var shoulder: String = LARGE_ROCKS[rng.randi_range(0, LARGE_ROCKS.size() - 1)]
+		var size := rng.randf_range(0.65, 1.1)
+		var angle := axis + index * rng.randf_range(1.4, 3.2)
+		var distance := (radius + size) * rng.randf_range(0.7, 1.04)
+		var position := base + Vector3(cos(angle), 0.0, sin(angle)) * distance
+		_add_rock(result, shoulder, origin, position - origin, size / _rock_info.get(shoulder, {"radius": 1.0})["radius"], rng, true)
+	for index in rng.randi_range(3, 8):
+		var angle := axis + rng.randf_range(-2.2, 0.5)
+		var distance := radius + rng.randf_range(0.0, 1.9)
+		var position := base + Vector3(cos(angle), 0.0, sin(angle)) * distance
+		_add_rock(result, SMALL_ROCKS[rng.randi_range(0, 1)], origin, position - origin, rng.randf_range(0.4, 1.3), rng, true)
+
+
+func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Vector3, scale: float,
+		rng: RandomNumberGenerator, outcrop := false) -> void:
 	if not _rock_info.has(rock_name):
 		return
 	var info: Dictionary = _rock_info[rock_name]
 	var world_x := origin.x + local.x
 	var world_z := origin.z + local.z
-	var normal := WorldGen.get_normal(world_x, world_z)
+	# Consume the same draws before filtering, including on adjacent chunks.
 	var tilt := Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25))
-	var up := (normal + tilt).normalized()
-	var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
-	var footprint: float = info["radius"] * scale * 0.7
-	# Sit on the lowest ground under the footprint, then sink a little more so
-	# no edge floats; bigger rocks sink deeper.
-	var ground := _lowest_ground(world_x, world_z, footprint)
+	var yaw := rng.randf() * TAU
 	var sink: float = info["height"] * scale * rng.randf_range(0.05, 0.3)
+	if outcrop:
+		if local.x < 0.0 or local.z < 0.0 or local.x >= WorldGen.CHUNK_SIZE or local.z >= WorldGen.CHUNK_SIZE:
+			return
+	elif rock_name in LARGE_ROCKS:
+		# Keep random meadow boulders out of trunks and unselected glades.
+		if WorldGen.get_biome(world_x, world_z) == WorldGen.Biome.FOREST or WorldGen.get_clearing_weight(world_x, world_z) > 0.0:
+			return
+	var normal := WorldGen.get_normal(world_x, world_z)
+	var up := (normal + tilt).normalized()
+	var basis := _basis_with_up(up, yaw).scaled(Vector3.ONE * scale)
+	var footprint: float = info["radius"] * scale * 0.7
+	# Meadow rocks sit on the lowest ground under the footprint. Outcrops
+	# tilt into the hillside and stay exposed even on steeper slopes.
+	var ground := WorldGen.get_height(world_x, world_z) if outcrop else _lowest_ground(world_x, world_z, footprint)
 	var position := Vector3(local.x, ground - sink, local.z)
 	if not result.has(rock_name):
 		result[rock_name] = []
