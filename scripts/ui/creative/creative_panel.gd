@@ -41,8 +41,8 @@ func _ready() -> void:
 			continue
 		if definition.has("spawn"):
 			# The archer captions include a faction name and need wider tiles.
-			var width := 118 if id.ends_with("_archer") else 90
-			var x: float = 125.0 if _command_rects.is_empty() else _command_rects.back().end.x + 8.0
+			var width := 116 if id.ends_with("_archer") else 74
+			var x: float = 125.0 if _command_rects.is_empty() else _command_rects.back().end.x + 5.0
 			_command_rects.append(Rect2(x, 145, width, 76))
 			_rows[0].append(id)
 		elif definition.has("armor_set"):
@@ -103,7 +103,7 @@ func handle_key(key: Key, echo: bool) -> void:
 		var next := posmod(_row + (-1 if key == KEY_UP else 1), _rows.size())
 		# Archers share the armour of their faction. Return to the same
 		# command when navigating back up from its armour.
-		if _row == 0 and next == 1:
+		if _row == 0 and next == 1 and _armor_group(_column) >= 0:
 			_select(1, _armor_group(_column) * ARMOR.size())
 		elif _row == 1 and next == 0:
 			var group := floori(float(_column) / ARMOR.size())
@@ -122,7 +122,7 @@ func handle_key(key: Key, echo: bool) -> void:
 
 
 func _armor_group(command: int) -> int:
-	return ARMOR_GROUP[ItemCatalog.ITEMS[_rows[0][command]].spawn]
+	return ARMOR_GROUP.get(ItemCatalog.ITEMS[_rows[0][command]].spawn, -1)
 
 
 func _command_for_group(group: int) -> int:
@@ -243,6 +243,7 @@ func _tint(id: String) -> Color:
 		"knight", "knight_archer": return AZURE
 		"skeleton", "skeleton_archer", "rust": return RUST
 		"mage": return VIOLET
+		"aptyne": return MINT
 		_: return GOLD
 
 
