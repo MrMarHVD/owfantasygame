@@ -104,9 +104,10 @@ Blender is only used headless and only on files the generator wrote.
 | File | Purpose |
 |---|---|
 | `garment_def.gd` | Resource: slot, mesh, skin, hidden regions, layer, added bones (names, parents, rests), chains, colliders, layer colliders, wind response. |
-| `garment_chain.gd` | One spring chain: root/end bone, stiffness, drag, gravity, radius, collider names, wind factor. |
+| `garment_chain.gd` | Defines a spring or kinematic chain, its colliders and optional surface samples. |
 | `garment_collider.gd` | Sphere (height 0) or capsule on a bone. |
-| `garment_equipper.gd` | Adds the bones, the skinned `MeshInstance3D` and a `GarmentPhysics`; refreshes layer colliders. |
+| `garment_equipper.gd` | Adds the skinned mesh, bones and applicable simulation nodes. Refreshes layer colliders. |
+| `garment_deflector.gd` | Swings sampled panels away from colliders after the spring step. Kinematic panels can follow thigh rotation. |
 | `garment_physics.gd` | `SpringBoneSimulator3D` subclass: builds chains and collisions, feeds wind and the character's motion as `external_force`. |
 | `garment_wind.gd` | World wind (`direction`, `strength`, `speed`), same gust formula as the foliage shader; `GarmentWind.set_wind()` changes both. |
 
@@ -131,7 +132,16 @@ for stiff parts of lower layers (the cape's `skirt` capsule around the tunic's t
 1. Create `tools/sculta/clothing/<id>/gen_<id>.py` (copy the closest existing one) and
    `garment.json`.
 2. `sh tools/clothing/build.sh <id>`; check `screenshots/player/sculta_<id>.png`.
-3. Equip it (`DEFAULT_GARMENTS` or `equip_garment`) and review in motion:
+3. Equip it with `DEFAULT_GARMENTS` or `equip_garment`. Run the headless penetration check.
+
+   ```sh
+   godot --headless --path . --fixed-fps 60 -s res://tools/clothing/check_clipping.gd -- --scenarios=sneak_idle,sneak_walk
+   ```
+
+   Omit the scenario filter for the full set. Check the reported surface pairs and sample counts alongside maximum penetration. Sampled checks can miss gaps between panels and excessive lift.
+
+   For manual visual review only, the following command opens a window and can take focus. Agents should use existing captures.
+
    ```
    perl -e 'alarm 300; exec @ARGV' godot --path . --position -20000,-20000 --fixed-fps 60 \
        res://scenes/dev/garment_review.tscn -- --shots --out=$PWD/screenshots/player/<dir>/<prefix>

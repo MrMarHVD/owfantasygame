@@ -14,6 +14,7 @@ State as of 2026-12-18. This is the entry point for a new orchestrator. The deta
 
 - **Notes:** record every important decision or idea that won't be implemented immediately in `notes/` (one file per topic) and commit it. Mark superseded decisions instead of deleting them.
 - **Commits:** small, logical commits with one concern each. End each message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never push unless asked.
+- **Orchestration:** assign corrections to the responsible subagent or a replacement. The main agent coordinates, reviews and integrates the work.
 - **Parallel agents:** run each agent in its own git worktree (`isolation: worktree`) on its own branch. The orchestrator reviews the screenshots and report, then merges with `--no-ff`, re-runs the headless import and the tests, and records status in `notes/`.
 - **Agent model choice:**
   - Opus for novel or hard work: 3D modelling, rigging and animation, new core systems, visual-quality iteration, tricky debugging.
@@ -37,7 +38,7 @@ Full details are in `CLAUDE.md`.
 | Sculta (`~/git/clones/sculta/.../sculta`) | Our modelling tool for hard-surface parts and props, plus assembling garments and characters. Sources live in `tools/sculta/`. |
 | Blender 5.3 (headless, Python) | Detail work: baking, UVs, cloth draping, texture generation. Scripts live in `tools/blender/`. |
 | MakeHuman data (CC0) | Base mesh, morphs, expressions, hair/eye/skin assets for humans. |
-| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (46 tests, all passing). |
+| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (48 tests). |
 | Godot MCP server | Configured in `.mcp.json` (optional). |
 
 Options to weigh for future models are listed in `notes/modeling-tools.md`. BoneDry (rigging) was blocked by auto mode and would need approval to install. `blender-mcp` is deliberately not used, because it opens windows.
@@ -49,11 +50,11 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 | **Terrain** | Infinite deterministic heightmap (`WorldGen`) with hills and rocky ridges. Quadtree LOD meshes to about 1.4 km, built on threads. Collision near the player. Splat shader blending grass, dirt and triplanar rock from Poly Haven CC0 textures. Approved by the designer. | `scripts/world/world_gen.gd`, `terrain_*.gd`, `world.gd` |
 | **Sky and lighting** | Custom cloud sky shader, sun with 4 shadow cascades, AgX tonemapping, SSAO, glow and fog. | `scenes/world/world.tscn` |
 | **Grass** | Clumped thin-blade patches modelled on Ghost of Tsushima, with mixed grass types, a natural palette, dry tips, wind and a push-away around the player. Drawn to about 60 m. | `grass_*.gd`, `notes/research-foliage-grass.md` |
-| **Vegetation** | Procedural trees (oak, ash, birch, 2 spruce variants), 3 bushes, 6 flower species and 6 Sculta rocks. Scattered per 64 m chunk deterministically using MultiMeshes. Per-tree LOD cross-fade. Shared wind. The inside-out bark bug is fixed and covered by a test. | `tree_generator.gd`, `vegetation*.gd`, `assets/shaders/foliage*`/`bark*` |
+| **Vegetation** | Procedural trees (oak, ash, birch, 2 spruce variants), 3 bushes, 6 flower species and 6 Sculta rocks. Scattered per 64 m chunk deterministically using MultiMeshes. Per-tree LOD cross-fade and distant billboards out to 700 m. Shared wind. The inside-out bark bug is fixed and covered by a test. | `tree_generator.gd`, `vegetation*.gd`, `assets/shaders/foliage*`/`bark*` |
 | **Player controller** | Camera-relative movement with walk, run (default), sprint (Shift), sneak toggle (Ctrl/C), Caps Lock walk toggle and jump. Spring-arm orbit camera with zoom. AnimationTree. | `scripts/player/player.gd`, `player_animator.gd` |
 | **Player model** | CC0 MakeHuman base body refined in Sculta, with continuous skin, humanoid skeleton (Godot `SkeletonProfileHumanoid` names) and baked skin weights and LODs. Strand-card hair, textured skin with pores and SSS, detailed eyes, relaxed expression. | `tools/sculta/player/`, `tools/player/bake_player.gd`, `scripts/player/README.md` |
 | **Animations** | Procedural (IK-planned) clips: idle, walk, run, sprint, sneak idle and walk, turn left and right, jump, fall, land. Stride matches ground speed. To be replaced by mocap. | `tools/player/bake_animations.gd` |
-| **Equipment and clothing** | Slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Spring-bone cape and skirt simulation with colliders, driven by the shared wind. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
+| **Equipment and clothing** | Slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Wind-driven spring cape and kinematic tunic panels with collision deflection. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
 | **Magic / class / stat / level framework** | Data-driven backend with no content yet:<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Save/load.<br>One `CharacterSheet` node attaches it to any character, but it is **not attached to the player yet**. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
 | **Dev tools** | Screenshot capture, world benchmark and shot scenes, player test and pose-capture scenes, measurement scripts. | `scenes/dev/`, `scripts/dev/`, `tools/` |
 
@@ -104,14 +105,9 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 - Terrain and the wind feel are approved.
 - Grass and leaves were reworked for realism.
 
-## 6. In progress / paused
+## 6. Character and environment review
 
-- **Clothing fix agent** (branch `worktree-agent-a4e0e86073e768fe2`) was asked to settle quickly on:
-  - a cape that visibly drapes over the shoulders and fastens at the front;
-  - a tunic with no armpit holes;
-  - a skirt pushed aside by the thighs, with no clipping in sneak or other states.
-
-  Review it and merge it when it reports.
+The clothing, facial shading and vegetation branches are merged locally. See `notes/character-standard.md` and `notes/environment.md` for current limitations. The cape now wraps over the shoulders and fastens at the front. Tunic panels follow the thighs. Waist clearance and panel lift need further work.
 
 ## 7. Known issues and next steps (see `notes/todo.md`)
 
@@ -120,20 +116,17 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
    - Profile first. Check Retina/HiDPI rendering resolution and add resolution scaling; cut leaf and shadow cost (about 6.5M primitives in grove views); tune shadows, SSAO and fog.
    - Use C++ GDExtension only for generation hot paths, and only if profiling shows it causes hitches.
 2. **Character polish:**
-   - The beard reads as a uniform pelt.
-   - The hair is slightly gelled.
-   - The skin is smooth and pinkish.
-   - The eyes have no catchlights or bones.
+   - Review the latest beard density, hair sheen, skin tone and eye highlights in a close-up.
+   - Eyes still need independent bones.
    - The face texture resolution is low.
 3. **Mocap animation pass:** retarget CMU or CC0 mocap onto the humanoid skeleton.
 4. **Combat implementation:** longsword, stamina, parry, dodge/jump moves, damage types.
 5. **Attach `CharacterSheet` to the player**, and drive movement speed from its `move_speed` stat.
 6. **World:**
-   - Trees load only within about 200 m, so distant hills are bare.
+   - Review the 164–180 m transition into tree billboards after refreshing the atlas.
    - Dirt patches look blotchy.
    - Rock faces read as slabs.
-   - The far tree LOD looks sparse.
-   - Bushes are darkish.
+   - Check updated canopies and shrub brightness in motion.
 7. **Consistency lock-in, once the designer approves the look:**
    - convert biomes to data (`BiomeDef`);
    - define a shared character base;

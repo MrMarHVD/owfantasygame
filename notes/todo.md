@@ -10,8 +10,9 @@ Profile before optimising. Foliage/grass rework has landed (2026-12-16); measure
 - [ ] Tune expensive effects: 8K shadow map / 4 cascades, SSAO, fog, TAA.
 - [ ] Only if profiling shows GDScript generation causing hitches: port hot paths (terrain meshing, grass/scatter generation, tree generation) to C++ via GDExtension. Not a full rewrite.
 
-## Paused work (2026-12-18) — resume later
+## Visual follow-up (2026-12-18)
 
-- **Clothing fix** (cape over shoulders, tunic armholes, no-clipping skirt; see character-standard.md feedback). Branch `worktree-agent-a4e0e86073e768fe2`, worktree `.claude/worktrees/agent-a4e0e86073e768fe2`: 3 commits plus uncommitted work; tunic rework done, was starting the cape generator when stopped by the user (2026-12-18). Unreviewed, not merged.
-- ~~Tree fix~~ merged 2026-12-18 (inside-out bark winding, per-tree LOD cross-fade, spruce/birch rework). Remaining: spruce slightly see-through, oak/ash leaf cards large up close, far-LOD canopies sparse, bushes still darkish.
+- The paused clothing work is merged. Check waistband intersections and the front panel lifting above the knee during sneak walking. See `character-standard.md`.
+- Tree and shrub refinements are merged. Review the distant transition and refresh the tree atlas in a future manual render session. See `environment.md`.
+- Check final facial shading in motion. Eye bones and higher-resolution skin textures remain open.
 - **Combat:** plan in combat.md; implementation not started.

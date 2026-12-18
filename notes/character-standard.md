@@ -38,3 +38,9 @@ v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, dra
 - Cape must look fully realistic and visibly held up: drape over the shoulders, fastened at the front, not a flat strip on the back.
 - Tunic: no strange construction (e.g. holes near the armpits); must resemble real garments.
 - Clothing must animate with the body with no clipping in any pose — e.g. the tunic skirt must be pushed by the thighs when crouching instead of the legs passing through it. Applies to all future clothing.
+
+## 2026-12-18 integrated review
+
+- Updated beard coverage, hair sheen, skin tone and corneal reflections. The last close-ups predate the final shader tuning. Eye bones and higher-resolution face textures remain open.
+- The tunic now has finished armholes and thigh-driven panels. The cape wraps over the shoulders and fastens at the front. The right belt pouch was raised and shortened after it intersected the thigh during sneak walking.
+- The headless checker sampled 12 frames each of sneak idle and sneak walk. It found no outward trouser breakthrough or cape-to-tunic penetration. Leather still sank into the trousers by up to 14.4 mm and 32.8 mm respectively. The front panel can lift above the knee and the side splits expose trousers. The all-pose clearance goal remains open.
