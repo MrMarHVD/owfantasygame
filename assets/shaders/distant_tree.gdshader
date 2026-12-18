@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 
 uniform vec4 cell_bounds[8];
-varying flat vec3 tree_tint;
+varying vec3 tree_tint;
 
 void vertex() {
 	// Each tile mixes forest and meadow chunks. Match each root's mesh band.
@@ -26,6 +26,7 @@ void vertex() {
 	// Continue the subtle cool/warm variation of individual mesh crowns.
 	float hue = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(41.31, 17.77))) * 24634.6345);
 	tree_tint = mix(vec3(0.92, 0.98, 1.04), vec3(1.06, 1.02, 0.89), hue);
+	tree_tint *= mix(vec3(1.07, 1.04, 0.94), vec3(0.88, 0.93, 1.01), trimmed.y);
 	// Rotate about the trunk base and preserve the original tree scale.
 	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x, 0.0, INV_VIEW_MATRIX[0].z));
 	vec3 up = vec3(0.0, 1.0, 0.0);
@@ -35,8 +36,11 @@ void vertex() {
 }
 
 void fragment() {
+	// Discarded pixels must not disturb mip selection at the fade boundary.
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
 	lod_fade_fragment(FRAGCOORD.xy);
-	vec4 tree = texture(atlas, UV);
+	vec4 tree = textureGrad(atlas, UV, dx, dy);
 	ALBEDO = tree.rgb * tree_tint;
 	ALPHA = tree.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.32;

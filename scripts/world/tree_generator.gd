@@ -30,6 +30,7 @@ const LEAF_BOUNDS := {
 	"birch": Vector3(0.28, 0.87, 0.17),
 	"shrub": Vector3(0.23, 0.75, 0.11),
 	"hazel": Vector3(0.08, 0.72, 0.09),
+	"conifer": Vector3(0.11, 0.83, 0.0),
 }
 
 
@@ -405,7 +406,11 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 	var simple := _lod == Lod.FAR or bool(_params.get("flat_leaves", false))
 	var fold := size * 0.12
 	var base := position - up * size * 0.06
-	var bounds := Vector3(0, 1, 0)
+	# Meadow cards retain an extra border for coarse alpha mip levels. Spruce
+	# sprays have a very wide transparent margin, even at distance.
+	var bounds := Vector3(0.04, 0.96, 0.03) if _params["leaf"] in LEAF_BOUNDS else Vector3(0, 1, 0)
+	if _params["leaf"] == "conifer":
+		bounds = LEAF_BOUNDS.conifer
 	var flip_u := _rng.randf() < 0.5
 	var brightness := _rng.randf()
 	var card_random := _rng.randf()
@@ -434,19 +439,24 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 		u = clampf(1.0 - u if flip_u else u, bounds.x, bounds.y)
 		var uv := Vector2(u, bounds.z if is_top else 1.0)
 		var corner := base + tangent_side * ((u - 0.5) * size)
+		# The crease is the stem. Fold the sides away from it so the base
+		# stays on the twig, then let the outer leaves hang under their weight.
+		var blade_normal := card_normal
 		if not simple:
-			corner += card_normal * (fold * (1.0 - absf(2.0 * u - 1.0)))
+			var across := 2.0 * u - 1.0
+			corner -= card_normal * (fold * absf(across))
+			blade_normal += tangent_side * (0.34 * across)
 		if is_top:
 			corner += up * (size * (1.0 - uv.y))
-		var bent := card_normal.lerp(_crown_outward(corner), 0.75).normalized()
+			if not simple:
+				corner.y -= size * (0.04 + 0.07 * card_random)
+		var bent := blade_normal.lerp(_crown_outward(corner), 0.68).normalized()
 		# Canopy AO: deep inside the crown and on its underside is darker.
 		var ao := clampf(lerpf(0.25, 1.05, smoothstep(0.15, 1.0, _crown_distance(corner))), 0.0, 1.0)
 		var crown_height := clampf((corner.y - (_crown_center.y - _crown_radii.y)) / (2.0 * _crown_radii.y), 0.0, 1.0)
 		ao *= lerpf(0.7, 1.0, smoothstep(0.0, 0.7, crown_height))
 		var vertex_sway := clampf(sway + (0.12 if is_top else 0.0), 0.0, 1.0)
-		var color := Color(vertex_sway, 1.0 if is_top else 0.25, fposmod(phase + brightness * 0.05, 1.0), ao)
-		# Per-card brightness is read from COLOR.b in the shader; keep phase coherent per limb.
-		color.b = fposmod(phase, 1.0) * 0.9 + brightness * 0.1
+		var color := Color(vertex_sway, 1.0 if is_top else 0.08, phase * 0.9 + brightness * 0.1, ao)
 		# The tangent must stay perpendicular to the bent normal, or the normal
 		# map's TBN basis collapses and the card lights up white.
 		var vertex_tangent := tangent_side - bent * bent.dot(tangent_side)
@@ -455,6 +465,9 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 			vertex_tangent = card_up.cross(bent)
 		vertex_tangent = vertex_tangent.normalized()
 		surface.add_vertex(corner, bent, vertex_tangent, uv, Vector2(_bend_weight(corner), card_random), color)
+		# Flipping U reverses the tangent but not the stem-to-tip direction.
+		if flip_u:
+			surface.tangents[-1] = -1.0
 	if simple:
 		surface.indices.append_array([first, first + 2, first + 3, first, first + 3, first + 1])
 		return
@@ -517,6 +530,9 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float, woo
 	var root_flare: float = _params.get("root_flare", 0.0) if branch.depth == 0 and _params.get("stems", 1) == 1 else 0.0
 	var root_lobes: int = _params.get("root_lobes", 5)
 	var lobe_offset := branch.phase * TAU
+	# A collar thickens the branch where it emerges from the parent.
+	# Use the same rings and phase in every LOD and consume no new RNG.
+	var collar_length := minf(branch.radii[0] * 6.0, branch.length * 0.36) if branch.depth == 1 and branch.radii[0] > 0.04 else 0.0
 
 	# Parallel-transport frame along the branch.
 	var tangents: Array[Vector3] = []
@@ -545,35 +561,38 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float, woo
 		var center := branch.points[index]
 		# The last ring closes to a point so branch ends are not open tubes.
 		var radius := branch.radii[index] if index < point_count - 1 else 0.0
-		var height_above_ground := center.y
+		var flare := root_flare * exp(-maxf(center.y, 0.0) / 0.58) if root_flare > 0.0 else 0.0
+		var collar := 1.0 - smoothstep(0.0, collar_length, distance_along) if collar_length > 0.0 else 0.0
 		for segment in segments + 1:
-			var angle := TAU * segment / segments
+			var angle := 0.0 if segment == segments else TAU * segment / segments
 			var radial := normal * cos(angle) + binormal * sin(angle)
 			var ring_radius := radius
 			if root_flare > 0.0:
-				var flare := exp(-maxf(height_above_ground, 0.0) / 0.55)
-				var lobes := pow(absf(sin(angle * root_lobes * 0.5 + lobe_offset)), 3.0)
-				ring_radius *= 1.0 + root_flare * flare * (0.45 + 0.9 * lobes)
+				# Uneven roots merge into winding flutes on an oval trunk.
+				var twist := angle + lobe_offset + 0.09 * center.y
+				var lobes := 0.5 + 0.5 * cos(twist * root_lobes + 0.68 * sin(twist * 2.0))
+				var oval := 0.055 * cos(2.0 * twist) + 0.023 * sin(3.0 * twist - center.y * 0.37)
+				ring_radius *= 1.0 + oval + flare * (0.22 + lobes * (1.14 + 0.32 * sin(twist)))
+			elif collar > 0.0:
+				ring_radius *= 1.0 + collar * (0.38 - 0.20 * radial.y)
 			var position := center + radial * ring_radius
-			var surface_normal := radial
-			if root_flare > 0.0 and height_above_ground < 1.2:
-				# Flared base faces partly upward.
-				surface_normal = (radial + Vector3.UP * root_flare * 0.5 * exp(-maxf(height_above_ground, 0.0) / 0.55)).normalized()
 			# Canopy AO fades in smoothly toward the crown base on the trunk
 			# (a hard cut-off left a dark band on the stem).
 			var canopy_ao := clampf(lerpf(0.4, 1.0, smoothstep(0.2, 1.1, _crown_distance(position))), 0.0, 1.0)
 			var crown_base := _crown_center.y - _crown_radii.y
 			var canopy_weight := 1.0 if branch.depth > 0 else smoothstep(crown_base - 2.0, crown_base + 2.0, center.y)
-			var ao := lerpf(1.0, canopy_ao, canopy_weight)
+			var ao := lerpf(1.0, canopy_ao, canopy_weight) * (1.0 - 0.32 * collar)
 			var color := Color(branch.sway[index], 0.0, branch.phase, ao)
 			var uv := Vector2(u_repeats * segment / segments, distance_along * v_scale)
 			var ring_tangent := (-normal * sin(angle) + binormal * cos(angle)).normalized()
-			surface.add_vertex(position, surface_normal, ring_tangent, uv, Vector2(_bend_weight(center), 0.0), color)
+			surface.add_vertex(position, radial, ring_tangent, uv, Vector2(_bend_weight(center), 0.0), color)
 			# CUSTOM0: texture repeats around the stem and metres per UV unit,
 			# so the bark shader can place markings at true scale and wrap
 			# them seamlessly around the stem.
 			surface.custom0.append_array([u_repeats, circumference / u_repeats])
 	var ring_size := segments + 1
+	if root_flare > 0.0 or collar_length > 0.0:
+		_shape_normals(surface, first_vertex, ring_size, ring_count)
 	for index in ring_count - 1:
 		for segment in segments:
 			var a := first_vertex + index * ring_size + segment
@@ -583,11 +602,30 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float, woo
 			# Clockwise seen from outside = front face in Godot (the ring angle
 			# runs from `normal` toward `binormal`, i.e. clockwise around the
 			# tangent), so the outer wall is drawn and the inner one culled.
-			if woods and index == ring_count - 2:
+			if index == ring_count - 2:
 				# The final ring has zero radius, so the second triangle has zero area.
 				surface.indices.append_array([a, d, b])
 			else:
 				surface.indices.append_array([a, d, b, a, c, d])
+
+
+## Use the actual taper and the flanks of each buttress for both diffuse
+## lighting and the scanned normal map. Match both sides of the UV seam.
+static func _shape_normals(surface: SurfaceArrays, first: int, stride: int, rings: int) -> void:
+	var points := surface.vertices
+	var sides := stride - 1
+	for ring in rings - 1:
+		var row := first + ring * stride
+		for i in stride:
+			var v := row + i
+			var across := points[row + (i + 1) % sides] - points[row + (i + sides - 1) % sides]
+			var lower := v if ring == 0 else v - stride
+			var along := points[v + stride] - points[lower]
+			var tangent := across.normalized()
+			surface.normals[v] = tangent.cross(along).normalized()
+			surface.tangents[v * 4] = tangent.x
+			surface.tangents[v * 4 + 1] = tangent.y
+			surface.tangents[v * 4 + 2] = tangent.z
 
 
 # --- Math helpers -------------------------------------------------------------

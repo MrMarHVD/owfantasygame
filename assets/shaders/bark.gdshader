@@ -124,18 +124,22 @@ void fragment() {
 		albedo = mix(albedo, birch.rgb, birch_markings);
 		bumpiness = mix(1.0, mix(0.34, 1.5, birch.a), birch_markings);
 	}
-	// Broad zones of damp, darker grain and pale lichen cut across the
-	// repeating scan. Reuse the same sample for moss at the root flare.
+	// Couple the coarse weathering scan to the fine grain. Lichen likes
+	// exposed ridges on older stems, moss fills damp root creases.
+	float mature = smoothstep(0.18, 0.72, birch_coords.z);
+	float ridge = weather + 0.28 * texture_albedo.g;
+	float lichen = mature * smoothstep(0.42, 0.56, ridge) * (1.0 - 0.7 * birch_markings);
 	albedo *= 1.0 + weather_contrast * (smoothstep(0.0, 0.38, weather) - 0.66);
-	float moss_base = 1.0 - smoothstep(0.0, 1.2, height_above_ground);
-	float moss = (moss_up * 0.8 + moss_base * 0.6) * moss_amount * 1.6 * smoothstep(0.25, 0.6, weather);
-	albedo = mix(albedo, moss_color * (0.7 + weather * 0.6), min(1.0, moss));
-	albedo *= mix(0.65, 1.0, smoothstep(0.0, 0.5, height_above_ground));
+	albedo = mix(albedo, vec3(0.32, 0.35, 0.24), 0.43 * lichen);
+	float damp = 1.0 - smoothstep(0.0, 1.3, height_above_ground + 0.65 * (weather - 0.25));
+	float moss = moss_amount * mature * (moss_up + 1.65 * damp) * (1.0 - smoothstep(0.12, 0.31, ridge));
+	albedo = mix(albedo, moss_color * (0.6 + 2.0 * ridge), min(1.0, moss));
+	albedo *= 1.0 - 0.35 * damp;
 
 	ALBEDO = albedo;
 	NORMAL_MAP = texture(bark_normal, UV).rgb;
-	NORMAL_MAP_DEPTH = normal_strength * bumpiness;
-	ROUGHNESS = clamp(texture(bark_roughness, UV).r * 0.3 + 0.7, 0.0, 1.0);
+	NORMAL_MAP_DEPTH = normal_strength * bumpiness * (1.0 - 0.32 * moss);
+	ROUGHNESS = clamp(texture(bark_roughness, UV).r * 0.3 + 0.7 - 0.14 * damp + 0.2 * moss, 0.0, 1.0);
 	SPECULAR = 0.3;
 	AO = mix(1.0, COLOR.a, 0.7);
 }
