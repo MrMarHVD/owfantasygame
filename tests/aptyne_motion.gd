@@ -31,13 +31,18 @@ func _sample(fps: int) -> void:
 	var feet := model.get_node("Character/Skin") as MeshInstance3D
 	var palm := model.get_node("Arm_R/Palm") as Node3D
 	var dt := 1.0 / fps
+	var min_hand := Vector3.INF
+	var max_hand := -Vector3.INF
 	var low := INF
 	var high := -INF
 	for i in 4 * fps:
 		actor._process(dt)
+		min_hand = min_hand.min(palm.position)
+		max_hand = max_hand.max(palm.position)
 		low = minf(low, model.position.y)
 		high = maxf(high, model.position.y)
 	_check(low > 0.11 and high < 0.29 and high - low > 0.075, "Idle must float clear of the ground")
+	_check((max_hand - min_hand).length() > 0.18, "Wrist must move independently of the body")
 	_check(actor.position == Vector3.ZERO, "Levitation moved the physics body")
 	# Turn through the angle wrap, then brake sharply.
 	actor.velocity = Vector3.BACK * 3.0
@@ -71,4 +76,17 @@ func _sample(fps: int) -> void:
 	for i in fps:
 		actor._process(dt)
 	_check(absf(model.rotation.z) < 0.025 and palm.position.y < 1.2, "Did not return to idle")
+	# Hold a channel, then interrupt it. The forward reach must unwind
+	# continuously even when the combat controller clears charge in one tick.
+	actor.cast_spell = &"siphon"
+	actor.cast_charge = 1.0
+	actor._process(dt)
+	actor.cast_charge = 0.0
+	var previous := palm.global_position
+	var peak := 0.0
+	for i in fps:
+		actor._process(dt)
+		peak = maxf(peak, previous.distance_to(palm.global_position) / dt)
+		previous = palm.global_position
+	_check(peak < 6.5 and palm.position.y < 1.2, "Discontinuous interrupt recovery")
 	actor.free()

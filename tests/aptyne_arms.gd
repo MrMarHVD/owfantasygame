@@ -56,6 +56,19 @@ func _run() -> void:
 		else:
 			arms.pose(0, Vector3.ZERO, spell, 0, 1, 0, 0, 0)
 			_check(right.position.is_equal_approx(cast), "Jump at spell release")
+	# Freeze the pose clock to isolate drag on the cloth, wrist and elbow.
+	var rig := model.get_node("Arm_R") as Skeleton3D
+	var cuff := rig.find_bone("Cuff")
+	arms.pose(0, Vector3.ZERO, &"", 0, 0, 0, 0, 0)
+	var still := rig.get_bone_pose_rotation(cuff)
+	for i in 60:
+		arms.follow_air(Vector3.BACK * 4, Vector3.ZERO, 0.0, 1.0 / 60)
+	arms.pose(0, Vector3.ZERO, &"", 0, 0, 0, 0, 0)
+	var blown := rig.get_bone_pose_rotation(cuff)
+	_check(still.angle_to(blown) > 0.10 and right.position.z - idle.z > 0.05, "Missing wind response")
+	arms.follow_air(Vector3.ZERO, Vector3.ZERO, 0.0, 1.0 / 60)
+	arms.pose(0, Vector3.ZERO, &"", 0, 0, 0, 0, 0)
+	_check(blown.angle_to(rig.get_bone_pose_rotation(cuff)) < 0.01, "Cuff snapped at end of gust")
 	if not _failed:
 		print("Aptyne skin weights, glide and four cast poses passed")
 	quit(int(_failed))
