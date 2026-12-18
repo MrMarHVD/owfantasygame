@@ -53,5 +53,5 @@ func _on_strike(attacker: Combatant, point: Vector3, direction: Vector3, _type: 
 	var chunk: Node3D = _world.get_chunk_root(WorldGen.chunk_coord_for(point))
 	if chunk:
 		BloodSpill.create(chunk, point, direction)
-		if attacker.get_parent() == _player:
-			_player.animator.stain_blade(chunk)
+	if attacker.get_parent() == _player:
+		_player.animator.stain_blade()

@@ -1,7 +1,6 @@
 class_name BloodSpill
 extends RefCounted
-## The short spray expires independently. The decal and the sword deposit
-## share the lifetime of the ground chunk under the wound.
+## The spray expires independently. The decal lives with its terrain chunk.
 
 static var _splat: Texture2D
 

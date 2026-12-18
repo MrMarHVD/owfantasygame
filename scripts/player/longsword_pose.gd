@@ -48,8 +48,8 @@ func set_drawn(drawn: bool) -> void:
 		_rig.reset_bone_poses()
 
 
-func stain_blade(chunk: Node3D) -> void:
-	_weapon.stain_from(chunk)
+func stain_blade() -> void:
+	_weapon.stain()
 
 
 ## Closed fingers curl around the palm axis with an oblique wrist angle.
