@@ -67,8 +67,8 @@ static func build_patch(settings: PatchSettings) -> ArrayMesh:
 		var profile := func(t: float) -> float: return 1.0 - pow(t, 1.6) * 0.92
 		# Short blades need less curvature detail: one segment fewer.
 		var segments := settings.grass_segments
-		if height < settings.blade_height.y * 0.55:
-			segments = maxi(2, segments - 1)
+		if segments > 2 and height < settings.blade_height.y * 0.55:
+			segments -= 1
 		_add_blade(arrays, rng, root, height, width, lean, segments, TYPE_GRASS, settings.patch_radius, profile)
 
 	for stalk in settings.stalks:

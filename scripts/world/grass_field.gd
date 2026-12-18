@@ -24,11 +24,12 @@ extends Node3D
 @export var far_density_fraction := 0.1
 ## Distance where density starts dropping.
 @export var density_falloff_start := 10.0
-## Tiles closer than this use the detailed clump mesh.
+## Tiles closer than this retain every blade. The closest use curved blades.
 @export var high_detail_distance := 11.0
 @export var max_concurrent_builds := 3
 @export var max_tiles_applied_per_frame := 4
 
+const LOD_STEP := 0.5
 const FLOATS_PER_INSTANCE := 16  # 12 transform + 4 custom data.
 ## Custom data .a flag values (summed): seed stalks shown, weed rosette shown.
 const FLAG_STALKS := 0.5
@@ -61,8 +62,10 @@ static var _stalk_noise: FastNoiseLite
 static var _weed_noise: FastNoiseLite
 
 var _high_mesh: ArrayMesh
+var _middle_mesh: ArrayMesh
 var _low_mesh: ArrayMesh
 var _sedge_high: ArrayMesh
+var _sedge_middle: ArrayMesh
 var _sedge_low: ArrayMesh
 ## tile coord -> Tile.
 var _tiles := {}
@@ -72,7 +75,9 @@ var _building := {}
 var _finished := {}
 var _finished_mutex := Mutex.new()
 var _focus := Vector3.ZERO
+var _last_player := Vector3.INF
 var _tiles_current := false
+var _lod_center := Vector2.ZERO
 var _last_radius := -1.0
 var _last_lod := Vector4.ZERO
 var _scan_center := Vector2.ZERO
@@ -85,14 +90,21 @@ func _ready() -> void:
 	var high := GrassMeshBuilder.PatchSettings.new()
 	high.seed_value = 11
 	_high_mesh = GrassMeshBuilder.build_patch(high)
-	# Far patches: fewer, wider, two-segment blades that keep the same coverage.
+	# Each 16 m tile chooses one mesh by its nearest point. Keep the same
+	# blade roots, tips, stalks and weeds across the first transition.
+	# A straight triangle has less area than the curved profile. The width
+	# factors match the original 3- and 2-segment profiles within 3%.
+	high.grass_segments = 1
+	high.blade_width *= 1.22
+	_middle_mesh = GrassMeshBuilder.build_patch(high)
+	# Far patches use fewer, broader blades.
 	var low := GrassMeshBuilder.PatchSettings.new()
 	low.grass_blades = 8
-	low.grass_segments = 2
+	low.grass_segments = 1
 	low.stalks = 1
 	low.stalk_segments = 3
 	low.weed_leaves = 0
-	low.blade_width = Vector2(0.02, 0.032)
+	low.blade_width = Vector2(0.02, 0.032) * 1.16
 	low.seed_value = 12
 	_low_mesh = GrassMeshBuilder.build_patch(low)
 	# Short, broad, arching woodland sedges. No dormant stalk or rosette
@@ -107,8 +119,10 @@ func _ready() -> void:
 	sedge.stalks = 0
 	sedge.weed_leaves = 0
 	_sedge_high = GrassMeshBuilder.build_patch(sedge)
-	sedge.grass_blades = 4
 	sedge.grass_segments = 1
+	sedge.blade_width *= 1.16
+	_sedge_middle = GrassMeshBuilder.build_patch(sedge)
+	sedge.grass_blades = 4
 	sedge.blade_height = Vector2(0.2, 0.34)
 	sedge.blade_width = Vector2(0.051, 0.071)
 	_sedge_low = GrassMeshBuilder.build_patch(sedge)
@@ -123,26 +137,40 @@ func _exit_tree() -> void:
 ## Called every frame by World. `focus` is the camera, `player_position` is
 ## used by the shader to push grass aside.
 func update_focus(focus: Vector3, player_position: Vector3) -> void:
+	var lod := Vector4(high_detail_distance, density_falloff_start, far_density_fraction, tile_size)
 	if material is ShaderMaterial:
-		(material as ShaderMaterial).set_shader_parameter("player_position", player_position)
-		(material as ShaderMaterial).set_shader_parameter("fade_end", radius - 2.0)
+		var shader := material as ShaderMaterial
+		if player_position != _last_player:
+			shader.set_shader_parameter("player_position", player_position)
+			_last_player = player_position
+		if radius != _last_radius or lod != _last_lod:
+			shader.set_shader_parameter("density_falloff_start", density_falloff_start)
+			shader.set_shader_parameter("far_density_fraction", far_density_fraction)
+			shader.set_shader_parameter("fade_start", minf(42.0, (radius - 2.0) * 0.75))
+			shader.set_shader_parameter("fade_end", radius - 2.0)
 
 	# Tile requests and LOD depend only on horizontal camera position. Wind
 	# and player displacement still update when the camera is stationary.
-	var lod := Vector4(high_detail_distance, density_falloff_start, far_density_fraction, tile_size)
 	if _tiles_current and focus.x == _focus.x and focus.z == _focus.z and radius == _last_radius and lod == _last_lod:
 		return
 	if radius != _last_radius or tile_size != _last_lod.w:
 		_scan_margin = 0.0
+	# Round conservatively towards the camera. The shader still shrinks
+	# each blade at the exact distance between these half-metre updates.
+	var center := Vector2(focus.x, focus.z)
+	var refresh := not _tiles_current or radius != _last_radius or lod != _last_lod \
+			or center.distance_squared_to(_lod_center) >= LOD_STEP * LOD_STEP
 	_focus = focus
 	_last_radius = radius
 	_last_lod = lod
-	if not _tiles_current or Vector2(focus.x, focus.z).distance_to(_scan_center) >= _scan_margin:
+	if not _tiles_current or center.distance_to(_scan_center) >= _scan_margin:
 		_tiles_current = false
 		if _building.size() < max_concurrent_builds:
 			_request_missing_tiles()
-	_apply_finished_tiles()
-	_update_tile_lod()
+	if not _tiles_current or refresh:
+		_apply_finished_tiles()
+		_lod_center = center
+		_update_tile_lod()
 
 
 func _request_missing_tiles() -> void:
@@ -185,7 +213,10 @@ func _tile_distance(coord: Vector2i) -> float:
 ## Density fraction (0..1) at a horizontal distance from the camera. Must match
 ## the shader's density curve.
 func density_at(distance: float) -> float:
-	var t := clampf((distance - density_falloff_start) / (radius - density_falloff_start), 0.0, 1.0)
+	var end := radius - 2.0
+	if distance >= end:
+		return 0.0
+	var t := clampf((distance - density_falloff_start) / maxf(0.01, end - density_falloff_start), 0.0, 1.0)
 	return lerpf(1.0, far_density_fraction, sqrt(t))
 
 
@@ -193,7 +224,7 @@ func _update_tile_lod() -> void:
 	for coord: Vector2i in _tiles.keys():
 		var tile: Tile = _tiles[coord]
 		var distance := _tile_distance(coord)
-		if distance > radius + tile_size:
+		if distance > radius + tile_size - LOD_STEP:
 			tile.queue_free()
 			_tiles.erase(coord)
 			continue
@@ -203,23 +234,37 @@ func _update_tile_lod() -> void:
 
 
 func _set_lod(tile: Tile, distance: float) -> void:
-	var close := distance < high_detail_distance
-	var mesh := _high_mesh if close else _low_mesh
-	if tile.sedges:
-		mesh = _sedge_high if close else _sedge_low
+	distance = maxf(0.0, distance - LOD_STEP)
+	var mesh := _sedge_low if tile.sedges else _low_mesh
+	if distance < minf(6.0, high_detail_distance):
+		mesh = _sedge_high if tile.sedges else _high_mesh
+	elif distance < high_detail_distance:
+		mesh = _sedge_middle if tile.sedges else _middle_mesh
 	if not tile.multimesh or tile.multimesh.mesh != mesh:
 		tile.select_mesh(mesh)
 	var batch := tile.multimesh
-	var wanted := mini(batch.instance_count, ceili(batch.instance_count * density_at(distance)) + 8)
+	# Mixed tiles split a single stream. Ranks within a layer are sorted
+	# but uneven, so multiplying density by count can drop visible clumps.
+	var density := density_at(distance)
+	var wanted := batch.instance_count
+	if density == 0.0:
+		wanted = 0
+	elif density < 1.0:
+		var low := 0
+		while low < wanted:
+			var mid := (low + wanted) >> 1
+			if tile.clumps[mid * FLOATS_PER_INSTANCE + 14] <= density:
+				low = mid + 1
+			else:
+				wanted = mid
 	if batch.visible_instance_count != wanted:
 		batch.visible_instance_count = wanted
 
 
-func _make_layer(buffer: PackedFloat32Array, sedges: bool, distance: float) -> Tile:
+func _make_layer(buffer: PackedFloat32Array, sedges: bool) -> Tile:
 	var tile := Tile.new()
 	tile.clumps = buffer
 	tile.sedges = sedges
-	_set_lod(tile, distance)
 	tile.material_override = material
 	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tile.extra_cull_margin = 1.5
@@ -246,10 +291,10 @@ func _apply_finished_tiles() -> void:
 		var meadow: PackedFloat32Array = layers[0]
 		var sedges: PackedFloat32Array = layers[1]
 		# Only mixed tiles need a second draw.
-		var tile := _make_layer(sedges, true, distance) if meadow.is_empty() else _make_layer(meadow, false, distance)
+		var tile := _make_layer(sedges, true) if meadow.is_empty() else _make_layer(meadow, false)
 		tile.name = "GrassTile_%d_%d" % [coord.x, coord.y]
 		if not meadow.is_empty() and not sedges.is_empty():
-			tile.understory = _make_layer(sedges, true, distance)
+			tile.understory = _make_layer(sedges, true)
 			tile.add_child(tile.understory)
 		tile.position = Vector3(coord.x * tile_size, 0.0, coord.y * tile_size)
 		add_child(tile)
