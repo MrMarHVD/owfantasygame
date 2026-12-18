@@ -130,7 +130,13 @@ sculta eval --strict --scene --out assets/models/weapons/longsword.glb tools/scu
 godot --headless --path . --import
 godot --headless --path . -s res://tools/player/bake_grip.gd
 godot --headless --path . -s res://tests/longsword_motion.gd
+godot --headless --path . -s res://tests/longsword_finish.gd
 ```
+
+Keep the blade mesh named `Steel/blade` and its local transform at identity.
+`longsword.gdshader` follows the Sculta profile in millimetres, with X across
+the blade and Y towards the tip. Update `half_width` if the taper changes.
+The inlay mask starts 96 mm above the right grip. Blood uses a separate overlay.
 
 Rebake the grip after changing hand geometry. The standalone motion check
 waits until the scene tree is live before exercising Skeleton3D.

@@ -1,0 +1,1 @@
+The sunburst and chased linework in `sun_inlay.svg` are original artwork for this project. The blade shader reads the red channel as gold inlay and the green channel as engraved steel. No external assets.
