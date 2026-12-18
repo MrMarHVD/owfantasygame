@@ -193,6 +193,7 @@ func _damage(center: Vector3, radius: float) -> void:
 			continue
 		if SpellRules.hit(_caster, target, _spell) and target.action != &"death":
 			if _sweep:
+				target.projectile_hit.emit(_caster.get_parent(), _direction)
 				FireballFX.burn(target)
 			else:
 				IceStormFX.chill(target)

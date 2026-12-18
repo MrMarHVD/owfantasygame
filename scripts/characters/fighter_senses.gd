@@ -27,6 +27,7 @@ var _ray := PhysicsRayQueryParameters3D.new()
 func setup(actor: CharacterBody3D) -> void:
 	_actor = actor
 	_actor.add_to_group(GROUP)
+	_actor.combatant.projectile_hit.connect(_incoming_fire)
 	_ray.collision_mask = 1 | 2  # Terrain, trees and other solid props.
 	_ray.hit_from_inside = true
 	_scan_in = float(hash(actor.fighter_seed) % 13) / 60.0
@@ -37,6 +38,20 @@ func hurt_by(attacker: CharacterBody3D) -> void:
 		_attacker = attacker
 		_threat_time = 2.2
 		_scan_in = 0.0
+
+
+## A blast from behind gives away the incoming direction. Turn and look
+## along that line, but still require a sighting to acquire the caster.
+func _incoming_fire(attacker: CharacterBody3D, direction: Vector3) -> void:
+	if not _enemy(attacker):
+		return
+	hurt_by(attacker)
+	if (_tracked and not searching) or direction.is_zero_approx():
+		return
+	_tracked = attacker
+	last_known = _actor.global_position - direction.slide(Vector3.UP).normalized() * 6.0
+	searching = true
+	_memory = 1.8
 
 
 func update(delta: float, look_yaw := 0.0) -> CharacterBody3D:

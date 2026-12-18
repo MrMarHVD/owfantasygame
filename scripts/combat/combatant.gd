@@ -4,6 +4,7 @@ extends Node
 ## moves the body, poses the sword and finally samples its blade each tick.
 
 signal weapons_clashed(attacker: Combatant, kind: StringName)
+signal projectile_hit(attacker: CharacterBody3D, direction: Vector3)
 signal ward_struck(point: Vector3, perfect: bool)
 signal axe_stopped(time: float)
 signal swing(clip: StringName)

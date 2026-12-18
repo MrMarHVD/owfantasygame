@@ -48,6 +48,12 @@ func _run() -> void:
 	var foe := _fighter(&"skeleton", 0, -15)
 	await physics_frame
 	_check(eyes.update(0.4) == null and not eyes.searching, "Ignore allies, player and distant foes behind")
+	knight.combatant.projectile_hit.emit(foe, Vector3.BACK)
+	_check(eyes.update(0.01) == null and eyes.searching and eyes.last_known == Vector3.FORWARD * 6.0,
+			"Investigate incoming fire without knowing the shooter's location")
+	knight.model.rotation.y = PI
+	_check(eyes.update(0.4) == foe, "Spot the mage once facing the incoming shot")
+	knight.model.rotation.y = 0.0
 	foe.position.z = 30
 	_check(eyes.update(0.4) == null, "Limit visual range")
 	foe.position = Vector3(15, 0, 0)
