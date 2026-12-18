@@ -1,12 +1,72 @@
-# Metres. Right palm at zero. Diamond section, tapering to a reinforced point.
-def blade_ring(w,t) = [(-w,0),(-w*0.68,-t*0.72),(0,-t),(w*0.68,-t*0.72),(w,0),(w*0.68,t*0.72),(0,t),(-w*0.68,t*0.72)]
-blade = loft([(0.067,blade_ring(0.028,0.005)),(0.16,blade_ring(0.027,0.0045)),(0.78,blade_ring(0.017,0.003)),(0.94,blade_ring(0.011,0.0025)),(1.03,blade_ring(0.0006,0.0005))],segs=8) | mat("Honed steel",color=(0.80,0.85,0.89),metallic=0.82,roughness=0.26)
-guard = extrude2d([(-0.15,0.056),(-0.142,0.05),(-0.055,0.068),(-0.021,0.067),(0,0.054),(0.021,0.067),(0.055,0.068),(0.142,0.05),(0.15,0.056),(0.147,0.074),(0.056,0.085),(0.031,0.085),(0,0.103),(-0.031,0.085),(-0.056,0.085),(-0.147,0.074)],-0.012,0.012) | bevel(all,0.002,segs=2) | rot(90,0,0) | mat("Forged steel",color=(0.38,0.40,0.42),metallic=0.74,roughness=0.33)
-leather = revolve([(0.015,-0.208),(0.017,-0.161),(0.014,-0.065),(0.017,0.028),(0.016,0.065)],segs=16) | scale(1,0.81,1) | mat("Chestnut",color=(0.22,0.083,0.034),roughness=0.73)
-pommel = revolve([(0.009,-0.265),(0.015,-0.261),(0.031,-0.235),(0.029,-0.219),(0.015,-0.199)],segs=12) | mat("Iron",color=(0.44,0.42,0.40),metallic=0.82,roughness=0.3)
-brass0 = torus(0.019,0.0025,segs=24,rings=8) | move(0,0,-0.207) | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
-brass1 = torus(0.016,0.0025,segs=24,rings=8) | move(0,0,-0.193) | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
-brass2 = torus(0.014,0.0025,segs=24,rings=8) | move(0,0,-0.07) | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
-brass3 = torus(0.014,0.0025,segs=24,rings=8) | move(0,0,-0.063) | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
-brass4 = torus(0.016,0.0025,segs=24,rings=8) | move(0,0,0.052) | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
-brass5 = torus(0.017,0.0025,segs=24,rings=8) | move(0,0,-0.256) | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
+# Right palm at zero. Sculta Z becomes the sword's local Y in Godot.
+units("mm")
+
+# Identical stations across both faces keep the grind lines continuous.
+# w = half breadth. Depths from spine outwards: centre, floor, lip, bevel, edge.
+def blade_ring(w,c,f,l,b,e) = [(-w,-e),(-0.85*w,-b),(-0.36*w,-l),(-0.24*w,-f),(0,-c),(0.24*w,-f),(0.36*w,-l),(0.85*w,-b),(w,-e),(w,e),(0.85*w,b),(0.36*w,l),(0.24*w,f),(0,c),(-0.24*w,f),(-0.36*w,l),(-0.85*w,b),(-w,e)]
+def fuller(w,t) = blade_ring(w,0.54*t,0.57*t,t,0.42*t,0.1)
+def blade_point(w,t) = blade_ring(w,t,0.82*t,0.73*t,0.3625*t,0.06)
+
+# Blunt ricasso, stepped shoulders and a hollow fuller rising into a diamond point.
+blade = loft([
+    (67,blade_ring(28,5,5,5,4.7,2.6)),
+    (143,blade_ring(28,5,5,5,4.7,2.6)),
+    (155,blade_ring(26,3.7,4.3,4.8,2.2,0.2)),
+    (180,fuller(25.72,4.6)),
+    (200,fuller(25.5,4.5)),
+    (600,fuller(20.5,3.6)),
+    (650,fuller(19.875,3.5)),
+    (710,blade_ring(19.125,2.6,2.33,2.95,1.35,0.08)),
+    (760,blade_point(18.5,3.5)),
+    (900,blade_point(14,3.0)),
+    (980,blade_point(8.5,2.2)),
+    (1030,blade_point(0.2,0.22))
+],segs=18) | flat() | mat("Honed steel",color=(0.80,0.85,0.89),metallic=0.82,roughness=0.26)
+
+# Forge the quillons along X. Taper from a peaked central block into
+# slender arms, then flare and chamfer the terminals.
+def arm(y,h,d) = [(-y-h,-d*0.45),(-y-h*0.55,-d),(-y+h*0.55,-d),(-y+h,-d*0.45),(-y+h,d*0.45),(-y+h*0.55,d),(-y-h*0.55,d),(-y-h,d*0.45)]
+guard = loft([
+    (-150,arm(61,7,5)),
+    (-146,arm(61,14,10)),
+    (-139,arm(62,14,10)),
+    (-124,arm(65,8,7)),
+    (-90,arm(71,7,7)),
+    (-52,arm(75,9,9)),
+    (-34,arm(76,10,11)),
+    (-21,arm(77,20,15)),
+    (0,arm(78,26,15)),
+    (21,arm(77,20,15)),
+    (34,arm(76,10,11)),
+    (52,arm(75,9,9)),
+    (90,arm(71,7,7)),
+    (124,arm(65,8,7)),
+    (139,arm(62,14,10)),
+    (146,arm(61,14,10)),
+    (150,arm(61,7,5))
+],segs=8) | rot(0,90,0) | flat() | mat("Forged steel",color=(0.38,0.40,0.42),metallic=0.74,roughness=0.33)
+
+# Waisted oval grip. Each 12 mm leather turn rises over 2 mm, spans 8 mm
+# and falls back into a seam over the last 2 mm.
+def grip_radius(z) = 14+min(3,abs(z+66)*0.033)
+def seam_z(i) = -206+12*floor(i/3)+2*(i%3)+6*max(0,i%3-1)
+def wrap(i) = (grip_radius(seam_z(i))+1.3*min(i%3,1),seam_z(i))
+leather = revolve([wrap(i) for i in range(67)],segs=12) | scale(1,0.81,1) | smooth(angle=40) | mat("Chestnut",color=(0.29,0.103,0.038),roughness=0.73)
+
+pommel = revolve([
+    (0,-265),(8,-265),(12,-263),(12,-259),(19,-256),(28,-241),(31,-236),
+    (31,-227),(28,-221),(20,-214),(17,-210),(17,-200),(0,-200)
+],segs=12) | flat() | mat("Iron",color=(0.44,0.42,0.40),metallic=0.82,roughness=0.3)
+
+# One brass mesh for the ferrules, pinheads and diamond boss.
+def band(z,r,h) = revolve([(0,z-h),(r-2,z-h),(r,z-h+1.5),(r,z+h-1.5),(r-2,z+h),(0,z+h)],segs=12) | scale(1,0.84,1)
+def stud(x,y,z,r) = revolve([(0,-z-2),(r*0.5,-z-2),(r,-z),(r,z),(r*0.5,z+2),(0,z+2)],segs=8) | rot(90,0,0) | move(x,0,y)
+brass = union([
+    band(-203,20,6),band(-193,19,2),
+    band(-70,16.5,2.5),band(-63,16.5,2.5),
+    band(47,19,2),band(55,20,5),
+    revolve([(0,-260),(16,-260),(19,-258),(20,-254),(18,-253),(0,-253)],segs=12),
+    revolve([(0,-235),(30,-235),(32,-233),(32,-230),(30,-228),(0,-228)],segs=12),
+    stud(-142,62,10.5,5),stud(142,62,10.5,5),
+    extrude2d([(-12,78),(0,68),(12,78),(0,91)],-17,17) | bevel(all,2,segs=1) | rot(90,0,0)
+]) | flat() | mat("Brass",color=(0.73,0.49,0.18),metallic=0.76,roughness=0.29)
