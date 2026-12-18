@@ -58,3 +58,16 @@ func test_clearings_have_one_owner_and_span_chunk_edges() -> void:
 						assert_eq(WorldGen.get_clearing_weight(point.x, point.z), 1.0,
 							"Clearing cut off at chunk boundary")
 	assert_true(crossed > 0, "No cross-chunk openings sampled")
+
+
+func test_clearing_sampler_matches_direct_queries_after_travel_and_reseeding() -> void:
+	var sampler := WorldGen.ClearingSampler.new()
+	var original := WorldGen.world_seed
+	for map_seed in [original, -101, original]:
+		WorldGen.world_seed = map_seed
+		# Visit the same glade on both sides of each seed change.
+		for point in [Vector2(48, 303), Vector2(-210, 298), Vector2(48, 303)]:
+			for dx in range(-28, 29):
+				var x: float = point.x + dx
+				var z: float = point.y
+				assert_eq(sampler.get_clearing_weight(x, z), WorldGen.get_clearing_weight(x, z))
