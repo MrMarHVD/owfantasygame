@@ -19,22 +19,22 @@ func _initialize() -> void:
 			var u := along.dot(p - wrist)
 			var v := out.dot(p - wrist)
 			var w := (p - wrist).z
-			if u < 0.055:
+			if u < 0:
 				continue
-			# Thumb lies across the fingers on the inside of the hilt.
-			if w > 0.052 and v < -0.009:
-				var amount := smoothstep(0.055, 0.108, u)
-				points[i] -= Vector3.BACK * amount * 0.047
-				points[i] += out * amount * 0.025
-				continue
-			# Fingers are already slightly hooked in the open mesh.
-			var arc := maxf(0.0, u - 0.103) + maxf(0.0, -v) * 0.36
-			var angle := minf(arc / 0.026, 3.8)
-			var center := 0.036 - 0.087 * smoothstep(0.11, 0.19, u)
-			var radius := 0.027 + clampf(v - center, -0.014, 0.014)
-			var curl := wrist + along * (0.103 + sin(angle) * radius) + out * (0.009 + cos(angle) * radius) + Vector3.BACK * w
-			points[i] = p.lerp(curl, smoothstep(0.062, 0.11, u))
-			var bend := Basis(Vector3.BACK, -side * (angle - smoothstep(0.11, 0.19, u) * 1.0))
+			# Keep the thumb on the near side of the wrap. Blend continuously
+			# across its web to avoid a crease where the palm meets the fingers.
+			var thumb := smoothstep(0.043, 0.066, w) * (1.0 - smoothstep(-0.034, -0.010, v))
+			var palm := smoothstep(0.0, 0.10, u)
+			var angle := clampf((u - 0.096) / 0.022, 0.0, 3.70)
+			var center := -0.004 - 0.037 * smoothstep(0.116, 0.18, u)
+			var radius := 0.027 + clampf(v - center, -0.012, 0.013)
+			var curl := Vector2(0.063 + sin(angle) * radius, -0.040 + cos(angle) * radius)
+			var flat := Vector2(u - 0.033 * palm, v - 0.01 * palm)
+			var finger := flat.lerp(curl, smoothstep(0.072, 0.097, u))
+			var thumb_pos := Vector2(u * 0.58, v + 0.005)
+			var section := finger.lerp(thumb_pos, thumb)
+			points[i] = wrist + along * section.x + out * section.y + Vector3.BACK * (w + palm * (0.054 - thumb * 0.049))
+			var bend := Basis(Vector3.BACK, -side * (angle - smoothstep(0.11, 0.19, u)) * (1.0 - thumb))
 			normals[i] = bend * normals[i]
 			if not tangents.is_empty():
 				var j := i * 4

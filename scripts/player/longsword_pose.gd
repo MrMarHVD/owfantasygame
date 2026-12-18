@@ -39,7 +39,7 @@ func _init(rig: Skeleton3D) -> void:
 	update(&"ready", 0, Vector3.ZERO, true, 0)
 
 
-## Closed fingers curl around the palm axis 10.3 cm beyond the wrist.
+## Closed fingers curl around the palm axis with an oblique wrist angle.
 func wrist_in_sword(left: bool) -> Transform3D:
 	var side := 1.0 if left else -1.0
 	var along := Vector3(side * 0.53, -0.848, 0).normalized()
@@ -47,7 +47,7 @@ func wrist_in_sword(left: bool) -> Transform3D:
 	var palm := Basis(out * side, Vector3.BACK, along)
 	var bone := PlayerRig.rest_global("LeftHand" if left else "RightHand")
 	var grip := _left_grip if left else Vector3.ZERO
-	return Transform3D(palm.inverse() * bone.basis, grip - Vector3(side * 0.009, 0.004, 0.103))
+	return Transform3D(palm.inverse() * bone.basis, grip - Vector3(-side * 0.040, 0.054, 0.063))
 
 
 func blade_segment() -> PackedVector3Array:
@@ -78,6 +78,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	var running := clampf(_speed / 3.8, 0.0, 1.0)
 	var bob := sin(_time * 2.5) * 0.005 - cos(_phase * TAU * 2.0) * running * 0.038
 	var fall := smoothstep(0.17, 0.84, elapsed) if action == &"death" else 0.0
+	bob *= 1.0 - fall
 	var collapse := Basis(Vector3.RIGHT, -fall * PI * 0.5)
 	var pivot := Vector3(0, 0.92, 0)
 	var displacement := Vector3(0, -0.777 * fall * fall, -0.52 * fall)
