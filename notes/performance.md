@@ -50,3 +50,23 @@ The first pass kept tree positions and collision shapes. It trimmed transparent 
 godot --headless --path . --fixed-fps 60 res://scenes/dev/world_benchmark.tscn -- --forest
 godot --headless --path . --fixed-fps 60 -s res://scripts/dev/game_benchmark.gd -- --forest
 ```
+
+### Second pass · FPS display and rendering cost
+
+Comparing `d9b728f` with `de200de` on the same route gave identical geometry counts in three repeats of each revision. The percentages below measure the additional reduction from the denser woodland in the first table.
+
+| Route | Colour triangles | Shadow triangles | Eligible surfaces |
+|---|---:|---:|---:|
+| 0 m | 2,399,176 (−27.9%) | 284,621 (−77.2%) | 575 (−9.4%) |
+| 64 m | 2,006,827 (−22.7%) | 319,535 (−65.5%) | 635 (−11.3%) |
+| 160 m | 1,984,836 (−41.2%) | 223,114 (−82.9%) | 553 (−14.4%) |
+
+- Each tree or shrub variant combines wood and leaf cutouts on one shadow surface. Groves now use the same culling and shadow scheme as dense woods. Meadow trees blend between meshes over 64–80 m and shrubs over 33–43 m. Distant tree images still take over at 164–180 m in meadows and 82–94 m in woodland.
+- Grass keeps the close mesh for tiles within 6 m, simplifies curvature up to 11 m, then uses broader, cheaper blades. Both layers skip invisible clumps using their stored ranks. The shader still fades each blade continuously. The middle mesh retained all blade tips and came within 2.1% of the original blade area.
+- A 4096² sun atlas replaces 8192². Four blended cascades reach 96 m, down from 180 m. The first three retain comparable world distance per texel. Filtered shadows have firmer edges and fade between 76.8 and 96 m. The visible sun remains half a degree wide.
+- Three runs of the moving world callbacks gave median p50 / p95 / p99 times of 349 / 1102 / 2222 µs before and 472 / 1087 / 1867 µs after. Typical moving update time increased while the slowest percentile improved. Stationary p50 stayed at 2 µs. World startup memory grew from 263.0 to 265.5 MiB. These timings include streaming while the camera moves faster than real time. Isolated visibility updates improved by reusing the existing order and swapping only displaced instances.
+- At 1080p, balanced mode renders the world at 1632 × 918, saving 27.75% of 3D pixels before upscaling. It uses TAA and spatial FSR. It keeps the HUD at window resolution, limits shading to about 1080p on larger displays and keeps at least 60% of each dimension. Native mode restores full 3D resolution.
+
+One paired full player run including physics and animation measured 1.315 → 1.302 ms median during the sprint and 1.434 → 1.423 ms standing in deep woodland. Sprint p95 went from 2.959 to 2.685 ms. Both runs finished at the same coordinates. Median differences are small enough to treat as noise.
+
+For manual review, launch `./run --forest`, read the top-right FPS counter and press F8 to compare resolution modes from a stationary camera. For uncapped measurements with repeatable camera movement, run `godot --path . --resolution 1920x1080 --delta-smoothing disable res://scenes/dev/world_benchmark.tscn -- --forest` and repeat with `--native` after `--forest`. Compare window size, scale, GPU time, frame percentiles, draw calls and primitives. Check for shimmer and transitions in motion.

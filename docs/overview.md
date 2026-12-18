@@ -66,7 +66,7 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 
 ### Verification at handoff
 
-The integrated feature runs passed 81 unit tests and 46 standalone checks, including timber in both camera modes. A fresh checkout of `01f3df4` also passed a clean headless import, the unit suite, species pose tests, animal falls, forest preview, humanoid ragdoll, spell gameplay and sword branches. Run individual checks with `godot --headless --path . --fixed-fps 60 -s res://tests/first_person.gd`, substituting the script name.
+The integrated feature runs passed 81 unit tests and 56 standalone checks, including timber in both camera modes. A fresh checkout of `de200de` also passed a clean headless import, the unit suite, forest preview, bark and shadow checks, HUD layout, both resolution modes, animal falls, spell gameplay and sword branches. Run individual checks with `godot --headless --path . --fixed-fps 60 -s res://tests/first_person.gd`, substituting the script name.
 
 **Known warning.** The axe and timber tests each reported one leaked object at shutdown in otherwise passing runs. A verbose timber run identified a detached `Node3D`. Investigate cleanup in the grove scene and tests. The cause remains unconfirmed.
 
