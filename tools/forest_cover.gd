@@ -118,8 +118,8 @@ func _plants() -> void:
 				_draw(arrays, root_xz, transform.basis, atlas, 0.0)
 
 
-## Project the static near meshes. The camera
-## looks along +Z. At 30° an upright metre projects over √3 metres of soil.
+## Project the static near meshes looking along −Z.
+## At 30° an upright metre projects over √3 metres of soil.
 ## Use the highest surface as depth, with card alpha cut out before writing.
 func _draw(arrays: Array, root_xz: Vector2, basis: Basis, atlas: Image, flags: float) -> void:
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
