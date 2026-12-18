@@ -35,6 +35,14 @@ func _press(code: Key) -> void:
 		Input.flush_buffered_events()
 
 
+func _button(position: Vector2, button: MouseButton, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = position
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
 func _run() -> void:
 	change_scene_to_file("res://scenes/main.tscn")
 	await scene_changed
@@ -66,19 +74,24 @@ func _run() -> void:
 	_check(controller.selected == 1, "Keyboard navigation")
 	_press(KEY_0)
 	_check(bag.item(37) == "axe" and bag.item(29) == "", "Bind 0")
+	var panel: Control = controller.panel
 	var helm := -1
 	for i in PlayerInventory.PACK:
 		if bag.item(i) == "helm":
 			helm = i
-	if helm == -1:
-		bag.add("helm")
-		for i in PlayerInventory.PACK:
-			if bag.item(i) == "helm":
-				helm = i
-	controller.panel.moved.emit(helm, 24)
+	var source: Vector2 = panel._offset() + panel._slot_rect(helm).get_center() * panel._scale_factor()
+	var target: Vector2 = panel._offset() + panel._slot_rect(24).get_center() * panel._scale_factor()
+	_button(source, MOUSE_BUTTON_LEFT, true)
+	var drag := InputEventMouseMotion.new()
+	drag.position = target
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(drag, true)
+	_button(target, MOUSE_BUTTON_LEFT, false)
 	_check(bag.item(24) == "helm", "Equip armour via drag")
-	controller.panel.activated.emit(24)
+	_button(target, MOUSE_BUTTON_RIGHT, true)
+	_button(target, MOUSE_BUTTON_RIGHT, false)
 	_check(bag.item(24) == "", "Unequip armour")
+	_check(not player._attack_pressed, "No attacks while dragging")
 	var tonic := bag.quantity("tonic")
 	controller.panel.focused.emit(31)
 	_press(KEY_BACKSPACE)
