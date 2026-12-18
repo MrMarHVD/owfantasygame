@@ -59,7 +59,7 @@ void vertex() {
 	float dryness = INSTANCE_CUSTOM.r;
 
 	// Seed stalks and weed rosettes only appear in flagged patches (clustered
-	// on the CPU by noise, see GrassField._clump_attributes()).
+	// on the CPU by noise, see GrassField._write_clump_attributes()).
 	float flags = INSTANCE_CUSTOM.a;
 	float stalks_on = step(0.49, flags);
 	float weeds_on = step(0.24, flags - stalks_on * 0.5);

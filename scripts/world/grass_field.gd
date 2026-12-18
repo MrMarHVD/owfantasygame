@@ -240,10 +240,11 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 			var slope_degrees := rad_to_deg(acos(clampf(normal.y, -1.0, 1.0)))
 			var world_x := origin_x + x * spacing
 			var world_z := origin_z + z * spacing
-			var dirt_amount := TerrainSurface.get_dirt_amount(world_x, world_z)
+			var wetness := WorldGen.get_moisture(world_x, world_z)
+			var dirt_amount := TerrainSurface.get_dirt_amount(world_x, world_z, wetness)
 			var index := z * grid_row + x
 			coverage[index] = TerrainSurface.get_grass_coverage(slope_degrees, dirt_amount)
-			moisture[index] = WorldGen.get_moisture(world_x, world_z)
+			moisture[index] = wetness
 			dirt[index] = dirt_amount
 
 	var rng := RandomNumberGenerator.new()
@@ -261,20 +262,27 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		var keep_random := rng.randf()
 		var grid_x := local_x / spacing
 		var grid_z := local_z / spacing
-		var grass_coverage := _bilinear(coverage, grid_row, grid_x, grid_z)
+		# All four layers share a cell and interpolation weights. Heights
+		# have an extra ring around their grid for central differences.
+		var x := clampi(floori(grid_x), 0, cells - 1)
+		var z := clampi(floori(grid_z), 0, cells - 1)
+		var fx := clampf(grid_x - x, 0.0, 1.0)
+		var fz := clampf(grid_z - z, 0.0, 1.0)
+		var index := z * grid_row + x
+		var grass_coverage := _bilinear(coverage, grid_row, index, fx, fz)
 		# Thin, ragged edges near dirt and rock instead of a hard border.
 		if keep_random > grass_coverage * 1.15:
 			continue
-		var height := _bilinear(heights, row, grid_x + 1.0, grid_z + 1.0)
-		var local_moisture := _bilinear(moisture, grid_row, grid_x, grid_z)
-		var local_dirt := _bilinear(dirt, grid_row, grid_x, grid_z)
+		var height := _bilinear(heights, row, (z + 1) * row + x + 1, fx, fz)
+		var local_moisture := _bilinear(moisture, grid_row, index, fx, fz)
+		var local_dirt := _bilinear(dirt, grid_row, index, fx, fz)
 		var world_x := origin_x + local_x
 		var world_z := origin_z + local_z
-		var clump := _clump_attributes(world_x, world_z, local_moisture, local_dirt, colour_random)
-		var scale := lerpf(0.8, 1.15, size_random) * lerpf(0.85, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
-		var height_scale: float = scale * clump["height_scale"]
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, height_scale, scale))
 		var offset := written * FLOATS_PER_INSTANCE
+		var clump_height := _write_clump_attributes(buffer, offset, world_x, world_z, local_moisture, local_dirt, colour_random)
+		var scale := lerpf(0.8, 1.15, size_random) * lerpf(0.85, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
+		var height_scale := scale * clump_height
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, height_scale, scale))
 		buffer[offset + 0] = basis.x.x
 		buffer[offset + 1] = basis.y.x
 		buffer[offset + 2] = basis.z.x
@@ -287,18 +295,17 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		buffer[offset + 9] = basis.y.z
 		buffer[offset + 10] = basis.z.z
 		buffer[offset + 11] = local_z
-		buffer[offset + 12] = clump["dryness"]
 		buffer[offset + 13] = colour_random
 		buffer[offset + 14] = float(i) / candidate_count
-		buffer[offset + 15] = clump["flags"]
 		written += 1
 	buffer.resize(written * FLOATS_PER_INSTANCE)
 	return buffer
 
 
-## Per-instance clump look: { height_scale, dryness, flags }. Thread-safe once
-## `_ensure_clump_noises()` ran on the main thread.
-static func _clump_attributes(world_x: float, world_z: float, moisture: float, dirt: float, random_value: float) -> Dictionary:
+## Write the dryness and flags directly and return the height multiplier,
+## avoiding a temporary Dictionary per clump.
+static func _write_clump_attributes(buffer: PackedFloat32Array, offset: int, world_x: float,
+		world_z: float, moisture: float, dirt: float, random_value: float) -> float:
 	var clump_height := _clump_height_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var clump_hue := _clump_hue_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var height_scale := lerpf(0.75, 1.3, smoothstep(0.25, 0.75, clump_height)) * lerpf(0.9, 1.1, random_value)
@@ -311,7 +318,9 @@ static func _clump_attributes(world_x: float, world_z: float, moisture: float, d
 	var weed_value := (_weed_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5) * 0.85 + random_value * 0.15
 	if weed_value > 0.62:
 		flags += FLAG_WEEDS
-	return {"height_scale": height_scale, "dryness": dryness, "flags": flags}
+	buffer[offset + 12] = dryness
+	buffer[offset + 15] = flags
+	return height_scale
 
 
 static func _ensure_clump_noises() -> void:
@@ -334,11 +343,7 @@ static func _make_noise(noise_seed: int, frequency: float) -> FastNoiseLite:
 	return noise
 
 
-static func _bilinear(values: PackedFloat32Array, row: int, x: float, z: float) -> float:
-	var x0 := clampi(floori(x), 0, row - 2)
-	var z0 := clampi(floori(z), 0, row - 2)
-	var fx := clampf(x - x0, 0.0, 1.0)
-	var fz := clampf(z - z0, 0.0, 1.0)
-	var top := lerpf(values[z0 * row + x0], values[z0 * row + x0 + 1], fx)
-	var bottom := lerpf(values[(z0 + 1) * row + x0], values[(z0 + 1) * row + x0 + 1], fx)
+static func _bilinear(values: PackedFloat32Array, row: int, index: int, fx: float, fz: float) -> float:
+	var top := lerpf(values[index], values[index + 1], fx)
+	var bottom := lerpf(values[index + row], values[index + row + 1], fx)
 	return lerpf(top, bottom, fz)

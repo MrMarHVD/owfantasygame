@@ -375,10 +375,10 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 			continue
 		var world_x := origin.x + position.x
 		var world_z := origin.z + position.z
-		if WorldGen.get_slope_degrees(world_x, world_z) > 35.0:
+		var normal := WorldGen.get_normal(world_x, world_z)
+		if rad_to_deg(acos(clampf(normal.y, -1.0, 1.0))) > 35.0:
 			continue
 		var variant: Dictionary = TreeSpecies.BUSH_VARIANTS[rng.randi_range(0, TreeSpecies.BUSH_VARIANTS.size() - 1)]
-		var normal := WorldGen.get_normal(world_x, world_z)
 		var scale := rng.randf_range(0.75, 1.3)
 		var up := Vector3.UP.lerp(normal, 0.4).normalized()
 		var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
@@ -403,17 +403,17 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var local := Vector3((cell_x + rng.randf()) * cell_size, 0.0, (cell_z + rng.randf()) * cell_size)
 			var world_x := origin.x + local.x
 			var world_z := origin.z + local.z
-			var drift := _flower_noise.get_noise_2d(world_x, world_z)
-			var moisture := WorldGen.get_moisture(world_x, world_z)
-			var density := smoothstep(-0.05, 0.4, drift) * lerpf(0.55, 1.0, moisture)
-			# A thin sprinkle of flowers everywhere, dense in drifts.
-			density = maxf(density, 0.025)
+			# Consume the same four draws even for rejected candidates.
 			var roll := rng.randf()
 			var scale := rng.randf_range(0.8, 1.3)
 			var angle := rng.randf() * TAU
 			var species_jitter := rng.randf_range(-0.12, 0.12)
-			if roll > density:
-				continue
+			# A thin sprinkle everywhere. Above that floor, moisture can
+			# only reduce the drift probability.
+			if roll > 0.025:
+				var drift := smoothstep(-0.05, 0.4, _flower_noise.get_noise_2d(world_x, world_z))
+				if roll > drift or roll > drift * lerpf(0.55, 1.0, WorldGen.get_moisture(world_x, world_z)):
+					continue
 			# Each drift is dominated by one species; edges mix.
 			var species_value := (_flower_species_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5 + species_jitter
 			var species_index := clampi(int(species_value * species_names.size() * 1.6 - species_names.size() * 0.3), 0, species_names.size() - 1)
@@ -439,14 +439,18 @@ func _place_rocks(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var world_x := origin.x + local.x
 			var world_z := origin.z + local.z
 			var cluster := smoothstep(0.1, 0.55, _rock_noise.get_noise_2d(world_x, world_z))
+			var roll := rng.randf()
+			var stones_around := rng.randi_range(1, 5)
+			# Even the steepest exposed hillside cannot exceed this chance.
+			var base_chance := 0.02 + cluster * 0.45
+			if roll > base_chance + 0.18:
+				continue
 			var slope := WorldGen.get_slope_degrees(world_x, world_z)
 			var height := WorldGen.get_height(world_x, world_z)
 			var slope_factor := smoothstep(6.0, 25.0, slope)
 			# Flat lowland meadows are nearly stone-free.
 			var lowland_penalty := lerpf(0.35, 1.0, clampf(slope_factor + smoothstep(-6.0, 6.0, height), 0.0, 1.0))
-			var probability := (0.02 + cluster * 0.45 + slope_factor * 0.18) * lowland_penalty
-			var roll := rng.randf()
-			var stones_around := rng.randi_range(1, 5)
+			var probability := (base_chance + slope_factor * 0.18) * lowland_penalty
 			if roll > probability:
 				continue
 			# A main rock (boulder when the cluster is strong) plus loose stones around it.
