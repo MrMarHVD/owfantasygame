@@ -26,9 +26,10 @@ def render(scene, root, draft):
     lamp("Rim", (0.76, 1.4, 3), (0.66, 0.76, 1), 198, 1.4)
     lamp("Fill", (2.5, -2, 1.7), (0.89, 0.67, 1), 55, 2)
     lamp("Bounce", (-2, 1, 1.9), (0.64, 0.8, 0.91), 75, 1.3)
-    lamp("Eye", (0, -0.223, 2.229), (0.61, 0.03, 1), 0.94, 0.03, kind="POINT")
+    lamp("Eye", (0, -0.207, 2.229), (0.61, 0.03, 1), 0.055, 0.03, kind="POINT")
+    lamp("Portrait", (-0.35, -1.2, 2.48), (0.86, 0.91, 1), 11, 0.58, (0, -0.12, 2.2))
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 5 if draft else 21
+    scene.cycles.samples = 5 if draft else 12
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 3
     bpy.ops.mesh.primitive_plane_add(size=200)
@@ -54,8 +55,8 @@ def render(scene, root, draft):
 
     bpy.ops.object.camera_add()
     cam = scene.camera = bpy.context.object
-    cam.location = (1.32, -6.5, 1.36)
-    aim = V((-0.234, 0, 1.224))
+    cam.location = (0.94, -6.5, 1.36)
+    aim = V((-0.161, 0, 1.224))
     cam.rotation_euler = (aim - cam.location).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = 78
     scene.render.resolution_x = 770 if draft else 1480
@@ -143,4 +144,14 @@ def render(scene, root, draft):
     sink = tree.nodes.new("NodeGroupOutput")
     tree.links.new(glare.outputs[0], sink.inputs[0])
     scene.render.filepath = str(root / "screenshots/croncle/croncle.png")
+    bpy.ops.render.render(write_still=True)
+
+    cam.location = (-0.13, -1.66, 2.237)
+    cam.rotation_euler = (V((0, -0.07, 2.174)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = 84
+    scene.render.resolution_x = 640 if draft else 1180
+    scene.render.resolution_y = 754 if draft else 1390
+    glare.inputs["Size"].default_value = 0.61
+    glare.inputs["Strength"].default_value = 1.2
+    scene.render.filepath = str(root / "screenshots/croncle/portrait.png")
     bpy.ops.render.render(write_still=True)

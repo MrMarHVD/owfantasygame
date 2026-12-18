@@ -43,9 +43,6 @@ else:
     mats = textures.generate()
 
 mats.update(
-    black=material("Shadow", (0.0003, 0.0004, 0.001), 0.93),
-    eye=material("Foxfire", (0.48, 0.001, 1), 0.22, 5),
-    core=material("Oreum", (0.84, 0.15, 1), 0.15, 8),
     claw=material("Flint", (0.022, 0.018, 0.031), 0.39),
     strap=material("Oxhide", (0.021, 0.013, 0.017), 0.46),
     metal=material("Pewter", (0.24, 0.21, 0.22), 0.32, metal=0.81),
@@ -53,6 +50,26 @@ mats.update(
 
 
 # Collect panels directly into material batches. The texture seam runs behind each limb.
+def proportion(point):
+    # Long, narrow proportions. Keep the fingers at their true grip radius.
+    x, y, z = point
+    width = 0.666
+    depth = 0.686
+    t = max(0.0, min(1.0, (z - 1.909) / 0.195))
+    t = t * t * (3 - 2 * t)
+    width += t * 0.19
+    depth += t * 0.304
+    h = max(0.0, min(1.0, (abs(x) - 0.36) / 0.109)) * max(0.0, min(1.0, (1.34 - z) / 0.24))
+    h = h * h * (3 - 2 * h)
+    return V(
+        (
+            x * width + math.copysign(1, x) * max(-0.103, abs(x) - 0.588) * (1 - width) * h,
+            y * (depth + (1 - depth) * h),
+            z,
+        )
+    )
+
+
 class Batch:
     def __init__(self):
         self.verts, self.faces, self.uv, self.surfaces = [], [], [], []
@@ -76,7 +93,7 @@ class Batch:
 
     def finish(self, name):
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(self.verts, [], self.faces)
+        mesh.from_pydata([proportion(p) for p in self.verts], [], self.faces)
         uv = mesh.uv_layers.new()
         names = sorted(set(self.surfaces))
         for k in names:
@@ -148,60 +165,15 @@ def core():
             (0, 0.006, 1.6, 0.21, 0.14),
             (0, 0.005, 1.73, 0.263, 0.165),
             (0, 0.01, 1.82, 0.294, 0.171),
-            (0, 0.023, 1.913, 0.293, 0.15),
+            (0, 0.023, 1.913, 0.289, 0.15),
             (0, 0.027, 1.976, 0.18, 0.12),
-            (0, 0, 2.04, 0.105, 0.106),
-            (0, -0.03, 2.18, 0.09, 0.093),
+            (0, 0, 2.04, 0.091, 0.084),
+            (0, 0.001, 2.18, 0.074, 0.064),
         ],
         56,
         5,
         0.075,
     )
-    for s in [-1, 1]:
-        stem(
-            "skin",
-            [
-                (0.05, -0.065, 1.69, 0.027),
-                (0.117, -0.092, 1.758, 0.128, 0.104),
-                (0.145, -0.091, 1.855, 0.146, 0.106),
-                (0.19, -0.054, 1.944, 0.063),
-            ],
-            24,
-            4,
-            0.1,
-            side=s,
-        )
-        # Oblique plates join the narrow abdomen to the breastbone.
-        for k in range(5):
-            z = 1.27 + k * 0.084
-            x = 0.147 + abs(1.392 - z) * 0.29
-            stem(
-                "skin",
-                [
-                    (x, -0.031, z + 0.112, 0.011),
-                    (x * 0.68, -0.086, z + 0.068, 0.048, 0.028),
-                    (0.055, -0.113 - 0.021 * k / 5, z + 0.01, 0.055, 0.029),
-                    (0.012, -0.11, z - 0.024, 0.004),
-                ],
-                14,
-                4,
-                0.13,
-                side=s,
-            )
-        for i in range(4):
-            stem(
-                "ridge",
-                [
-                    (0.07 + 0.018 * i, -0.058, 1.175, 0.015),
-                    (0.143 + 0.012 * i, -0.056 + 0.029 * i, 1.32, 0.024, 0.013),
-                    (0.161 + 0.011 * i, -0.044 + 0.028 * i, 1.44, 0.015),
-                    (0.221, -0.038, 1.63, 0.001),
-                ],
-                10,
-                4,
-                0.12,
-                side=s,
-            )
 
 
 def leg(s):
@@ -254,30 +226,12 @@ def leg(s):
         0.16,
         side=s,
     )
-    # Hip flanges grow into the silhouette above the thighs.
-    for i in range(5):
-        x = 0.142 + 0.018 * i
-        yy = -0.083 + 0.048 * i
-        stem(
-            "ridge",
-            [
-                (x - 0.01, yy, 0.919 + 0.045 * i, 0.003),
-                (x + 0.035, yy - 0.033, 1.117, 0.037, 0.023),
-                (x + 0.048, yy - 0.015, 1.222, 0.043, 0.025),
-                (x + 0.078, yy, 1.31 + 0.014 * i, 0.021, 0.012),
-                (x + 0.043, yy + 0.048, 1.35 + 0.026 * i, 0.001),
-            ],
-            12,
-            4,
-            0.13,
-            side=s,
-        )
     stem(
         "skin",
         [
             (0.262, y + 0.066, 0.055, 0.042, 0.038),
             (0.26, y, 0.074, 0.074, 0.074),
-            (0.265, y - 0.085, 0.069, 0.074, 0.065),
+            (0.265, y - 0.085, 0.06, 0.064, 0.065),
             (0.289, y - 0.188, 0.053, 0.086, 0.049),
             (0.304, y - 0.242, 0.039, 0.066, 0.031),
         ],
@@ -320,67 +274,20 @@ def arm(s, grip, axis):
         "skin",
         [
             (0.254, 0.012, 1.867, 0.077),
-            (0.305, 0.009, 1.881, 0.125, 0.137),
-            (0.356, 0.001, 1.822, 0.111, 0.133),
-            (0.409, -0.013, 1.696, 0.092, 0.108),
-            (0.449, 0.018, 1.565, 0.069, 0.074),
-            (0.456, 0.016, 1.501, 0.068, 0.07),
-            (0.496, -0.028, 1.405, 0.077, 0.1),
+            (0.305, 0.009, 1.881, 0.101, 0.109),
+            (0.356, 0.001, 1.822, 0.087, 0.098),
+            (0.409, -0.013, 1.696, 0.071, 0.077),
+            (0.449, 0.018, 1.565, 0.06, 0.064),
+            (0.456, 0.016, 1.501, 0.06, 0.065),
+            (0.496, -0.028, 1.405, 0.057, 0.067),
             (0.53, -0.094, 1.282, 0.057, 0.068),
             (0.548, -0.137, 1.168, 0.048, 0.049),
         ],
         30,
         5,
-        0.13,
+        0.084,
         side=s,
     )
-    for i in range(5):
-        stem(
-            "skin",
-            [
-                (0.282 + 0.023 * i, -0.069 + 0.027 * i, 1.945, 0.004),
-                (0.335 + 0.022 * i, -0.1 + 0.036 * i, 1.852, 0.036),
-                (0.379 + 0.019 * i, -0.101 + 0.03 * i, 1.726, 0.031),
-                (0.454 + 0.008 * i, -0.047 + 0.015 * i, 1.54, 0.004),
-            ],
-            10,
-            4,
-            0.105,
-            side=s,
-        )
-    # Overlapping chitinous splints, each with a crooked, tapered barb at the elbow.
-    for i in range(6):
-        x = 0.487 + 0.015 * i
-        y = -0.105 + 0.032 * i
-        reach = [0.071, 0.127, 0.169, 0.104, 0.211, 0.161][i]
-        stem(
-            "ridge" if i % 2 == 0 else "skin",
-            [
-                (0.521 + 0.013 * i, -0.17 + 0.01 * i, 1.144, 0.003),
-                (0.528 + 0.018 * i, -0.16 + 0.018 * i, 1.236, 0.023, 0.012),
-                (x + 0.025, y - 0.046, 1.38, 0.035, 0.021),
-                (x + 0.052 + 0.018 * sin(i * 2), y, 1.477, 0.023, 0.015),
-                (x + 0.088 + 0.02 * sin(i * 3), y + 0.028, 1.5 + reach * 0.53, 0.012, 0.007),
-                (x + 0.066 + 0.018 * cos(i * 3), y + 0.048, 1.5 + reach, 0.0007),
-            ],
-            12,
-            4,
-            0.12,
-            side=s,
-        )
-        stem(
-            "skin",
-            [
-                (0.516 + 0.012 * i, -0.168 + 0.009 * i, 1.186, 0.002),
-                (0.528 + 0.021 * i, -0.175 + 0.018 * i, 1.261, 0.015, 0.009),
-                (x + 0.07, y - 0.04, 1.351, 0.019, 0.01),
-                (x + 0.077 + 0.029 * sin(i * 3), y - 0.002, 1.425 + 0.045 * cos(i * 4), 0.0007),
-            ],
-            9,
-            4,
-            0.12,
-            side=s,
-        )
     back = V((0, 1, 0.15))
     back = (back - axis * back.dot(axis)).normalized()
     tangent = axis.cross(back).normalized()
@@ -443,36 +350,17 @@ def pleat(t, v):
     )
 
 
-mats["black"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.03
 
 
 def hood():
-    # A black veil occludes the features. Leave enough depth for the rim to cast real shadows.
-    stem(
-        "black",
-        [
-            (0, -0.03, 1.676, 0.068, 0.107),
-            (0, -0.053, 1.858, 0.169, 0.172),
-            (0, -0.049, 2.025, 0.138, 0.148),
-            (0, -0.054, 2.22, 0.109, 0.131),
-            (0, -0.047, 2.32, 0.094, 0.094),
-            (0, -0.039, 2.404, 0.023, 0.026),
-        ],
-        36,
-        5,
-    )
-    for side in [-1, 1]:
-        x = 0.046 * side
-        bead("eye", (x, -0.175, 2.224), (0.021, 0.014, 0.019), 24)
-        bead("core", (x, -0.182, 2.224), (0.014, 0.012, 0.014), 20)
     # Cross-sections open into a narrow, ragged ogive before meeting over the crown.
     sections = [
         (1.755, 0.416, 0.236, 0.017, 0.16),
         (1.85, 0.372, 0.221, 0.015, 0.37),
         (1.949, 0.286, 0.217, 0.011, 0.46),
-        (2.047, 0.18, 0.221, 0.003, 0.59),
+        (2.047, 0.18, 0.221, 0.003, 0.67),
         (2.172, 0.144, 0.206, -0.037, 0.797),
-        (2.282, 0.133, 0.19, -0.055, 0.71),
+        (2.282, 0.133, 0.19, -0.055, 0.81),
         (2.334, 0.123, 0.176, -0.061, 0.45),
         (2.364, 0.108, 0.158, -0.07, 0),
         (2.404, 0.091, 0.121, -0.058, 0),
@@ -518,6 +406,34 @@ def hood():
                 5,
                 2,
             )
+
+
+def scarf():
+    # Lay loose neckcloth underneath the outer mantle.
+    for layer in range(4):
+        rows = []
+        for j in range(7):
+            v = j / 6
+            row = []
+            for k in range(65):
+                q = k * tau / 64
+                r = 0.009 * pleat(q, v) + 0.013 * cos(5 * v + q)
+                row.append(
+                    V(
+                        (
+                            (0.193 + r + 0.013 * layer) * sin(q),
+                            -0.011 - (0.195 + r + 0.013 * layer) * cos(q),
+                            1.966
+                            - 0.035 * layer
+                            + 0.073 * v
+                            + 0.032 * sin(q + layer * 1.55)
+                            + 0.011 * cos(5 * q)
+                            - 0.064 * cos(q),
+                        )
+                    )
+                )
+            rows.append(row)
+        batch.add("cloth", rows, (2, 0.24))
 
 
 def rags():
@@ -729,22 +645,6 @@ def filaments():
                     )
                 rows.append(row)
             batch.add("cloth", rows, (0.81, 0.14), rev=(s < 0))
-        for i in range(4):
-            # Tendons span the joint, continuing each fluted forearm ridge.
-            stem(
-                "skin",
-                [
-                    (0.398 + 0.016 * i, -0.087 + 0.009 * i, 1.739, 0.002),
-                    (0.427 + 0.016 * i, -0.061, 1.594, 0.016, 0.012),
-                    (0.451 + 0.018 * i, -0.049, 1.5, 0.012, 0.009),
-                    (0.449 + 0.023 * i, -0.107, 1.417, 0.016, 0.01),
-                    (0.504 + 0.012 * i, -0.127, 1.319, 0.001),
-                ],
-                9,
-                4,
-                0.14,
-                side=s,
-            )
 
 
 def tatters():
@@ -840,15 +740,19 @@ for s in [-1, 1]:
     leg(s)
     import swords
 
-    swords.equip(grip, axis, 1 if s == 1 else 0.79)
+    swords.equip(proportion(grip), axis, 1 if s == 1 else 0.79)
 batch.finish("Croncle • Hide")
 batch = Batch()
 hood()
+scarf()
 rags()
 tatters()
 filaments()
 sling()
 batch.finish("Croncle • Rags")
+import face
+
+face.sculpt(mats["skin"])
 if "draft" not in args:
     bpy.ops.export_scene.gltf(
         filepath=str(ROOT / "assets/models/characters/croncle.glb"),
