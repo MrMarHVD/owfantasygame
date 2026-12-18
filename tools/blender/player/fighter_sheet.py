@@ -3,6 +3,10 @@
 From project root:
 godot --headless -s tools/player/fighter_sheet.gd
 blender -b --factory-startup --python tools/blender/player/fighter_sheet.py [-- draft]
+
+Skeletal mage (optional charge phase from 0 to 1, idle -1):
+godot --headless -s tools/player/fighter_sheet.gd -- --mage 0.85
+blender -b --factory-startup --python tools/blender/player/fighter_sheet.py -- --mage [draft]
 """
 import json
 import sys
@@ -15,6 +19,7 @@ from mathutils import Vector
 
 OUT = Path.cwd() / 'screenshots/creative'
 DRAFT = 'draft' in sys.argv
+MAGE = '--mage' in sys.argv
 scene = bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
@@ -26,6 +31,9 @@ def surfaces(path):
         def block():
             return f.read(int.from_bytes(f.read(4), 'little'))
 
+        if path.stem == 'mage':
+            palm = np.fromfile(f, '<f4', 4)
+            fireball(palm[:3], palm[3])
         while header := block():
             arrays = [np.frombuffer(block(), kind).reshape(-1, stride)
                       for kind, stride in [('f', 3), ('f', 3), ('i', 3), ('f', 4), ('f', 2)]]
@@ -101,6 +109,13 @@ def material(mesh, info, colors):
         dye = np.array(palette)[idx] * colors[:, 2:3] + colors[:, 1:2] * .1
         metal = np.array([.42, .77, .01, 0, 0])[idx]
         rough = np.array([.58, .44, .66, .9, .9])[idx]
+    elif shader == 'mage.gdshader':
+        palette = [[.021, .018, .053], [.094, .036, .188], [.407, .205, .049], [.019, .012, .025],
+                   [.006, .004, .013], [.79, .48, .16], [.43, .084, .95], [.042, .034, .112]]
+        idx = (colors[:, 0] * 10).round().astype(int)
+        dye = np.array(palette)[idx] * colors[:, 1:2]
+        metal = np.isin(idx, [2, 5]) * .75
+        rough = np.array([.84, .84, .39, .56, .84, .39, .16, .84])[idx]
     elif shader == 'weathered_bone.gdshader':
         dye = np.array([.56, .43, .26]) * (.05 + .95 * colors[:, 0:1]**2)
         dye += colors[:, 1:2] * .2
@@ -116,12 +131,22 @@ def material(mesh, info, colors):
         node.layer_name = name
         return node.outputs
 
+    emission = colors[:, 2:3] * np.array([2.6, .37, .04])
+    if info.get('violet'):
+        spark = colors[:, 2:3]
+        emission = colors[:, 3:4] * np.array([.42, .035, 1.5]) * (1 - spark)
+        emission += spark * np.array([2, .30, 5.5])
+        dye *= (1 - spark)
+    if shader == 'mage.gdshader':
+        emission = dye * (idx == 6)[:, None] * .35
     paint = channel('Dye', dye, metal)
-    finish = channel('Finish', colors[:, 2:3] * np.array([2.6, .37, .04]), rough)
+    finish = channel('Finish', emission, rough)
     tree.links.new(paint['Color'], inputs['Base Color'])
     tree.links.new(paint['Alpha'], inputs['Metallic'])
     tree.links.new(finish['Alpha'], inputs['Roughness'])
-    if shader == 'weathered_bone.gdshader':
+    if shader == 'mage.gdshader':
+        embroidery(tree, paint, inputs)
+    if shader in ('weathered_bone.gdshader', 'mage.gdshader'):
         tree.links.new(finish['Color'], inputs['Emission Color'])
         inputs['Emission Strength'].default_value = 1
     # Use a procedural microrelief to approximate the fragment shaders.
@@ -154,6 +179,35 @@ def material(mesh, info, colors):
         tree.links.new(mix.outputs[0], inputs['Base Color'])
 
 
+def embroidery(tree, paint, inputs):
+    """A repeat of the lozenge and knots from mage.gdshader on its stitched UVs."""
+    image = bpy.data.images.get('Gold thread')
+    if not image:
+        y, x = np.mgrid[0:32:256j, 0:1:192j]
+        diamond = abs(x - .5) * 12 + abs(y - 10)
+        thread = np.minimum.reduce([abs(diamond - 5.7), diamond - .6, abs(abs(y - 10) - 8)])
+        pixels = np.ones((256, 192, 4), 'f')
+        pixels[:, :, :3] = (.62, .37, .125)
+        pixels[:, :, 3] = (1.08 - thread).clip(0, 1)
+        image = bpy.data.images.new('Gold thread', 192, 256, alpha=True, float_buffer=True)
+        image.alpha_mode = 'CHANNEL_PACKED'
+        image.pixels.foreach_set(pixels.ravel())
+    tex = tree.nodes.new('ShaderNodeTexImage')
+    tex.extension = 'EXTEND'
+    tex.image = image
+    uv = tree.nodes.new('ShaderNodeTexCoord')
+    wrap = tree.nodes.new('ShaderNodeVectorMath')
+    wrap.operation = 'MODULO'
+    wrap.inputs[1].default_value = (1, 128, 1)
+    tree.links.new(uv.outputs['UV'], wrap.inputs[0])
+    tree.links.new(wrap.outputs[0], tex.inputs['Vector'])
+    mix = tree.nodes.new('ShaderNodeMixRGB')
+    tree.links.new(tex.outputs['Alpha'], mix.inputs[0])
+    tree.links.new(paint['Color'], mix.inputs[1])
+    tree.links.new(tex.outputs['Color'], mix.inputs[2])
+    tree.links.new(mix.outputs[0], inputs['Base Color'])
+
+
 def fighter(side):
     pieces = []
     for info, pos, normals, tri, colors, uv in surfaces(OUT / f'{side}.bin'):
@@ -169,7 +223,10 @@ def fighter(side):
         if len(uv):
             uvs = mesh.uv_layers.new()
             coords = uv[tri.ravel()]
-            coords[:, 1] = 1 - coords[:, 1]
+            if info.get('shader') == 'mage.gdshader':
+                coords /= (24, 32)
+            else:
+                coords[:, 1] = 1 - coords[:, 1]
             uvs.data.foreach_set('uv', coords.ravel())
         material(mesh, info, colors)
         piece = bpy.data.objects.new(info['node'], mesh)
@@ -189,6 +246,72 @@ def light(position, target, size, energy, color):
     lamp.rotation_euler = (Vector(target) - lamp.location).to_track_quat('-Z', 'Y').to_euler()
 
 
+def fireball(socket, scale):
+    """Preview the palm effect at the solved hand socket, facing the camera.
+    Sample the rising shear and colour ramp from magic/fireball.gdshader.
+    """
+    def smooth(x):
+        x = np.clip(x, 0, 1)
+        return x * x * (3 - 2 * x)
+
+    rng = np.random.default_rng(30)
+    noise = rng.random((128, 128))
+
+    def field(x, y, freq):
+        u, v = (x + 1) * freq, (y + 1) * freq
+        i, j = np.floor(u).astype(int) % 128, np.floor(v).astype(int) % 128
+        a, b = smooth(u % 1), smooth(v % 1)
+        return sum(noise[(i + dx) % 128, (j + dy) % 128] * wx * wy
+                   for dx, wx in enumerate([1 - a, a])
+                   for dy, wy in enumerate([1 - b, b])) - .5
+
+    res = 384
+    y, x = np.mgrid[1:-1:res*1j, -1:1:res*1j]
+    y = 1.5 * y - .5
+    x = x * 1.15
+    curl = sum(field(x, y * .6, f) * w for f, w in [(4, .65), (12, .36), (30, .15), (64, .1)])
+    radius = np.hypot((x + (.28 - .24 * y) * curl) * (1 - .34 * y), (y - .08) * (1 + .23 * y))
+    fuel = .66 - radius + .68 * curl
+    heat = ((fuel + .21) * 1.08).clip(0, 1)[..., None]
+    rgba = np.zeros((res, res, 4), 'f')
+    rgba[:, :, :3] = ([.84, .033, .002] + smooth((heat - .18) / .46) * [3.56, .537, .023]
+                       + smooth((heat - .52) / .48) * [4, 3.8, .91])
+    rgba[:, :, 3] = smooth((fuel + .12) / .29) * smooth((1 - abs(x)) / .2) * smooth((1 - y) / .24)
+    image = bpy.data.images.new('Palm flame', res, res, alpha=True, float_buffer=True)
+    image.alpha_mode = 'CHANNEL_PACKED'
+    image.pixels.foreach_set(rgba.ravel())
+    mat = bpy.data.materials.new('Palm flame')
+    tree = mat.node_tree
+    tex = tree.nodes.new('ShaderNodeTexImage')
+    tex.image = image
+    bsdf = tree.nodes['Principled BSDF'].inputs
+    bsdf['Base Color'].default_value = (0, 0, 0, 1)
+    bsdf['Emission Strength'].default_value = 1.14
+    tree.links.new(tex.outputs['Color'], bsdf['Emission Color'])
+    tree.links.new(tex.outputs['Alpha'], bsdf['Alpha'])
+    bpy.ops.mesh.primitive_plane_add(size=.21 * scale, location=socket)
+    card = bpy.context.object
+    card.scale.y = 1.5
+    card.location.y += .0525 * scale
+    card.data.materials.append(mat)
+    card.visible_shadow = False
+    card.rotation_euler = scene.camera.rotation_euler
+    bpy.ops.object.light_add(type='POINT', location=socket)
+    data = bpy.context.object.data
+    data.energy = 8.5 * scale
+    data.shadow_soft_size = .045 * scale
+    data.color = (1, .17, .017)
+    spark = bpy.data.materials.new('Cinders')
+    embers = spark.node_tree.nodes['Principled BSDF'].inputs
+    embers['Emission Color'].default_value = (1, .19, .012, 1)
+    embers['Emission Strength'].default_value = 6
+    for x, y, z in rng.normal(size=(8, 3)):
+        point = socket + np.array([.058*x, .118 + .063*y, .02*z]) * scale
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=.00165*scale, location=point)
+        bpy.context.object.scale.y = 1.9
+        bpy.context.object.data.materials.append(spark)
+
+
 def studio():
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 2 if DRAFT else 8
@@ -200,7 +323,10 @@ def studio():
     light((-1.5, 3.0, 2.4), (0, 1.4, 0), 1.2, 185, (1, .84, .7))
     light((1.7, 1.7, 1.5), (0, 1.5, 0), 1.8, 66, (.63, .79, 1))
     light((.8, 2.2, -1.8), (0, 1.3, 0), .95, 285, (1, .88, .69))
-    for location, rotation in [((0, -.01, 0), (-1.5708, 0, 0)), ((0, 0, -3), (0, 0, 0))]:
+    if MAGE:
+        light((-1.0, 2.1, -1.0), (0, 1.3, 0), .8, 135, (.54, .32, 1))
+    floor_y = .0 if MAGE else -.01
+    for location, rotation in [((0, floor_y, 0), (-1.5708, 0, 0)), ((0, 0, -3), (0, 0, 0))]:
         bpy.ops.mesh.primitive_plane_add(size=20, location=location, rotation=rotation)
         mat = bpy.data.materials.new('Studio')
         mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.018, .026, .041, 1)
@@ -211,15 +337,18 @@ def studio():
     scene.camera = camera
 
 
-def render(name, width, height, center, span, offset, spacing, yaw):
-    for pieces, side in [(knight, -1), (skeleton, 1)]:
-        for obj in pieces:
-            obj.location.x = side * spacing
-            obj.rotation_euler.y = side * yaw
+def render(name, width, height, center, span, offset, spacing=0, yaw=0):
     camera = scene.camera
     camera.location = Vector(center) + Vector(offset)
     camera.rotation_euler = Vector((0, 0, -1)).rotation_difference(-Vector(offset)).to_euler()
     camera.data.ortho_scale = span
+    if MAGE:
+        fighter('mage')
+    else:
+        for pieces, side in [(knight, -1), (skeleton, 1)]:
+            for obj in pieces:
+                obj.location.x = side * spacing
+                obj.rotation_euler.y = side * yaw
     scene.render.resolution_x = width
     scene.render.resolution_y = height
     scene.render.filepath = str(OUT / f'{name}.png')
@@ -227,7 +356,10 @@ def render(name, width, height, center, span, offset, spacing, yaw):
 
 
 studio()
-knight, skeleton = fighter('knight'), fighter('skeleton')
-render('fighters', 1600, 1500, (0, .94, 0), 2.22, (0, .38, 4), .46, .37)
-render('portraits', 1728, 950, (0, 1.64, 0), 1.08, (0, -.04, 4), .26, .31)
-render('profiles', 2048, 1500, (0, .99, 0), 3.04, (0, .28, 4), .49, 2.16)
+if MAGE:
+    render('mage', 1320, 1800, (.085, .955, 0), 2.04, (-1.49, .14, 4))
+else:
+    knight, skeleton = fighter('knight'), fighter('skeleton')
+    render('fighters', 1600, 1500, (0, .94, 0), 2.22, (0, .38, 4), .46, .37)
+    render('portraits', 1728, 950, (0, 1.64, 0), 1.08, (0, -.04, 4), .26, .31)
+    render('profiles', 2048, 1500, (0, .99, 0), 3.04, (0, .28, 4), .49, 2.16)
