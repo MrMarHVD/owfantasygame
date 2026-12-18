@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_check_shield()
 	_check_axe()
 	_check_arrows()
+	_check_blood()
 	for body in _bodies:
 		body.free()
 	if not _failed:
@@ -107,6 +108,16 @@ func _check_shield() -> void:
 
 
 func _check_axe() -> void:
+	var move := Combatant.weapon_move(&"battleaxe", &"cut_left")
+	var haft := move.haft_blow()
+	_check(haft.damage_type == &"blunt" and haft.damage < move.damage, "Haft impact")
+	_check(move.damage_type == &"slashing" and move.haft_blow() == haft, "Edge resource changed")
+	for timing: float in [0.1, 0.3]:
+		var light := _fighter(&"battleaxe")
+		light.request_attack()
+		light.advance(timing)
+		light.receive_strike(_fighter(&"shortsword"), Combatant.MOVES[0], Vector3.BACK, Vector3.ZERO)
+		_check((light.action == &"cut_left") == (timing == 0.3), "Interrupt before commitment")
 	var axe := _fighter(&"battleaxe")
 	var defender := _fighter(&"longsword")
 	defender.sheet.stats.set_base_value(&"stamina", Combatant.HEAVY.block_cost)
@@ -146,3 +157,18 @@ func _check_arrows() -> void:
 	target.faction = &"skeleton"
 	_check(target.receive_arrow(bow, Vector3.ZERO, Vector3.FORWARD, 1100), "Lethal hit")
 	_check(target.action == &"death", "Death")
+
+func _check_blood() -> void:
+	var attacker := _fighter(&"battleaxe")
+	var victim := _fighter(&"longsword")
+	var hits := []
+	attacker.blade_blood.connect(func(): hits.append(true))
+	var edge := Combatant.weapon_move(&"battleaxe", &"cut_left")
+	victim.receive_arrow(attacker, Vector3.ZERO, Vector3.FORWARD, 20.0)
+	victim.receive_strike(attacker, edge.haft_blow(), Vector3.BACK, Vector3.ZERO)
+	victim.has_blood = false
+	victim.receive_strike(attacker, edge, Vector3.BACK, Vector3.ZERO)
+	_check(hits.is_empty(), "Blade stained by arrow, haft or skeleton")
+	victim.has_blood = true
+	victim.receive_strike(attacker, edge, Vector3.BACK, Vector3.ZERO)
+	_check(hits.size() == 1, "Missing edge stain")
