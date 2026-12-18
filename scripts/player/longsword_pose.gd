@@ -7,6 +7,10 @@ const SWORD_SCENE := preload("res://scenes/weapons/longsword.tscn")
 const CLOSED_HANDS := preload("res://assets/models/weapons/grip_hands.res")
 var _rig: Skeleton3D
 var _weapon: Node3D
+var _axe: FellingAxe
+var _using_axe := false
+var chop_stop := 0.0
+var _chop_recovery := LongswordMotion.new()
 var _open_hands: Mesh
 var _blade_base: Vector3
 var _blade_tip: Vector3
@@ -37,6 +41,7 @@ var _turn_lag := 0.0
 
 func _init(rig: Skeleton3D) -> void:
 	_rig = rig
+	_chop_recovery.sample(&"chop", .67)
 	var hands := rig.get_node("Hands") as MeshInstance3D
 	_open_hands = hands.mesh
 	hands.mesh = CLOSED_HANDS
@@ -60,8 +65,21 @@ func set_drawn(drawn: bool) -> void:
 		_rig.reset_bone_poses()
 
 
+func select_axe(enabled: bool) -> void:
+	_using_axe = enabled
+	if enabled and not _axe:
+		_axe = FellingAxe.new()
+		_weapon.add_child(_axe)
+	if _axe:
+		_axe.visible = enabled
+	_weapon.get_node("Steel").visible = not enabled
+
+
 func stain_blade() -> void:
-	_weapon.stain()
+	if _using_axe:
+		_axe.stain()
+	else:
+		_weapon.stain()
 
 
 ## Closed fingers curl around the palm axis with an oblique wrist angle.
@@ -77,6 +95,8 @@ func wrist_in_sword(left: bool) -> Transform3D:
 
 func blade_segment() -> PackedVector3Array:
 	var world := _rig.global_transform * _sword
+	if _using_axe:
+		return PackedVector3Array([world * FellingAxe.HEEL, world * FellingAxe.TOE])
 	return PackedVector3Array([world * _blade_base, world * _blade_tip])
 
 
@@ -169,7 +189,17 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	_last_elapsed = elapsed
 	var fast := action in [&"parry", &"hit", &"block"]
 	_transition = minf(1.0, _transition + delta / (0.055 if fast else 0.085))
-	_pose.sample(action, elapsed)
+	# Arrest the head where it struck. Draw the bit out along the entry
+	# path before recovering, instead of passing through the trunk.
+	if action != &"chop" or elapsed < chop_stop:
+		chop_stop = 0.0
+	if chop_stop > 0.0 and elapsed < .67:
+		var pull := smoothstep(chop_stop + .055, .67, elapsed)
+		_pose.sample(action, chop_stop - .025 * pull)
+		_pose.grip.z -= .085 * sin(PI * pull)
+		_pose.blend_from(_chop_recovery, pull)
+	else:
+		_pose.sample(action, elapsed)
 	_time += delta
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var carry := 1.0 if action == &"ready" else 0.0

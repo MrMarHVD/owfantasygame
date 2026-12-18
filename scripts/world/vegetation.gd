@@ -46,6 +46,7 @@ const LARGE_ROCK_RADIUS := 0.55
 const SMALL_ROCKS := ["rock_stone_a", "rock_stone_b"]
 const LARGE_ROCKS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round"]
 
+var _cuts := {}
 var _distant := DistantTrees.new()
 var _terrain: TerrainStreamer
 var _library: VegetationLibrary
@@ -225,9 +226,11 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 			continue
 		_add_plant_batches(items, "tree", name, transforms)
 		var info: Dictionary = _plant_info[name]
-		for transform: Transform3D in transforms:
+		for index in transforms.size():
+			var transform: Transform3D = transforms[index]
 			var scale := transform.basis.get_scale().x
-			collision_shapes.append({"type": "trunk", "radius": info["trunk_radius"] * scale * 1.05,
+			collision_shapes.append({"type": "trunk", "species": name,
+				"index": index, "placement": transform, "radius": info["trunk_radius"] * scale * 1.05,
 				"height": minf(info["height"] * 0.35, 5.0) * scale, "position": transform.origin})
 	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
 		var name: String = variant["name"]
@@ -525,6 +528,10 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	instance.name = "%s_%s" % [item["name"], item.get("lod", "")]
 	instance.multimesh = multimesh
 	instance.position = CHUNK_CENTER
+	if kind == "tree":
+		for record: Dictionary in root.get_meta("promoted", []):
+			if record.species == item.name:
+				_hide_tree(instance, record)
 	instance.cast_shadow = cast_shadows
 	if kind == "tree" or kind == "bush":
 		# Submit both LODs wherever even one plant can be in transition.
@@ -563,12 +570,54 @@ func _build_collision(root: Node3D, shapes: Array) -> void:
 			cylinder.radius = shape_data["radius"]
 			cylinder.height = shape_data["height"]
 			collision.shape = cylinder
+			collision.set_meta("chop", _promote.bind(root, collision, shape_data))
 			collision.position = shape_data["position"] + Vector3(0.0, cylinder.height * 0.5, 0.0)
 		else:
 			collision.shape = _rock_shapes[shape_data["name"]]
 			collision.transform = shape_data["transform"]
 		body.add_child(collision)
 	root.add_child(body)
+	if not _cuts.is_empty():
+		for i in shapes.size():
+			var data: Dictionary = shapes[i]
+			if data.type == "trunk" and _cuts.has(root.global_position + data.position):
+				_restore(root, body.get_child(i), data)
+
+
+func _hide_tree(batch: MultiMeshInstance3D, data: Dictionary) -> void:
+	if batch.multimesh.instance_count == 1:
+		batch.multimesh.visible_instance_count = 0
+		return
+	var hidden := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * .00001), data.position - CHUNK_CENTER)
+	batch.multimesh.set_instance_transform(data.index, hidden)
+
+
+func _promote(point: Vector3, attacker: Vector3, root: Node3D, shape: CollisionShape3D, data: Dictionary) -> void:
+	var base: Vector3 = root.global_position + data.position
+	var direction := (base - attacker).slide(Vector3.UP).normalized()
+	_cuts[base] = {"height": clampf(point.y - base.y, .52, 1.53), "direction": direction,
+		"hits": 0, "required": clampi(roundi(3 + 7 * data.radius), 4, 8), "cuts": [], "felled": false}
+	var tree := _restore(root, shape, data)
+	tree.chop(point, attacker)
+
+
+func _restore(root: Node3D, shape: CollisionShape3D, data: Dictionary) -> FellingTree:
+	var promoted: Array = root.get_meta("promoted", [])
+	promoted.append(data)
+	root.set_meta("promoted", promoted)
+	for lod in ["near", "far"]:
+		var batch := root.get_node_or_null(data.species + "_" + lod)
+		if batch:
+			_hide_tree(batch, data)
+	var definition: Dictionary = _library.trees[data.species]
+	if not definition.has("cut_trunk"):
+		definition.cut_trunk = CutTrunk.new(definition)
+	var tree := FellingTree.new()
+	tree.position = data.position
+	root.add_child(tree)
+	tree.fell.connect(_distant.remove_tree.bind(tree.global_position))
+	tree.setup(definition, _cuts[tree.global_position], shape, data.placement)
+	return tree
 
 
 # --- Helpers ------------------------------------------------------------------

@@ -8,6 +8,17 @@ extends RefCounted
 const READY := [0.0, Vector3(-0.055, 1.24, 0.41), 5, 47, 10, 0.0, 0.0]
 const GUARD := [0.0, Vector3(-0.045, 1.34, 0.46), -62, 52, -5, 0.04, -0.02]
 const CLIPS := {
+	# Load over the rear shoulder. Lead with the hips, sink through contact,
+	# release the bit with a short backswing and return to the carry.
+	&"chop": [READY,
+		[.19, Vector3(.20,1.51,.27), 92, 48, 41, .04, -.055],
+		[.275, Vector3(.22,1.54,.28), 108, 39, 36, .075, -.045],
+		[.335, Vector3(.19,1.34,.40), 73, 15, 20, .09, .028],
+		[.395, Vector3(.035,1.13,.53), 17, -10, -5, .15, .12],
+		[.43, Vector3(-.055,1.08,.51), -6, -15, -16, .17, .13],
+		[.52, Vector3(-.08,1.07,.49), -10, -16, -18, .16, .105],
+		[.67, Vector3(.06,1.15,.36), 23, 5, 6, .09, -.02],
+		[.86, READY[1], 5, 47, 10, 0, 0]],
 	&"guard": [GUARD],
 	&"block": [GUARD,
 		[0.065, Vector3(-0.045, 1.39, 0.37), -72, 43, -9, 0.095, -0.065],
