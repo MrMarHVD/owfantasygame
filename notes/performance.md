@@ -1,0 +1,33 @@
+# World performance, 2026-12-18
+
+Godot 4.8 stable 6b1d9928d on Apple silicon, seed 1337. Compared the same harness on `fb0290a` (game code from `4a05295`) and `e5a3970`. [Headless Godot disables rendering](https://docs.godotengine.org/en/4.8/classes/class_renderingserver.html). GPU time, rendered FPS and visual parity remain unverified. The measurements do not show a 10× whole-game speedup.
+
+| Median across paired runs | Before | After |
+|---|---:|---:|
+| Main scene idle loop p50 / p95 | 1.653 / 1.940 ms | 1.532 / 1.760 ms |
+| Main scene sprint loop p50 / p95 | 1.403 / 2.251 ms | 1.319 / 2.095 ms |
+| World and vegetation stationary update p50 | 68 µs | 2 µs |
+| World and vegetation moving update p50 / p95 / p99 | 264 / 726 / 1361 µs | 129 / 485 / 1059 µs |
+| World startup to loaded terrain and plants | 1.352 s | 1.217 s |
+| Godot static memory at world startup | 219.2 MiB | 226.7 MiB |
+
+Three paired main-scene runs used 600 idle and 600 sprint steps with physics and player animation. All ended at the same feet position. Five paired world runs measured the two process callbacks alone, with 600 stationary samples then 1,200 moving samples from (0, 0) to (160, 96) m. Worker scheduling varied. Moving p50 ranged from 205–305 µs before and 109–247 µs after. Startup excludes project and resource loading.
+
+## What changed
+
+- Settled streaming skips redundant scans. Terrain replacement and billboard readiness share missing bounds. Serial generation of 25 samples per workload took 139→111 ms for terrain, 53→49 ms for collision, 95→73 ms for grass and 40→32 ms for vegetation. SHA-256 matched across revisions for all four outputs, excluding the new culling metadata.
+- [MultiMeshes are culled as a unit](https://docs.godotengine.org/en/4.8/tutorials/performance/using_multimesh.html). Each tree or shrub batch now widens the fade interval by the furthest root from its [bounding box centre](https://github.com/godotengine/godot/blob/4.8-stable/servers/rendering/renderer_scene_cull.cpp#L1382). Colour and shadow passes use the [current main camera](https://docs.godotengine.org/en/4.8/tutorials/shaders/shader_reference/spatial_shader.html#vertex-built-ins), removing a possible one-frame lag. Distance-eligible triangles at x = 0, 64 and 160 m fell from 2.19/2.77/3.26 million to 1.54/1.66/1.98 million. These estimates precede frustum and shadow passes. Every contributing root remained in range.
+- Grass keeps resident tile buffers to avoid [Godot's synchronous buffer readback when changing a populated MultiMesh's mesh](https://github.com/godotengine/godot/blob/4.8-stable/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp#L1560-L1591). This trades memory for fewer potential [CPU/GPU stalls](https://developer.apple.com/documentation/metal/synchronizing-cpu-and-gpu-work). Fully collapsed blades skip wind and shading calculations. Density, LOD thresholds, lighting, draw distances and physics settings are unchanged.
+
+## Reproduction
+
+Run from each imported checkout. For the baseline, use absolute paths to this revision's two `-s` scripts. [Fixed simulation steps disable real-time synchronisation](https://docs.godotengine.org/en/4.8/tutorials/editor/command_line_tutorial.html).
+
+```sh
+godot --headless --path . --fixed-fps 60 -s res://scripts/dev/game_benchmark.gd
+godot --headless --path . res://scenes/dev/world_benchmark.tscn
+godot --headless --path . -s res://scripts/dev/world_generation.gd
+godot --headless --path . -s res://tests/world_streaming.gd
+```
+
+Manual render check only, opens a window. Run `godot --path . --resolution 1920x1080 --delta-smoothing disable res://scenes/dev/world_benchmark.tscn` on both revisions. Check the printed viewport and scale, compare frame percentiles, GPU and viewport CPU times, draw calls and primitives. Review wind, shadows and the tree transitions at 92–108 and 164–180 m. Leaf overdraw, shadow cascades and grass vertex cost remain candidates for GPU profiling.
