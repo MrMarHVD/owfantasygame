@@ -3,14 +3,32 @@ shader_type spatial;
 // so only the specular highlights and environment reflections are added on top of the
 // eye (the wet glint that makes eyes look alive). Vertex colour does not apply.
 // fog_disabled: an additive pass would otherwise add the fog colour and turn the eye milky.
-render_mode blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+render_mode blend_add, depth_draw_never, cull_back, fog_disabled;
 
 uniform float roughness : hint_range(0.0, 1.0) = 0.04;
 uniform float strength : hint_range(0.0, 4.0) = 1.0;
+
+void vertex() {
+	// The frontal cap rises 0.6 mm above the eye. Its normal bends away
+	// from the gaze axis (UV is the projection onto the iris plane).
+	vec2 radial = 2.0 * UV - 1.0;
+	float bend = 0.30 * (1.0 - smoothstep(0.42, 0.58, UV2.x));
+	NORMAL = normalize(NORMAL + bend * vec3(-radial.x, radial.y, 0.0));
+}
 
 void fragment() {
 	ALBEDO = vec3(0.0);
 	ROUGHNESS = roughness;
 	SPECULAR = 0.5 * strength;
 	METALLIC = 0.0;
+	ALPHA = 1.0;
+}
+
+// A finite highlight remains visible even when the light source projects to
+// less than a pixel. Follow the actual light and fade under the upper lid.
+void light() {
+	vec3 half_vector = normalize(LIGHT + VIEW);
+	float alignment = clamp(dot(NORMAL, half_vector), 0.0, 1.0);
+	float glint = pow(alignment, 650.0) + 0.08 * pow(alignment, 90.0);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * strength * glint * max(dot(NORMAL, LIGHT), 0.0);
 }

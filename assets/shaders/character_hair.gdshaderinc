@@ -19,8 +19,8 @@ uniform float primary_shift = 0.12;
 uniform float secondary_shift = -0.1;
 uniform float primary_exponent = 220.0;
 uniform float secondary_exponent = 40.0;
-uniform float primary_strength = 0.08;
-uniform float secondary_strength = 0.18;
+uniform float primary_strength = 0.028;
+uniform float secondary_strength = 0.10;
 // Fades strands in over the first part of the card so card roots never show as a line.
 uniform float root_fade : hint_range(0.0, 0.5) = 0.12;
 uniform float roughness : hint_range(0.0, 1.0) = 0.85;
@@ -55,7 +55,12 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	float along = uv2.y;
 	float alpha = clamp(texel.a * (1.0 + max(lod, 0.0) * mip_alpha_boost), 0.0, 1.0);
 	if (root_fade > 0.0) {
-		alpha *= smoothstep(0.0, root_fade, along);
+		// Taper both sides of each atlas column and stagger where individual
+		// strands leave the scalp. A shared fade gives each card a straight edge.
+		float across = fract(uv.x * 8.0);
+		float edge = min(across, 1.0 - across);
+		float start = root_fade * (0.32 * strand_id + 0.45 * (1.0 - smoothstep(0.0, 0.31, edge)));
+		alpha *= smoothstep(start, start + root_fade, along) * smoothstep(0.03, 0.14, edge);
 	}
 	vec3 color = mix(hair_color, tip_color, smoothstep(0.25, 1.0, along));
 	color *= brightness * (0.8 + 0.4 * card_random);
@@ -63,7 +68,7 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	result.occlusion = vertex_color.r * mix(0.7, 1.0, depth);
 	result.albedo = color;
 	result.alpha = alpha;
-	result.shift = (strand_id - 0.5) * 0.25 + (card_random - 0.5) * 0.1;
+	result.shift = (strand_id - 0.5) * 0.38 + (card_random - 0.5) * 0.1;
 	return result;
 }
 
