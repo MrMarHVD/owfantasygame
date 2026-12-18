@@ -1,4 +1,4 @@
-"""Vesper's feeding mask. Dimensions in mm until the final mesh conversion."""
+"""Aptyne's feeding mask. Dimensions in mm until the final mesh conversion."""
 import bpy
 import numpy as np
 from numpy import sin, cos, exp, sqrt
@@ -183,7 +183,7 @@ def _head(skin):
     h = _features(x, z)
     y -= h * np.clip(cos(a)*2.3, 0, 1)
     rings = np.stack([x, y, z+0*x], axis=-1)
-    _loft('Vesper | Mask', rings, (0,-91,1765), (0,-30,2065), skin)
+    _loft('Aptyne | Mask', rings, (0,-91,1765), (0,-30,2065), skin)
 
 
 def _ear(skin, side):
@@ -215,7 +215,7 @@ def _ear(skin, side):
     full[:, :, 0] *= side
     if side > 0:
         full = full[:, ::-1]
-    _loft('Vesper | Pinna', full, (110*side,-43,1913), (110*side,-33,1913), skin)
+    _loft('Aptyne | Pinna', full, (110*side,-43,1913), (110*side,-33,1913), skin)
 
 
 def _spur(material, stations):
@@ -228,7 +228,7 @@ def _spur(material, stations):
     a = np.arange(24)[None, :] * (np.pi/12)
     ridge = 1 + .071*cos(5*a) + .047*sin(8*a + .5*t[:, None]) + .031*sin(1.4*z+2*a)
     rings = np.stack([x+width*sin(a)*ridge, y-depth*cos(a)*ridge, z+0*a], axis=-1)
-    _loft('Vesper | Lamella', rings, path[0, :3], path[-1, :3], material)
+    _loft('Aptyne | Lamella', rings, path[0, :3], path[-1, :3], material)
 
 
 def _proboscis(skin):
@@ -260,7 +260,7 @@ def _proboscis(skin):
 
 
 def _lumen():
-    shadow = bpy.data.materials.new('Vesper | Cleft')
+    shadow = bpy.data.materials.new('Aptyne | Cleft')
     shadow.diffuse_color = (.0005, .0001, .0001, 1)
     shadow.use_nodes = True
     shader = shadow.node_tree.nodes.get('Principled BSDF')
@@ -281,11 +281,11 @@ def _lumen():
     cilia = .47*cos(23*a + .05*z) + .22*cos(17*a-.12*z)
     ridge = 1 + cilia*.085
     p = np.stack([u+width*sin(a)*ridge, v-depth*cos(a)*ridge, z+0*a], axis=-1)
-    _loft('Vesper | Feeding slit', p, profile[0, :3], profile[-1, :3], shadow)
+    _loft('Aptyne | Feeding slit', p, profile[0, :3], profile[-1, :3], shadow)
 
     # Glossy pleats bridge the two rows of hooks. The outer pair sink
     # into deep gullies that curve past the cheeks on the way to the chin.
-    film = bpy.data.materials.new('Vesper | Fluted membrane')
+    film = bpy.data.materials.new('Aptyne | Fluted membrane')
     film.diffuse_color = (.005, .001, .0008, 1)
     film.use_nodes = True
     wet = film.node_tree.nodes.get('Principled BSDF')

@@ -1,4 +1,4 @@
-"""Centre-parted groom for the Vesper sculpt. All guide coordinates in mm."""
+"""Centre-parted groom for the Aptyne sculpt. All guide coordinates in mm."""
 from math import sin, cos, pi, exp
 from random import Random
 
@@ -250,7 +250,7 @@ def build(skin):
             shade = rng.choice([0,1,1,2,2,3,3,4,5]) if i > 10 else 0
             lock(uniform(2.65,3.42), side, uniform(0,2*pi), uniform(7.6,10.3), radius, radius,
                  uniform(1.1,5.8), shade, 4, 29, uniform(.6,2.0), 4)
-    mesh = bpy.data.meshes.new('Vesper | swept silver locks')
+    mesh = bpy.data.meshes.new('Aptyne | swept silver locks')
     mesh.from_pydata(verts, [], faces)
     for m in mats:
         mesh.materials.append(m)
@@ -258,6 +258,6 @@ def build(skin):
         poly.use_smooth = True
         poly.material_index = mat
     mesh.update()
-    obj = bpy.data.objects.new('Vesper | swept silver locks', mesh)
+    obj = bpy.data.objects.new('Aptyne | swept silver locks', mesh)
     bpy.context.collection.objects.link(obj)
     return obj

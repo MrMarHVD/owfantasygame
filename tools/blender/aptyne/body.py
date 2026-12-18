@@ -244,9 +244,9 @@ def _hide(skin):
     import bpy
 
     source, faces = _source()
-    mesh = bpy.data.meshes.new("Vesper | Hide")
+    mesh = bpy.data.meshes.new("Aptyne | Hide")
     mesh.from_pydata(_pose(source).tolist(), [], faces.tolist())
-    actor = bpy.data.objects.new("Vesper | Sinew", mesh)
+    actor = bpy.data.objects.new("Aptyne | Sinew", mesh)
     bpy.context.collection.objects.link(actor)
     mesh.materials.append(skin)
     bm = bmesh.new()
@@ -319,17 +319,17 @@ def _nails():
                             faces.append((a - n, b - n, b, a))
                 faces.append(tuple(reversed(range(base, base + n))))
                 faces.append(tuple(range(len(points) - n, len(points))))
-    keratin = bpy.data.materials.new("Vesper | Keratin")
+    keratin = bpy.data.materials.new("Aptyne | Keratin")
     keratin.use_nodes = True
     bsdf = keratin.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (0.138, 0.075, 0.053, 1)
     bsdf.inputs["Roughness"].default_value = 0.28
-    mesh = bpy.data.meshes.new("Vesper | Nails")
+    mesh = bpy.data.meshes.new("Aptyne | Nails")
     mesh.from_pydata(points, [], faces)
     mesh.materials.append(keratin)
     for poly in mesh.polygons:
         poly.use_smooth = True
-    nails = bpy.data.objects.new("Vesper | Nails", mesh)
+    nails = bpy.data.objects.new("Aptyne | Nails", mesh)
     bpy.context.collection.objects.link(nails)
 
 

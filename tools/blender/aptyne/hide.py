@@ -1,4 +1,4 @@
-"""A shared skin material for the Vesper sculpt and its glTF export.
+"""A shared skin material for the Aptyne sculpt and its glTF export.
 
 Generate three periodic maps once in Blender, then finish the skin meshes
 in world metres. No external image dependencies or Blender-only shaders.
@@ -82,13 +82,13 @@ def _textures():
 
 
 def material():
-    skin = bpy.data.materials.new('Vesper | Creased umber hide')
+    skin = bpy.data.materials.new('Aptyne | Creased umber hide')
     skin.use_nodes = True
     tree = skin.node_tree
     bsdf = tree.nodes.get('Principled BSDF')
 
     def texture(name, values, y, linear=True):
-        image = bpy.data.images.new('Vesper ' + name, SIZE, SIZE, alpha=False, is_data=linear)
+        image = bpy.data.images.new('Aptyne ' + name, SIZE, SIZE, alpha=False, is_data=linear)
         rgba = np.ones((SIZE, SIZE, 4), dtype='f')
         rgba[..., :3] = values.clip(0, 1)
         image.pixels.foreach_set(rgba.ravel())
@@ -122,7 +122,7 @@ def _project(mesh, world):
     mesh.polygons.foreach_get('loop_start', start)
     repeats = np.diff(np.r_[start, len(indices)])
 
-    if mesh.name.startswith('Vesper | Mask'):
+    if mesh.name.startswith('Aptyne | Mask'):
         # Cylindrical wrap on the mask. A smoothed front keeps the pores
         # from folding back on themselves in the steep grooves of the face.
         x, y, z = xyz.T

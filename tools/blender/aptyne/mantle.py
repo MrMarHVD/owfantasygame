@@ -1,4 +1,4 @@
-"""Layered travel cloth for the Vesper. Coordinates in metres, -Y is front."""
+"""Layered travel cloth for the Aptyne. Coordinates in metres, -Y is front."""
 
 from math import cos, exp, pi, sin, tau
 
@@ -23,7 +23,7 @@ def _knit(x, y, grain):
 
 
 def _finish(name, color, rough=0.7, metal=0, weave=False):
-    mat = bpy.data.materials.new("Vesper | " + name)
+    mat = bpy.data.materials.new("Aptyne | " + name)
     mat.use_nodes = True
     mat.diffuse_color = (*color, 1)
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -124,7 +124,7 @@ class _Fabric:
         uv.data.foreach_set("uv", np.array(self.uv, dtype=np.float32)[indices].ravel())
         mesh.polygons.foreach_set("use_smooth", np.ones(len(self.quads), dtype=bool))
         mesh.update()
-        obj = bpy.data.objects.new("Vesper | " + self.name, mesh)
+        obj = bpy.data.objects.new("Aptyne | " + self.name, mesh)
         bpy.context.collection.objects.link(obj)
 
 

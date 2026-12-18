@@ -1,4 +1,4 @@
-"""Vesper's paired feeding rosettes. All local dimensions in millimetres."""
+"""Aptyne's paired feeding rosettes. All local dimensions in millimetres."""
 
 from math import cos, pi, sin, sqrt, tau
 from random import Random
@@ -65,7 +65,7 @@ def _iris_material():
         np.ones_like(radius),
     ), axis=2)
     pigment[radius < .331] = (.00008, .00014, .0011, 1)
-    pixels = bpy.data.images.new("Vesper • coronal fibres", 512, 512, alpha=False)
+    pixels = bpy.data.images.new("Aptyne • coronal fibres", 512, 512, alpha=False)
     pixels.colorspace_settings.name = 'sRGB'
     pixels.pixels.foreach_set(pigment.clip(0, 1).ravel())
     pixels.pack()
