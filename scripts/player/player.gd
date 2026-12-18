@@ -293,7 +293,7 @@ func _physics_process(delta: float) -> void:
 		_swim_step(delta, move_direction, -camera_basis.z)
 		return
 
-	if opponent or sword_drawn or spells.equipped():
+	if opponent or sword_drawn or spells.equipped() or combatant.action == &"death":
 		_armed_step(delta, move_direction, -camera_basis.z)
 		spells.advance(delta)
 		if bow:
@@ -503,7 +503,7 @@ func _can_turn() -> bool:
 ## Aiming is independent of travel. Freeze facing once the blade becomes live.
 func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	var grounded := is_on_floor()
-	var active := not duel_over and (_is_headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+	var active := not duel_over and combatant.action != &"death" and (_is_headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	if active and opponent and Input.is_action_just_pressed("lock_target"):
 		target_locked = not target_locked
 	if target_locked:
@@ -565,7 +565,11 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	velocity.z = motion.z
 	velocity.y -= gravity * delta
 	_move_with_step_up(delta, grounded)
-	if not ranged:
+	if combatant.action == &"death" and not spells.equipped() and (bow or not (sword_drawn or opponent)):
+		# The empty-hand collapse needs no drawn weapon or combat rig.
+		animator.update_spells(delta, Vector3.ZERO, is_on_floor(), &"", &"", false, -1.0,
+				combatant.action, combatant.elapsed)
+	elif not ranged:
 		animator.update_combat(combatant.action, combatant.elapsed,
 				model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), opponent)
 
