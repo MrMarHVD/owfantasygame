@@ -7,6 +7,7 @@ class Viewer extends CharacterBody3D:
 class Fighter extends CharacterBody3D:
 	var faction := &"knight"
 	var weapon_kind := &"longsword"
+	var is_soldier := false
 
 class Mage extends Fighter:
 	var is_mage := true
@@ -48,10 +49,12 @@ func _run() -> void:
 		["knight", "longsword", "Knight"], ["rust", "battleaxe", "Skeleton warrior"],
 		["knight", "shortsword", "Knight"], ["mage", "fireball", "Skeletal mage"],
 		["knight", "bow", "Knight archer"], ["rust", "bow", "Skeleton archer"],
+		["soldier", "shortsword", "Soldier"],
 	]:
 		var armor_set: String = outfit[0]
 		var fighter := Mage.new() if armor_set == "mage" else Fighter.new()
-		fighter.faction = &"knight" if armor_set == "knight" else &"skeleton"
+		fighter.is_soldier = armor_set == "soldier"
+		fighter.faction = &"knight" if armor_set in ["knight", "soldier"] else &"skeleton"
 		_place(fighter, 8, 6.0)
 		fighter.add_to_group(&"faction_fighters")
 		var bag := PlayerInventory.new()

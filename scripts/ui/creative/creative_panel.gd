@@ -15,11 +15,15 @@ const REMOVE := Rect2(996, 459, 159, 42)
 const AZURE := Color("9ccff5")
 const RUST := Color("eda784")
 const VIOLET := Color("d3afff")
-const GEAR_LABELS := ["KNIGHT ARMOR", "RUSTED ARMOR", "MAGE ROBES"]
-const ARMOR_PITCH := 216
-const ARMOR_GROUP := {"knight": 0, "skeleton": 1, "mage": 2, "knight_archer": 0, "skeleton_archer": 1}
+const GEAR_LABELS := ["KNIGHT ARMOR", "RUSTED ARMOR", "MAGE ROBES", "SOLDIER ARMOR"]
+const ARMOR_PITCH := 161
+const ARMOR_GROUP := {
+	"knight": 0, "skeleton": 1, "mage": 2,
+	"knight_archer": 0, "skeleton_archer": 1, "soldier": 3,
+}
 const SUPPLY_COLUMNS := 9
 
+var _command_rects: Array[Rect2] = []
 var _rows: Array = [[], [], [], []]
 var _row := 0
 var _column := 0
@@ -36,6 +40,10 @@ func _ready() -> void:
 		if id in ItemCatalog.LEARNED:
 			continue
 		if definition.has("spawn"):
+			# The archer captions include a faction name and need wider tiles.
+			var width := 118 if id.ends_with("_archer") else 90
+			var x: float = 125.0 if _command_rects.is_empty() else _command_rects.back().end.x + 8.0
+			_command_rects.append(Rect2(x, 145, width, 76))
 			_rows[0].append(id)
 		elif definition.has("armor_set"):
 			_rows[1].append(id)
@@ -99,7 +107,7 @@ func handle_key(key: Key, echo: bool) -> void:
 			_select(1, _armor_group(_column) * ARMOR.size())
 		elif _row == 1 and next == 0:
 			var group := floori(float(_column) / ARMOR.size())
-			_select(0, _last_command if group == _armor_group(_last_command) else group)
+			_select(0, _command_for_group(group))
 		else:
 			_select(next, _closest_column(next))
 	elif not echo:
@@ -117,6 +125,15 @@ func _armor_group(command: int) -> int:
 	return ARMOR_GROUP[ItemCatalog.ITEMS[_rows[0][command]].spawn]
 
 
+func _command_for_group(group: int) -> int:
+	if group == _armor_group(_last_command):
+		return _last_command
+	for command in _rows[0].size():
+		if group == _armor_group(command):
+			return command
+	return _last_command
+
+
 func _closest_column(row: int) -> int:
 	var center := _item_rect(_row, _column).get_center().x
 	var distance := INF
@@ -131,10 +148,10 @@ func _closest_column(row: int) -> int:
 
 func _item_rect(row: int, column: int) -> Rect2:
 	if row == 0:
-		return Rect2(125 + column * 129, 145, 120, 76)
+		return _command_rects[column]
 	if row == 1:
 		var group := floori(float(column) / ARMOR.size())
-		return Rect2(125 + group * ARMOR_PITCH + (column % ARMOR.size()) * 53, 259, 45, 64)
+		return Rect2(125 + group * ARMOR_PITCH + (column % ARMOR.size()) * 39, 259, 36, 64)
 	return Rect2(125 + column * 72, 363 if row == 2 else 437, 60, 66)
 
 
@@ -238,19 +255,19 @@ func _entry(row: int, col: int) -> void:
 	if selected:
 		_diamond(Vector2(rect.get_center().x, rect.end.y), 5, tint)
 	if row == 0:
-		_icon(ICONS.find(id), Rect2(rect.position + Vector2(36, 3), Vector2(48, 48)))
+		_icon(ICONS.find(id), Rect2(rect.get_center() - Vector2(24, 35), Vector2(48, 48)))
 		var label: String = ItemCatalog.ITEMS[id].name
 		if label.begins_with("Spawn "):
 			label = label.trim_prefix("Spawn ").capitalize()
 		_text(label, rect.position.x, rect.end.y - 9, rect.size.x, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:
-				var key := Rect2(rect.position + Vector2(6, 6), Vector2(20, 20))
+				var key := Rect2(rect.position + Vector2(4, 4), Vector2(18, 18))
 				_box(key, INK, RULE, 5)
-				_text(str((i - BAR + 1) % 10), key.position.x, key.end.y - 5, 20, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
+				_text(str((i - BAR + 1) % 10), key.position.x, key.end.y - 4, key.size.x, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
 				break
 	else:
-		var icon := Vector2(40, 40) if row == 1 else Vector2(50, 50)
+		var icon := Vector2(34, 34) if row == 1 else Vector2(50, 50)
 		_icon(ICONS.find(id), Rect2(rect.get_center() - icon * 0.5, icon))
 	for i in BAR:
 		if _slots[i].get("id") == id:
