@@ -21,10 +21,14 @@ uniform float detail_scale = 60.0;
 void fragment() {
 	vec3 photo = texture(albedo_texture, UV).rgb;
 	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-	vec3 skin = mix(vec3(luma), photo, saturation) * tint * COLOR.rgb;
+	vec3 skin = mix(vec3(luma), photo, saturation * 0.86) * tint * COLOR.rgb;
+	// Break up the broad, smooth colour of the body atlas at portrait range.
+	// Use a second scale of the pore texture so pigment and relief differ.
+	vec2 pigment = texture(detail_normal, UV * (detail_scale * 0.19)).rg - 0.5;
+	skin *= vec3(0.89, 0.92, 0.84) + pigment.x * vec3(0.33, 0.51, 0.57);
 	ALBEDO = skin;
 	float oiliness = 1.0 - COLOR.a;
-	ROUGHNESS = clamp(roughness - 0.18 * oiliness, 0.0, 1.0);
+	ROUGHNESS = clamp(roughness - 0.15 * oiliness + 0.22 * pigment.y, 0.0, 1.0);
 	SPECULAR = specular;
 	vec3 detail = texture(detail_normal, UV * detail_scale).rgb;
 	NORMAL_MAP = detail;

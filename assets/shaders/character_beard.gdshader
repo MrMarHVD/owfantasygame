@@ -11,7 +11,7 @@ render_mode cull_disabled;
 #include "res://assets/shaders/character_hair.gdshaderinc"
 
 uniform float cell_size = 0.0011;
-uniform float hair_radius = 0.42;   // root radius as a fraction of the cell
+uniform float hair_radius = 0.34;   // root radius as a fraction of the cell
 // Hair cross-sections are stretched along the comb direction so that consecutive
 // (leaning) shells join up into continuous strands instead of dotted lines.
 uniform float elongation = 3.5;
@@ -30,10 +30,16 @@ vec3 hash33(vec3 p) {
 void fragment() {
 	vec3 root = vec3(UV.x, UV.y, UV2.x) / cell_size;
 	float height = UV2.y;
-	float density = COLOR.g;
-	// Keep hairs at least ~0.7 px wide so they don't alias away at a distance.
+	// Vary coverage across neighbouring follicles in rest space, retaining a
+	// fuller chin than cheeks. All shells sample the same patch at each root.
+	vec3 p = root * cell_size;
+	float patch = 0.5 + 0.25 * sin(dot(p, vec3(381.0, 127.0, 151.0)))
+			+ 0.25 * sin(dot(p, vec3(-91.0, 434.0, 327.0)));
+	float chin = smoothstep(0.4, 0.8, COLOR.r);
+	float density = COLOR.g * mix(0.58 + 0.39 * patch, 1.0, chin);
+	// Keep hairs at least ~0.42 px wide so they don't alias away at a distance.
 	float footprint = length(fwidth(root));
-	float min_radius = 0.7 * footprint;
+	float min_radius = 0.42 * footprint;
 	vec3 cell = floor(root);
 	vec3 local = root - cell;
 	float best = -1.0;
@@ -47,7 +53,7 @@ void fragment() {
 				if (random2.y > density * 1.15) {
 					continue;  // sparser toward the beard edge
 				}
-				float hair_length = 0.35 + 0.65 * random2.x;
+				float hair_length = 0.30 + 0.70 * random2.x;
 				if (height > hair_length) {
 					continue;
 				}
@@ -71,7 +77,7 @@ void fragment() {
 
 	HairSample hair;
 	float along = height;
-	hair.albedo = mix(hair_color, tip_color, smoothstep(0.3, 1.0, along)) * (0.7 + 0.6 * best_id);
+	hair.albedo = mix(hair_color, tip_color, smoothstep(0.43, 1.0, along) * 0.68) * (0.55 + 0.95 * best_id);
 	hair.occlusion = mix(0.5, 1.0, smoothstep(0.0, 0.8, height));
 	hair.alpha = alpha;
 	hair.shift = (best_id - 0.5) * 0.25;
