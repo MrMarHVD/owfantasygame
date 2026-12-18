@@ -7,6 +7,7 @@ shader_type spatial;
 // softens the light like real skin.
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D face_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tint : source_color = vec3(1.0);
 // The photo texture is quite pink; under warm sun it reads sunburnt without this.
@@ -20,6 +21,15 @@ uniform float detail_scale = 60.0;
 
 void fragment() {
 	vec3 photo = texture(albedo_texture, UV).rgb;
+	// Portrait tile from pad_skin_texture.py. Feather into the underlying body atlas.
+	vec2 face_uv = UV * 4.0 - vec2(368.0, 200.0) / 128.0;
+	vec2 edge = min(face_uv, 1.0 - face_uv);
+	float coverage = smoothstep(0.0, 0.06, min(edge.x, edge.y));
+	vec2 dx = dFdx(face_uv);
+	vec2 dy = dFdy(face_uv);
+	if (coverage > 0.0) {
+		photo = mix(photo, textureGrad(face_texture, face_uv, dx, dy).rgb, coverage);
+	}
 	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
 	vec3 skin = mix(vec3(luma), photo, saturation * 0.86) * tint * COLOR.rgb;
 	// Break up the broad, smooth colour of the body atlas at portrait range.

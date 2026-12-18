@@ -1,15 +1,17 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://assets/shaders/character_skin.gdshader" id="1_1osay"]
-[ext_resource type="Texture2D" path="res://assets/textures/player/skin_albedo.png" id="2_61mp0"]
-[ext_resource type="Texture2D" path="res://assets/textures/player/skin_detail_normal.png" id="3_mtw2h"]
+[ext_resource type="Shader" path="res://assets/shaders/character_skin.gdshader" id="1_61mp0"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/skin_albedo.png" id="2_mtw2h"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/skin_detail_normal.png" id="3_0v07j"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/face_albedo.png" id="4_a8mn5"]
 
 [resource]
 resource_name = "skin"
 render_priority = 0
-shader = ExtResource("1_1osay")
-shader_parameter/albedo_texture = ExtResource("2_61mp0")
-shader_parameter/detail_normal = ExtResource("3_mtw2h")
+shader = ExtResource("1_61mp0")
+shader_parameter/albedo_texture = ExtResource("2_mtw2h")
+shader_parameter/face_texture = ExtResource("4_a8mn5")
+shader_parameter/detail_normal = ExtResource("3_0v07j")
 shader_parameter/tint = Color(0.88, 0.8, 0.75, 1)
 shader_parameter/saturation = 0.75
 shader_parameter/roughness = 0.5
