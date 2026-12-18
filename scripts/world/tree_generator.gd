@@ -79,7 +79,7 @@ var _crown_radii := Vector3.ONE
 
 ## Grows one plant. Returns { "bark": Array, "leaves": Array (mesh arrays),
 ## "height": float, "trunk_radius": float, "crown_radius": float }.
-func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
+func generate(params: Dictionary, seed_value: int, lod: Lod, with_woods := false) -> Dictionary:
 	_params = params
 	_lod = lod
 	_rng.seed = seed_value
@@ -106,24 +106,35 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 	var leaf_attachments := _collect_leaf_attachments()
 	_compute_crown(leaf_attachments)
 
+	var state := _rng.state
+	var data := _surfaces(leaf_attachments, trunk_radius, false)
+	data["height"] = _height
+	data["trunk_stride"] = _ring_segments(0, trunk_radius) + 1
+	data["trunk_radius"] = trunk_radius
+	data["crown_radius"] = maxf(_crown_radii.x, _crown_radii.z)
+	if with_woods and not params.get("flat_leaves", false):
+		# Reuse growth, twig sites and card orientations for both environments.
+		_rng.state = state
+		data["woods"] = _surfaces(leaf_attachments, trunk_radius, true)
+	return data
+
+
+func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool) -> Dictionary:
 	var bark := SurfaceArrays.new()
 	for branch in _branches:
-		# Far away, twigs under ~2 cm thick are sub-pixel; their leaves stay.
-		if _lod == Lod.FAR and branch.depth > 0 and (branch.depth > 2 or branch.radii[0] < FAR_MIN_BRANCH_RADIUS):
-			continue
-		_emit_tube(bark, branch, trunk_radius)
+		# Far away, thin branches disappear inside the leaf clusters.
+		if _lod == Lod.FAR and branch.depth > 0:
+			if branch.depth > 2 or branch.radii[0] < FAR_MIN_BRANCH_RADIUS:
+				continue
+			if woods and (branch.depth > 1 and branch.radii[0] < 0.053):
+				continue
+		_emit_tube(bark, branch, trunk_radius, woods)
 	var leaves := SurfaceArrays.new()
-	for attachment in leaf_attachments:
-		_emit_leaf_card(leaves, attachment)
-
-	return {
-		"bark": bark.to_mesh_arrays(),
-		"trunk_stride": _ring_segments(0, trunk_radius) + 1,
-		"leaves": leaves.to_mesh_arrays(),
-		"height": _height,
-		"trunk_radius": trunk_radius,
-		"crown_radius": maxf(_crown_radii.x, _crown_radii.z),
-	}
+	var occupied := {}
+	var spacing: float = _params["leaf_size"] * (0.78 if _lod == Lod.FAR else 0.40)
+	for attachment in attachments:
+		_emit_leaf_card(leaves, attachment, occupied, spacing if woods else 0.0)
+	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays()}
 
 
 ## Builds an ArrayMesh (surface 0 bark, surface 1 leaves) from `generate()` output.
@@ -355,7 +366,7 @@ func _crown_outward(position: Vector3) -> Vector3:
 	return (local / _crown_radii).normalized()
 
 
-func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
+func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: Dictionary, spacing: float) -> void:
 	var position: Vector3 = attachment["position"]
 	var tangent: Vector3 = attachment["tangent"]
 	var size: float = attachment["size"]
@@ -393,6 +404,15 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var flip_u := _rng.randf() < 0.5
 	var brightness := _rng.randf()
 	var card_random := _rng.randf()
+	# Keep one card in each pocket of the crown. The isolated sprays on
+	# the silhouette survive without enlarging or reorienting their leaves.
+	if spacing > 0.0:
+		var cell := Vector3i(((position + up * size * 0.44) / spacing).floor())
+		if occupied.has(cell):
+			return
+		occupied[cell] = true
+		if _crown_distance(position) < 0.82:
+			simple = true
 	# The normal map's +X follows +U; mirrored cards need a mirrored tangent.
 	var tangent_side := -side if flip_u else side
 	var phase: float = attachment["phase"]
@@ -461,9 +481,23 @@ func _bend_weight(position: Vector3) -> float:
 	return height_fraction * height_fraction * _height * 0.018
 
 
-func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> void:
+func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float, woods: bool) -> void:
 	var point_count := branch.points.size()
 	var segments := _ring_segments(branch.depth, branch.radii[0])
+	var step := 2 if _lod == Lod.FAR else 1
+	if woods and (branch.depth > 0 or _params.get("stems", 1) > 1):
+		# Keep the entire visible trunk including its sculpted root flare.
+		# Inside the canopy simplify thin wood along the original curve.
+		var radius := branch.radii[0]
+		if _lod == Lod.FAR:
+			segments = 3
+			step = ceili((point_count - 1) * 0.5) if branch.depth == 1 else point_count
+		elif radius < 0.025:
+			segments = 3
+			step = 3
+		elif radius < 0.09:
+			segments = 4
+			step = 2
 	var bark_tile: float = _params.get("bark_tile", 0.6)
 	var circumference := TAU * branch.radii[0]
 	var u_repeats := maxf(1.0, round(circumference / bark_tile))
@@ -492,7 +526,7 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			if rotation_axis.length_squared() > 1e-8:
 				normal = normal.rotated(rotation_axis.normalized(), tangents[index - 1].angle_to(tangent))
 			normal = (normal - tangent * normal.dot(tangent)).normalized()
-		if _lod == Lod.FAR and index % 2 != 0 and index != point_count - 1:
+		if index % step != 0 and index != point_count - 1:
 			continue
 		ring_count += 1
 		var binormal := tangent.cross(normal)
@@ -537,7 +571,11 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			# Clockwise seen from outside = front face in Godot (the ring angle
 			# runs from `normal` toward `binormal`, i.e. clockwise around the
 			# tangent), so the outer wall is drawn and the inner one culled.
-			surface.indices.append_array([a, d, b, a, c, d])
+			if woods and index == ring_count - 2:
+				# The final ring has zero radius, so the second triangle has zero area.
+				surface.indices.append_array([a, d, b])
+			else:
+				surface.indices.append_array([a, d, b, a, c, d])
 
 
 # --- Math helpers -------------------------------------------------------------

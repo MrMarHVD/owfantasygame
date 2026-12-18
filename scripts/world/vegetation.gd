@@ -171,6 +171,7 @@ func _snapshot_plant_info() -> void:
 			_plant_info[plant_name] = {
 				"height": plant["height"], "trunk_radius": plant["trunk_radius"],
 				"near": plant["near"].get_aabb(), "far": plant["far"].get_aabb(),
+				"woods_near": plant["woods_near"].get_aabb(), "woods_far": plant["woods_far"].get_aabb(),
 			}
 
 
@@ -302,7 +303,7 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 func _add_plant_batches(items: Array, kind: String, plant: String, transforms: Array, forest: bool) -> void:
 	var buffer := _transforms_to_buffer(transforms)
 	for lod: String in ["near", "far"]:
-		var mesh_bounds: AABB = _plant_info[plant][lod]
+		var mesh_bounds: AABB = _plant_info[plant]["woods_" + lod if forest else lod]
 		var bounds := AABB()
 		for t: Transform3D in transforms:
 			var box := t * mesh_bounds
@@ -732,7 +733,7 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	match kind:
 		"tree":
 			var tree: Dictionary = _library.trees[item["name"]]
-			mesh = tree[item["lod"]]
+			mesh = tree["woods_" + item.lod if forest else item.lod]
 			if forest:
 				var fade := DistantTrees.FOREST_FADE
 				plant_fade = _plant_fade_range(item["lod"], 28.0, fade.y - fade.x, fade.y)
@@ -740,7 +741,7 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 				plant_fade = _plant_fade_range(item["lod"], TREE_LOD_DISTANCE, TREE_LOD_BAND, TREE_FAR_END)
 		"bush":
 			var bush: Dictionary = _library.bushes[item["name"]]
-			mesh = bush[item["lod"]]
+			mesh = bush["woods_" + item.lod if forest else item.lod]
 			if forest:
 				plant_fade = _plant_fade_range(item["lod"], 18.0, 10.0, 68.0)
 			else:
