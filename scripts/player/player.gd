@@ -53,6 +53,7 @@ var duel_over := false
 var _attack_pressed := false
 var _heavy_pressed := false
 var sword_drawn := false
+var spells: SpellHands
 
 var is_sneaking := false
 var is_walk_toggled := false
@@ -77,6 +78,7 @@ func _ready() -> void:
 	_set_capsule_height(STAND_HEIGHT)
 	animator.setup(animation_player)
 	combatant.setup($CharacterSheet)
+	spells = SpellHands.new(self)
 	combatant.axe_stopped.connect(animator.stop_chop)
 	combatant.landed.connect(_on_landed)
 	BladeAudio.equip(combatant)
@@ -104,18 +106,46 @@ func set_first_person(enabled: bool) -> void:
 	camera.make_current()
 
 
-func equip_weapon(weapon: StringName) -> void:
-	if opponent or combatant.action != &"ready" or weapon not in [&"axe", &"sword", &""]:
-		return
-	if is_sneaking and weapon != &"":
+func _can_equip() -> bool:
+	if duel_over or combatant.action != &"ready" or spells.casting():
+		return false
+	if is_sneaking:
 		_toggle_sneak()
-		if is_sneaking:
-			return
+	return not is_sneaking
+
+
+## Spells fill individual hands. Encounters fall back to the sword when
+## the final hand is cleared. Removing a lost item also cancels its cast.
+func equip_spell(id: StringName, left: bool) -> bool:
+	if id != &"":
+		if id not in [&"fireball", &"ice_storm"] or $Inventory.bag.quantity(id) == 0 or not _can_equip():
+			return false
+	if id == spells.spell(left):
+		id = &""
+	if id == &"" and spells.spell(left) == &"":
+		return true
+	if not spells.equipped() and (sword_drawn or opponent):
+		animator.sheathe_longsword()
+		sword_drawn = false
+		combatant.using_axe = false
+	_attack_pressed = false
+	spells.equip(id, left)
+	if opponent and not spells.equipped():
+		animator.equip_longsword()
+	return true
+
+
+func equip_weapon(weapon: StringName) -> void:
+	if opponent and (weapon != &"sword" or not spells.equipped()):
+		return
+	if weapon not in [&"axe", &"sword", &""] or not _can_equip():
+		return
+	spells.clear()
 	if weapon == &"" and sword_drawn:
 		animator.sheathe_longsword()
-	sword_drawn = weapon != &""
+	sword_drawn = weapon != &"" and not opponent
 	combatant.using_axe = weapon == &"axe"
-	if sword_drawn:
+	if sword_drawn or opponent:
 		animator.equip_longsword(combatant.using_axe)
 	_attack_pressed = false
 
@@ -136,9 +166,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if axe or event.is_action_pressed("toggle_sword"):
 		var weapon := &"axe" if axe else &"sword"
 		equip_weapon(&"" if sword_drawn and axe == combatant.using_axe else weapon)
-	# Both attacks use unhandled events. A key consumed by the pack must
-	# not fire if the inventory closes before the next physics tick.
-	if opponent or sword_drawn:
+	# Only unhandled presses reach the game, including on the tick the pack closes.
+	if spells.equipped():
+		if event.is_action_pressed("attack") or event.is_action_pressed("guard"):
+			spells.press(event.is_action_pressed("attack"))
+	elif opponent or sword_drawn:
 		var heavy := event.is_action_pressed("heavy_attack") and _orbit_sword()
 		if heavy or event.is_action_pressed("attack"):
 			_attack_pressed = true
@@ -155,7 +187,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_zoom(_target_zoom - ZOOM_STEP)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			set_zoom(_target_zoom + ZOOM_STEP)
-	if not opponent and not sword_drawn and event.is_action_pressed("sneak"):
+	if not opponent and not sword_drawn and not spells.equipped() and event.is_action_pressed("sneak"):
 		_toggle_sneak()
 	if event.is_action_pressed("walk_toggle"):
 		is_walk_toggled = not is_walk_toggled
@@ -181,14 +213,16 @@ func _physics_process(delta: float) -> void:
 	if move_direction.length() > 1.0:
 		move_direction = move_direction.normalized()
 
-	if opponent or sword_drawn:
+	if opponent or sword_drawn or spells.equipped():
 		_armed_step(delta, move_direction, -camera_basis.z)
+		spells.advance(delta)
 		if sword_drawn:
 			combatant.sample_blade(animator.blade_segment())
 		return
 
+	spells.advance(delta)
 	combatant.advance(delta)
-	var target_speed := _target_speed() * move_direction.length()
+	var target_speed := _target_speed() * move_direction.length() * combatant.sheet.get_stat(&"move_speed")
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var target_velocity := move_direction.normalized() * target_speed if target_speed > 0.0 else Vector3.ZERO
 
@@ -219,11 +253,12 @@ func _physics_process(delta: float) -> void:
 
 func enter_duel(target: CharacterBody3D) -> void:
 	opponent = target
+	spells.clear()
 	animator.equip_longsword()
 
 
 func _orbit_sword() -> bool:
-	return not first_person and not combatant.using_axe and (opponent != null or sword_drawn)
+	return not first_person and not spells.equipped() and not combatant.using_axe and (opponent != null or sword_drawn)
 
 
 ## Use actual forward travel, so sprinting into a wall or holding Shift
@@ -286,7 +321,7 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		aim = Vector3(offset.x, 0, offset.z).normalized()
 		var heading := atan2(-aim.x, -aim.z)
 		var turn := angle_difference(_camera_yaw, heading) * (1.0 - exp(-12.0 * delta))
-		if _orbit_sword():
+		if _orbit_sword() or (spells.equipped() and not first_person):
 			# Circle relative to the opponent, independently of camera lag.
 			direction = direction.rotated(Vector3.UP, heading - _camera_yaw)
 			turn = clampf(turn, -7.0 * delta, 7.0 * delta)
@@ -298,8 +333,15 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		_camera_yaw = wrapf(_camera_yaw + turn, -PI, PI)
 	if not active:
 		direction = Vector3.ZERO
-	combatant.set_guard(active and grounded and Input.is_action_pressed("guard"))
-	if active:
+	combatant.set_guard(active and grounded and not spells.equipped() and Input.is_action_pressed("guard"))
+	if not active:
+		spells.cancel_input()
+	elif spells.equipped():
+		if grounded and not spells.casting() and Input.is_action_just_pressed("dodge"):
+			combatant.request_dodge(direction)
+		elif grounded and combatant.action == &"ready" and Input.is_action_just_pressed("jump"):
+			velocity.y = JUMP_VELOCITY
+	else:
 		_armed_input(grounded, direction, aim)
 	_attack_pressed = false
 	combatant.advance(delta, grounded)
@@ -309,6 +351,7 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		# Do not spin a committed strike by turning the view mid-swing.
 		var facing := _model_yaw + PI
 		_camera_yaw = facing + clampf(angle_difference(facing, _camera_yaw), -0.65, 0.65)
+	var mobility := combatant.sheet.get_stat(&"move_speed")
 	var motion := combatant.movement_velocity(model.global_basis.z)
 	if combatant.action in [&"ready", &"guard"]:
 		var speed := WALK_SPEED if is_walk_toggled or combatant.action == &"guard" else RUN_SPEED
@@ -316,18 +359,19 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		if sprint and combatant.action == &"ready" and (not opponent or combatant.spend_sprint(delta)):
 			speed = SPRINT_SPEED
 		var acceleration := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
-		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed, acceleration * delta)
+		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed * mobility, acceleration * delta)
 	elif combatant.action == &"plunge" and (not grounded or velocity.y > 0.0):
 		# Keep the jump arc. Steering has the same limited authority as a normal jump.
-		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * RUN_SPEED, AIR_ACCELERATION * delta)
+		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * RUN_SPEED * mobility, AIR_ACCELERATION * delta)
 	if duel_over:
 		motion = Vector3.ZERO
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y -= gravity * delta
 	_move_with_step_up(delta, grounded)
-	animator.update_combat(combatant.action, combatant.elapsed,
-			model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), opponent)
+	if not spells.equipped():
+		animator.update_combat(combatant.action, combatant.elapsed,
+				model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), opponent)
 
 
 func _on_landed(clip: StringName) -> void:
