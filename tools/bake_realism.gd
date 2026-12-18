@@ -32,6 +32,22 @@ func _initialize() -> void:
 
 
 func _surface(mesh: ArrayMesh, record: Dictionary, material: StandardMaterial3D) -> bool:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	if not _append(surface, record):
+		return false
+	if material.normal_enabled:
+		surface.generate_tangents()
+	var index := mesh.get_surface_count()
+	surface.commit(mesh)
+	if mesh.get_surface_count() != index + 1:
+		return false
+	mesh.surface_set_name(index, record.name)
+	return true
+
+
+func _append(surface: SurfaceTool, record: Dictionary, offset := 0) -> bool:
 	var file := FileAccess.open(INPUT + record.file, FileAccess.READ)
 	var count := int(record.count)
 	var indices := int(record.indices)
@@ -45,9 +61,6 @@ func _surface(mesh: ArrayMesh, record: Dictionary, material: StandardMaterial3D)
 	var normals := file.get_buffer(count * 12).to_float32_array()
 	var uv := file.get_buffer(count * 8).to_float32_array()
 	var faces := file.get_buffer(indices * 4).to_int32_array()
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(material)
 	for i in count:
 		var j := i * 3
 		surface.set_normal(Vector3(normals[j], normals[j + 1], normals[j + 2]))
@@ -56,14 +69,7 @@ func _surface(mesh: ArrayMesh, record: Dictionary, material: StandardMaterial3D)
 	for vertex in faces:
 		if vertex < 0 or vertex >= count:
 			return false
-		surface.add_index(vertex)
-	if material.normal_enabled:
-		surface.generate_tangents()
-	var index := mesh.get_surface_count()
-	surface.commit(mesh)
-	if mesh.get_surface_count() != index + 1:
-		return false
-	mesh.surface_set_name(index, record.name)
+		surface.add_index(offset + vertex)
 	return true
 
 

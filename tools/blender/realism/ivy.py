@@ -22,8 +22,8 @@ def _masonry(m):
     return BVHTree.FromPolygons(vertices, triangles, all_triangles=True)
 
 
-def build(m):
-    surface = _masonry(m)
+def build(m, section=None):
+    surface = _masonry(m) if section != "gate" else None
     rng = Random(11411)
     u = rng.uniform
 
@@ -111,9 +111,11 @@ def build(m):
             p = a
 
     for x, direction, height in [(-4.23, -1, 2.48), (2.65, 1, 3.17)]:
+        if section == "gate" or (section == "wall" and direction < 0):
+            continue
         for j in range(4):
             toe = x + direction * u(.09, 1.27)
-            y = u(-2.19, -1)
+            y = u(-1.13, -.77) if section else u(-2.19, -1)
             root([(toe, y, m.h(toe, y)-.1), ((toe+x)*.5, (y-.63)*.5, .18),
                   (x + u(-.14, .14), -.67, .48), (x, -.58, 1.12),
                   (x + direction*u(.04, .54), -.57, height*.77),
@@ -121,6 +123,8 @@ def build(m):
 
     # Follow the pointed coping. Leave the carved seal and the keystone exposed.
     for side, extent in [(-1, 18), (1, 6)]:
+        if section == "wall":
+            break
         for j in range(extent):
             d = 2.37 - .092 * j + u(-.035, .035)
             x = -.8 + d * side
@@ -139,6 +143,8 @@ def build(m):
                 trail(back, u(.34, 1.01), u(-.14, .14))
 
     for lo, hi, n in [(-7.78, -4.13, 17), (2.54, 6.10, 28)]:
+        if section == "gate" or (section == "wall" and lo < 0):
+            continue
         for i in range(n):
             x = lo + (hi-lo) * (i + u(.1, .89)) / n
             height = (3.3 if x < 0 else 3.8) - .61*(abs(x+.8)-2.58)

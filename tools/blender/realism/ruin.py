@@ -136,7 +136,7 @@ def _arch(m, rng, side):
         m.collider((X+side*r,0,(low+4.64)*.5),(.6,1.13,4.64-low))
 
 
-def _pier(m, rng, side):
+def pier(m, rng, side):
     x = X + side*2.93
     y = -.73
     top = 3.67 if side < 0 else 4.16
@@ -169,7 +169,7 @@ def _pier(m, rng, side):
         m.block((x+.11,y,top+.58),(.63,.59,.16),'moss',.15,.04,.033)
 
 
-def _wall(m, rng, side):
+def wall(m, rng, side, rubble=True):
     # The curtain wall ends in broken half-courses and slumped rubble.
     for row in range(-2,10):
         z = (row+.5)*.405
@@ -190,6 +190,8 @@ def _wall(m, rng, side):
         h = (3.30 if side < 0 else 3.80) - .61*(d-2.58)
         m.collider((X+d*side,0,h*.5-.25),(.584,1.02,h+.5))
 
+    if not rubble:
+        return
     for i in range(52):
         x = X+side*rng.uniform(3.55,7.40)
         y = rng.choice([-1,1])*rng.uniform(.62,2.94)
@@ -199,11 +201,12 @@ def _wall(m, rng, side):
                 bevel=scale*.116,rough=scale*.079)
 
 
-def build(m):
+def build(m, walls=True):
     rng = Random(94203)
     for side in (-1,1):
-        _wall(m,rng,side)
-        _pier(m,rng,side)
+        if walls:
+            wall(m,rng,side)
+        pier(m,rng,side)
         _arch(m,rng,side)
     _dial(m,X,-.74,4.94,1.21)
     m.collider((X,0,4.934),(1.1,1.38,.72))
