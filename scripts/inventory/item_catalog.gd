@@ -36,6 +36,8 @@ const ITEMS := {
 		"description": "Aim at clear ground and press the shortcut to place a knight. Reusable."},
 	"spawn_skeleton": {"name": "Spawn skeleton", "category": "Command", "spawn": &"skeleton",
 		"description": "Aim at clear ground and press the shortcut to place a skeleton warrior. Reusable."},
+	"spawn_mage": {"name": "Spawn mage", "category": "Command", "spawn": &"mage",
+		"description": "Summon a skeletal mage to fight alongside skeletons with Fireball. Reusable."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,
@@ -52,6 +54,14 @@ const ITEMS := {
 		"description": "Hammered shin guards scarred by centuries of wear."},
 	"rust_boots": {"name": "Rusted boots", "category": "Feet", "armor_set": "rust", "slot": 27,
 		"description": "Old iron plates flecked with red rust."},
+	"mage_hood": {"name": "Mage’s hood", "category": "Head", "armor_set": "mage", "slot": 24,
+		"description": "A deep indigo hood lined with violet silk."},
+	"mage_robes": {"name": "Mage’s robes", "category": "Chest", "armor_set": "mage", "slot": 25,
+		"description": "Wide sleeves and an embroidered mantle fastened with amethyst."},
+	"mage_skirt": {"name": "Mage’s skirt", "category": "Legs", "armor_set": "mage", "slot": 26,
+		"description": "Long pleated panels split for an easy stride."},
+	"mage_boots": {"name": "Mage’s boots", "category": "Feet", "armor_set": "mage", "slot": 27,
+		"description": "Soft boots wrapped in dark cloth."},
 }
 
 ## Known through the spellbook. These never occupy physical pack slots.

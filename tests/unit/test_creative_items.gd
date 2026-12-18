@@ -4,15 +4,15 @@ extends TestCase
 func test_spawn_commands_bind_without_displacing_spells() -> void:
 	var bag := PlayerInventory.new()
 	bag.stock()
-	for faction in [&"knight", &"skeleton"]:
-		var id := "spawn_" + String(faction)
+	for kind in [&"knight", &"skeleton", &"mage"]:
+		var id := "spawn_" + String(kind)
 		assert_eq(bag.quantity(id), 0)
 		assert_true(bag.add(id))
 		var index := bag.snapshot("").find_custom(func(slot: Dictionary) -> bool: return slot.get("id", "") == id)
 		assert_false(bag.move(index, PlayerInventory.BAR + 4))
 		assert_true(bag.move(index, PlayerInventory.SLOTS - 1))
 		var shortcut: Dictionary = bag.snapshot("").back()
-		assert_eq(shortcut.spawn, faction)
+		assert_eq(shortcut.spawn, kind)
 		assert_false(bag.is_spell(PlayerInventory.SLOTS - 1))
 		bag.clear_shortcut(PlayerInventory.SLOTS - 1)
 		assert_eq(bag.quantity(id), 1)
