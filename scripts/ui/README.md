@@ -1,0 +1,35 @@
+# Player UI
+
+Mount `scenes/ui/player_hud.tscn` once under Player. Its node name stays
+`Inventory` for existing pickup and inventory integrations. The layer owns
+the gameplay display and the inventory panel, including the quickbar.
+Opening the inventory hides the display and pauses its feedback timers.
+
+## Components
+
+- `components/surface.gd` owns palette, typography, spacing, scale, panels,
+  banners and diamond motifs. Derive new custom-drawn controls from this
+  surface. Call `_begin_layout()` for edge-anchored HUD coordinates or
+  `_begin_layout(true)` to center a 1280 × 720 menu. Use the same offset and
+  scale for pointer conversion. Keep hit testing and drawing on one layout.
+- `components/item_slots.gd` owns the icon atlas order and the appearance of
+  armor, backpack and shortcut slots. Their capacities come from PlayerInventory.
+- `components/vitals.gd` owns cards, tracks and numeric pool readouts. Only
+  readouts round up. Fill geometry uses the live current-to-maximum fraction.
+  Health uses coral, low health uses red and stamina uses mint.
+
+## Composition
+
+`hud/player_hud.gd` listens for changes to the player and encounter stats.
+To add an encounter, call `watch([partner], "TITLE")` once during scene setup.
+For a group, supply the third argument for numbered labels, for example
+`watch(wolves, "WOLF PACK", "Wolf")`. Group rows display health only.
+The shared controls banner reserves HINT_INSET below the quickbar.
+
+`inventory/inventory_controller.gd` handles local input and gameplay bindings.
+`inventory/inventory_panel.gd` renders snapshots and emits interaction signals.
+Inventory rules and item definitions stay under `scripts/inventory`.
+Keep drawing code out of game and development scenes.
+
+Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
+and `tests/inventory.gd` when changing presentation or interaction.

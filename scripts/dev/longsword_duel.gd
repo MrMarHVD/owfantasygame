@@ -3,7 +3,7 @@ extends Node3D
 
 @onready var player := $Player
 @onready var partner := $Partner
-@onready var hud := $HUD/Display
+@onready var hud := $Player/Inventory/Display
 @onready var audio: AudioStreamPlayer = $Impact
 var finished := false
 var _sounds := {}
@@ -17,7 +17,7 @@ func _ready() -> void:
 	partner.model.rotation.y = PI
 	partner.target = player
 	player.enter_duel(partner)
-	hud.setup(player.combatant.sheet.stats, partner.combatant.sheet.stats)
+	hud.watch([partner], "SPARRING PARTNER")
 	player.combatant.impact.connect(_impact.bind(true))
 	partner.combatant.impact.connect(_impact.bind(false))
 	_sounds = {&"hit": _sound(110, 0.16), &"block": _sound(780, 0.28), &"parry": _sound(1240, 0.5)}
@@ -32,7 +32,6 @@ func _physics_process(_delta: float) -> void:
 	player.combatant.sample_blade(player.animator.blade_segment())
 	if not finished:
 		partner.combatant.sample_blade(partner.animator.blade_segment())
-	hud.set_locked(player.target_locked)
 
 
 func _impact(kind: StringName, on_player: bool) -> void:

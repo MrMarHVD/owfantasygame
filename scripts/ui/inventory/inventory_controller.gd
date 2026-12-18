@@ -33,8 +33,9 @@ func _ready() -> void:
 func _start() -> void:
 	if not is_inside_tree():
 		return
+	$Display.setup(player)
 	if player.opponent:
-		panel.set_bottom_inset(60.0)
+		panel.set_bottom_inset(panel.HINT_INSET)
 	_refresh()
 
 
@@ -127,6 +128,7 @@ func _use(index: int) -> void:
 
 func _toggle() -> void:
 	opened = not opened
+	$Display.visible = not opened
 	if opened:
 		_previous_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

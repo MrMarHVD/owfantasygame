@@ -20,7 +20,7 @@ The shortcut bar refers to item IDs. It shows the total count across stacks. Mov
 
 ## Extending the system
 
-- Define items in `scripts/inventory/item_catalog.gd`. The item ID links its definition, starter supply, shortcuts and icon. Add artwork in `assets/textures/inventory/items.svg` and the matching entry in `scripts/ui/inventory_panel.gd` in row-major cell order.
+- Define items in `scripts/inventory/item_catalog.gd`. The item ID links its definition, starter supply, shortcuts and icon. Add artwork in `assets/textures/inventory/items.svg` and the matching entry in `scripts/ui/components/item_slots.gd` in row-major cell order.
 - Use `player.get_node("Inventory").bag.add(id, count)` to grant items atomically. Use `bag.remove(index, count)` for a single stack. Model indices 0–23 address the pack, 24–27 armour and 28–37 shortcuts.
 - A pickup is a visible Node3D in group `inventory_pickups`. Implement `pickup_id() -> String`, `pickup_count() -> int` and `collected() -> void`. The nearest pickup receives `collected()` only after a successful transfer. Remove it from the group or queue it for deletion. Batched scenery may expose a proxy through `prepare_pickup(player_position)` on group `pickup_sources`. This query runs only when G is pressed.
 
