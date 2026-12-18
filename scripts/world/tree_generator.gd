@@ -109,7 +109,7 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 	var bark := SurfaceArrays.new()
 	for branch in _branches:
 		# Far away, twigs under ~2 cm thick are sub-pixel; their leaves stay.
-		if _lod == Lod.FAR and branch.depth > 0 and branch.radii[0] < FAR_MIN_BRANCH_RADIUS:
+		if _lod == Lod.FAR and branch.depth > 0 and (branch.depth > 2 or branch.radii[0] < FAR_MIN_BRANCH_RADIUS):
 			continue
 		_emit_tube(bark, branch, trunk_radius)
 	var leaves := SurfaceArrays.new()
@@ -163,8 +163,6 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 	else:
 		segment_length = clampf(length / 5.0, 0.25, 0.9)
 	var segment_count := clampi(int(ceil(length / segment_length)), 3, 24)
-	if _lod == Lod.FAR:
-		segment_count = maxi(2, segment_count / 2)
 	var step := length / segment_count
 	var wobble := _level_value("wobble", depth)
 	var up_attraction := _level_value("up_attraction", depth)
@@ -195,8 +193,6 @@ func _spawn_children(parent: Branch) -> void:
 	var levels: int = _params["levels"]
 	if depth > levels:
 		return
-	if _lod == Lod.FAR and depth == levels and levels >= 3:
-		return
 	var children: Array = _params["children"]
 	var base_count: float = children[depth - 1]
 	var count := int(round(base_count * _rng.randf_range(0.8, 1.2)))
@@ -204,8 +200,6 @@ func _spawn_children(parent: Branch) -> void:
 		# Short branches carry fewer children.
 		var typical_length := _height * _level_value("length_ratio", depth - 1) * 0.7
 		count = maxi(1, int(round(count * clampf(parent.length / typical_length, 0.3, 1.3))))
-	if _lod == Lod.FAR and depth >= 2:
-		count = maxi(1, int(round(count * 0.7)))
 	var start_t: float = _params["branch_start"] if depth == 1 else _level_value("child_start", depth)
 	var whorled: bool = _params.get("whorled", false) and depth == 1
 	var azimuth := _rng.randf() * TAU
@@ -283,26 +277,26 @@ func _sample_branch(branch: Branch, t: float) -> Dictionary:
 func _collect_leaf_attachments() -> Array[Dictionary]:
 	var attachments: Array[Dictionary] = []
 	var leaf_from: int = _params["leaf_levels_from"]
-	var levels: int = _params["levels"]
+	var first_leaf := 0.08 if _params.get("flat_leaves", false) else 0.3
 	var density: float = _params["leaf_density"]
 	var size: float = _params["leaf_size"]
 	if _lod == Lod.FAR:
-		density *= 0.4
-		size *= 1.55
+		density *= 0.29
+		size *= 1.65
 	for branch in _branches:
-		var effective_from := leaf_from
-		if _lod == Lod.FAR and levels >= 3:
-			effective_from = mini(leaf_from, levels - 1)
-		if branch.depth < effective_from:
+		if branch.depth < leaf_from:
 			continue
 		var count := maxi(1, int(round(branch.length * density * _rng.randf_range(0.8, 1.2))))
 		for leaf_index in count:
-			var t := lerpf(0.3, 1.0, (leaf_index + _rng.randf()) / count)
+			var t := lerpf(first_leaf, 1.0, (leaf_index + _rng.randf()) / count)
 			if leaf_index == count - 1:
 				t = 1.0
 			var sample := _sample_branch(branch, minf(t, 0.999))
 			# Cards should not overshoot short branches by much.
 			var card_size := minf(size * _rng.randf_range(0.8, 1.2), maxf(branch.length * 0.9, size * 0.45))
+			if _lod == Lod.FAR:
+				# A single card represents a tuft of leaves on short twigs.
+				card_size = maxf(card_size, size * _rng.randf_range(0.62, 0.83))
 			attachments.append({
 				"position": sample["position"],
 				"tangent": sample["tangent"],
@@ -372,19 +366,21 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var card_normal: Vector3
 	if _params.get("flat_leaves", false) and not attachment.get("upright", false):
 		# Conifer sprays lie roughly flat along their branch, giving tiers.
-		up = (tangent + _random_unit_vector() * 0.2 + Vector3.DOWN * 0.1).normalized()
-		side = up.cross(Vector3.UP).normalized().rotated(up, _rng.randf_range(-0.35, 0.35))
+		up = (tangent + _random_unit_vector() * 0.32 + Vector3.DOWN * 0.27).normalized()
+		side = up.cross(Vector3.UP).normalized().rotated(up, _rng.randf_range(-0.95, 0.95))
 		card_normal = up.cross(side).normalized()
 		if card_normal.y < 0.0:
 			card_normal = -card_normal
 			side = -side
 	else:
-		up = (tangent * 0.55 + outward * 0.6 + Vector3.UP * 0.15 + _random_unit_vector() * 0.35).normalized()
+		up = (tangent * 0.55 + outward * 0.5 + Vector3.UP * 0.1 + _random_unit_vector() * 0.65).normalized()
 		side = _perpendicular(up).rotated(up, _rng.randf() * TAU)
 		card_normal = up.cross(side).normalized()
 		if card_normal.dot(outward) < 0.0:
 			card_normal = -card_normal
 			side = -side
+	# Distant tufts and fine needle sprays need only a single quad.
+	var simple := _lod == Lod.FAR or bool(_params.get("flat_leaves", false))
 	var fold := size * 0.12
 	var base := position - up * size * 0.06
 	var half_width := size * 0.5
@@ -402,6 +398,8 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var sway: float = attachment["sway"]
 	var first := surface.vertices.size()
 	for corner_index in 6:
+		if simple and (corner_index == 1 or corner_index == 4):
+			continue
 		var corner: Vector3 = corners[corner_index]
 		var uv: Vector2 = uvs[corner_index]
 		if flip_u:
@@ -424,6 +422,9 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 			vertex_tangent = card_up.cross(bent)
 		vertex_tangent = vertex_tangent.normalized()
 		surface.add_vertex(corner, bent, vertex_tangent, uv, Vector2(_bend_weight(corner), card_random), color)
+	if simple:
+		surface.indices.append_array([first, first + 2, first + 3, first, first + 3, first + 1])
+		return
 	# Two folded halves; clockwise winding = front face in Godot.
 	for half in 2:
 		var bottom_left := first + half
@@ -468,7 +469,7 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 	var v_scale := u_repeats / maxf(circumference, 0.05)
 	var root_flare: float = _params.get("root_flare", 0.0) if branch.depth == 0 and _params.get("stems", 1) == 1 else 0.0
 	var root_lobes: int = _params.get("root_lobes", 5)
-	var lobe_offset := _rng.randf() * TAU
+	var lobe_offset := branch.phase * TAU
 
 	# Parallel-transport frame along the branch.
 	var tangents: Array[Vector3] = []
@@ -479,6 +480,9 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 	var normal := _perpendicular(tangents[0])
 	var distance_along := 0.0
 	var first_vertex := surface.vertices.size()
+	# Grow the same skeleton at both distances, then decimate only the
+	# rendered rings. Changing growth would shift every later RNG draw.
+	var ring_count := 0
 	for index in point_count:
 		var tangent := tangents[index]
 		if index > 0:
@@ -487,6 +491,9 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			if rotation_axis.length_squared() > 1e-8:
 				normal = normal.rotated(rotation_axis.normalized(), tangents[index - 1].angle_to(tangent))
 			normal = (normal - tangent * normal.dot(tangent)).normalized()
+		if _lod == Lod.FAR and index % 2 != 0 and index != point_count - 1:
+			continue
+		ring_count += 1
 		var binormal := tangent.cross(normal)
 		var center := branch.points[index]
 		# The last ring closes to a point so branch ends are not open tubes.
@@ -520,7 +527,7 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			# them seamlessly around the stem.
 			surface.custom0.append_array([u_repeats, circumference / u_repeats])
 	var ring_size := segments + 1
-	for index in point_count - 1:
+	for index in ring_count - 1:
 		for segment in segments:
 			var a := first_vertex + index * ring_size + segment
 			var b := a + 1

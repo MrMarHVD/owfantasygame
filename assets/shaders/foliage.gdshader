@@ -65,7 +65,11 @@ void fragment() {
 
 	ALBEDO = albedo;
 	ALPHA = sample.a;
-	ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;
+	// Coarse mips average leaf edges with transparent texels. Lower the
+	// threshold as the card shrinks to retain subpixel leaves in the crown.
+	vec2 footprint = fwidth(UV);
+	float coverage = smoothstep(0.018, 0.13, min(footprint.x, footprint.y));
+	ALPHA_SCISSOR_THRESHOLD = alpha_cutoff * mix(1.0, 0.55, coverage);
 	// Godot flips the normal on back faces of double-sided materials; undo
 	// that so both faces use the bent canopy normal and shade softly.
 	if (!FRONT_FACING) {
