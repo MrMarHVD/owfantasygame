@@ -163,6 +163,10 @@ func sheathe_longsword() -> void:
 	active = true
 
 
+func stop_chop(time: float) -> void:
+	_longsword.chop_stop = time
+
+
 func stain_blade() -> void:
 	if _longsword:
 		_longsword.stain_blade()

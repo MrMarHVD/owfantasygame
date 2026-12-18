@@ -2,8 +2,8 @@
 set -eu
 
 usage() {
-    echo 'Usage: ./run [--horses | --sheep | --cattle | --wolves | --duel] [Godot options]'
-    echo 'With no scene flag, start normal exploration. --wolves starts wolf combat. --duel starts longsword sparring.'
+    echo 'Usage: ./run [--horses | --sheep | --cattle | --wolves | --axe | --duel] [Godot options]'
+    echo 'With no scene flag, start normal exploration. --wolves starts wolf combat. --axe opens the felling grove. --duel starts longsword sparring.'
 }
 
 cd "$(dirname "$0")"
@@ -12,6 +12,7 @@ case ${1-} in
     --sheep)  scene=sheep_herd ;;
     --cattle) scene=cattle_herd ;;
     --wolves) scene=wolf_pack ;;
+    --axe)    scene=axe_test ;;
     --duel)   scene=longsword_duel ;;
     -h|--help) usage; exit 0 ;;
     '') exec godot --path . ;;

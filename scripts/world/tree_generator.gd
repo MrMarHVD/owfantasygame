@@ -118,6 +118,7 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 
 	return {
 		"bark": bark.to_mesh_arrays(),
+		"trunk_stride": _ring_segments(0, trunk_radius) + 1,
 		"leaves": leaves.to_mesh_arrays(),
 		"height": _height,
 		"trunk_radius": trunk_radius,

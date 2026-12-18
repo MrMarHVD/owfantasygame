@@ -3,6 +3,7 @@ extends Node
 ## Shared longsword rules. The controller supplies requests, advances time,
 ## moves the body, poses the sword and finally samples its blade each tick.
 
+signal axe_stopped(time: float)
 signal impact(kind: StringName)
 signal struck(attacker: Combatant, point: Vector3, direction: Vector3, damage_type: StringName, damage: float)
 
@@ -191,6 +192,7 @@ func sample_blade(segment: PackedVector3Array) -> void:
 			return
 		if contact.collider is StaticBody3D:
 			_targets[contact.collider] = true
+			axe_stopped.emit(elapsed)
 			var body: StaticBody3D = contact.collider
 			var shape := body.shape_owner_get_owner(body.shape_find_owner(contact.shape))
 			if shape and shape.has_meta("chop"):

@@ -70,6 +70,7 @@ func _ready() -> void:
 	_set_capsule_height(STAND_HEIGHT)
 	animator.setup(animation_player)
 	combatant.setup($CharacterSheet)
+	combatant.axe_stopped.connect(animator.stop_chop)
 	camera_rig.top_level = true
 	camera_rig.global_position = global_position + Vector3.UP * _camera_height
 	_model_yaw = model.rotation.y

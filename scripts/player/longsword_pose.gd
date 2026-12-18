@@ -9,6 +9,8 @@ var _rig: Skeleton3D
 var _weapon: Node3D
 var _axe: FellingAxe
 var _using_axe := false
+var chop_stop := 0.0
+var _chop_recovery := LongswordMotion.new()
 var _open_hands: Mesh
 var _blade_base: Vector3
 var _blade_tip: Vector3
@@ -28,6 +30,7 @@ var _time := 0.0
 
 func _init(rig: Skeleton3D) -> void:
 	_rig = rig
+	_chop_recovery.sample(&"chop", .67)
 	var hands := rig.get_node("Hands") as MeshInstance3D
 	_open_hands = hands.mesh
 	hands.mesh = CLOSED_HANDS
@@ -111,7 +114,17 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_action = action
 		_strike_drop = _wildlife_drop() if action in [&"cut_left", &"cut_right", &"thrust"] else 0.0
 	_transition = minf(1.0, _transition + delta / 0.085)
-	_pose.sample(action, elapsed)
+	# Arrest the head where it struck. Draw the bit out along the entry
+	# path before recovering, instead of passing through the trunk.
+	if action != &"chop" or elapsed < chop_stop:
+		chop_stop = 0.0
+	if chop_stop > 0.0 and elapsed < .67:
+		var pull := smoothstep(chop_stop + .055, .67, elapsed)
+		_pose.sample(action, chop_stop - .025 * pull)
+		_pose.grip.z -= .085 * sin(PI * pull)
+		_pose.blend_from(_chop_recovery, pull)
+	else:
+		_pose.sample(action, elapsed)
 	if _strike_drop > 0.0:
 		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, 0.72, elapsed))
 		_pose.elevation -= 42.0 * low
