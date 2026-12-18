@@ -7,7 +7,10 @@ const CreativePanel := preload("res://scripts/ui/creative/creative_panel.gd")
 const Spawner := preload("res://scripts/creative/fighter_spawner.gd")
 const Loadout := preload("res://scripts/equipment/armor_loadout.gd")
 const BAR := PlayerInventory.BAR
-const WEAPONS := {"longsword": &"sword", "axe": &"axe"}
+const WEAPONS := {
+	"longsword": &"sword", "axe": &"axe", "shortsword": &"shortsword",
+	"battleaxe": &"battleaxe", "bow": &"bow",
+}
 const DIRECTIONS := {
 	KEY_LEFT: Vector2i.LEFT, KEY_RIGHT: Vector2i.RIGHT,
 	KEY_UP: Vector2i.UP, KEY_DOWN: Vector2i.DOWN,
@@ -81,7 +84,7 @@ func _weapon_id() -> String:
 	if player.opponent:
 		return "longsword"
 	if player.sword_drawn:
-		return "axe" if player.combatant.using_axe else "longsword"
+		return "axe" if player.combatant.using_axe else String(player.combatant.weapon_kind)
 	return ""
 
 

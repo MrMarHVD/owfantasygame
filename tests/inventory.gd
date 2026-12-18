@@ -100,6 +100,16 @@ func _run() -> void:
 	_check(not paused and not controller.opened, "Escape resumes")
 	_press(KEY_0)
 	_check(not player.sword_drawn, "Sheathe with 0")
+	# Pin the new kits to the same shortcut in turn. Swapping the bow back
+	# to melee must restore both the visible weapon and the active belt slot.
+	for id in ["bow", "battleaxe", "shortsword", "longsword"]:
+		var index := bag.snapshot("").find_custom(func(slot: Dictionary) -> bool: return slot.get("id", "") == id)
+		_check(index >= 0 and index < PlayerInventory.PACK and bag.move(index, PlayerInventory.BAR + 6),
+				"Bind " + id)
+		_press(KEY_7)
+		_check(controller._weapon_id() == id and player.combatant.weapon_kind == id, "Draw " + id)
+	_press(KEY_7)
+	_check(not player.sword_drawn, "Sheathe after weapon swaps")
 	var apples := bag.quantity("apple")
 	_press(KEY_3)
 	_check(bag.quantity("apple") == apples, "No waste at full health")

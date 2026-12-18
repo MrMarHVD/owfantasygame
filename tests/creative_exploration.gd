@@ -98,7 +98,11 @@ func _spawn_pair(player: CharacterBody3D, bag: PlayerInventory) -> void:
 		var id := "knight_helm" if i == 0 else "rust_helm"
 		_check(inventory and inventory.item(PlayerInventory.PACK) == id and helmet and helmet.mesh
 				and helmet.is_visible_in_tree(), "Visible equipped " + id)
-		_check(model.skeleton.get_node("SwordHand/Longsword").is_visible_in_tree(), "Drawn sword")
+		var kit := String(fighter.weapon_kind)
+		var weapon := model.skeleton.get_node_or_null("SwordHand/" + kit.capitalize()) as Node3D
+		_check(weapon and weapon.is_visible_in_tree() and inventory.quantity(kit) == 1, "Drawn " + kit)
+		if kit == "shortsword":
+			_check(model.skeleton.get_node("ShieldHand/Shield").is_visible_in_tree(), "Equipped shield")
 	for i in 600:
 		await physics_frame
 		for fighter in fighters:
