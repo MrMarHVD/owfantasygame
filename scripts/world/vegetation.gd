@@ -40,6 +40,8 @@ const SALT_FOREST_TREES := 102
 const SALT_BUSHES := 2
 const SALT_FLOWERS := 3
 const SALT_ROCKS := 4
+const SALT_THICKETS := 5
+const SALT_FOREST_PLANTS := 6
 
 ## Rocks wider than this (metres, after scaling) get collision.
 const LARGE_ROCK_RADIUS := 0.55
@@ -61,6 +63,7 @@ var _rock_shapes: Dictionary = {}
 
 var _grove_noise: FastNoiseLite
 var _flower_pickup := FlowerPickup.new()
+var _thicket_noise: FastNoiseLite
 var _flower_noise: FastNoiseLite
 var _flower_species_noise: FastNoiseLite
 var _rock_noise: FastNoiseLite
@@ -73,6 +76,7 @@ func _ready() -> void:
 	WorldGen.get_height(0.0, 0.0)
 	WorldGen.get_moisture(0.0, 0.0)
 	_grove_noise = _make_noise(11, 0.0045, 3)
+	_thicket_noise = _make_noise(15, 0.066, 2)
 	_flower_noise = _make_noise(12, 0.035, 3)
 	_flower_species_noise = _make_noise(13, 0.012, 2)
 	_rock_noise = _make_noise(14, 0.02, 3)
@@ -219,6 +223,7 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 	var trees := _place_trees(coord, origin)
 	var bushes := _place_bushes(coord, origin, trees)
 	var flowers := _place_flowers(coord, origin)
+	var plants := _place_forest_plants(coord, origin, trees)
 	var rocks := _place_rocks(coord, origin)
 
 	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
@@ -245,6 +250,16 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 		if transforms.is_empty():
 			continue
 		items.append({"kind": "flower", "name": flower_name, "buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
+	# Split close-up ground cover into 32 m squares for tighter culling.
+	for plant: String in plants:
+		var quarters := [[], [], [], []]
+		for transform: Transform3D in plants[plant]:
+			var index := int(transform.origin.x >= CHUNK_CENTER.x) + 2 * int(transform.origin.z >= CHUNK_CENTER.z)
+			quarters[index].append(transform)
+		for transforms: Array in quarters:
+			if not transforms.is_empty():
+				items.append({"kind": "forest_plant", "name": plant,
+					"buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
 	for rock_name: String in rocks:
 		var transforms: Array = rocks[rock_name]
 		if transforms.is_empty():
@@ -382,6 +397,9 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 	# Undergrowth around trees.
 	for tree_name: String in trees:
 		for transform: Transform3D in trees[tree_name]:
+			var root := origin + transform.origin
+			if WorldGen.get_forest_weight(root.x, root.z) > 0.1:
+				continue
 			var count := rng.randi_range(0, 3)
 			for bush_index in count:
 				var angle := rng.randf() * TAU
@@ -401,6 +419,8 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 			continue
 		var world_x := origin.x + position.x
 		var world_z := origin.z + position.z
+		if WorldGen.get_forest_weight(world_x, world_z) > 0.1:
+			continue
 		var normal := WorldGen.get_normal(world_x, world_z)
 		if rad_to_deg(acos(clampf(normal.y, -1.0, 1.0))) > 35.0:
 			continue
@@ -414,6 +434,107 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 		if not result.has(variant_name):
 			result[variant_name] = []
 		result[variant_name].append(Transform3D(basis, position))
+	# A separate jittered lattice avoids per-tree clusters and a quadratic
+	# spacing search under the dense canopy. Noise leaves gaps between thickets.
+	rng.seed = WorldGen.chunk_seed(coord, SALT_THICKETS)
+	var occupied := _trunk_mask(trees, 1.15)
+	const CELLS := 24
+	const STEP := WorldGen.CHUNK_SIZE / CELLS
+	for z in CELLS:
+		for x in CELLS:
+			var local := Vector3((x + rng.randf_range(0.18, 0.82)) * STEP, 0.0, (z + rng.randf_range(0.18, 0.82)) * STEP)
+			var world := origin + local
+			var canopy := WorldGen.get_canopy(world.x, world.z)
+			if canopy <= 0.1 or occupied.has(Vector2i(int(local.x), int(local.z))):
+				continue
+			var moisture := WorldGen.get_moisture(world.x, world.z)
+			var thicket := smoothstep(-0.2, 0.3, _thicket_noise.get_noise_2d(world.x, world.z))
+			# Light along glade and woodland edges favours taller, denser shrubs.
+			var light := 1.0 - canopy
+			var density := (0.085 + 0.57 * thicket) * (0.75 + 0.5 * moisture)
+			if rng.randf() > density * smoothstep(0.1, 0.7, canopy) * (1.0 + light):
+				continue
+			var normal := WorldGen.get_normal(world.x, world.z)
+			if normal.y < 0.82:
+				continue
+			var hazel := rng.randf() < 0.18 + 0.12 * moisture + 0.2 * light
+			var species := "hazel_a" if hazel else ("shrub_a" if rng.randf() < 0.5 else "shrub_b")
+			var scale := rng.randf_range(0.53, 1.01) + light * 0.25
+			var up := Vector3.UP.lerp(normal, 0.4).normalized()
+			local.y = WorldGen.get_height(world.x, world.z) - 0.04
+			var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+			result.get_or_add(species, []).append(Transform3D(basis, local))
+	return result
+
+
+## Mark metre squares touched by each trunk, so each plant needs one lookup.
+func _trunk_mask(trees: Dictionary, radius: float) -> Dictionary:
+	var occupied := {}
+	for species: String in trees:
+		for tree: Transform3D in trees[species]:
+			var root := tree.origin
+			for z in range(floori(root.z - radius), floori(root.z + radius) + 1):
+				for x in range(floori(root.x - radius), floori(root.x + radius) + 1):
+					occupied[Vector2i(x, z)] = true
+	return occupied
+
+
+## Sample the same alternating one-metre triangles as TerrainMesher. Low
+## leaves otherwise float or disappear where the noise curves between vertices.
+func _forest_ground(x: float, z: float) -> Plane:
+	var gx := floori(x)
+	var gz := floori(z)
+	var fx := x - gx
+	var fz := z - gz
+	var even := (gx + gz) % 2 == 0
+	var right := fx + fz > 1.0 if even else fx > fz
+	var bottom := right if even else not right
+	var dx := -1 if right else 1
+	var dz := -1 if bottom else 1
+	gx += int(right)
+	gz += int(bottom)
+	var h := WorldGen.get_height(gx, gz)
+	var slope_x := (WorldGen.get_height(gx + dx, gz) - h) * dx
+	var slope_z := (WorldGen.get_height(gx, gz + dz) - h) * dz
+	return Plane(Vector3(-slope_x, 1.0, -slope_z).normalized(), Vector3(gx, h, gz))
+
+
+func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(coord, SALT_FOREST_PLANTS)
+	var result := {}
+	var occupied := _trunk_mask(trees, 0.50)
+	# A single location sample supports several layers. Independent patches
+	# prevent straight borders between banks of ferns, sorrel and fallen leaves.
+	for z in 32:
+		for x in 32:
+			var cell := Vector3(x * 2.0, 0.0, z * 2.0)
+			var world := origin + cell + Vector3(1, 0, 1)
+			var canopy := WorldGen.get_canopy(world.x, world.z)
+			if canopy <= 0.0:
+				continue
+			var moisture := WorldGen.get_moisture(world.x, world.z)
+			var fern := smoothstep(-0.15, 0.31, _thicket_noise.get_noise_2d(world.x + 123.0, world.z))
+			var sorrel := smoothstep(-0.13, 0.28, _thicket_noise.get_noise_2d(world.x, world.z + 217.0))
+			var leaf := _thicket_noise.get_noise_2d(world.x - 86.0, world.z)
+			var densities := [canopy * (0.06 + fern * (0.26 + 0.72 * moisture)),
+				canopy * (0.05 + sorrel * (0.59 + 0.20 * moisture)), canopy * (0.48 + 0.61 * leaf)]
+			for layer in 3:
+				if rng.randf() >= densities[layer]:
+					continue
+				var local := cell + Vector3(rng.randf() * 2.0, 0.0, rng.randf() * 2.0)
+				if occupied.has(Vector2i(int(local.x), int(local.z))):
+					continue
+				var point := origin + local
+				var plane := _forest_ground(point.x, point.z)
+				if plane.normal.y < 0.8:
+					continue
+				local.y = plane.distance_to(point) / -plane.normal.y
+				var scale := rng.randf_range(0.69, 1.39)
+				var up := Vector3.UP.lerp(plane.normal, 0.6).normalized() if layer == 0 else plane.normal
+				var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+				var species: String = ["fern", "wood_sorrel", "leaf_litter"][layer]
+				result.get_or_add(species, []).append(Transform3D(basis, local))
 	return result
 
 
@@ -444,6 +565,11 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 				var drift := smoothstep(-0.05, 0.4, _flower_noise.get_noise_2d(world_x, world_z))
 				if roll > drift or roll > drift * lerpf(0.55, 1.0, WorldGen.get_moisture(world_x, world_z)):
 					continue
+			# Meadow flowers still flourish in glades. Only occasional
+			# clumps survive in shade. Preserve all original RNG draws.
+			var canopy := WorldGen.get_canopy(world_x, world_z)
+			if roll > lerpf(1.0, 0.009, canopy):
+				continue
 			# Each drift is dominated by one species; edges mix.
 			var species_value := (_flower_species_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5 + species_jitter
 			var species_index := clampi(int(species_value * species_names.size() * 1.6 - species_names.size() * 0.3), 0, species_names.size() - 1)
@@ -589,6 +715,12 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		"flower":
 			mesh = _library.flowers[item["name"]]
 			range_end = FLOWER_END
+			cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"forest_plant":
+			mesh = _library.forest_plants[item["name"]]
+			# The shader fades each plant individually. Include the batch
+			# half diagonal and margin so no visible roots pop out at cull.
+			range_end = {"fern": 47.0, "wood_sorrel": 29.0, "leaf_litter": 18.0}[item["name"]] + 40.0
 			cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"rock":
 			mesh = _library.rocks[item["name"]]["mesh"]
