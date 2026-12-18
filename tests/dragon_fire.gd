@@ -1,0 +1,128 @@
+extends SceneTree
+## godot --headless --fixed-fps 60 -s res://tests/dragon_fire.gd
+## World-space flame tests use Jolt character shapes, terrain and cover.
+
+const Fire := preload("res://scripts/dragon/dragon_fire.gd")
+const SHEEP := preload("res://scenes/characters/wild_sheep.tscn")
+
+class Actor extends CharacterBody3D:
+	var creative_mode := false
+
+
+var _stage := Node3D.new()
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, detail: String) -> void:
+	if not ok:
+		_failed = true
+		push_error(detail)
+
+
+func _box(point: Vector3, size: Vector3, layer := 2) -> StaticBody3D:
+	var wall := StaticBody3D.new()
+	wall.position = point
+	wall.collision_layer = layer
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	wall.add_child(shape)
+	_stage.add_child(wall)
+	return wall
+
+
+func _actor(x: float, z: float, faction := &"knight") -> Actor:
+	var actor := Actor.new()
+	actor.collision_layer = 8
+	actor.position = Vector3(x, 0, z)
+	for height in [0.8, 1.4]:
+		var part := CollisionShape3D.new()
+		part.position.y = height
+		var sphere := SphereShape3D.new()
+		sphere.radius = 0.4
+		part.shape = sphere
+		actor.add_child(part)
+	var sheet := CharacterSheet.new()
+	sheet.name = "CharacterSheet"
+	actor.add_child(sheet)
+	var fighter := Combatant.new()
+	fighter.name = "Combatant"
+	fighter.faction = faction
+	actor.add_child(fighter)
+	_stage.add_child(actor)
+	fighter.setup(sheet)
+	return actor
+
+
+func _hp(body: CharacterBody3D) -> float:
+	return body.get_node("CharacterSheet").get_stat(&"hp")
+
+
+func _run() -> void:
+	root.add_child(_stage)
+	_stage.position = Vector3(31, 0, 21)
+	var dragon := _actor(0, 1, &"dragon")
+	var ally := _actor(0, 3, &"dragon")
+	var enemy := _actor(0, 6)
+	var cover := _actor(-1.4, 11)
+	var side := _actor(1.4, 11, &"skeleton")
+	var wide := _actor(2.6, 11)
+	var distant := _actor(0, 21)
+	var far := _actor(0, 23.2)
+	var observer := _actor(0, 4, &"")
+	observer.collision_layer = 4
+	observer.creative_mode = true
+	observer.add_to_group("player")
+	dragon.get_node("Combatant").intruder = observer.get_node("Combatant")
+	var animal := SHEEP.instantiate() as HerdAnimal
+	_stage.add_child(animal)
+	animal.start(Vector3.ZERO, 444, observer)
+	animal.set_physics_process(false)
+	animal.position = Vector3(0, 0, 8)
+	var before := _hp(animal)
+	_box(Vector3(0, -0.5, 0), Vector3(60, 1, 60), 1)
+	_box(Vector3(-0.7, 1, 5.5), Vector3(0.2, 2, 1))
+	var gate := _box(Vector3(0, 1, 16), Vector3(8, 2, .2))
+	var fire := Fire.new()
+	dragon.add_child(fire)
+	fire.setup(dragon)
+	var mouth := _stage.to_global(Vector3.UP)
+	await physics_frame
+	await physics_frame
+	_check(Fire.VOLUME.get_shader_uniform_list().size() >= 6, "Dragon volume shader must compile")
+	fire.advance(.05, mouth, Vector3.BACK, 1.0)
+	_check(_hp(enemy) == 1000 and fire._front < 6, "Breath takes time to reach victims")
+	fire.advance(.2, mouth, Vector3.BACK, 1.0)
+	_check(_hp(enemy) == 900 and _hp(side) == 900, "One hit per pulse on both factions")
+	_check(_hp(cover) == 1000 and _hp(wide) == 1000, "Cover and cone edge")
+	_check(_hp(animal) < before and animal.has_node("Burning"), "Ignite wildlife")
+	_check(_hp(dragon) == 1000 and _hp(ally) == 1000 and _hp(observer) == 1000, "Self, ally and creative immunity")
+	_check(_hp(distant) == 1000, "Wall stops centre jet")
+	_check(absf(fire._material.get_shader_parameter("reach") - 15.9) < .01, "Flame ends at wall")
+	await physics_frame
+	await physics_frame
+	var marks := _stage.find_children("*", "Decal", true, false)
+	_check(marks.size() == 1 and marks[0].global_basis.y.dot(Vector3.FORWARD) > .99, "Scorch follows the wall")
+	gate.queue_free()
+	await process_frame
+	await physics_frame
+	observer.creative_mode = false
+	fire.advance(.25, mouth, Vector3.BACK, 1.0)
+	_check(_hp(observer) == 900, "Exposed hostile explorer")
+	_check(_hp(distant) == 900 and _hp(far) == 1000, "Range after cover removed")
+	_check(_hp(enemy) == 800 and enemy.has_node("Burning"), "Existing burn refreshed")
+	fire.advance(.25, mouth, Vector3.DOWN, 1.0)
+	_check(fire._jet.global_basis.is_finite() and fire._jet.global_basis.y.is_equal_approx(Vector3.DOWN), "Vertical dive")
+	fire.advance(.2, mouth, Vector3.ZERO, 0.0)
+	_check(not fire._jet.visible and not fire._glow.visible and not fire._cinders.emitting, "Cease fire")
+	await create_timer(4.3).timeout
+	_check(_hp(enemy) == 520 and not enemy.has_node("Burning"), "One four-second burn continues after release")
+	_stage.free()
+	await process_frame
+	print("Dragon breath ", "FAILED" if _failed else "passed")
+	quit(int(_failed))
