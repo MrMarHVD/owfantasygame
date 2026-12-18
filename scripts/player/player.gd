@@ -29,6 +29,7 @@ const ZOOM_SPEED := 3.0
 const CAMERA_HEIGHT_STANDING := 1.62
 const CAMERA_HEIGHT_SNEAKING := 1.15
 const SHOULDER_OFFSET := 0.45
+const IMPACT_TIME := 0.14
 
 @onready var model: Node3D = $Model
 @onready var animation_player: AnimationPlayer = $Model/AnimationPlayer
@@ -61,6 +62,7 @@ var _camera_pitch := deg_to_rad(-12.0)
 var _target_zoom := 3.4
 var _zoom_delay := 0.0
 var _camera_height := CAMERA_HEIGHT_STANDING
+var _impact_remaining := 0.0
 var _model_yaw := 0.0
 var _turn_rate := 0.0
 var _air_time := 0.0
@@ -75,6 +77,7 @@ func _ready() -> void:
 	animator.setup(animation_player)
 	combatant.setup($CharacterSheet)
 	combatant.axe_stopped.connect(animator.stop_chop)
+	combatant.landed.connect(_on_landed)
 	BladeAudio.equip(combatant)
 	camera_rig.top_level = true
 	camera_rig.global_position = global_position + Vector3.UP * _camera_height
@@ -88,6 +91,10 @@ func _ready() -> void:
 
 
 func set_first_person(enabled: bool) -> void:
+	# A queued turn can start without another input. Keep the eye camera
+	# out of the rotating body until the sword is free again.
+	if enabled and _orbit_sword() and combatant.action not in [&"ready", &"guard"]:
+		return
 	first_person = enabled
 	camera = _eyes if enabled else _orbit
 	animator.first_person = enabled
@@ -209,6 +216,58 @@ func enter_duel(target: CharacterBody3D) -> void:
 	animator.equip_longsword()
 
 
+func _orbit_sword() -> bool:
+	return not first_person and not combatant.using_axe and (opponent != null or sword_drawn)
+
+
+## Use actual forward travel, so sprinting into a wall or holding Shift
+## from rest cannot launch a running cut.
+func _light_attack(direction: Vector3, aim: Vector3) -> void:
+	if not _orbit_sword():
+		combatant.request_attack()
+	elif combatant.action == &"dodge":
+		combatant.request_attack(&"thrust")
+	elif (combatant.action == &"ready" and Input.is_action_pressed("sprint")
+			and direction.dot(aim) > 0.6 and get_real_velocity().dot(aim) > RUN_SPEED):
+		combatant.request_attack(&"running_cut")
+	else:
+		combatant.request_attack(&"light")
+
+
+func _armed_input(grounded: bool, direction: Vector3, aim: Vector3) -> void:
+	if not grounded:
+		if _orbit_sword() and _attack_pressed:
+			combatant.request_attack(&"plunge")
+		return
+	if Input.is_action_just_pressed("dodge"):
+		combatant.request_dodge(direction)
+	elif Input.is_action_just_pressed("parry"):
+		combatant.request_parry()
+	elif _orbit_sword() and Input.is_action_just_pressed("heavy_attack"):
+		combatant.request_attack(&"heavy")
+	elif (Input.is_action_just_pressed("jump") and combatant.action == &"ready"
+			and (not _attack_pressed or _orbit_sword())):
+		velocity.y = JUMP_VELOCITY
+		if _attack_pressed:
+			combatant.request_attack(&"plunge")
+	elif _attack_pressed:
+		_light_attack(direction, aim)
+
+
+## Let the player correct aim at the start, then commit before release.
+## A held plunge can still track while descending.
+func _can_turn() -> bool:
+	if combatant.action in [&"ready", &"guard", &"parry"]:
+		return true
+	if not combatant.winding_up():
+		return false
+	match combatant.action:
+		&"heavy", &"spin": return combatant.elapsed < 0.20
+		&"running_cut": return combatant.elapsed < 0.12
+		&"plunge": return not is_on_floor()
+	return true
+
+
 ## Aiming is independent of travel. Freeze facing once the blade becomes live.
 func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	var grounded := is_on_floor()
@@ -218,22 +277,26 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	if target_locked:
 		var offset := opponent.global_position - global_position
 		aim = Vector3(offset.x, 0, offset.z).normalized()
-		_camera_yaw = lerp_angle(_camera_yaw, atan2(-aim.x, -aim.z), 1.0 - exp(-12.0 * delta))
+		var heading := atan2(-aim.x, -aim.z)
+		var turn := angle_difference(_camera_yaw, heading) * (1.0 - exp(-12.0 * delta))
+		if _orbit_sword():
+			# Circle relative to the opponent, independently of camera lag.
+			direction = direction.rotated(Vector3.UP, heading - _camera_yaw)
+			turn = clampf(turn, -7.0 * delta, 7.0 * delta)
+			var height: float = opponent.strike_height if opponent is HerdAnimal else 1.10
+			var rise := opponent.global_position.y + height - camera_rig.global_position.y
+			var distance := Vector2(offset.x, offset.z).length()
+			var pitch := clampf(atan2(rise, maxf(distance, 1.5)), -0.5, 0.25)
+			_camera_pitch = lerpf(_camera_pitch, pitch, 1.0 - exp(-5.0 * delta))
+		_camera_yaw = wrapf(_camera_yaw + turn, -PI, PI)
 	if not active:
 		direction = Vector3.ZERO
 	combatant.set_guard(active and grounded and Input.is_action_pressed("guard"))
-	if active and grounded:
-		if Input.is_action_just_pressed("dodge"):
-			combatant.request_dodge(direction)
-		elif Input.is_action_just_pressed("parry"):
-			combatant.request_parry()
-		elif _attack_pressed:
-			combatant.request_attack()
-		elif Input.is_action_just_pressed("jump") and combatant.action == &"ready":
-			velocity.y = JUMP_VELOCITY
+	if active:
+		_armed_input(grounded, direction, aim)
 	_attack_pressed = false
-	combatant.advance(delta, is_on_floor())
-	if not duel_over and (combatant.action in [&"ready", &"guard", &"parry"] or combatant.winding_up()):
+	combatant.advance(delta, grounded)
+	if not duel_over and _can_turn():
 		_update_facing(delta, aim)
 	elif first_person:
 		# Do not spin a committed strike by turning the view mid-swing.
@@ -247,6 +310,9 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 			speed = SPRINT_SPEED
 		var acceleration := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
 		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed, acceleration * delta)
+	elif combatant.action == &"plunge" and (not grounded or velocity.y > 0.0):
+		# Keep the jump arc. Steering has the same limited authority as a normal jump.
+		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * RUN_SPEED, AIR_ACCELERATION * delta)
 	if duel_over:
 		motion = Vector3.ZERO
 	velocity.x = motion.x
@@ -257,7 +323,16 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 			model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), opponent)
 
 
+func _on_landed(clip: StringName) -> void:
+	if not first_person and clip in [&"heavy", &"spin", &"plunge"]:
+		_impact_remaining = IMPACT_TIME
+
+
 func _process(delta: float) -> void:
+	# A short vertical kick local to the orbit lens. Never perturb aim or the spring arm.
+	_impact_remaining = maxf(0.0, _impact_remaining - delta)
+	var phase := 1.0 - _impact_remaining / IMPACT_TIME
+	_orbit.v_offset = -0.05 * sin(phase * PI) * (1.0 - phase)
 	if first_person and combatant.action == &"death":
 		set_first_person(false)
 	# A tap moves one wheel step. Continue at constant speed when held.
