@@ -1,6 +1,7 @@
 extends "res://tools/player/fighter_sheet.gd"
 ## Pose the actual armour, rigs and handheld equipment for weapon_sheet.py.
 ## godot --headless -s tools/player/weapon_sheet.gd [-- battleaxe heavy 38 skeleton]
+## godot --headless -s tools/player/weapon_sheet.gd -- soldier
 
 const MASKS := {
 	"shield.gdshader": "emblem",
@@ -12,7 +13,10 @@ const MASKS := {
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var args := OS.get_cmdline_user_args()
-	if args.size() >= 4:
+	if args.has("soldier"):
+		await _capture(&"shortsword", &"idle", 24, &"knight", "soldier")
+		await _capture(&"shortsword", &"ready", 24, &"knight", "soldier_armed")
+	elif args.size() >= 4:
 		await _capture(args[0], args[1], int(args[2]), args[3])
 	else:
 		await _capture(&"shortsword", &"ready", 24, &"knight")
@@ -22,17 +26,24 @@ func _run() -> void:
 	quit()
 
 
-func _capture(kind: StringName, action: StringName, frames: int, faction: StringName) -> void:
+func _capture(kind: StringName, action: StringName, frames: int, faction: StringName,
+		label := "") -> void:
 	var actor := ACTOR.instantiate() as CharacterBody3D
 	actor.set_script(FactionFighter)
-	actor.fighter_seed = 19
+	actor.is_soldier = label.begins_with("soldier")
+	actor.fighter_seed = 477 if actor.is_soldier else 19
 	actor.faction = faction
 	actor.weapon_kind = kind
 	root.add_child(actor)
 	actor.set_physics_process(false)
 	ArmorLoadout.outfit(actor)
 	var step := 1.0 / 60.0
-	for frame in frames:
+	var idle := label == "soldier"
+	if idle:
+		actor.animator.sheathe_longsword()
+		actor.animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		actor.animator.advance(step * frames)
+	for frame in (0 if idle else frames):
 		if kind == &"bow":
 			var duration := BowHands.DRAW if action == &"draw" else BowHands.NOCK
 			actor.bow._pose.update(step, Vector3.ZERO, true, action, minf(frame * step / duration, 1), Vector3.BACK)
@@ -40,7 +51,8 @@ func _capture(kind: StringName, action: StringName, frames: int, faction: String
 			actor.animator.update_combat(action, frame * step, Vector3.ZERO, true, step)
 	await process_frame
 	await process_frame
-	var label := "skeleton_archer" if kind == &"bow" and faction == &"skeleton" else String(kind)
+	if label.is_empty():
+		label = "skeleton_archer" if kind == &"bow" and faction == &"skeleton" else String(kind)
 	var file := FileAccess.open(OUT + "/" + label + ".bin", FileAccess.WRITE)
 	if not file:
 		push_error(error_string(FileAccess.get_open_error()))
