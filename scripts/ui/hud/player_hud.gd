@@ -174,6 +174,9 @@ func _draw() -> void:
 	var view := _begin_layout()
 	_cooling = false
 	var magic: bool = _player.spells.equipped()
+	if _opponents.is_empty() and _player.combatant.action == &"death":
+		_banner(Rect2(view.x / 2 - 180, view.y * 0.22, 360, 48), "Defeat    ·    R  Restart session", GOLD, 23)
+		return
 	if not _player.duel_over:
 		_crosshair(view * 0.5)
 		if magic and _target:
