@@ -19,6 +19,8 @@ extends RefCounted
 enum Lod { NEAR, FAR }
 
 const GOLDEN_ANGLE := 2.39996
+## Far-LOD bark skips branches thinner than this at their base (metres).
+const FAR_MIN_BRANCH_RADIUS := 0.02
 
 
 class Branch:
@@ -106,6 +108,9 @@ func generate(params: Dictionary, seed_value: int, lod: Lod) -> Dictionary:
 
 	var bark := SurfaceArrays.new()
 	for branch in _branches:
+		# Far away, twigs under ~2 cm thick are sub-pixel; their leaves stay.
+		if _lod == Lod.FAR and branch.depth > 0 and branch.radii[0] < FAR_MIN_BRANCH_RADIUS:
+			continue
 		_emit_tube(bark, branch, trunk_radius)
 	var leaves := SurfaceArrays.new()
 	for attachment in leaf_attachments:
@@ -149,7 +154,14 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 	branch.depth = depth
 	branch.length = length
 	branch.phase = phase
-	var segment_length := clampf(length / 10.0, 0.18, 0.9) if depth > 0 else clampf(length / 18.0, 0.25, 0.8)
+	# Trunk and limbs curve visibly; thinner twigs need fewer rings.
+	var segment_length: float
+	if depth == 0:
+		segment_length = clampf(length / 18.0, 0.25, 0.8)
+	elif depth == 1:
+		segment_length = clampf(length / 10.0, 0.18, 0.9)
+	else:
+		segment_length = clampf(length / 5.0, 0.25, 0.9)
 	var segment_count := clampi(int(ceil(length / segment_length)), 3, 24)
 	if _lod == Lod.FAR:
 		segment_count = maxi(2, segment_count / 2)
@@ -423,16 +435,20 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 
 # --- Bark tubes ---------------------------------------------------------------
 
+## Sides per ring, from the branch's base radius (thin twigs are a few
+## pixels wide even up close).
 func _ring_segments(depth: int, radius: float) -> int:
 	var segments: int
 	if depth == 0:
 		segments = 14 if radius > 0.15 else 10
-	elif depth == 1:
+	elif radius > 0.05:
 		segments = 8
-	elif depth == 2:
+	elif radius > 0.025:
 		segments = 6
-	else:
+	elif radius > 0.012:
 		segments = 4
+	else:
+		segments = 3
 	if _lod == Lod.FAR:
 		segments = maxi(3, segments / 2)
 	return segments
