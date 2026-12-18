@@ -92,6 +92,13 @@ func remove(index: int, amount := 1) -> bool:
 	return true
 
 
+## The spellbook binds a spell the player owns. Rebinding only moves the
+## shortcut, leaving the spell in the pack and its hand assignments intact.
+func bind_spell(id: String, index: int) -> bool:
+	var source := _items.find(id)
+	return index >= BAR and is_spell(source) and move(source, index)
+
+
 func clear_shortcut(index: int, notify := true) -> void:
 	if index >= BAR and index < SLOTS:
 		_shortcuts[index - BAR] = ""
@@ -108,9 +115,18 @@ func move(source: int, destination: int) -> bool:
 	if id == "" or destination < 0 or destination >= SLOTS:
 		return false
 	if destination >= BAR:
+		if item(destination) == id:
+			return true
+		var source_spell := is_spell(source)
+		var destination_spell := is_spell(destination)
+		if destination_spell and not source_spell:
+			return false
 		var old := _shortcuts.find(id)
 		if old >= 0:
-			_shortcuts[old] = item(destination) if source >= BAR else ""
+			# Swap like-for-like shortcuts only. Moving a spell over an item
+			# must never put that item into the vacated spell slot.
+			var swap := source >= BAR and source_spell == destination_spell
+			_shortcuts[old] = item(destination) if swap else ""
 		_shortcuts[destination - BAR] = id
 		changed.emit()
 		return true
