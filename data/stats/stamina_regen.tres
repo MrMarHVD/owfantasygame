@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StatDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_def.gd" id="1_wpidy"]
+
+[resource]
+script = ExtResource("1_wpidy")
+default_value = 200.0
+category = &"resource"
+id = &"stamina_regen"
+display_name = "Stamina Regeneration"

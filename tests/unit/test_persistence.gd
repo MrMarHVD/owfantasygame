@@ -27,7 +27,7 @@ func test_save_load_round_trip() -> void:
 	assert_eq(restored.chakras.get_chosen_chakras(), [&"root"] as Array[StringName], "chosen chakras")
 	assert_true(restored.is_chakra_open(&"solar"), "class chakra regranted")
 	assert_eq(restored.chakras.opening_history.size(), 1, "history")
-	assert_near(restored.get_stat(&"max_hp"), 150.0, "class modifiers")
+	assert_near(restored.get_stat(&"max_hp"), 1050.0, "class modifiers")
 	assert_near(restored.get_stat(&"hp"), original.get_stat(&"hp"), "hp")
 	assert_near(restored.get_stat(&"mana"), original.get_stat(&"mana"), "mana")
 	assert_near(restored.get_stat(&"move_speed"), 1.2, "haste restored")

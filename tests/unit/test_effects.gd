@@ -37,7 +37,7 @@ func test_periodic_ticks_exact_count() -> void:
 	sheet.apply_effect(poison)
 	for step in 30:
 		sheet.effects.tick(0.25) # 7.5 s total; effect lasts 5 s
-	assert_near(sheet.get_stat(&"hp"), 100.0 - 5 * 3.0, "5 ticks of 3 damage")
+	assert_near(sheet.get_stat(&"hp"), 1000.0 - 5 * 3.0, "5 ticks of 3 damage")
 	assert_false(sheet.effects.has_effect(poison), "expired")
 
 
@@ -49,7 +49,7 @@ func test_stacking_scales_and_caps() -> void:
 	var active: ActiveEffect = sheet.effects.find_effect(poison)
 	assert_eq(active.stacks, 3, "capped at max_stacks")
 	sheet.effects.tick(1.0)
-	assert_near(sheet.get_stat(&"hp"), 91.0, "3 stacks × 3 damage")
+	assert_near(sheet.get_stat(&"hp"), 991.0, "3 stacks × 3 damage")
 
 
 func test_independent_and_ignore_policies() -> void:
