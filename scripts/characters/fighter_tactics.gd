@@ -20,6 +20,7 @@ var _defence_cooldown := 0.0
 var _seen_action: StringName
 var _seen_time := 0.0
 var _response_delay := 0.0
+var _rush_time := 0.0
 var _answered := false
 var _can_link := false
 var _formation_timer := 0.0
@@ -29,6 +30,7 @@ var _flank := 0.0
 func reset() -> void:
 	_opening = true
 	_seen_action = &""
+	_rush_time = 0.0
 	_guard = 0.0
 	_can_link = false
 	_formation_timer = 0.0
@@ -62,12 +64,17 @@ func decide(actor: CharacterBody3D, target: CharacterBody3D, delta: float) -> Ve
 		_flank = _find_flank(actor, target, distance, direction, tangent)
 		_formation_timer = FORMATION_INTERVAL
 	if fighter.action not in [&"ready", &"guard"]:
+		_rush_time = 0.0
 		_try_link(fighter, foe, distance, facing, stamina)
 		return Vector3.ZERO
 
-	# Keep a reserve for one retreat. Recover enough for a new exchange
-	# before re-engaging, not just enough for the cheapest swing.
-	_resting = stamina < (480.0 if _knight else 390.0) if _resting else stamina < (290.0 if _knight else 220.0)
+	# Withdraw early enough to defend, then rebuild a reserve.
+	if _resting:
+		_resting = stamina < (480.0 if _knight else 390.0)
+	else:
+		_resting = stamina < (290.0 if _knight else 220.0)
+	if _knight and _evade_rush(fighter, target, direction, tangent, distance, stamina, delta):
+		return Vector3.ZERO
 	if _can_answer(foe, target, direction, distance):
 		_answer(fighter, foe, tangent * _side, stamina)
 	fighter.set_guard(_guard > 0.0)
@@ -97,6 +104,24 @@ func _observe(foe: Combatant, facing: float, delta: float) -> void:
 		_answered = false
 		_response_delay = _rng.randf_range(0.17, 0.32) if _knight else _rng.randf_range(0.19, 0.36)
 	_seen_time += delta
+
+
+## Read sustained closing speed before the running cut starts. An attacker
+## who checks their run can bait out this expensive sidestep.
+func _evade_rush(fighter: Combatant, target: CharacterBody3D, direction: Vector3,
+		tangent: Vector3, distance: float, stamina: float, delta: float) -> bool:
+	if _seen_action != &"ready" or target.velocity.dot(-direction) < 4.2:
+		_rush_time = 0.0
+		return false
+	_rush_time += delta
+	if _rush_time < 0.17 or distance > 3.55 or _defence_cooldown > 0.0 or stamina < 515.0:
+		return false
+	_rush_time = 0.0
+	if _rng.randf() < 0.45 and fighter.request_dodge(tangent * _side):
+		_pause = 0.49
+		_defence_cooldown = 1.1
+		return true
+	return false
 
 
 func _can_answer(foe: Combatant, target: CharacterBody3D, direction: Vector3, distance: float) -> bool:
