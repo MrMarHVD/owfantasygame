@@ -13,6 +13,9 @@ const GROUND_ACCELERATION := 14.0
 const GROUND_DECELERATION := 16.0
 const AIR_ACCELERATION := 2.5
 const JUMP_VELOCITY := 4.6
+const FLIGHT_TAP_WINDOW := 0.30
+const FLIGHT_SPEED := 9.0
+const FLIGHT_BOOST := 24.0
 const TURN_SPEED := 10.0          ## how fast the model turns to face movement (1/s)
 const STEP_HEIGHT := 0.35
 const STAND_HEIGHT := 1.8
@@ -66,6 +69,9 @@ var water_level: float:
 	get:
 		return _water.level
 
+var creative_mode := "--creative" in OS.get_cmdline_user_args()
+var flying := false
+var _flight_tap_time := 0.0
 var is_sneaking := false
 var is_walk_toggled := false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
@@ -84,6 +90,7 @@ var _capsule: CapsuleShape3D
 
 
 func _ready() -> void:
+	_ground_snap = floor_snap_length
 	_capsule = collision_shape.shape.duplicate()
 	collision_shape.shape = _capsule
 	_set_capsule_height(STAND_HEIGHT)
@@ -198,7 +205,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_zoom(_target_zoom - ZOOM_STEP)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			set_zoom(_target_zoom + ZOOM_STEP)
-	if event.is_action_pressed("sneak") and _water.immersion < STAND_DEPTH \
+	if creative_mode and event.is_action_pressed("jump") and not duel_over and combatant.action != &"death":
+		_flight_tap()
+	if not flying and event.is_action_pressed("sneak") and _water.immersion < STAND_DEPTH \
 			and not opponent and not sword_drawn and not spells.equipped():
 		_toggle_sneak()
 	if event.is_action_pressed("walk_toggle"):
@@ -225,8 +234,15 @@ func _physics_process(delta: float) -> void:
 	if move_direction.length() > 1.0:
 		move_direction = move_direction.normalized()
 
+	_flight_tap_time = maxf(0.0, _flight_tap_time - delta)
 	var was_swimming := is_swimming
 	_water.sample(self, delta)
+	if flying:
+		if combatant.action == &"death" or duel_over or (is_swimming and velocity.y <= 0.0):
+			_stop_flight()
+		else:
+			# Allow an upward launch to clear the swimming threshold.
+			_water.swimming = false
 	if is_sneaking and _water.immersion >= STAND_DEPTH:
 		_toggle_sneak()
 	if was_swimming != is_swimming:
@@ -234,6 +250,9 @@ func _physics_process(delta: float) -> void:
 			_start_swim()
 		else:
 			_leave_swim()
+	if flying:
+		_flight_step(delta, move_direction, -camera_basis.z)
+		return
 	if is_swimming:
 		_swim_step(delta, move_direction, -camera_basis.z)
 		return
@@ -277,9 +296,69 @@ func _physics_process(delta: float) -> void:
 	animator.update_state(delta, ground_speed, is_sneaking, _air_time > 0.15, _turn_rate)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_flight_tap_time = 0.0
+
+
+## The first press still jumps. Only a second distinct press switches modes.
+func _flight_tap() -> void:
+	if _flight_tap_time <= 0.0:
+		_flight_tap_time = FLIGHT_TAP_WINDOW
+		return
+	_flight_tap_time = 0.0
+	if flying:
+		_stop_flight()
+		return
+	if is_sneaking:
+		_toggle_sneak()
+		if is_sneaking:
+			return
+	flying = true
+	target_locked = false
+	floor_snap_length = 0.0
+	combatant.cancel_action()
+	velocity.y = JUMP_VELOCITY
+
+
+func _stop_flight() -> void:
+	flying = false
+	_flight_tap_time = 0.0
+	floor_snap_length = _ground_snap
+	# Drop boost momentum before handing control back to normal air steering.
+	velocity = Vector3(velocity.x, 0, velocity.z).limit_length(SPRINT_SPEED)
+
+
+## Travel on the camera's horizontal plane so looking down to place actors
+## never sends the player into the ground. Keep the normal collision capsule.
+func _flight_step(delta: float, direction: Vector3, aim: Vector3) -> void:
+	var boost := Input.is_action_pressed("sprint")
+	var speed := FLIGHT_BOOST if boost else FLIGHT_SPEED
+	var climb := Input.get_axis("sneak", "jump") * (12.0 if boost else 6.0)
+	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	horizontal = horizontal.move_toward(direction * speed, maxf(50.0, horizontal.length() * 8.0) * delta)
+	velocity = horizontal + Vector3.UP * move_toward(velocity.y, climb, 36.0 * delta)
+	move_and_slide()
+	if is_on_floor():
+		_stop_flight()
+	_update_air_state(delta)
+	_update_facing(delta, aim)
+	if _attack_pressed and sword_drawn:
+		combatant.request_attack(&"heavy" if _heavy_pressed else &"")
+	_attack_pressed = false
+	combatant.advance(delta, is_on_floor())
+	spells.advance(delta)
+	if sword_drawn or (opponent and not spells.equipped()):
+		animator.update_combat(combatant.action, combatant.elapsed,
+				model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up())
+		if sword_drawn:
+			combatant.sample_blade(animator.blade_segment())
+	elif not spells.equipped():
+		animator.update_state(delta, 0.0, false, flying, 0.0)
+
+
 func _start_swim() -> void:
 	# Floor snapping would pin the swimmer to a receding bank.
-	_ground_snap = floor_snap_length
 	floor_snap_length = 0.0
 	_air_time = 0.0
 	_was_on_floor = false
@@ -293,7 +372,8 @@ func _start_swim() -> void:
 
 
 func _leave_swim() -> void:
-	floor_snap_length = _ground_snap
+	if not flying:
+		floor_snap_length = _ground_snap
 	if sword_drawn or opponent:
 		animator.equip_longsword(combatant.using_axe)
 	for i in _stowed_spells.size():
