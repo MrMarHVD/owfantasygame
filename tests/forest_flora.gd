@@ -1,7 +1,7 @@
 extends SceneTree
-## Verify the three render batches and their geometry without a display.
+## Verify the five render batches and their geometry without a display.
 
-const TRIANGLE_BUDGET := {"fern": 180, "wood_sorrel": 130, "leaf_litter": 45}
+const TRIANGLE_BUDGET := {"fern": 90, "wood_sorrel": 130, "leaf_litter": 45, "bramble": 20, "plantain": 44}
 
 var failed := false
 
