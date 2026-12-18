@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless -s res://tests/forest_floor.gd
 
 var _failures := 0
+var _sampler := WorldGen.ClearingSampler.new()
 
 
 func _initialize() -> void:
@@ -17,7 +18,7 @@ func _initialize() -> void:
 			clearings.append_array(WorldGen.get_clearings(Vector2i(x, z)))
 	_check(clearings.size() >= 4, "Expected several glades near spawn")
 	for center in clearings:
-		var cover := TerrainSurface.get_cover(center.x, center.y)
+		var cover := TerrainSurface.get_cover(center.x, center.y, _sampler)
 		_check(cover.b == 0.0, "Tree cover at clearing centre")
 		_check(cover.r >= WorldGen.get_moisture(center.x, center.y), "Drying out a clearing")
 		_check(cover.g <= 0.321, "Bare soil dominating a clearing")
@@ -33,7 +34,7 @@ func _check_meadow() -> void:
 		for x in range(-64, 65, 4):
 			var moisture := WorldGen.get_moisture(x, z)
 			var dirt := TerrainSurface.get_dirt_amount(x, z, moisture)
-			_check(TerrainSurface.get_cover(x, z) == Color(moisture, dirt, 0.0), "Spawn meadow changed")
+			_check(TerrainSurface.get_cover(x, z, _sampler) == Color(moisture, dirt, 0.0), "Spawn meadow changed")
 
 
 func _check_edges(center: Vector2) -> void:

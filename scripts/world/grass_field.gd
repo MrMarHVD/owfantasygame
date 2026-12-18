@@ -239,6 +239,7 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 		for gx in row:
 			heights[gz * row + gx] = WorldGen.get_height(origin_x + (gx - 1) * spacing, origin_z + (gz - 1) * spacing)
 
+	var clearings := WorldGen.ClearingSampler.new()
 	var grid_row := cells + 1
 	var coverage := PackedFloat32Array()
 	var moisture := PackedFloat32Array()
@@ -253,7 +254,7 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float) -> P
 			var slope_degrees := rad_to_deg(acos(clampf(normal.y, -1.0, 1.0)))
 			var world_x := origin_x + x * spacing
 			var world_z := origin_z + z * spacing
-			var cover := TerrainSurface.get_cover(world_x, world_z, slope_degrees)
+			var cover := TerrainSurface.get_cover(world_x, world_z, clearings, slope_degrees)
 			var index := z * grid_row + x
 			coverage[index] = cover.a
 			moisture[index] = cover.r
