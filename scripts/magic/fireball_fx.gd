@@ -13,6 +13,7 @@ static var _spark: SphereMesh
 var _light: OmniLight3D
 var _energy: float
 var _time := 0.0
+var _flames: Array[ShaderMaterial] = []
 var _target: Combatant
 var _blast_radius := 0.0
 var _normal: Vector3
@@ -39,7 +40,7 @@ static func projectile() -> Node3D:
 	fire.name = "Fireball"
 	fire._core(.52)
 	# World-space emission leaves a turbulent wake as the projectile moves.
-	var wake := fire._wisps(23, .18, Vector2(.39, .46), 1.14, .78)
+	var wake := fire._wisps(23, .18, Vector2(.49, .56), 1.02, .78)
 	wake.emission_sphere_radius = .076
 	wake.gravity = Vector3.UP * 4.0
 	fire._embers(24, .26, .009, 1.55)
@@ -53,7 +54,7 @@ static func burst(normal: Vector3, radius: float) -> Node3D:
 	fire._normal = normal.normalized()
 	fire._blast_radius = radius
 	var axis := Vector3.UP if normal.is_zero_approx() else fire._normal
-	var blast := fire._wisps(17, .66, Vector2(1.0, 1.16) * radius * .62, 1.16, .9)
+	var blast := fire._wisps(17, .66, Vector2(1.0, 1.16) * radius * .54, 1.13, .86)
 	blast.one_shot = true
 	blast.explosiveness = .89
 	blast.direction = axis
@@ -84,7 +85,7 @@ static func burst(normal: Vector3, radius: float) -> Node3D:
 ## One emitter per victim. Reapplying the effect refreshes its gameplay tag.
 static func burn(target: Combatant) -> void:
 	var body := target.get_parent() as Node3D
-	if target.action == &"death" or body.has_node(NodePath(BURN_NAME)):
+	if body.has_node(NodePath(BURN_NAME)) or target.action == &"death" or not target.sheet.tags.has_tag(&"burning"):
 		return
 	var fire := FireballFX.new()
 	fire.name = BURN_NAME
@@ -115,20 +116,32 @@ func _process(delta: float) -> void:
 	if _target and (_target.action == &"death" or not _target.sheet.tags.has_tag(&"burning")):
 		queue_free()
 		return
-	var flicker := 1.0 + .11 * sin(29 * _time) + .07 * sin(47 * _time + 1.3)
 	if _blast_radius > 0.0:
-		flicker *= exp(-7 * _time)
-		if _scorch:
-			_scorch.emission_energy = 3.8 * exp(-.95 * _time) * flicker_light()
-			_scorch.modulate.a = 1.0 - smoothstep(7.5, 11.0, _time)
-		if _time >= 11.0:
-			queue_free()
+		_cool_impact()
+		if not _light:
 			return
-	_light.light_energy = _energy * flicker * scale.x
+	var flicker := 1.0 + .11 * sin(29 * _time) + .07 * sin(47 * _time + 1.3)
+	_light.light_energy = _energy * flicker * scale.x * (exp(-7 * _time) if _blast_radius > 0.0 else 1.0)
+	for material in _flames:
+		material.set_shader_parameter("age", _time)
 
 
-func flicker_light() -> float:
-	return 1.0 + .14 * sin(16 * _time)
+## Stop updating the lights and particles as soon as the smoke clears.
+## The decal alone smoulders and fades for the remainder.
+func _cool_impact() -> void:
+	if _scorch:
+		_scorch.emission_energy = 3.8 * exp(-.95 * _time) * (1.0 + .14 * sin(16 * _time))
+		_scorch.modulate.a = 1.0 - smoothstep(7.5, 11.0, _time)
+	if _time < 2.25:
+		return
+	if _light:
+		for child in get_children():
+			if child != _scorch:
+				child.queue_free()
+		_light = null
+		_flames.clear()
+	if _time >= 11.0 or not _scorch:
+		queue_free()
 
 
 func _physics_process(_delta: float) -> void:
@@ -144,8 +157,6 @@ func _physics_process(_delta: float) -> void:
 			return
 		point = hit.position
 		_normal = hit.normal
-	if not _char:
-		_bake_scorch()
 	_scorch = Decal.new()
 	_scorch.texture_albedo = _char
 	_scorch.texture_emission = _coals
@@ -157,11 +168,10 @@ func _physics_process(_delta: float) -> void:
 
 ## Bake the carbon and finer hot fissures from one noise field, shared by
 ## every impact. Projecting it as a decal follows slopes and tree bark.
-static func _bake_scorch() -> void:
+static func _bake_scorch(noise: Image) -> void:
 	const SIZE := 128
 	var charred := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	var coals := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	var noise := _noise.get_image()
 	for y in SIZE:
 		for x in SIZE:
 			var grain := noise.get_pixel(x, y).r
@@ -178,12 +188,13 @@ static func _bake_scorch() -> void:
 	_coals = ImageTexture.create_from_image(coals)
 
 
-static func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
+func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
 	if not _noise:
 		var noise := FastNoiseLite.new()
 		noise.frequency = .067
 		noise.fractal_octaves = 4
 		var field := noise.get_seamless_image(128, 128)
+		_bake_scorch(field)
 		field.generate_mipmaps()
 		_noise = ImageTexture.create_from_image(field)
 	var material := ShaderMaterial.new()
@@ -191,6 +202,7 @@ static func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
 	material.set_shader_parameter("turbulence", _noise)
 	material.set_shader_parameter("heat", heat)
 	material.set_shader_parameter("density", density)
+	_flames.append(material)
 	var quad := QuadMesh.new()
 	quad.size = size
 	quad.material = material
@@ -199,7 +211,7 @@ static func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
 
 func _core(diameter: float) -> void:
 	var heart := MeshInstance3D.new()
-	heart.mesh = _flame_card(Vector2.ONE * diameter, 1.42, 1.0)
+	heart.mesh = _flame_card(Vector2.ONE * diameter, 1.14, 1.0)
 	heart.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(heart)
 
