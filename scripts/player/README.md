@@ -115,7 +115,12 @@ and the synced blend space keeps clips phase-aligned. Other clips: `idle`, `snea
 
 ## Armed poses
 
-Call `PlayerAnimator.equip_longsword()` after setup. In physics, use
+For melee, set `Combatant.weapon_kind` and call `PlayerAnimator.equip_weapon(kind)` after setup.
+The keys are `longsword`, `shortsword` (with shield) and `battleaxe`. Each uses
+its own motion sampler and the matching timings under `data/combat/`.
+Archers use `BowHands` and `BowPose` with a separate draw clock.
+
+For melee physics, use
 `update_combat(action, elapsed, local_velocity, grounded, delta, follow_up, opponent)` instead of
 `update_state()`. Velocity is in model space (+Z forward). Sample
 `blade_segment()` immediately afterwards for world-space blade base and tip.

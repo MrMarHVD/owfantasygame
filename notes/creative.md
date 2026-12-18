@@ -11,12 +11,22 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 
 Placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
 
+## Weapons and archers
+
+The knight and skeleton warrior commands each roll one of three melee kits on every spawn. Use **T** to inspect the roll. Both **Knight archer** and **Skeleton archer** have dedicated commands immediately after **Spawn mage**. The two archer roles wear their own faction’s equipment and carry a bow and quiver. Give them clear sight of an enemy at 10–20 m to watch them lead a moving shot.
+
+The same weapons are in the player’s starting pack. Open **I**, select a kit and press a number. Close the pack and press that number again. Select the same shortcut to put the weapon away.
+
+- **Shortsword and shield** favour close cuts. Hold right click to cover the front against melee and arrows. Left click during a successful block queues a counterthrust.
+- **Battleaxe** swings need space. The head cuts, the haft deals reduced blunt damage at close range and a committed swing can continue through a light hit. **Q** still draws the separate felling axe.
+- **Bow and arrows** share one kit. Hold left click to draw and release to loose an arrow. Right click cancels. The reticle closes and turns gold at full draw. A partial draw reduces speed and damage. Holding the string costs stamina. The quiver has unlimited arrows.
+
 ## Combat
 
 - `FighterSenses` checks sight up to 28 m. Within 10 m it checks all directions. Terrain and props obstruct vision. Running footsteps within 6 m can prompt a search. Fighters remember their last sighting for 3.5 seconds. Incoming threats and allies' current targets affect whom they pursue.
 - `FighterTactics` reacts to visible windups after a variable delay. Knights prefer counters, parries and sidesteps. Skeletons press with running cuts and follow-ups. Both spend real stamina, recover, punish openings and move to free attack angles. The design draws on [Sucker Punch's account of attack timing](https://blog.playstation.com/2020/06/23/ghost-of-tsushima-mastering-the-katana/) and [Bend Studio's approach to squad positioning](https://www.gdcvault.com/play/1027237/AI-Summit-Squad-Coordination-in).
-- `MageHands` equips Fireball in the left hand. The mage leads moving targets, sidesteps for a clear shot and plants its feet during the throw. A fighter hit from behind can search in the direction of the shot. Fireball damage and burning spare other skeletons and the neutral player. Hush interrupts the cast.
-- `FactionFighter` steers locally around props and banks. Complex barriers can defeat local steering. The player is neutral. Faction swords can only hurt the opposing faction. The existing combat clock, posed blade sweeps and humanoid ragdoll determine the outcome. The sparring preview keeps its own controller.
+- `MageHands` equips Fireball in the left hand. The mage has 600 HP. It leads moving targets, sidesteps for a clear shot and plants its feet during the throw. A fighter hit from behind can search in the direction of the shot. Fireball damage and burning spare other skeletons and the neutral player. Hush interrupts the cast.
+- `FactionFighter` steers locally around props and banks. Complex barriers can defeat local steering. The player is neutral. Faction weapons can only hurt the opposing faction. Arrows fall under gravity and lodge in scenery, shields or animated bodies. The existing combat clock, posed blade sweeps and humanoid ragdoll determine the outcome. The sparring preview keeps its own controller.
 
 ## Character assets
 
@@ -37,9 +47,11 @@ godot --headless -s res://tools/clothing/bake_mage_armor.gd
 ./run --creative --headless --fixed-fps 60 -s res://tests/creative_exploration.gd
 godot --headless --fixed-fps 60 -s res://tests/creative_exploration.gd
 godot --headless --fixed-fps 60 -s res://tests/faction_battle.gd
+godot --headless --fixed-fps 60 -s res://tests/weapon_battle.gd -- --balance
+godot --headless --fixed-fps 60 -s res://tests/player_weapons.gd
 godot --headless --fixed-fps 60 -s res://tests/skeletal_mage.gd
 godot --headless --fixed-fps 60 -s res://tests/mage_tactics.gd
 godot --headless -s res://tests/mage_armor.gd
 ```
 
-Append `-- --balance` to the battle test to run 96 duels, 48 two-on-two fights and 12 four-on-four fights on open ground. This uses the live controllers and sword contacts and skips cosmetic equipment. For an armour fit check, export the posed actors with `godot --headless -s tools/player/fighter_sheet.gd`, then run `tools/blender/player/fighter_sheet.py` in headless Blender. Pass `-- --mage` to both commands for the casting pose. The studio renders approximate the Godot materials.
+The weapon test above runs 96 duels and one mixed battle. Append `-- --balance` to `faction_battle.gd` to run 96 duels, 48 two-on-two fights and 12 four-on-four fights on open ground. This uses the live controllers and sword contacts and skips cosmetic equipment. For an armour fit check, export the posed actors with `godot --headless -s tools/player/fighter_sheet.gd`, then run `tools/blender/player/fighter_sheet.py` in headless Blender. Pass `-- --mage` to both commands for the casting pose. The studio renders approximate the Godot materials.
