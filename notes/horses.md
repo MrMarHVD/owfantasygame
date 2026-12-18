@@ -30,7 +30,16 @@ Run `godot --headless --path . --fixed-fps 60 -s res://tests/wildlife.gd` to che
 
 ## Standalone previews
 
-Open a scene in Godot and press F6. R restarts any preview.
+Run one command from the project root, or open a scene in Godot and press F6. R restarts any preview.
+
+| Command | Scene |
+| --- | --- |
+| `./run --horses` | Horse herd |
+| `./run --sheep` | Sheep herd |
+| `./run --cattle` | Cattle herd |
+| `./run --wolves` | Hostile wolf pack with your sword drawn |
+
+`./run` starts normal exploration. Use `./run --help` to list the flags.
 
 - `scenes/dev/horse_herd.tscn`, `scenes/dev/sheep_herd.tscn` and `scenes/dev/cattle_herd.tscn` each show four different coats.
 - `scenes/dev/wolf_pack.tscn` starts with a drawn sword against two hostile wolves. Middle click locks on, left click attacks, right click guards, F parries and Alt dodges. Lock transfers to the survivor. Only this scene uses the hostile controller.

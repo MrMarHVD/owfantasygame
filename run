@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    echo 'Usage: ./run [--horses | --sheep | --cattle | --wolves] [Godot options]'
+    echo 'With no scene flag, start normal exploration. --wolves starts armed combat.'
+}
+
+cd "$(dirname "$0")"
+case ${1-} in
+    --horses) scene=horse_herd ;;
+    --sheep)  scene=sheep_herd ;;
+    --cattle) scene=cattle_herd ;;
+    --wolves) scene=wolf_pack ;;
+    -h|--help) usage; exit 0 ;;
+    '') exec godot --path . ;;
+    *) usage >&2; exit 2 ;;
+esac
+shift
+exec godot --path . "res://scenes/dev/$scene.tscn" "$@"
