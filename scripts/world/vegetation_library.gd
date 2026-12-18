@@ -105,8 +105,8 @@ func _generate_all_plants() -> void:
 	var all_variants: Array = TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
 	for variant: Dictionary in all_variants:
 		var generator := TreeGenerator.new()
-		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR)
-		var far := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.FAR)
+		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR, true)
+		var far := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.FAR, true)
 		_generated[variant["name"]] = {"near": near, "far": far}
 
 
@@ -116,7 +116,7 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 	var bark_material: Material = bark_materials[species["bark"]]
 	var leaf_material: Material = leaf_materials[species["leaf"]]
 	var near_data: Dictionary = data["near"]
-	return {
+	var plant := {
 		"near": TreeGenerator.build_mesh(near_data, bark_material, leaf_material),
 		"far": TreeGenerator.build_mesh(data["far"], bark_material, leaf_material),
 		"height": near_data["height"],
@@ -124,6 +124,10 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 		"trunk_radius": near_data["trunk_radius"],
 		"crown_radius": near_data["crown_radius"],
 	}
+	for lod: String in ["near", "far"]:
+		plant["woods_" + lod] = TreeGenerator.build_mesh(data[lod].woods, bark_material, leaf_material) \
+			if data[lod].has("woods") else plant[lod]
+	return plant
 
 
 func _create_materials() -> void:
