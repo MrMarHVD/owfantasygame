@@ -152,9 +152,9 @@ func _block(frame: Transform3D, size: Vector3, rise: float, damp: bool, cap: boo
 			if level > 0:
 				_blocks._face(prev[j-1], row[j-1], row[j], prev[j], tint if level == 2 else joint)
 			if level == 0:
-				_blocks._triangle(row[j-1], row[j], frame * Vector3.DOWN * y, joint)
+				_blocks._triangle(row[j-1], row[j], frame * (Vector3.DOWN * y), joint)
 			elif level == 3:
-				_blocks._triangle(row[j], row[j-1], frame * Vector3.UP * y, tint if cap else joint)
+				_blocks._triangle(row[j], row[j-1], frame * (Vector3.UP * y), tint if cap else joint)
 		prev = row
 
 
