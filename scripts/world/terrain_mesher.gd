@@ -21,6 +21,7 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 			var world_x := origin_x + (gx - 1) * cell_size
 			heights[gz * row + gx] = WorldGen.get_height(world_x, world_z)
 
+	var clearings := WorldGen.ClearingSampler.new()
 	var grid_row := cells + 1
 	var grid_vertex_count := grid_row * grid_row
 	var skirt_vertex_count := grid_row * 4
@@ -48,7 +49,7 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 			var vertex_index := z * grid_row + x
 			vertices[vertex_index] = Vector3(local_x, height, local_z)
 			normals[vertex_index] = normal
-			colors[vertex_index] = TerrainSurface.get_cover(world_x, world_z)
+			colors[vertex_index] = TerrainSurface.get_cover(world_x, world_z, clearings)
 
 	# Skirt vertices: copies of the border vertices pushed straight down.
 	var skirt_depth := cell_size * 2.0 + 1.0
