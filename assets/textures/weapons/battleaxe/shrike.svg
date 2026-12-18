@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536" viewBox="0 0 200 300">
+  <rect width="200" height="300" fill="#000000"/>
+  <!-- An annular cut with two fine brass wires, keyed to the eye of the axe. -->
+  <g transform="translate(108 129)" fill="none">
+    <circle r="54" stroke="#00ff00" stroke-width="10"/>
+    <circle r="57" stroke="#ff0000" stroke-width="1.1"/>
+    <circle r="51" stroke="#ff0000" stroke-width="0.8"/>
+    <circle r="54" stroke="#ff0000" stroke-width="2.5" stroke-dasharray="1 5.06"/>
+    <g fill="#ff0000" stroke="#00ff00" stroke-width="1.5" stroke-linejoin="round">
+      <!-- Raised crest and folded wing of the shrike. -->
+      <path d="M-66 -5L-37 -19L-24 -28L-7 -26L17 -14L32 -16L22 -9L49 -14L22 -1L42 1L26 7L55 17L27 15L59 30L19 23L45 43L10 25L27 56L0 27L4 39L-13 23L-18 10L-32 1L-29 -9L-50 -9Z"/>
+      <path fill="#00ff00" d="M-48 -14L-22 -23L-6 -20L-21 -15Z"/>
+      <path d="M-26 -19L-22 -22L-19 -19L-23 -16Z"/>
+      <path fill="#00ff00" d="M-20 -10L-4 -13L25 -6L10 -6L29 2L6 -2L26 11L-1 0L14 15L-7 3L3 20L-13 4Z"/>
+      <path d="M-51 -26L-54 -44L-41 -38L-42 -54L-28 -47L-41 -37Z"/>
+      <path d="M-57 13L-65 24L-48 32L-54 55L-38 44L-41 30Z"/>
+    </g>
+  </g>
+  <!-- Pierced finials following the horn and beard. -->
+  <g fill="#ff0000" stroke="#00ff00" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M37 19Q61 41 102 54L90 57L96 63L67 50L71 63Q45 45 37 19Z"/>
+    <path d="M49 36L63 47L65 54Z" fill="#00ff00"/>
+    <path d="M53 279Q64 237 45 187L73 213L76 204L90 210Q64 228 53 279Z"/>
+    <path d="M56 205L69 218L62 238Z" fill="#00ff00"/>
+    <path d="M116 61L124 56L132 63L180 74L138 71L135 75Z"/>
+    <path d="M115 196L129 184L137 186L173 171L142 178L136 174Z"/>
+  </g>
+</svg>
