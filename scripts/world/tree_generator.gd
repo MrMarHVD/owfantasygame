@@ -21,6 +21,16 @@ enum Lod { NEAR, FAR }
 const GOLDEN_ANGLE := 2.39996
 ## Far-LOD bark skips branches thinner than this at their base (metres).
 const FAR_MIN_BRANCH_RADIUS := 0.02
+## Alpha extents of leaf_cluster_*.png, padded by at least 2% for mipmaps.
+## Each entry gives minimum U, maximum U and minimum V. The sprig stems
+## always reach V=1. Verified against source PNGs by tests/woods_meshes.gd.
+const LEAF_BOUNDS := {
+	"oak": Vector3(0.21, 0.80, 0.11),
+	"ash": Vector3(0.11, 0.76, 0.08),
+	"birch": Vector3(0.28, 0.87, 0.17),
+	"shrub": Vector3(0.23, 0.75, 0.11),
+	"hazel": Vector3(0.08, 0.72, 0.09),
+}
 
 
 class Branch:
@@ -126,7 +136,7 @@ func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool)
 		if _lod == Lod.FAR and branch.depth > 0:
 			if branch.depth > 2 or branch.radii[0] < FAR_MIN_BRANCH_RADIUS:
 				continue
-			if woods and (branch.depth > 1 and branch.radii[0] < 0.053):
+			if woods and branch.depth > 1 and branch.radii[0] < 0.053:
 				continue
 		_emit_tube(bark, branch, trunk_radius, woods)
 	var leaves := SurfaceArrays.new()
@@ -395,12 +405,7 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 	var simple := _lod == Lod.FAR or bool(_params.get("flat_leaves", false))
 	var fold := size * 0.12
 	var base := position - up * size * 0.06
-	var half_width := size * 0.5
-	var corners := [
-		base - side * half_width, base + card_normal * fold, base + side * half_width,
-		base - side * half_width + up * size, base + card_normal * fold + up * size, base + side * half_width + up * size,
-	]
-	var uvs := [Vector2(0, 1), Vector2(0.5, 1), Vector2(1, 1), Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0)]
+	var bounds := Vector3(0, 1, 0)
 	var flip_u := _rng.randf() < 0.5
 	var brightness := _rng.randf()
 	var card_random := _rng.randf()
@@ -411,6 +416,7 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 		if occupied.has(cell):
 			return
 		occupied[cell] = true
+		bounds = LEAF_BOUNDS.get(_params["leaf"], bounds)
 		if _crown_distance(position) < 0.82:
 			simple = true
 	# The normal map's +X follows +U; mirrored cards need a mirrored tangent.
@@ -421,11 +427,17 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 	for corner_index in 6:
 		if simple and (corner_index == 1 or corner_index == 4):
 			continue
-		var corner: Vector3 = corners[corner_index]
-		var uv: Vector2 = uvs[corner_index]
-		if flip_u:
-			uv.x = 1.0 - uv.x
+		# Trim transparent margins geometrically. Mirroring about the full
+		# card centre keeps asymmetric textures on the original twig.
 		var is_top := corner_index >= 3
+		var u := 0.5 * (corner_index % 3)
+		u = clampf(1.0 - u if flip_u else u, bounds.x, bounds.y)
+		var uv := Vector2(u, bounds.z if is_top else 1.0)
+		var corner := base + tangent_side * ((u - 0.5) * size)
+		if not simple:
+			corner += card_normal * (fold * (1.0 - absf(2.0 * u - 1.0)))
+		if is_top:
+			corner += up * (size * (1.0 - uv.y))
 		var bent := card_normal.lerp(_crown_outward(corner), 0.75).normalized()
 		# Canopy AO: deep inside the crown and on its underside is darker.
 		var ao := clampf(lerpf(0.25, 1.05, smoothstep(0.15, 1.0, _crown_distance(corner))), 0.0, 1.0)
