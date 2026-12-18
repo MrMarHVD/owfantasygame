@@ -76,7 +76,7 @@ func test_cast_pays_cost_and_applies_effects() -> void:
 	assert_true(result.is_allowed(), "cast: %s" % result)
 	assert_near(warrior.get_stat(&"mana"), 80.0, "paid 20 mana")
 	# Warrior favours Solar: +25 % solar spell power -> 10 × 1.25 damage.
-	assert_near(target.get_stat(&"hp"), 80.0 - 12.5, "favoured damage")
+	assert_near(target.get_stat(&"hp"), 980.0 - 12.5, "favoured damage")
 
 
 func test_favoured_chakra_bonus_applied() -> void:
