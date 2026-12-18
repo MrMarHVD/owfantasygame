@@ -11,7 +11,8 @@ const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "c
 	"fireball", "ice_storm", "brace", "mend", "spark_lance", "rally", "hush", "second_sight",
 	"spawn_knight", "spawn_skeleton", "knight_helm", "knight_cuirass", "knight_greaves", "knight_boots",
 	"rust_helm", "rust_cuirass", "rust_greaves", "rust_boots",
-	"spawn_mage", "mage_hood", "mage_robes", "mage_skirt", "mage_boots"]
+	"spawn_mage", "mage_hood", "mage_robes", "mage_skirt", "mage_boots",
+	"shortsword", "battleaxe", "bow", "spawn_knight_archer", "spawn_skeleton_archer"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
 const SPELL_INK := Color("261540")
 const SPELL_RIM := Color("ae82ef")
