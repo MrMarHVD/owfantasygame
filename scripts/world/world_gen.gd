@@ -6,9 +6,15 @@ extends RefCounted
 ##
 ## Coordinates: Godot world space, metres, Y up. The world is infinite in XZ.
 
-enum Biome { GRASSLAND }
+enum Biome { GRASSLAND, FOREST }
 
 const CHUNK_SIZE := 64.0
+
+# One jittered candidate per cell. Keep even the largest clearing's feather
+# inside the cell so each sample needs just one hash, including at seams.
+const _CLEARING_SALT := 587
+const _CLEARING_CELL := 120.0
+const _CLEARING_MARGIN := 29.0
 
 static var world_seed := 1337:
 	set(value):
@@ -22,6 +28,8 @@ static var _detail_noise: FastNoiseLite
 static var _warp_noise: FastNoiseLite
 static var _moisture_noise: FastNoiseLite
 static var _ridge_noise: FastNoiseLite
+static var _forest_noise: FastNoiseLite
+static var _clearing_noise: FastNoiseLite
 
 
 static func get_height(x: float, z: float) -> float:
@@ -73,8 +81,60 @@ static func get_moisture(x: float, z: float) -> float:
 	return clampf(_moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
 
 
-static func get_biome(_x: float, _z: float) -> Biome:
-	return Biome.GRASSLAND
+static func get_biome(x: float, z: float) -> Biome:
+	return Biome.FOREST if get_forest_weight(x, z) >= 0.5 else Biome.GRASSLAND
+
+
+## Broad woodland boundaries, independent of any breaks in the canopy.
+static func get_forest_weight(x: float, z: float) -> float:
+	if not _noises_ready:
+		_ensure_noises()
+	# Offset keeps the starting meadow open on the default seed.
+	return smoothstep(0.07, 0.22, _forest_noise.get_noise_2d(x + 1022.0, z))
+
+
+## 1 at the heart of a glade, tapering to 0 at the treeline. The noise
+## perturbs the perimeter by up to 4 m, leaving the centre fully open.
+static func get_clearing_weight(x: float, z: float) -> float:
+	var cell := Vector2i(floori(x / _CLEARING_CELL), floori(z / _CLEARING_CELL))
+	var bits := chunk_seed(cell, _CLEARING_SALT)
+	var centre := _clearing_centre(cell, bits)
+	var distance := Vector2(x, z).distance_to(centre)
+	var radius := 13.0 + 8.0 * float((bits >> 24) & 255) / 255.0
+	if distance >= radius + 7.0 or get_forest_weight(centre.x, centre.y) < 1.0:
+		return 0.0
+	var edge := radius + _clearing_noise.get_noise_2d(x, z) * 4.0
+	return 1.0 - smoothstep(edge - 3.0, edge + 3.0, distance)
+
+
+## Density and shade shared by trees, understory and terrain.
+static func get_canopy(x: float, z: float) -> float:
+	var weight := get_forest_weight(x, z)
+	if weight == 0.0:
+		return 0.0
+	return weight * (1.0 - get_clearing_weight(x, z))
+
+
+## World XZ centres owned by this chunk. A clearing crossing a boundary
+## still has exactly one owner for placing features such as boulders.
+static func get_clearings(coord: Vector2i) -> Array[Vector2]:
+	var centres: Array[Vector2] = []
+	var start := Vector2(coord) * CHUNK_SIZE
+	var end := start + Vector2.ONE * CHUNK_SIZE
+	var bounds := Rect2(start, Vector2.ONE * CHUNK_SIZE)
+	for x in range(floori(start.x / _CLEARING_CELL), ceili(end.x / _CLEARING_CELL)):
+		for z in range(floori(start.y / _CLEARING_CELL), ceili(end.y / _CLEARING_CELL)):
+			var cell := Vector2i(x, z)
+			var centre := _clearing_centre(cell, chunk_seed(cell, _CLEARING_SALT))
+			if bounds.has_point(centre) and get_forest_weight(centre.x, centre.y) == 1.0:
+				centres.append(centre)
+	return centres
+
+
+static func _clearing_centre(cell: Vector2i, bits: int) -> Vector2:
+	var jitter := Vector2(bits & 4095, (bits >> 12) & 4095) / 4095.0
+	return Vector2(cell) * _CLEARING_CELL + Vector2.ONE * _CLEARING_MARGIN \
+		+ jitter * (_CLEARING_CELL - 2.0 * _CLEARING_MARGIN)
 
 
 static func chunk_coord_for(position: Vector3) -> Vector2i:
@@ -97,6 +157,8 @@ static func _ensure_noises() -> void:
 	_warp_noise = _make_noise(world_seed + 3, 0.004, 2, FastNoiseLite.TYPE_SIMPLEX)
 	_moisture_noise = _make_noise(world_seed + 4, 0.003, 3, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
 	_ridge_noise = _make_noise(world_seed + 5, 0.005, 2, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
+	_forest_noise = _make_noise(world_seed + 70, 0.0019, 4, FastNoiseLite.TYPE_SIMPLEX_SMOOTH)
+	_clearing_noise = _make_noise(world_seed + 71, 0.058, 2, FastNoiseLite.TYPE_SIMPLEX)
 	_noises_ready = true
 
 
