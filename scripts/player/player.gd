@@ -51,6 +51,7 @@ var opponent: CharacterBody3D
 var target_locked := false
 var duel_over := false
 var _attack_pressed := false
+var _heavy_pressed := false
 var sword_drawn := false
 var spells: SpellHands
 
@@ -165,11 +166,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if axe or event.is_action_pressed("toggle_sword"):
 		var weapon := &"axe" if axe else &"sword"
 		equip_weapon(&"" if sword_drawn and axe == combatant.using_axe else weapon)
+	# Only unhandled presses reach the game, including on the tick the pack closes.
 	if spells.equipped():
 		if event.is_action_pressed("attack") or event.is_action_pressed("guard"):
 			spells.press(event.is_action_pressed("attack"))
-	elif (opponent or sword_drawn) and event.is_action_pressed("attack"):
-		_attack_pressed = true
+	elif opponent or sword_drawn:
+		var heavy := event.is_action_pressed("heavy_attack") and _orbit_sword()
+		if heavy or event.is_action_pressed("attack"):
+			_attack_pressed = true
+			_heavy_pressed = heavy
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		rotate_camera(-motion.relative.x * MOUSE_SENSITIVITY, -motion.relative.y * MOUSE_SENSITIVITY)
@@ -271,22 +276,23 @@ func _light_attack(direction: Vector3, aim: Vector3) -> void:
 
 
 func _armed_input(grounded: bool, direction: Vector3, aim: Vector3) -> void:
+	var light := _attack_pressed and not _heavy_pressed
 	if not grounded:
-		if _orbit_sword() and _attack_pressed:
+		if light and _orbit_sword():
 			combatant.request_attack(&"plunge")
 		return
 	if Input.is_action_just_pressed("dodge"):
 		combatant.request_dodge(direction)
 	elif Input.is_action_just_pressed("parry"):
 		combatant.request_parry()
-	elif _orbit_sword() and Input.is_action_just_pressed("heavy_attack"):
+	elif _attack_pressed and _heavy_pressed and _orbit_sword():
 		combatant.request_attack(&"heavy")
 	elif (Input.is_action_just_pressed("jump") and combatant.action == &"ready"
-			and (not _attack_pressed or _orbit_sword())):
+			and (not light or _orbit_sword())):
 		velocity.y = JUMP_VELOCITY
-		if _attack_pressed:
+		if light:
 			combatant.request_attack(&"plunge")
-	elif _attack_pressed:
+	elif light:
 		_light_attack(direction, aim)
 
 
