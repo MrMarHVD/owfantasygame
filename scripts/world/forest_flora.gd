@@ -1,7 +1,7 @@
 class_name ForestFlora
 extends RefCounted
 ## Small, non-pickable plants. A single cutout surface per species keeps
-## each chunk to three draws. Card folds and frond arches catch the light.
+## each 32 m patch to three draws. Card folds and frond arches catch the light.
 
 const DISTANCES := {"fern": 47.0, "wood_sorrel": 29.0, "leaf_litter": 18.0}
 const ATLAS := preload("res://assets/textures/vegetation/forest_flora.png")
@@ -41,50 +41,55 @@ func _finish(fade_end: float, fallen := false) -> ArrayMesh:
 ## Unfurl in a spiral. Inner fronds are upright and yellow-green, older
 ## fronds arch outwards and hang low over the ground.
 func _fern() -> void:
-	for i in 9:
+	for i in range(-2, 9):
 		var age := i / 8.0
 		var forward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i + _rng.randf_range(-0.2, 0.2))
 		var side := forward.cross(Vector3.UP)
 		var point := forward * 0.026 + Vector3.DOWN * 0.045
-		var length := _rng.randf_range(0.68, 0.84) + 0.15 * age
+		var length := _rng.randf_range(0.66, 0.81) + 0.15 * age
 		var bend := 0.9 + age * 1.45
-		var tint := Color(1.0, 1.0, 0.72).lerp(Color(0.55, 0.72, 0.74), age)
+		# Three sections suffice for the young, nearly straight fronds.
+		var sections := 3 if i < 2 else (4 if i < 4 else 5)
+		if i < 0:
+			length *= 0.58
+		var tint := Color(1.0, 1.0, 0.72).lerp(Color(0.55, 0.72, 0.74), maxf(0.0, age))
 		var twist := _rng.randf_range(-0.46, 0.46)
 		var phase := _rng.randf()
-		for j in 6:
-			var t := j / 5.0
+		for j in sections + 1:
+			var t := float(j) / sections
 			var angle := 0.1 + t * bend
 			var axis := forward * sin(angle) + Vector3.UP * cos(angle)
 			if j > 0:
-				var step := angle - bend * 0.1
-				point += (forward * sin(step) + Vector3.UP * cos(step)) * (length / 5.0)
+				var step := angle - 0.5 * bend / sections
+				point += (forward * sin(step) + Vector3.UP * cos(step)) * (length / sections)
 			var cross_axis := side.rotated(axis, twist * t)
 			var color := Color(tint * lerpf(0.62, 1.0, t), lerpf(0.5, 1.0, t))
-			_row(point, axis, cross_axis, 0.114 * length, 0.23, FERN, t, color, Vector2(phase, t * 0.54))
+			_row(point, axis, cross_axis, 0.139 * length, 0.23, FERN, t, color, Vector2(phase, t * 0.54))
 
 
 func _sorrel() -> void:
-	for i in 9:
+	for i in 8:
 		var outward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i)
-		var base := outward * sqrt(i / 9.0) * 0.158 + Vector3.DOWN * 0.038
+		var base := outward * sqrt(i / 8.0) * 0.145 + Vector3.DOWN * 0.038
 		var head := base + Vector3.UP * _rng.randf_range(0.13, 0.25) + outward * _rng.randf_range(0.0, 0.052)
 		var phase := _rng.randf()
 		var wind := Vector2(phase, head.y * 0.75)
-		var stem := Vector3.UP.cross(outward)
-		var first := _surface.vertices.size()
-		for point: Vector3 in [base, head]:
-			for side: int in [-1, 1]:
-				# Sample the solid centre of a sorrel leaf for the petiole.
-				var weights := wind if point == head else Vector2(phase, 0)
-				_surface.add_vertex(point + stem * side * 0.0016, outward, stem,
-						Vector2(0.75, 0.14), weights, Color(0.72, 0.61, 0.42))
-		_quad(first, 2)
+		for direction: Vector3 in [outward, outward.cross(Vector3.UP)]:
+			var stem := Vector3.UP.cross(direction)
+			var first := _surface.vertices.size()
+			for point: Vector3 in [base, head]:
+				for side: int in [-1, 1]:
+					# Sample the solid centre of a sorrel leaf for the petiole.
+					var weights := wind if point == head else Vector2(phase, 0)
+					_surface.add_vertex(point + stem * side * 0.0014, direction, stem,
+							Vector2(0.75, 0.14), weights, Color(0.72, 0.61, 0.42))
+			_quad(first, 2)
 		var size := _rng.randf_range(0.032, 0.052)
 		var tint := Color.WHITE * _rng.randf_range(0.63, 1.0)
 		for j in 3:
 			var direction := outward.rotated(Vector3.UP, phase * TAU + j * TAU / 3.0)
 			var axis := (direction + Vector3.UP * _rng.randf_range(-0.38, 0.32)).normalized()
-			_leaf(head, axis, size, size * 0.65, 0.31, SORREL, tint, wind)
+			_leaf(head, axis, size, size * 0.59, 0.31, SORREL, tint, wind)
 
 
 func _litter() -> void:
@@ -95,7 +100,7 @@ func _litter() -> void:
 		var outward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i)
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, _rng.randf() * TAU)
 		var center := outward * _rng.randf_range(0.04, 0.267) + Vector3.UP * _rng.randf_range(0.006, 0.012)
-		var tint := Color(1.0, _rng.randf_range(0.63, 1.0), 0.88) * _rng.randf_range(0.37, 0.94)
+		var tint := Color(1.0, _rng.randf_range(0.63, 1.0), 0.88) * _rng.randf_range(0.29, 0.81)
 		_leaf(center - axis * length * 0.5, axis, length, width, _rng.randf_range(-0.14, 0.22),
 				OAK if oak else BIRCH, tint, Vector2.ZERO)
 
