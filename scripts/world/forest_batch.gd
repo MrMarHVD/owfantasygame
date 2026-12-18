@@ -6,8 +6,9 @@ extends MultiMeshInstance3D
 
 const STEP := 3.0
 const STRIDE := 12
-var _source: PackedFloat32Array
+var _buffer: PackedFloat32Array
 var _roots := PackedVector3Array()
+var _order := PackedInt32Array()
 var _selected := PackedInt32Array()
 var _inner_squared: float
 var _outer_squared: float
@@ -16,10 +17,13 @@ var _shadow: ForestBatch
 
 
 func prepare(buffer: PackedFloat32Array, fade: Vector4) -> void:
-	# Keep immutable CPU data. Reading back a MultiMesh from the GPU stalls,
-	# and felling identifies a tree by its original index even after compaction.
-	_source = buffer
-	for i in range(0, buffer.size(), STRIDE):
+	# Keep a CPU copy to avoid a GPU readback. Felling uses original indices
+	# into _roots even after transforms swap slots in the submitted buffer.
+	_buffer = buffer.duplicate()
+	_order.resize(buffer.size() / STRIDE)
+	for slot in _order.size():
+		_order[slot] = slot
+		var i := slot * STRIDE
 		_roots.append(Vector3(buffer[i + 3], buffer[i + 7], buffer[i + 11]))
 	# Rebuild only after STEP metres of motion. The extra metre allows for
 	# camera motion later in this frame, before the shader samples its position.
@@ -31,16 +35,17 @@ func prepare(buffer: PackedFloat32Array, fade: Vector4) -> void:
 ## Cast from one wind-animated mesh per plant instead of submitting both
 ## sides of every colour transition to every directional shadow cascade.
 ## The intermediate mesh keeps textured leaf cutouts for dappled light.
-func add_shadow(band: Vector2, reach: float) -> void:
+func add_shadow(band: Vector2, reach: float, caster: Mesh = null) -> void:
 	var fade := Vector4(-2.0, -1.0, band.x, band.y)
 	_shadow = ForestBatch.new()
 	_shadow.name = "Shadow"
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_shadow.multimesh = MultiMesh.new()
 	_shadow.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	_shadow.multimesh.mesh = multimesh.mesh
+	_shadow.multimesh.mesh = caster if caster else multimesh.mesh
 	_shadow.multimesh.instance_count = multimesh.instance_count
-	_shadow.prepare(_source, fade)
+	_shadow.multimesh.buffer = _buffer
+	_shadow.prepare(_buffer, fade)
 	_shadow.set_instance_shader_parameter("lod_fade_range", fade)
 	_shadow.visibility_range_end = fade.w + reach
 	add_child(_shadow)
@@ -68,24 +73,40 @@ func update_focus(camera: Vector3) -> void:
 			_selected.clear()
 			multimesh.visible_instance_count = 0
 		return
-	var selected := PackedInt32Array()
-	for i in _roots.size():
-		var d := local_camera.distance_squared_to(_roots[i])
+	# Each view overlaps most of the previous one. Partition the current
+	# order in place, swapping only visible and hidden roots on the wrong
+	# side. Preserve all transforms so the AABB centre remains stationary.
+	var front := 0
+	var end := _order.size()
+	var changed := false
+	while front < end:
+		var d := local_camera.distance_squared_to(_roots[_order[front]])
 		if d >= _inner_squared and d <= _outer_squared:
-			selected.append(i)
-	if selected == _selected:
-		return
-	_selected = selected
-	if not selected.is_empty():
-		# Preserve the complete set of transforms, including the hidden suffix,
-		# so the AABB centre used by Godot's range cull remains stationary.
-		var buffer := _source.duplicate()
-		var front := 0
-		for i in selected:
-			if i != front:
-				for j in STRIDE:
-					buffer[STRIDE * i + j] = buffer[STRIDE * front + j]
-					buffer[STRIDE * front + j] = _source[STRIDE * i + j]
 			front += 1
-		multimesh.buffer = buffer
-	multimesh.visible_instance_count = selected.size()
+			continue
+		end -= 1
+		while end > front:
+			d = local_camera.distance_squared_to(_roots[_order[end]])
+			if d >= _inner_squared and d <= _outer_squared:
+				_swap(front, end)
+				changed = true
+				front += 1
+				break
+			end -= 1
+	if changed:
+		multimesh.buffer = _buffer
+	if changed or front != _selected.size():
+		_selected = _order.slice(0, front)
+		multimesh.visible_instance_count = front
+
+
+func _swap(a: int, b: int) -> void:
+	var index := _order[a]
+	_order[a] = _order[b]
+	_order[b] = index
+	var i := a * STRIDE
+	var j := b * STRIDE
+	for k in STRIDE:
+		var value := _buffer[i + k]
+		_buffer[i + k] = _buffer[j + k]
+		_buffer[j + k] = value
