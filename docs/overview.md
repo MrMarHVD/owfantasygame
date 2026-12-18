@@ -15,7 +15,7 @@ State as of 2026-12-18. This is the entry point for a new orchestrator. The deta
 - **Notes:** record every important decision or idea that won't be implemented immediately in `notes/` (one file per topic) and commit it. Mark superseded decisions instead of deleting them.
 - **Commits:** small, logical commits with one concern each. End each message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never push unless asked.
 - **Orchestration:** assign corrections to the responsible subagent or a replacement. The main agent coordinates, reviews and integrates the work.
-- **Parallel agents:** run each agent in its own git worktree (`isolation: worktree`) on its own branch. The orchestrator reviews the screenshots and report, then merges with `--no-ff`, re-runs the headless import and the tests, and records status in `notes/`.
+- **Parallel agents:** run each agent in its own git worktree (`isolation: worktree`) on its own branch. Use `dev` as the base and merge target. The orchestrator reviews the report and available captures, merges with `--no-ff`, runs the headless import and tests, then removes completed worktrees after preserving any essential material.
 - **Agent model choice:**
   - Opus for novel or hard work: 3D modelling, rigging and animation, new core systems, visual-quality iteration, tricky debugging.
   - Sonnet for routine extensions of established frameworks (a new debuff, item or biome).
