@@ -72,7 +72,7 @@ func _physics_process(delta: float) -> void:
 	if state == &"death":
 		model.update_pose(state, dt, 0.0)
 		$Head.position = model.transform * model.head_position()
-		if combatant.elapsed >= AnimalFall.DURATION:
+		if combatant.elapsed + .000001 >= AnimalFall.DURATION:
 			set_physics_process(false)
 		return
 	if state == &"hit" and combatant.action == &"ready":
