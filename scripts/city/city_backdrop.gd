@@ -19,120 +19,147 @@ static func build(m: CityMesh, plan: Dictionary) -> void:
 		else:
 			_shade_tree(m, rng, foot, i == 0)
 	_hills(m, rng)
+	# Keep underplanting independent of the skyline and the tree silhouettes.
+	for foot: Vector3 in plan.trees:
+		_undergrowth(m, rng, foot)
 
 
 static func _radial(angle: float) -> Vector3:
 	return Vector3(cos(angle), 0.0, sin(angle))
 
 
+## Rosettes beneath the canopy and arching fern fronds among the roots.
+static func _undergrowth(m: CityMesh, rng: RandomNumberGenerator, foot: Vector3) -> void:
+	var start := rng.randf() * TAU
+	for i in 14:
+		var outward := _radial(start + i * 2.4)
+		var root := foot + outward * rng.randf_range(0.37, 0.88) - Vector3.UP * 0.072
+		var fern := i % 4 == 0
+		var size := rng.randf_range(0.32, 0.54) if fern else rng.randf_range(0.17, 0.30)
+		for j in 8:
+			var axis := _radial(i + j * 2.4) + outward * 0.36
+			axis.y = rng.randf_range(0.5, 1.65)
+			axis = axis.normalized()
+			var height := size * rng.randf_range(0.69, 1.17)
+			var tip := root + axis * height
+			var half_width := height * (0.13 if fern else 0.24)
+			var edge := axis.cross(Vector3.UP).normalized().rotated(axis, rng.randf_range(-0.42, 0.42)) * half_width
+			m.card(root - edge, root + edge, tip + edge, tip - edge, &"fern" if fern else &"plantain")
+
+
+## Flute the foot of the trunk where the buttress roots enter the soil.
+## The lobes die away as the stem curves up towards the first fork.
+static func _trunk(m: CityMesh, rng: RandomNumberGenerator, foot: Vector3, lean: Vector3) -> Vector3:
+	var fork := foot + Vector3.UP * 2.82 + lean
+	var root_twist := rng.randf() * TAU
+	var crook := _radial(rng.randf() * TAU) * 0.083
+	var last := PackedVector3Array()
+	for level in 7:
+		var y: float = [-0.1, 0.09, 0.34, 0.74, 1.46, 2.27, 2.82][level]
+		var radius: float = [0.40, 0.34, 0.29, 0.24, 0.214, 0.196, 0.23][level]
+		var t := y / 2.82
+		var center := foot + Vector3.UP * y + lean * t * t + crook * sin(t * PI)
+		var row := PackedVector3Array()
+		for i in 18:
+			var angle := i * TAU / 18.0 + root_twist
+			var r := radius * (1.0 + 0.055 * sin(angle * 3.0 + y) + 0.032 * cos(angle * 7.0 - y))
+			if i % 3 == 0:
+				r += 0.29 * pow(maxf(0.0, 1.0 - y), 4.0) * rng.randf_range(0.64, 1.0)
+			row.append(center + _radial(angle + t * 0.46) * r)
+		if level > 0:
+			for i in 18:
+				m.quad(last[i - 1], row[i - 1], row[i], last[i], &"bark")
+		last = row
+	for i in 18:
+		m.tri(fork, last[i], last[i - 1], &"bark")
+	return fork
+
+
 static func _shade_tree(m: CityMesh, rng: RandomNumberGenerator, foot: Vector3, entrance: bool) -> void:
 	var lean := Vector3(-0.55, 0.0, -0.3) if entrance else _radial(rng.randf() * TAU) * 0.24
-	var elbow := foot + Vector3.UP * 1.8 + lean * 0.25
-	var fork := foot + Vector3.UP * 2.9 + lean
-	m.cylinder(foot - Vector3.UP * 0.10, elbow, 0.31, 0.21, &"bark")
-	m.cylinder(elbow, fork, 0.22, 0.16, &"bark")
-	for i in 7:
-		var root := foot + _radial(i * TAU / 7.0) * rng.randf_range(0.38, 0.69)
-		m.cylinder(foot + Vector3.UP * 0.57, root - Vector3.UP * 0.09, 0.21, 0.07, &"bark", 6)
-
-	# Spiral the limbs upward, shortening their reach towards the leader.
-	var count := 12 if entrance else 8
+	var fork := _trunk(m, rng, foot, lean)
 	var twist := rng.randf() * TAU
-	var height := rng.randf_range(3.3, 4.7)
+	var height := 4.36 if entrance else rng.randf_range(3.1, 4.7)
+	var reach := rng.randf_range(1.65, 2.16)
+	var leader := fork + Vector3.UP * height + lean
+	var crotch := fork.lerp(leader, 0.52) + _radial(twist) * 0.24
+	m.cylinder(fork - Vector3.UP * 0.14, crotch, 0.18, 0.105, &"bark", 10)
+	m.cylinder(crotch, leader, 0.11, 0.03, &"bark", 7)
+	# Alternate the boughs around the stem. The bottom branches arch out
+	# over the road, leaving a gap between the canopy and the bell tower.
+	var count := 14 if entrance else 12
 	for i in count:
 		var t := float(i) / count
-		var outward := _radial(twist + i * 2.4)
-		var tip := fork + lean + outward * (1.88 - t * t * 1.5) + Vector3.UP * (1.36 + t * height)
+		var start := fork.lerp(crotch, t * 2.0) if t < 0.5 else crotch.lerp(leader, 2.0 * t - 1.0)
+		var angle := twist + i * 2.4 + rng.randf_range(-0.24, 0.24)
+		var outward := _radial(angle)
+		var tip := start + outward * reach * (1.0 - t * t * 0.86)
+		tip.y += rng.randf_range(0.82, 1.47)
 		if entrance and i < 3:
-			# Let the first boughs reach over the lane, above head height.
-			tip = foot + Vector3(-1.15 - 0.45 * i, 4.42 + 0.44 * i, -1.53 + 1.10 * i)
-		var mid := fork.lerp(tip, 0.49) + Vector3.UP * rng.randf_range(-0.26, 0.28)
-		m.cylinder(fork, mid, 0.135 - 0.04 * t, 0.079, &"bark", 7)
-		m.cylinder(mid, tip, 0.084, 0.037, &"bark", 6)
-		for j in 3:
-			var arm := _radial(j * TAU / 3.0 + i)
-			var center := tip + arm * 0.49 + Vector3.UP * rng.randf_range(-0.28, 0.32)
-			m.cylinder(tip, center, 0.046, 0.018, &"bark", 5)
-			var size := rng.randf_range(0.63, 0.84)
-			_crown(m, rng, center, size, size * 0.85, 7)
-			for k in (13 if entrance else 4):
-				var ray := _radial(k * 2.4 + i + j)
-				ray.y = rng.randf_range(-0.88, 0.66)
-				var start := center + ray * size * 0.54
-				_spray(m, rng, start, ray.normalized(), entrance)
+			tip = foot + Vector3(-1.22 - 0.56 * i, 4.55 + 0.46 * i, -1.48 + 1.56 * i)
+			outward = (tip - start).slide(Vector3.UP).normalized()
+		var flank := outward.cross(Vector3.UP)
+		var joint := start.lerp(tip, 0.46) + flank * rng.randf_range(-0.25, 0.25) + Vector3.UP * 0.16
+		var hand := joint.lerp(tip, 0.67) - Vector3.UP * 0.15
+		var thick := 0.115 - t * 0.087
+		m.cylinder(start - Vector3.UP * 0.05, joint, thick, thick * 0.64, &"bark", 7)
+		m.cylinder(joint, hand, thick * 0.68, thick * 0.39, &"bark", 6)
+		m.cylinder(hand, tip, thick * 0.44, 0.015, &"bark", 5)
+		# Lateral branches carry leaves between the crown edge and trunk.
+		for j in 4:
+			var base := joint.lerp(hand, 0.22 + 0.48 * j) if j < 2 else tip
+			var side := flank if j % 2 == 0 else -flank
+			var end := base + side * rng.randf_range(0.34, 0.68) + outward * rng.randf_range(0.06, 0.39)
+			end.y += rng.randf_range(-0.08, 0.45)
+			m.cylinder(base, end, 0.025 if j < 2 else 0.016, 0.008, &"bark", 4)
+			_twigs(m, rng, end, outward, entrance)
 
 
-## Pinnate leaves break up the solid canopy silhouette and cast dappled shadows.
-static func _spray(m: CityMesh, rng: RandomNumberGenerator, start: Vector3, ray: Vector3, close: bool) -> void:
-	var crosswise := ray.cross(Vector3.UP).normalized()
-	var bend := Vector3.UP * rng.randf_range(-0.32, 0.11)
-	var end := start + ray * rng.randf_range(0.48, 0.73) + bend
-	var width := crosswise * 0.01
-	m.tri(start - width, start + width, end, &"bark")
-	for i in 9:
-		var sign_x := 1.0 if i % 2 == 0 else -1.0
-		var base := start.lerp(end, (i + 2) * 0.10)
-		var delta := crosswise * sign_x * (0.17 - i * 0.012) + ray * (0.10 + i * 0.01)
-		delta.y += rng.randf_range(-0.13, 0.08)
-		var span := delta.cross(Vector3.UP).normalized() * rng.randf_range(0.041, 0.072)
-		var center := base + delta * 0.43
-		var mat := &"leaf_light" if rng.randf() < 0.35 else &"leaf"
-		if close:
-			var ridge := center + Vector3.UP * 0.026
-			m.quad(center + span, base + delta, ridge, base, mat)
-			m.quad(center - span, base, ridge, base + delta, mat)
-		else:
-			m.quad(base, center + span, base + delta, center - span, mat)
+## Each leaf texture contains a real stem at bottom centre. Anchor the stem
+## to the woody twig and roll the blades so that gaps still admit sunlight.
+static func _sprig(m: CityMesh, rng: RandomNumberGenerator, origin: Vector3,
+		direction: Vector3, length: float, width: float, kind: StringName) -> void:
+	var axis := direction.normalized()
+	var across := axis.cross(Vector3.UP).normalized().rotated(axis, rng.randf_range(-1.45, 1.45))
+	var base := origin - axis * length * 0.034
+	var tip := base + axis * length
+	var edge := across * width * 0.5
+	m.card(base - edge, base + edge, tip + edge, tip - edge, kind)
 
 
-## Uneven rings form an irregular crown. Bias leaf colour by distance from the sky.
-static func _crown(m: CityMesh, rng: RandomNumberGenerator, center: Vector3, radius: float, height: float, sides: int) -> void:
-	var previous := PackedVector3Array()
+static func _twigs(m: CityMesh, rng: RandomNumberGenerator, start: Vector3,
+		outward: Vector3, entrance: bool) -> void:
 	var twist := rng.randf() * TAU
-	var bottom := center - Vector3.UP * height
-	var top := center + Vector3.UP * height
-	for level in 3:
-		var row := PackedVector3Array()
-		var r := radius if level == 1 else radius * 0.73
-		for i in sides:
-			var direction := _radial(twist + (i + 0.3 * level) * TAU / sides)
-			var point := center + direction * r * rng.randf_range(0.76, 1.23)
-			point.y += height * (0.58 * (level - 1) + rng.randf_range(-0.24, 0.24))
-			row.append(point)
-		for i in sides:
-			var j := (i + 1) % sides
-			if level == 0:
-				m.tri(bottom, row[i], row[j], &"leaf_dark")
-			else:
-				var mat := &"leaf_dark" if level == 1 and rng.randf() < 0.72 else &"leaf"
-				m.quad(previous[i], row[i], row[j], previous[j], mat)
-			if level == 2:
-				m.tri(row[i], top, row[j], &"leaf_light" if rng.randf() < 0.43 else &"leaf")
-		previous = row
+	for k in (4 if entrance else 3):
+		var direction := _radial(twist + k * 2.4) + outward * 0.25
+		direction.y = rng.randf_range(-0.62, 0.92)
+		var end := start + direction * rng.randf_range(0.22, 0.43)
+		m.cylinder(start, end, 0.011, 0.004, &"bark", 3)
+		for i in 3:
+			var axis := direction.rotated(Vector3.UP, (i - 1) * 1.13)
+			axis.y += rng.randf_range(-0.95, 0.78)
+			var size := rng.randf_range(0.64, 0.99)
+			_sprig(m, rng, start.lerp(end, 1.0 if i == 1 else 0.42), axis, size, size, &"canopy")
 
 
 static func _cypress(m: CityMesh, rng: RandomNumberGenerator, foot: Vector3, height: float) -> void:
-	var radius := height * rng.randf_range(0.067, 0.112)
-	m.cylinder(foot - Vector3.UP * 0.1, foot + Vector3.UP * height * 0.65, 0.21, 0.08, &"bark", 8)
+	var radius := height * rng.randf_range(0.068, 0.104)
 	var lean := _radial(rng.randf() * TAU) * radius * 0.35
-	for i in 37:
-		var t := i / 37.0
-		var spread := radius * (1.0 - pow(t, 2.4))
-		var base := foot + lean * t + Vector3.UP * height * (0.15 + t * 0.71)
-		var axis := _radial(2.4 * i)
-		var origin := base + axis * spread * 0.54
-		var reach := height * rng.randf_range(0.12, 0.19)
-		var end := origin + Vector3.UP * reach + axis * spread * 0.14
-		m.cylinder(base - Vector3.UP * 0.26, origin, spread * 0.52 + 0.10, spread * 0.50 + 0.06, &"leaf_dark", 6)
-		m.cylinder(origin, end, spread * 0.54 + 0.04, 0.0, &"leaf_dark" if i % 3 else &"leaf", 6)
-		# Smaller ascending sprays give the spire a feathered outline.
-		for j in 5:
-			var side := _radial(2.4 * i + (j - 2) * 0.29)
-			var start := origin + side * spread * 0.33
-			var edge := start + side * spread * rng.randf_range(0.2, 0.45)
-			edge.y += reach * rng.randf_range(0.28, 0.66)
-			var across := side.cross(Vector3.UP) * (0.06 + 0.09 * spread)
-			m.tri(start - across, edge, start + across, &"leaf" if j == 2 else &"leaf_dark")
+	var leader := foot + Vector3.UP * height + lean
+	m.cylinder(foot - Vector3.UP * 0.1, leader, 0.21, 0.023, &"bark", 9)
+	# Ascending sprays make a narrow spire with a broken outline.
+	for i in 66:
+		var t := i / 66.0
+		var spread := radius * (1.0 - pow(t, 2.3)) * rng.randf_range(0.75, 1.12)
+		var base := foot.lerp(leader, 0.09 + t * 0.83)
+		var angle := 2.4 * i
+		var tip := base + _radial(angle) * spread * 0.53 + Vector3.UP * height * 0.073
+		m.cylinder(base, tip, 0.031, 0.008, &"bark", 3)
+		for j in 4:
+			var axis := _radial(angle + (j - 1.5) * 0.60) * spread * rng.randf_range(0.38, 0.83)
+			var size := height * rng.randf_range(0.095, 0.16) * (1.0 - 0.56 * t * t)
+			axis.y = size
+			_sprig(m, rng, base.lerp(tip, j / 3.0), axis, size, size * 0.74, &"cypress")
 
 
 ## The radial grid spends the most samples close to the city and continues
@@ -173,16 +200,22 @@ static func _hills(m: CityMesh, rng: RandomNumberGenerator) -> void:
 		previous = row
 
 
+## Beyond walking range use fewer, larger sprays around a single stem.
 static func _grove_tree(m: CityMesh, rng: RandomNumberGenerator, foot: Vector3) -> void:
 	var height := rng.randf_range(4.0, 8.5)
-	var stem := foot + Vector3.UP * height * 0.48
-	m.cylinder(foot - Vector3.UP * 0.32, stem, 0.24, 0.11, &"bark", 5)
-	if rng.randf() < 0.4:
-		var radius := height * rng.randf_range(0.079, 0.132)
-		m.cylinder(stem - Vector3.UP * height * 0.3, stem, radius * 0.58, radius, &"leaf_dark", 6)
-		m.cylinder(stem, foot + Vector3.UP * height * 1.32, radius, 0.04, &"leaf_dark", 6)
-	else:
-		for i in 3:
-			var p := stem + _radial(i * 2.4) * height * 0.135
-			p.y += height * rng.randf_range(0.04, 0.23)
-			_crown(m, rng, p, 0.245 * height, 0.28 * height, 5)
+	var narrow := rng.randf() < 0.42
+	var top := foot + Vector3.UP * height * (0.83 if narrow else 0.65)
+	m.cylinder(foot - Vector3.UP * 0.32, top, 0.21, 0.04, &"bark", 4)
+	var twist := rng.randf() * TAU
+	for i in (14 if narrow else 26):
+		var direction := _radial(twist + i * 2.4)
+		if narrow:
+			var t := i / 14.0
+			var size := height * (0.46 - t * 0.22)
+			_sprig(m, rng, foot.lerp(top, 0.18 + t * 0.82), direction * 0.18 + Vector3.UP,
+					size, size * 0.72, &"cypress")
+		else:
+			direction.y = rng.randf_range(-0.44, 1.4)
+			var base := foot.lerp(top, rng.randf_range(0.64, 1.0))
+			var size := height * rng.randf_range(0.33, 0.54)
+			_sprig(m, rng, base, direction, size, size, &"canopy")
