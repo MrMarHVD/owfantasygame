@@ -55,5 +55,8 @@ func run() -> void:
 	check(attacker.sheet.get_stat(&"stamina") == 420, "One charge per attack")
 	for i in 35:
 		await physics_frame
+	var wounds := partner.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n is Wound)
+	check(wounds.size() == 2 and wounds.all(func(w): return w.mesh != null),
+			"Expected two wound meshes for the linked cut and thrust, none for the block")
 	print("Sword exchange ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
