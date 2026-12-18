@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1344" viewBox="0 0 480 672" xmlns:xlink="http://www.w3.org/1999/xlink" stroke-linejoin="round" stroke-linecap="round">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1536" viewBox="0 0 480 768" xmlns:xlink="http://www.w3.org/1999/xlink" stroke-linejoin="round" stroke-linecap="round">
 <defs>
 <linearGradient id="amber" x1="30%" y1="0%" x2="60%" y2="100%"><stop stop-color="#fff29c"/><stop offset=".42" stop-color="#ffad2a"/><stop offset="1" stop-color="#bd4913"/></linearGradient>
 <linearGradient id="peach" x1="0%" y1="25%" x2="85%" y2="80%"><stop stop-color="#ffe4ac"/><stop offset=".42" stop-color="#ffa875"/><stop offset="1" stop-color="#ec5772"/></linearGradient>
@@ -129,6 +129,46 @@
 <g id="seal" fill="none" stroke="url(#gold)" stroke-width="3">
   <circle cx="48" cy="48" r="41"/>
   <path d="M3 48 8 40 13 48 8 56Z M93 48 88 40 83 48 88 56Z M37 85 48 81 59 85 48 93Z" fill="#fff7b8" stroke="#663f28" stroke-width="1"/>
+</g>
+<!-- Skeletal mage. Velvet, lining and a shared amethyst clasp. -->
+<linearGradient id="indigo" x2="88%" y2="46%">
+  <stop stop-color="#aaa6ff"/><stop offset=".23" stop-color="#6860b7"/><stop offset=".47" stop-color="#403d85"/><stop offset=".84" stop-color="#222042"/><stop offset="1" stop-color="#61518d"/>
+</linearGradient>
+<linearGradient id="violet" x2="46%" y2="95%">
+  <stop stop-color="#e09dff"/><stop offset=".38" stop-color="#9453cd"/><stop offset=".68" stop-color="#552a8a"/><stop offset="1" stop-color="#2e175c"/>
+</linearGradient>
+<radialGradient id="soul">
+  <stop stop-color="#fffaff"/><stop offset=".3" stop-color="#f8cbff"/><stop offset=".56" stop-color="#cb74ff"/><stop offset="1" stop-color="#7722f6"/>
+</radialGradient>
+<g id="amethyst">
+  <path d="M0 -12 4 -6 9 -3 8 4 0 13 -8 4 -9 -3 -4 -6Z" fill="url(#gold)" stroke="#241329" stroke-width="1.6"/>
+  <path d="M0 -7 5 -1 0 7 -5 -1Z" fill="url(#soul)" stroke="#59195a" stroke-width="1.4"/>
+  <path d="M-3 -1 0 -5" stroke="#fff9e1" stroke-width="1.8"/>
+</g>
+<g id="cowl">
+  <path d="M13 61 10 45 Q12 23 41 5 Q64 7 76 26 L80 49 87 61 64 75 48 68 52 57 53 39 40 24 Q13 39 21 71Z" fill="url(#indigo)" stroke="#130f27" stroke-width="2"/>
+  <path d="M42 6 Q23 19 15 36 L37 19 44 12 59 18Z M47 9 Q65 13 71 30 L58 18Z" fill="#b2a6fc"/>
+  <path d="M47 16 Q71 27 69 49 L78 39 75 52 82 59 60 70 Q72 58 47 16Z" fill="#241c4c"/>
+  <path d="M10 54 Q9 34 39 15 C54 22 63 39 60 51 L54 68 48 71 52 47 48 33 39 23 Q14 36 16 60Z" fill="url(#violet)" stroke="#1b102e" stroke-width="2"/>
+  <path d="M10 53 Q12 32 39 16 Q73 36 54 65" stroke="url(#gold)" stroke-width="4" fill="none"/>
+  <path d="M15 38 Q24 25 38 17 L46 22 M58 56 57 59 M65 59 72 54" fill="none" stroke="#fff2b0" stroke-width="1.7"/>
+  <path d="M33 16 39 10 45 16 39 23Z" fill="url(#gold)" stroke="#341737" stroke-width="1.1"/>
+  <path d="M39 13 42 16 39 20 36 16Z" fill="#fff1b2"/>
+</g>
+<g id="bell_sleeve" stroke="#1c102d" stroke-width="1.8">
+  <path d="M28 17 Q13 20 11 42 L3 76 Q16 81 28 70 L27 52 33 32Z" fill="url(#indigo)"/>
+  <path d="M12 58 16 39 23 38 18 43Z M16 64 23 47 23 60Z" fill="#9e92e8" stroke="none"/>
+  <path d="M5 65 27 56 29 70 3 76Z" fill="url(#violet)"/>
+  <path d="M6 66 26 58 M4 73 27 65" fill="none" stroke="#f6c675" stroke-width="2.4"/>
+  <path d="M3 76 Q14 67 29 67 Q18 81 3 76Z" fill="#17102b"/>
+</g>
+<g id="mage_boot" stroke="#160f27" stroke-width="1.7">
+  <path d="M3 5 32 7 28 34 Q30 45 58 48 L65 45 Q70 59 57 61 L40 63 26 56 4 56 7 30Z" fill="url(#indigo)"/>
+  <path d="M3 53 20 51 Q45 61 63 54 L63 60 Q50 70 20 58 L17 64 3 63Z" fill="#281927"/>
+  <path d="M2 3 Q15 -2 35 4 L33 13 25 19 7 13Z M4 24 32 14 30 22 6 32Z M8 14 31 24 29 32 7 23Z M6 34 29 27 31 35 21 41 5 43Z M17 51 32 37 39 41 28 55Z" fill="url(#violet)"/>
+  <path d="M3 6 14 7 25 14 33 8 M5 40 14 38 29 31 M26 53 36 42 M32 55 Q54 62 65 49" stroke="#eabc7f" fill="none" stroke-width="2.7"/>
+  <path d="M9 18 22 24 M10 28 14 26 M8 35 16 33 M23 48 31 41 M46 48 54 49" stroke="#ebb0ff" fill="none" stroke-width="1.8"/>
+  <use xlink:href="#amethyst" transform="translate(13 36) scale(.69)"/>
 </g>
 </defs>
 <g transform="translate(0 0)">
@@ -383,5 +423,71 @@
 <g transform="translate(0 576)">
   <use xlink:href="#rust_boot" transform="translate(30 6) scale(.89 .94)"/>
   <use xlink:href="#rust_boot" transform="translate(6 22)"/>
+</g>
+<!-- Spawn skeletal mage -->
+<g transform="translate(96 576)">
+  <circle cx="48" cy="48" r="43" fill="url(#violet)"/>
+  <use xlink:href="#seal"/>
+  <path d="M14 74 27 59 58 59 79 73 62 83 47 80 34 83Z" fill="url(#indigo)" stroke="#1b102e" stroke-width="2"/>
+  <path d="M19 70 23 74 39 79 58 70" fill="none" stroke="#ffd084" stroke-width="2"/>
+  <g transform="translate(6 -1) scale(.92)">
+    <path d="M11 49 Q12 26 45 15 L64 42 51 77 25 77 15 67Z" fill="#141029"/>
+    <g transform="translate(4 0) scale(.93 1)">
+      <path d="M15 35 40 21 55 32 59 47 53 60 47 61 42 72 30 79 20 74 19 66 15 62 16 58 11 53Z" fill="url(#bone)" stroke="#20112b" stroke-width="2"/>
+      <path d="M40 27 50 40 48 47 41 57 48 55 44 60 53 57 56 43Z M32 75 39 68 41 61 48 60 42 72Z" fill="#927b91"/>
+      <path d="M14 40 24 46 24 53 Q15 58 14 49Z M29 47 44 40 Q49 44 43 52 Q38 58 29 54Z M26 53 31 61 22 61Z M43 57 48 56 41 66 38 62Z" fill="#200d33"/>
+      <ellipse cx="20" cy="49" rx="4.8" ry="4.6" fill="url(#soul)"/>
+      <ellipse cx="37" cy="49" rx="7" ry="5.2" fill="url(#soul)"/>
+      <path d="M18 48 22 50 M33 50 41 47" fill="none" stroke="#fff9ff" stroke-width="2.5"/>
+      <path d="M19 68 Q29 71 39 65 M23 65 24 72 M28 65 29 73 M34 64 35 70" stroke="#52415a" stroke-width="1.8" fill="none"/>
+    </g>
+    <use xlink:href="#cowl"/>
+  </g>
+  <path d="M59 82 Q46 73 58 58 L58 66 Q67 55 62 43 Q74 48 78 61 L83 54 Q97 78 77 84 Q69 89 59 82Z" fill="url(#flame)" stroke="#4e1727" stroke-width="1.7"/>
+  <path d="M68 83 Q55 78 64 65 L65 71 Q73 67 71 58 Q80 64 77 72 L83 66 Q87 79 75 83Z" fill="url(#ember)"/>
+  <path d="M72 68 Q69 75 65 76 Q69 85 77 79 Q81 76 79 72 L75 75Z M82 48 84 39 87 44 85 51Z" fill="#fff9af"/>
+</g>
+<!-- Mage hood -->
+<g transform="translate(192 576)">
+  <path d="M13 43 Q12 22 40 17 L64 37 65 69 38 81 17 67Z" fill="#100d20"/>
+  <path d="M17 52 30 72 52 73 71 60 87 70 64 88 42 91 22 80 8 71Z" fill="url(#violet)" stroke="#180e31" stroke-width="2"/>
+  <use xlink:href="#cowl"/>
+  <path d="M14 68 Q26 78 43 77 L82 57 89 70 Q66 85 45 88 L24 81Z" fill="url(#indigo)" stroke="#181030" stroke-width="1.8"/>
+  <path d="M20 75 42 84 Q70 78 86 66" stroke="#ffda89" stroke-width="2.4" fill="none"/>
+  <use xlink:href="#amethyst" transform="translate(49 79)"/>
+</g>
+<!-- Mage robes -->
+<g transform="translate(288 576)">
+  <use xlink:href="#bell_sleeve"/>
+  <use xlink:href="#bell_sleeve" transform="translate(96 0) scale(-1 1)"/>
+  <path d="M20 26 32 17 63 17 75 26 66 56 73 82 51 90 48 80 45 90 23 82 30 56Z" fill="url(#indigo)" stroke="#18112e" stroke-width="2"/>
+  <path d="M27 37 45 54 37 52 41 58 30 54Z M69 37 51 54 59 52 55 58 66 54Z M35 68 33 82 40 78Z M60 67 65 82 55 78Z" fill="#1c173b"/>
+  <path d="M37 31 48 56 59 31 M28 79 42 84 48 68 54 84 68 79" fill="none" stroke="#f0c076" stroke-width="2.3"/>
+  <path d="M28 56 48 59 68 56 69 66 48 69 27 66Z" fill="url(#gold)" stroke="#24142f" stroke-width="2"/>
+  <path d="M36 13 17 18 Q7 21 5 41 L20 37 29 41 48 34 67 41 76 37 91 41 Q89 21 79 18 L60 13Z" fill="url(#indigo)" stroke="#140f28" stroke-width="2"/>
+  <path d="M10 35 19 30 27 35 33 30 M86 35 77 30 69 35 63 30" fill="none" stroke="#ffda8f" stroke-width="2.6"/>
+  <path d="M27 10 Q47 3 69 10 L73 20 66 27 48 40 30 27 23 20Z" fill="url(#violet)" stroke="#201137" stroke-width="2"/>
+  <path d="M31 11 Q48 6 65 11 L47 22Z" fill="#150d24"/>
+  <path d="M29 19 48 30 67 19" fill="none" stroke="#e4a2ff" stroke-width="2.8"/>
+  <use xlink:href="#amethyst" transform="translate(48 34)"/>
+  <use xlink:href="#amethyst" transform="translate(48 64) scale(.7)"/>
+</g>
+<!-- Divided embroidered skirt -->
+<g transform="translate(384 576)">
+  <path d="M20 8 48 13 76 8 80 46 91 76 69 84 64 80 52 90 48 71 44 90 32 80 27 84 5 76 16 46Z" fill="url(#indigo)" stroke="#100d24" stroke-width="2"/>
+  <path d="M25 19 18 61 29 49 21 70 39 26 35 70 48 47 62 70 57 26 76 69 68 47 78 61 71 19Z" fill="#221735"/>
+  <path d="M29 14 48 20 67 14 68 47 75 73 55 87 48 53 41 87 21 73 28 47Z" fill="url(#violet)" stroke="#1b102d" stroke-width="2"/>
+  <path d="M34 26 44 32 37 57Z M62 26 52 32 59 57Z M44 34 47 40 41 72Z M52 34 49 40 55 72Z" fill="#361a60"/>
+  <path d="M10 72 21 76 M86 72 75 76 M30 23 Q32 53 25 71 L39 81 48 50 57 81 71 71 Q64 53 66 23 M48 53 48 29" stroke="#ffe39a" stroke-width="2.6" fill="none"/>
+  <path d="M20 5 48 10 76 5 78 19 48 26 18 19Z" fill="url(#gold)" stroke="#201329" stroke-width="2"/>
+  <path d="M23 11 38 16 M73 11 58 16" stroke="#ffe9ab" stroke-width="3"/>
+  <use xlink:href="#amethyst" transform="translate(48 18) scale(1.18)"/>
+  <use xlink:href="#amethyst" transform="translate(35 66) scale(.68)"/>
+  <use xlink:href="#amethyst" transform="translate(61 66) scale(.68)"/>
+</g>
+<!-- Wrapped boots -->
+<g transform="translate(0 672)">
+  <use xlink:href="#mage_boot" transform="translate(31 5) scale(.9 .95)"/>
+  <use xlink:href="#mage_boot" transform="translate(6 23)"/>
 </g>
 </svg>

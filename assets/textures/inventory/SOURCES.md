@@ -1,1 +1,1 @@
-`items.svg` is original vector artwork drawn for this project, released under CC0 1.0. It includes eight hand-cast spells, two fighter summons and both sets of armor. Cells are 192 × 192 pixels, ordered as in `scripts/ui/components/item_slots.gd`.
+`items.svg` is original vector artwork drawn for this project, released under CC0 1.0. It includes eight hand-cast spells, three fighter summons, two sets of armor and the mage’s vestments. Cells are 192 × 192 pixels, ordered as in `scripts/ui/components/item_slots.gd`.
