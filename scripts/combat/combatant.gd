@@ -6,6 +6,9 @@ extends Node
 signal impact(kind: StringName)
 signal struck(attacker: Combatant, point: Vector3, direction: Vector3, damage_type: StringName, damage: float)
 
+const CHOP := preload("res://data/combat/chop.tres")
+var using_axe := false
+
 const MOVES: Array[MoveDef] = [
 	preload("res://data/combat/longsword/cut_left.tres"),
 	preload("res://data/combat/longsword/cut_right.tres"),
@@ -97,7 +100,7 @@ func set_guard(held: bool) -> void:
 
 
 func request_attack() -> bool:
-	var next := MOVES[_next_move]
+	var next: MoveDef = CHOP if using_axe else MOVES[_next_move]
 	if _move and elapsed + EPSILON >= _move.duration() - BUFFER:
 		if _queued or sheet.get_stat(&"stamina") < next.stamina_cost:
 			return false
@@ -107,7 +110,8 @@ func request_attack() -> bool:
 		return false
 	_change(next.clip)
 	_move = next
-	_next_move = (_next_move + 1) % MOVES.size()
+	if not using_axe:
+		_next_move = (_next_move + 1) % MOVES.size()
 	return true
 
 
@@ -179,9 +183,19 @@ func sample_blade(segment: PackedVector3Array) -> void:
 		previous = segment
 	var start_weight := maxf(0.0, inverse_lerp(_previous_time, elapsed, _move.wind_up))
 	var end_weight := minf(1.0, inverse_lerp(_previous_time, elapsed, end))
-	var contact := BladeSweep.trace(get_parent(), previous, segment, start_weight, end_weight)
+	var contact := BladeSweep.trace(get_parent(), previous, segment, start_weight, end_weight, using_axe)
 	if contact.is_empty() or _targets.has(contact.collider):
 		return
+	if using_axe:
+		if not _targets.is_empty():
+			return
+		if contact.collider is StaticBody3D:
+			_targets[contact.collider] = true
+			var body: StaticBody3D = contact.collider
+			var shape := body.shape_owner_get_owner(body.shape_find_owner(contact.shape))
+			if shape and shape.has_meta("chop"):
+				shape.get_meta("chop").call(contact.position, get_parent().global_position)
+			return
 	var target := contact.collider.get_node_or_null("Combatant") as Combatant
 	if target and target.sheet:
 		_targets[contact.collider] = true

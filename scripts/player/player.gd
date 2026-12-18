@@ -90,13 +90,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
-	if not opponent and event.is_action_pressed("toggle_sword") and combatant.action == &"ready":
+	var axe := event.is_action_pressed("toggle_axe")
+	if not opponent and (axe or event.is_action_pressed("toggle_sword")) and combatant.action == &"ready":
 		if is_sneaking:
 			_toggle_sneak()
 		if not is_sneaking:
-			sword_drawn = not sword_drawn
+			sword_drawn = not sword_drawn or axe != combatant.using_axe
+			combatant.using_axe = axe and sword_drawn
 			if sword_drawn:
-				animator.equip_longsword()
+				animator.equip_longsword(axe)
 			else:
 				animator.sheathe_longsword()
 			_attack_pressed = false
