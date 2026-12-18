@@ -71,6 +71,7 @@ var weapon_kind: StringName = &"longsword":
 			weapon_kind = value
 			_next_move = 0
 			_blade.clear()
+			_haft.clear()
 
 var faction: StringName
 var sheet: CharacterSheet
@@ -92,6 +93,7 @@ var _regen_paused := false
 var _step := 0.0
 var _previous_time := 0.0
 var _blade := PackedVector3Array()
+var _haft := PackedVector3Array()
 var _targets := {}
 
 
@@ -358,6 +360,11 @@ func _forward() -> Vector3:
 func sample_blade(segment: PackedVector3Array) -> void:
 	var previous := _blade
 	_blade = segment.duplicate()
+	var previous_haft := _haft
+	if _move and weapon_kind == &"battleaxe" and not using_axe:
+		var animator := get_parent().get_node_or_null("Model/AnimationTree")
+		if animator:
+			_haft = animator.haft_segment()
 	if not _move or segment.size() != 2 or elapsed <= _previous_time:
 		return
 	var end := _move.wind_up + _move.active
@@ -367,13 +374,24 @@ func sample_blade(segment: PackedVector3Array) -> void:
 		previous = segment
 	var start_weight := maxf(0.0, inverse_lerp(_previous_time, elapsed, _move.wind_up))
 	var end_weight := minf(1.0, inverse_lerp(_previous_time, elapsed, end))
-	var contacts := BladeSweep.trace(get_parent(), previous, segment, start_weight, end_weight,
+	_trace_segment(previous, segment, start_weight, end_weight, false)
+	# The axe head can clear a close opponent while the wooden haft still
+	# strikes them. Both traces share the once-per-swing contact set.
+	if _move and _haft.size() == 2:
+		if previous_haft.size() != 2:
+			previous_haft = _haft
+		_trace_segment(previous_haft, _haft, start_weight, end_weight, true)
+
+
+func _trace_segment(previous: PackedVector3Array, segment: PackedVector3Array,
+		start: float, end: float, haft: bool) -> void:
+	var contacts := BladeSweep.trace(get_parent(), previous, segment, start, end,
 			using_axe, action == &"spin")
 	for contact in contacts:
 		if not _move: # A prior block or parry stopped this swing.
 			break
 		if not _targets.has(contact.collider):
-			_resolve_contact(contact, segment[1] - previous[1])
+			_resolve_contact(contact, segment[1] - previous[1], haft)
 
 
 ## Faction strikes and blasts only harm opposing fighters. Unaffiliated
@@ -382,7 +400,7 @@ func can_harm(target: Combatant) -> bool:
 	return faction == &"" or (target.faction != &"" and target.faction != faction)
 
 
-func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
+func _resolve_contact(contact: Dictionary, sweep: Vector3, haft: bool) -> void:
 	if using_axe:
 		if not _targets.is_empty():
 			return
@@ -398,7 +416,7 @@ func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 	if target and target.sheet and can_harm(target):
 		_targets[contact.collider] = true
 		var offset: Vector3 = get_parent().global_position - contact.collider.global_position
-		target.receive_strike(self, _move, offset, contact.position, sweep)
+		target.receive_strike(self, _move.haft_blow() if haft else _move, offset, contact.position, sweep)
 
 
 func _has_shield() -> bool:
@@ -491,7 +509,7 @@ func _take_hit(attacker: Combatant, point: Vector3, direction: Vector3, sweep: V
 		damage *= 0.3
 	# A committed two-handed cleave can trade through light attacks.
 	# The windup is still vulnerable, and damage always applies.
-	var committed := weapon_kind == &"battleaxe" and action in [&"heavy", &"spin"] \
+	var committed := weapon_kind == &"battleaxe" and _move and not using_axe \
 			and elapsed >= _move.wind_up - 0.14 and elapsed <= _move.wind_up + _move.active
 	var light_hit := not move or move.clip not in [&"heavy", &"spin", &"plunge", &"chop"]
 	var poised := reaction == &"hit" and light_hit and (committed or sheet.tags.has_tag(&"state.rallied"))
@@ -502,7 +520,7 @@ func _take_hit(attacker: Combatant, point: Vector3, direction: Vector3, sweep: V
 		_change(reaction)
 		if reaction == &"hit" and (not move or not attacker.using_axe):
 			hit_sweep = sweep.normalized()
-	if has_blood and not armored and damage > 0.0 and is_inside_tree():
+	if has_blood and not armored and damage_type != &"blunt" and damage > 0.0 and is_inside_tree():
 		Wound.apply(get_parent().get_node("Model"), point, sweep, damage_type != &"slashing")
 	if move and damage > 0.0:
 		attacker.landed.emit(move.clip)

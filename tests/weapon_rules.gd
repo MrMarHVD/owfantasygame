@@ -107,6 +107,16 @@ func _check_shield() -> void:
 
 
 func _check_axe() -> void:
+	var move := Combatant.weapon_move(&"battleaxe", &"cut_left")
+	var haft := move.haft_blow()
+	_check(haft.damage_type == &"blunt" and haft.damage < move.damage, "Haft impact")
+	_check(move.damage_type == &"slashing" and move.haft_blow() == haft, "Edge resource changed")
+	for timing: float in [0.1, 0.3]:
+		var light := _fighter(&"battleaxe")
+		light.request_attack()
+		light.advance(timing)
+		light.receive_strike(_fighter(&"shortsword"), Combatant.MOVES[0], Vector3.BACK, Vector3.ZERO)
+		_check((light.action == &"cut_left") == (timing == 0.3), "Interrupt before commitment")
 	var axe := _fighter(&"battleaxe")
 	var defender := _fighter(&"longsword")
 	defender.sheet.stats.set_base_value(&"stamina", Combatant.HEAVY.block_cost)
