@@ -36,13 +36,13 @@ LINEN = (0.74, 0.68, 0.56)
 IRON = (0.42, 0.41, 0.40)
 BRASS = (0.62, 0.48, 0.26)
 
-BELT_LOW, BELT_HIGH = 1.085, 1.137
-JERKIN_HEM = 1.036
-TAB_TOP, TAB_BOTTOM = 1.106, 0.685
+BELT_LOW, BELT_HIGH = 1.098, 1.150
+JERKIN_HEM = BELT_LOW - 0.003
+TAB_TOP, TAB_BOTTOM = BELT_LOW + 0.021, 0.685
 TAB_COUNT = 6
 TAB_WIDTH_DEG = 63.0
 TAB_BONES = 3
-TAB_FOLLOW = {30: 0.24, 90: 0.17, 150: 0.0}  # share of the thigh's rotation, by |tab angle|
+TAB_FOLLOW = {30: 0.24, 90: 0.10, 150: 0.0}  # share of the thigh's rotation, by |tab angle|
 
 JERKIN_OFFSET = 0.019        # leather panels stand this far off the skin (over the shirt)
 JERKIN_EDGE_OFFSET = 0.0125  # ... and come down to this at the armholes and the V, onto the shirt
@@ -51,7 +51,7 @@ LEATHER_THICKNESS = 0.004
 ARMHOLE_TOP_INSET = 0.022    # armhole top this far inside the shoulder joint (x)
 ARMHOLE_DROP = 0.045         # armhole bottom this far below the armpit
 SHIRT_OVERLAP = 0.05         # the shirt runs at least this far under the jerkin's edges
-TAB_HINGE = BELT_LOW - 0.004  # the tabs swing about the belt's lower edge
+TAB_HINGE = BELT_LOW - 0.014  # the tabs swing about the belt's lower edge
 
 
 # ---------------------------------------------------------------- helpers
@@ -100,7 +100,9 @@ def undershirt(body, jerkin_piece):
         return max(collar, sleeve, under_jerkin(p))
 
     def keep(p):
-        return min(p[2] - (BELT_HIGH + 0.005), neckline(p), wrist_planes[0](p), wrist_planes[1](p), visible(p))
+        # A waist cut across the entire A-pose also removes the lower sleeves.
+        above_waist = max(p[2] - (BELT_HIGH + 0.005), abs(p[0]) - 0.32)
+        return min(above_waist, neckline(p), wrist_planes[0](p), wrist_planes[1](p), visible(p))
 
     def offset(p, n):
         d = 0.007
@@ -128,6 +130,11 @@ def undershirt(body, jerkin_piece):
     mesh = clothing.grow(*clothing.select_patch(positions, faces, normals, keep), offset,
                          subdivisions=1, relax=8, hem=0.0, keep_out=0.7)
     piece = piece_from("chest__undershirt", mesh, gl.mat("linen", LINEN, 0.92))
+    # Ease the inner forearm away from the belt in the hanging pose.
+    for i, p in enumerate(piece.positions):
+        along = mo.smoothstep(0.30, 0.40, abs(p[0])) * mo.smoothstep(0.56, 0.48, abs(p[0]))
+        if along > 0.0:
+            piece.positions[i] = (p[0] + math.copysign(0.022 * along, p[0]), p[1], p[2] + 0.020 * along)
     gl.compute_edges(piece)
     # Cuff hems and the collar band are sewn: stitch rows 6 mm in from the edge (the
     # shader draws edge stitching from piece.edge), no extra seams.
@@ -228,7 +235,7 @@ def jerkin(body):
         down = max(down, 0.5 * mo.smoothstep(0.03, 0.0, neckline(p)))
         d = JERKIN_OFFSET + (JERKIN_EDGE_OFFSET - JERKIN_OFFSET) * down
         # Flare the lower hem over the waistband of the trousers.
-        d += 0.018 * mo.smoothstep(BELT_LOW, JERKIN_HEM, p[2])
+        d += 0.018 * mo.smoothstep(BELT_HIGH, JERKIN_HEM, p[2])
         # Panels puff a little between seams; seams themselves pull in.
         seam_distance = min(abs(f(p)) for f, _ in seams)
         d += 0.0025 * mo.smoothstep(0.004, 0.03, seam_distance) - 0.0018 * math.exp(-(seam_distance / 0.005) ** 2)
@@ -248,6 +255,10 @@ def jerkin(body):
     piece = piece_from("chest__jerkin", mesh, gl.mat("leather", LEATHER, 0.55))
     gl.compute_edges(piece)
     gl.compute_seams(piece, seams)
+    # Anchor the tucked hem to the belt and blend back to skin weights above it.
+    for i, p in enumerate(piece.positions):
+        if p[2] < BELT_HIGH + 0.05:
+            piece.rig[i] = {"Hips": mo.smoothstep(BELT_HIGH + 0.05, BELT_HIGH, p[2])}
 
     def occlusion(p):
         under_belt = mo.smoothstep(BELT_HIGH + 0.02, BELT_HIGH, p[2]) * 0.35
@@ -377,7 +388,7 @@ def belt(under, centre):
         row = []
         for k in range(count):
             angle = 2 * math.pi * k / count
-            r = radii[k] + 0.004 + (0.0 if edge else 0.0015)
+            r = radii[k] + 0.004 + 0.008 * abs(math.sin(angle)) + (0.0 if edge else 0.0015)
             row.append((centre[0] + r * math.cos(angle), centre[1] + r * math.sin(angle), h))
         rows.append(row)
     positions = [p for row in rows for p in row]
@@ -416,7 +427,7 @@ def skirt_tabs(body, garment, centre):
     for index, centre_deg in enumerate(tab_centres()):
         outer = index in (0, 2, 3, 5)  # front and back tabs lie over the side tabs
         layer = 0.011 if outer else 0.0
-        half = 25.0 if abs(centre_deg) == 90 else TAB_WIDTH_DEG / 2
+        half = 32.0 if abs(centre_deg) == 90 else TAB_WIDTH_DEG / 2
         # Profile per column: radius needed at each height (hull + trousers + clearance),
         # then a straight (stiff leather) line from the top that clears all of them.
         column_profiles = []
@@ -428,7 +439,7 @@ def skirt_tabs(body, garment, centre):
             needed = []
             for z in z_samples:
                 r = gl.ray_hull_radius(hulls[z], centre, polar)
-                needed.append((z, r + 0.043 + layer))
+                needed.append((z, r + 0.017 + layer + 0.025 * abs(direction[1])))
             top_r = needed[-1][1]
             slope = 0.0
             for z, r in needed[:-1]:
@@ -449,7 +460,25 @@ def skirt_tabs(body, garment, centre):
                 cup = 0.004 * (1 - s * s)  # slight cupping: the middle bulges out
                 wave = 0.002 * math.sin(3.0 * s + index) * t
                 r = top_r + slope * drop + cup + wave
-                positions.append((centre[0] + direction[0] * r, centre[1] + direction[1] * r, z))
+                # Shape the upper hip independently from the flare at the hem.
+                hip = mo.smoothstep(0.0, 0.10, drop) * mo.smoothstep(0.25, 0.12, drop)
+                r += hip * (0.022 if direction[1] > 0 else 0.026)
+                r += 0.006 * abs(direction[0]) ** 4 * mo.smoothstep(0.12, 0.22, drop)
+                # Round the crease above the thigh where it meets the belt.
+                # Reserve extra depth at the front corner for the raised leg.
+                allowance = 0.0
+                if abs(centre_deg) == 30:
+                    allowance = (0.021 * mo.smoothstep(0.02, 0.04, drop) * mo.smoothstep(0.09, 0.055, drop)
+                                 * mo.smoothstep(0.3, 0.6, abs(direction[0])))
+                    r += 0.047 * mo.smoothstep(0.01, 0.04, drop) * mo.smoothstep(0.11, 0.06, drop) * abs(direction[0])
+                elif abs(centre_deg) == 150:
+                    r -= 0.018 * mo.smoothstep(0.08, 0.26, drop)
+                    r += 0.007 * mo.smoothstep(0.0, 0.06, drop) * mo.smoothstep(0.14, 0.08, drop)
+                else:
+                    r -= 0.014 * mo.smoothstep(0.19, 0.28, drop) * (1.0 - abs(s))
+                    # Extra room at the forward corners crossing the outer thighs.
+                    r += 0.009 * mo.smoothstep(0.06, 0.13, drop) * mo.smoothstep(0.31, 0.23, drop) * mo.smoothstep(0.5, 0.86, abs(s))
+                positions.append((centre[0] + direction[0] * r, centre[1] + direction[1] * r - allowance, z))
         faces = gl.grid_faces(rows, columns)
         faces = clothing.orient_outward(positions, faces, lambda p: (centre[0], centre[1], p[2]))
         name = "chest__tab%d" % index
@@ -491,7 +520,10 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
 
     def axis_point(z, inset=0.012):
         r = top_r + slope * (TAB_TOP - z) - inset
-        return (centre[0] + direction[0] * r, centre[1] + direction[1] * r, z)
+        # Locate the front hinge in the leather plane so the inner corner
+        # cannot rotate up through the belt when the thigh comes forward.
+        forward = 0.038 if abs(centre_deg) == 30 else 0.0
+        return (centre[0] + direction[0] * r, centre[1] + direction[1] * r - forward, z)
 
     for b in range(TAB_BONES):
         garment.add_bone(names[b], "Hips" if b == 0 else names[b - 1], axis_point(joints_z[b]), axis_point(joints_z[b + 1]))
@@ -503,26 +535,29 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
             garment.layer_colliders.append(gl.capsule("tab%d_%d" % (index, b + 1), names[b],
                                                       axis_point(top, 0.0), axis_point(bottom, 0.0), 0.04))
 
-    # Deflection samples: the inner surface at five columns, at the middle and end of each bone.
+    # Side edges share motion with the adjoining panels. Keep contact probes
+    # inside that seam so a single corner cannot lever the whole panel up.
+    probes = (1, columns // 2, columns - 2) if abs(centre_deg) == 90 else (
+        0, columns // 4, columns // 2, 3 * columns // 4, columns - 1)
     samples = []
     for b in range(TAB_BONES):
         points = []
-        for fraction in ((0.25, 0.5, 0.75, 1.0) if b == 0 else (0.5, 1.0)):
+        for fraction in ((0.5, 0.75, 1.0) if b == 0 else (0.5, 1.0)):
             z = joints_z[b] + (joints_z[b + 1] - joints_z[b]) * fraction
             row = min(rows - 1, round((TAB_TOP - z) / (TAB_TOP - TAB_BOTTOM) * (rows - 1)))
-            for c in (0, columns // 4, columns // 2, 3 * columns // 4, columns - 1):
+            for c in probes:
                 p = piece.positions[row * columns + c]
                 radial = column_profiles[c][0]
                 inner = (p[0] - radial[0] * LEATHER_THICKNESS, p[1] - radial[1] * LEATHER_THICKNESS, p[2])
                 points.append(list(gl.godot(inner)))
         samples.append(points)
-    # Front tabs hinge across the waist so a high knee pushes them forward,
-    # rather than splaying them diagonally into the forearms.
+    # Front panels lift mostly forward, with a small lateral swing over the outer thigh.
     if abs(centre_deg) == 30:
-        direction = (0.0, -1.0)
+        direction = front_angle_to_xy(centre_deg * 0.22)
     garment.chains.append({
         "mode": "kinematic", "root": names[0], "end": names[-1], "bones": names,
-        "end_length": (TAB_HINGE - TAB_BOTTOM) / TAB_BONES, "radius": 0.006, "stiffness": 9.0, "gravity": 0.45,
+        "end_length": (TAB_HINGE - TAB_BOTTOM) / TAB_BONES, "radius": 0.007,
+        "stiffness": 25.0, "gravity": 0.72 if abs(centre_deg) == 30 else 0.28,
         "colliders": LEG_COLLIDERS, "samples": samples, "outward": list(gl.godot((direction[0], direction[1], 0.0))),
         # Front and side tabs swing with their thigh (lying on it when it is raised); the back
         # tabs only get pushed (a raised thigh moves away from them).
@@ -537,6 +572,8 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
         on_chain = mo.smoothstep(TAB_HINGE + 0.004, TAB_HINGE - 0.012, p[2])
         neighbour = (index - 1) % count if s < 0 else (index + 1) % count
         shared = 0.06 * mo.smoothstep(0.72, 1.0, abs(s))
+        if abs(centre_deg) == 90:
+            shared = 0.09 * mo.smoothstep(0.55, 1.0, abs(s))
         weights = {"Hips": 1.0 - on_chain}
         position = max(0.0, min(TAB_BONES - 1e-6, t * TAB_BONES))
         b = int(position)
@@ -585,7 +622,7 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
         direction = front_angle_to_xy(angle_deg)
         polar = math.atan2(direction[1], direction[0])
         k = int(round((polar % (2 * math.pi)) / (2 * math.pi) * len(belt_radii))) % len(belt_radii)
-        r = belt_radii[k] + 0.006 + outward
+        r = belt_radii[k] + 0.006 + 0.008 * abs(direction[1]) + outward
         return (centre[0] + direction[0] * r, centre[1] + direction[1] * r, z), (direction[0], direction[1], 0.0)
 
     # Buckle: rounded rectangular iron frame with a centre bar and prong, just left of centre front.
@@ -598,10 +635,10 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
     lines.append("chest__buckle = _buckle_frame | add(_buckle_bar) | add(_buckle_prong) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
                  % (rx, ry, rz, gl.v3(p), iron))
     # Leather keeper loop beside the buckle and the belt's free end (tongue) through it.
-    p, n = belt_point(-12.0, 0.004)
+    p, n = belt_point(-12.0, 0.004, belt_mid + 0.004)
     tangent = mo.cross((0.0, 0.0, 1.0), n)
     rx, ry, rz = gl.frame_rotation(n, tangent)
-    lines.append("chest__keeper = box(0.014, 0.060, 0.006) | bevel(all, 0.002) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
+    lines.append("chest__keeper = box(0.014, 0.049, 0.006) | bevel(all, 0.002) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
                  % (rx, ry, rz, gl.v3(p), leather))
     # Studs along the belt (brass domes), skipping the buckle area.
     studs = []
@@ -614,14 +651,14 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
         lines.append("chest__stud%d = sphere(0.0055, segs=8, rings=4) | scale(1, 1, 0.55) | rot(%.3f, %.3f, %.3f) | move%s | smooth(80) | %s"
                      % (k, rx, ry, rz, gl.v3(q), brass))
     # Hang the pouch high on the right hip so a raised thigh clears its lower edge.
-    q, n = belt_point(-48.0, 0.025, belt_mid - 0.008)
+    q, n = belt_point(-30.0, 0.027, belt_mid + 0.013)
     tangent = mo.cross((0.0, 0.0, 1.0), n)
     rx, ry, rz = gl.frame_rotation(n, tangent)
-    lines.append("_pouch_body = box(0.100, 0.083, 0.042) | bevel(all, 0.016, segs=4)")
-    lines.append("_pouch_flap = box(0.106, 0.051, 0.005) | bevel(all, 0.002) | move(0, 0.018, 0.022) | rot(5, 0, 0)")
+    lines.append("_pouch_body = box(0.084, 0.067, 0.032) | bevel(all, 0.016, segs=4)")
+    lines.append("_pouch_flap = box(0.090, 0.041, 0.005) | bevel(all, 0.002) | move(0, 0.013, 0.017) | rot(5, 0, 0)")
     lines.append("chest__pouch = _pouch_body | add(_pouch_flap) | rot(%.3f, %.3f, %.3f) | move%s | smooth(35) | %s"
                  % (rx, ry, rz, gl.v3(q), gl.mat("leather", LEATHER, 0.55)))
-    toggle_point = mo.add(q, mo.add(mo.mul(n, 0.031), (0.0, 0.0, -0.012)))
+    toggle_point = mo.add(q, mo.add(mo.mul(n, 0.026), (0.0, 0.0, -0.012)))
     lines.append("chest__pouch_toggle = cyl(0.0045, 0.03, axis=x, segs=10) | bevel(all, 0.0015) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
                  % (rx, ry, rz, gl.v3(toggle_point), gl.mat("bone", (0.78, 0.72, 0.6), 0.6)))
 
@@ -709,7 +746,7 @@ def leg_collider_names():
     for side in ("l", "r"):
         names += ["thigh%d_%s" % (k, side) for k in range(len(THIGH_SPHERES))]
         names += ["thigh_front%d_%s" % (k, side) for k in range(len(THIGH_FRONT_SPHERES))]
-        names += ["thigh_lower_" + side, "knee_" + side, "shin_" + side]
+        names += ["outer_thigh_" + side, "thigh_lower_" + side, "knee_" + side, "shin_" + side]
     return names
 
 
@@ -759,6 +796,9 @@ def default_colliders(body):
             colliders.append(gl.sphere("thigh%d_%s" % (k, side), prefix + "UpperLeg", along(t, 0.024, 0.004), 0.112))
         for k, (t, forward, radius) in enumerate(THIGH_FRONT_SPHERES):
             colliders.append(gl.sphere("thigh_front%d_%s" % (k, side), prefix + "UpperLeg", along(t, forward), radius))
+        # The outer quadriceps protrudes past the central spheres when crouching.
+        colliders.append(gl.capsule("outer_thigh_" + side, prefix + "UpperLeg",
+                                    along(0.11, 0.058, 0.042), along(0.53, 0.05, 0.044), 0.072))
         colliders.append(gl.capsule("thigh_lower_" + side, prefix + "UpperLeg", along(0.5, 0.024, 0.002), along(0.86, 0.008), 0.1))
         colliders.append(gl.sphere("knee_" + side, prefix + "LowerLeg", along(1.0, 0.004), 0.08))
         # The boot shaft below the knee (it rises to the tabs when the knee comes up).
