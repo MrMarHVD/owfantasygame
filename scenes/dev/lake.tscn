@@ -5,4 +5,5 @@
 
 [node name="Lake" instance=ExtResource("1")]
 script = ExtResource("2")
-spawn = Vector2(-467, 875)
+spawn = Vector2(-491, 952)
+heading_degrees = 145.0
