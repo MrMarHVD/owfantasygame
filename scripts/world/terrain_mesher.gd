@@ -10,6 +10,7 @@ extends RefCounted
 ## (origin_x, 0, origin_z), side length `size` and `cells` quads per side.
 ## Returns an Array ready for ArrayMesh.add_surface_from_arrays (indices
 ## included). COLOR.rgb = moisture, dirt, canopy (TerrainSurface).
+## COLOR.a = height relative to lake level, saturated outside ±2 m.
 static func build_node_arrays(origin_x: float, origin_z: float, size: float, cells: int, indices: PackedInt32Array) -> Array:
 	var cell_size := size / cells
 	var row := cells + 3  # One extra sample on each side for normals.
@@ -51,6 +52,11 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 			normals[vertex_index] = normal
 			colors[vertex_index] = TerrainSurface.get_cover(world_x, world_z, clearings)
 
+	# Ocean height is uniform. Only lake banks need a local waterline.
+	var bounds := Rect2(origin_x, origin_z, size, size)
+	for lake in WorldGen.lakes_in_rect(bounds):
+		_paint_basin(lake, bounds.position, cell_size, cells, vertices, colors)
+
 	# Skirt vertices: copies of the border vertices pushed straight down.
 	var skirt_depth := cell_size * 2.0 + 1.0
 	var border := border_vertex_indices(cells)
@@ -68,6 +74,26 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return arrays
+
+
+## A coarse terrain tile can contain several lakes. Only visit the grid
+## points in each basin, reusing the terrain elevations already sampled.
+## Encoding signed height lets the shader intersect a sloping triangle at
+## the waterline, with centimetre-scale accuracy in the RGBA8 mesh.
+static func _paint_basin(lake: Dictionary, origin: Vector2, step: float, cells: int,
+		vertices: PackedVector3Array, colors: PackedColorArray) -> void:
+	var center: Vector2 = lake.center - origin
+	var radius: float = lake.radius
+	var level: float = lake.level
+	var start := Vector2i(((center - Vector2.ONE * radius) / step).ceil()).max(Vector2i.ZERO)
+	var end := Vector2i(((center + Vector2.ONE * radius) / step).floor()).min(Vector2i(cells, cells))
+	for z in range(start.y, end.y + 1):
+		var dz := z * step - center.y
+		for x in range(start.x, end.x + 1):
+			var dx := x * step - center.x
+			if dx * dx + dz * dz <= radius * radius:
+				var index := z * (cells + 1) + x
+				colors[index].a = clampf((vertices[index].y - level) * 0.25 + 0.5, 0.0, 1.0)
 
 
 ## Grid indices of the border, as four edges of (cells + 1) vertices each:
