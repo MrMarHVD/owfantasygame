@@ -29,6 +29,19 @@ func start(center: Vector3, member_seed: int, player: Node3D) -> void:
 	_remaining = _rng.randf_range(0.25, 2.5)
 	combatant.setup($CharacterSheet)
 	combatant.impact.connect(_react)
+	if not combatant.sheet.process_ticks:
+		combatant.sheet.effects.effect_applied.connect(_update_effect_clock)
+		combatant.sheet.effects.effect_removed.connect(_update_effect_clock)
+
+
+## Keep distant, unaffected herds off the stat clock. An active effect
+## needs full-rate ticks even when the animal's motion is throttled.
+func _update_effect_clock(_effect: ActiveEffect) -> void:
+	combatant.sheet.process_ticks = not combatant.sheet.effects.get_active_effects().is_empty()
+
+
+func _walk_speed() -> float:
+	return walk_speed * combatant.sheet.get_stat(&"move_speed")
 
 
 func _react(kind: StringName) -> void:
@@ -93,7 +106,7 @@ func _walk(delta: float) -> void:
 	rotation.y = rotate_toward(rotation.y, atan2(direction.x, direction.z), delta * 1.65)
 	var forward := global_basis.z
 	var alignment := maxf(0.0, forward.dot(direction.normalized()))
-	_speed = move_toward(_speed, walk_speed * alignment, delta * 2.0)
+	_speed = move_toward(_speed, _walk_speed() * alignment, delta * 2.0)
 	var motion := forward * _speed * delta
 	var ahead := global_position + motion
 	if WorldGen.get_slope_degrees(ahead.x, ahead.z) > 17.0 or move_and_collide(motion):

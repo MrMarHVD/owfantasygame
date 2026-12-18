@@ -40,7 +40,7 @@ func _physics_process(delta: float) -> void:
 			if offset.length() > 1.37:
 				state = &"walk"
 				var before := global_position
-				move_and_collide(global_basis.z * walk_speed * delta)
+				move_and_collide(global_basis.z * _walk_speed() * delta)
 				_speed = before.distance_to(global_position) / delta
 			elif _cooldown <= 0.0:
 				var close := offset.length() < 1.17
