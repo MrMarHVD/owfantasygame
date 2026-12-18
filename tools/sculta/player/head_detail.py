@@ -212,6 +212,8 @@ def eye_parts(mesh, positions, joints, skin_positions):
         front = mo.add(centre, mo.mul(gaze, proxy_radius))
         scale = EYE_RADIUS / proxy_radius
         new_centre = mo.sub(front, mo.mul(gaze, EYE_RADIUS + 0.0005))
+        # Keep the rig pivot on the resized ball, not the original proxy helper.
+        joints[side + '-eye-pivot'] = new_centre
         placed = {}
         for i in side_vertices:
             placed[i] = mo.add(new_centre, mo.mul(mo.sub(fitted[i], centre), scale))

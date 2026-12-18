@@ -47,6 +47,11 @@ with `scenes/dev/player_test.tscn -- --autotest`.
 | `hair`, `beard`, `brow`, `lash` | `character_hair.gdshader` + `character_hair_fringe.gdshader` (next pass) | Alpha-tested cards plus a blended soft-edge pass; Kajiya-Kay style dual highlight along the strand tangent. |
 | `beard_shell` | `character_beard.gdshader` | Fur shells; hairs cut from 3D cell noise at the rest-pose root. |
 
+`LeftEye` and `RightEye` are children of `Head`. Each fitted globe and its cornea
+are rigidly bound to the same pivot. Local +Y points along the neutral gaze.
+Apply rotation relative to the bone rest basis. Locomotion clips leave both eyes
+unkeyed. Regenerate the joint file with the head geometry when changing eye size.
+
 Cards move rigidly with the skin weights at their root and are never decimated; their LODs
 drop whole cards (strays first, the base layer never). A helmet hides the `Hair` region (scalp
 cards); the beard, brows and lashes are part of `Head`.

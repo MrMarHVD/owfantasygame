@@ -364,7 +364,6 @@ def main():
     body_normals = mo.vertex_normals(body_positions, body_faces)
     skin = (body_positions, body_faces, body_normals)
     landmarks = clothing.Landmarks(joints, body_positions)
-    write_joints(joints)
 
     pieces = {}  # part name -> (positions, faces)
     tunic = clothing.tunic_body(skin, landmarks)
@@ -375,6 +374,7 @@ def main():
     fields = clothing.FaceFields(landmarks)
     write_skin_paint(body_positions, fields, landmarks)
     write_detail(mesh, positions, joints, fields, skin)
+    write_joints(joints)  # includes the fitted eyeball pivots
 
     materials = {
         "chest_cloth__tunic": mat("linen", LINEN, 0.92),
