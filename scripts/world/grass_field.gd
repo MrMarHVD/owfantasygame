@@ -2,8 +2,8 @@ class_name GrassField
 extends Node3D
 ## GPU-instanced grass around the camera.
 ##
-## The ground is split into square tiles; each tile has a MultiMeshInstance3D per layer
-## of grass clumps whose transforms are generated on WorkerThreadPool from
+## Each grass tile has meadow grass, low woodland sedges or both. Each layer
+## uses a MultiMeshInstance3D with transforms built on WorkerThreadPool from
 ## WorldGen/TerrainSurface (no grass on steep slopes or dirt). Instances are
 ## stored in random-rank order, so lowering visible_instance_count thins a tile
 ## uniformly; the shader additionally shrinks clumps by rank and distance so the
@@ -290,6 +290,7 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 	var shade := PackedFloat32Array()
 	shade.resize(grid_row * grid_row)
 	var wooded := false
+	var has_meadow := false
 	var moisture := PackedFloat32Array()
 	var dirt := PackedFloat32Array()
 	coverage.resize(grid_row * grid_row)
@@ -316,13 +317,15 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 				shade[index] = canopy * cover.a * (0.33 + 0.27 * tuft)
 				coverage[index] *= 1.0 - canopy
 				moisture[index] += (1.0 - cover.r) * 0.36 * canopy
-
+			if coverage[index] > 0.0:
+				has_meadow = true
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([WorldGen.world_seed, coord.x, coord.y, 7717])
 	var candidate_count := int(size * size * density)
 	var buffer := PackedFloat32Array()
-	buffer.resize(candidate_count * FLOATS_PER_INSTANCE)
+	if has_meadow:
+		buffer.resize(candidate_count * FLOATS_PER_INSTANCE)
 	var written := 0
 	var sedge_count := 0
 	if wooded:
@@ -343,10 +346,10 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 		var fx := clampf(grid_x - x, 0.0, 1.0)
 		var fz := clampf(grid_z - z, 0.0, 1.0)
 		var index := z * grid_row + x
-		var grass_coverage := _bilinear(coverage, grid_row, index, fx, fz)
+		var grass_coverage := _bilinear(coverage, grid_row, index, fx, fz) if has_meadow else 0.0
 		# Thin, ragged edges near dirt and rock instead of a hard border.
 		var sedge_coverage := _bilinear(shade, grid_row, index, fx, fz) if wooded else 0.0
-		if keep_random > sedge_coverage + grass_coverage * 1.15:
+		if keep_random >= sedge_coverage + grass_coverage * 1.15:
 			continue
 		var height := _bilinear(heights, row, (z + 1) * row + x + 1, fx, fz)
 		var local_moisture := _bilinear(moisture, grid_row, index, fx, fz)
@@ -361,6 +364,7 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 			var s := sin(yaw) * width
 			var k := sedge_count * FLOATS_PER_INSTANCE
 			sedges[k] = c
+			sedges[k + 1] = 0.0
 			sedges[k + 2] = s
 			sedges[k + 3] = local_x
 			sedges[k + 4] = dx * c - dz * s
@@ -368,11 +372,13 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 			sedges[k + 6] = dx * s + dz * c
 			sedges[k + 7] = height - 0.012
 			sedges[k + 8] = -s
+			sedges[k + 9] = 0.0
 			sedges[k + 10] = c
 			sedges[k + 11] = local_z
 			sedges[k + 12] = clampf(0.78 - local_moisture + colour_random * 0.32, 0.0, 1.0)
 			sedges[k + 13] = colour_random
 			sedges[k + 14] = float(i) / candidate_count
+			sedges[k + 15] = 0.0
 			sedge_count += 1
 			continue
 		var local_dirt := _bilinear(dirt, grid_row, index, fx, fz)
