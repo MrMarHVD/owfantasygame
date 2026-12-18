@@ -1,10 +1,26 @@
 # Project overview — handoff for orchestrators
 
-State as of 2026-12-18. This is the entry point for a new orchestrator. The detail lives in the linked files: `CLAUDE.md` for tooling and contracts, `notes/` for design decisions, and `docs/` for system documentation. Where they disagree, the newer dated entry in `notes/` wins.
+**2026-12-18 · Local `dev` through `f38ecb1`.** All gameplay branches have been integrated locally, including the swordfighting review. Start from this checkout. The latest changes have not been pushed. See [tooling and contracts](../CLAUDE.md), [design decisions](../notes/README.md) and the system guides linked below. Where design notes disagree, use the newer dated entry.
+
+## Quick playtest
+
+These commands open the game for the designer. Agents use headless checks only.
+
+| From project root | What to try |
+|---|---|
+| `./run` | Explore. Press **G** to pick the pink flowers just ahead of spawn and **I** to inspect the pack. |
+| `./run --duel` | Fight an armed sparring partner. Try buffered cuts, a thrust, parry and target lock. |
+| `./run --wolves` | Start armed against two hostile wolves. Wolves in exploration stay passive. |
+| `./run --horses`, `./run --sheep`, `./run --cattle` | Inspect four different coats per scene. Draw the sword to test damage and wounds. |
+| `./run --axe` | Chop the starting birch four times. Once it settles, stand a metre beside it and face across the log. Three chops split a long section. Two chops turn a short section into firewood. Collect with **G**. |
+
+- **Camera and movement.** V toggles first person and orbit. Look down to see the body. Scroll or hold +/= and − to zoom in orbit. WASD or arrows move, Shift sprints, Caps Lock toggles walking, Ctrl/C toggles sneaking and Space jumps.
+- **Combat.** E toggles the sword and Q the axe in exploration. Left click attacks, right click guards, F parries and Alt dodges. Middle click locks on in encounters. R restarts test scenes.
+- **Inventory.** I pauses and opens the pack. Drag to move, equip or bind items. Press 1–9 or 0 to assign the selected item while open or activate that shortcut during play. Right click or Enter uses an item. I or Esc closes the pack. G collects within 2.5 m.
 
 ## 1. Vision
 
-- A 3D third-person, open-world fantasy RPG in Godot 4.8. It is GDScript only, uses the Forward+ renderer and Jolt physics.
+- A 3D open-world fantasy RPG in Godot 4.8 with third-person and full-body first-person views. It is GDScript only, uses the Forward+ renderer and Jolt physics.
 - Exploration should feel like Skyrim/Oblivion; the procedural biome world should be Valheim-like, but realistic rather than blocky.
 - Visual target: it should look very good and realistic, but not hyperrealistic.
 - **Characters must be lifelike, at Skyrim/Valheim level or better.** No stiff toy-like figures. The default player character sets the standard for every later character (`notes/character-standard.md`).
@@ -14,9 +30,10 @@ State as of 2026-12-18. This is the entry point for a new orchestrator. The deta
 
 - **Notes:** record every important decision or idea that won't be implemented immediately in `notes/` (one file per topic) and commit it. Mark superseded decisions instead of deleting them.
 - **Commits:** small, logical commits with one concern each. End each message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never push unless asked.
-- **Orchestration:** assign corrections to the responsible subagent or a replacement. The main agent coordinates, reviews and integrates the work.
+- **Orchestration:** delegate implementation and testing to subagents. Return corrections to the responsible subagent or a replacement. Give complete instructions and let agents work independently. The main agent coordinates, reviews and integrates the work.
 - **Parallel agents:** run each agent in its own git worktree (`isolation: worktree`) on its own branch. Use `dev` as the base and merge target. The orchestrator reviews the report and available captures, merges with `--no-ff`, runs the headless import and tests, then removes completed worktrees after preserving any essential material.
-- **Agent model choice:**
+- **Concurrency.** The user set `agents.max_concurrent_threads_per_session = 100` under `$CODEX_HOME/config.toml`. The local CLI accepted it. This session allowed three subagents plus the orchestrator. Check the effective limit in a new session before planning parallel work.
+- **Claude agent model choice:**
   - Opus for novel or hard work: 3D modelling, rigging and animation, new core systems, visual-quality iteration, tricky debugging.
   - Sonnet for routine extensions of established frameworks (a new debuff, item or biome).
   - Haiku for trivial lookups.
@@ -38,10 +55,16 @@ Full details are in `CLAUDE.md`.
 | Sculta (`~/git/clones/sculta/.../sculta`) | Our modelling tool for hard-surface parts and props, plus assembling garments and characters. Sources live in `tools/sculta/`. |
 | Blender 5.3 (headless, Python) | Detail work: baking, UVs, cloth draping, texture generation. Scripts live in `tools/blender/`. |
 | MakeHuman data (CC0) | Base mesh, morphs, expressions, hair/eye/skin assets for humans. |
-| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (56 tests). |
+| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (63 tests). |
 | Godot MCP server | Configured in `.mcp.json` (optional). |
 
 Options to weigh for future models are listed in `notes/modeling-tools.md`. BoneDry (rigging) was blocked by auto mode and would need approval to install. `blender-mcp` is deliberately not used, because it opens windows.
+
+### Verification at handoff
+
+A clean headless import and all 63 unit tests passed on `f38ecb1`. Run individual checks with `godot --headless --path . --fixed-fps 60 -s res://tests/first_person.gd`, substituting the script name. All 15 runs passed across `first_person`, `inventory`, `inventory_ui`, `player_hud`, `flowers`, `axe`, `timber` (also with `-- --first-person`), `sword_dynamics`, `sword_cadence`, `sword_exchange`, `longsword_duel`, `herd_previews`, `wildlife` and `wounds`.
+
+**Known warning.** The axe and timber tests each reported one leaked object at shutdown in otherwise passing runs. A verbose timber run identified a detached `Node3D`. Investigate cleanup in the grove scene and tests. The cause remains unconfirmed.
 
 ## 4. Implemented systems
 
@@ -54,11 +77,18 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 | **Player controller** | Camera-relative movement with walk, run (default), sprint (Shift), sneak toggle (Ctrl/C), Caps Lock walk toggle and jump. V switches between full-body first person and orbit. Use the mouse wheel to zoom in orbit. Tap or hold `+` or `=` to move closer and `-` to move back. Numpad `+` and `-` also work. AnimationTree. | `scripts/player/player.gd`, `player_animator.gd` |
 | **Player model** | CC0 MakeHuman base body refined in Sculta, with continuous skin, humanoid skeleton (Godot `SkeletonProfileHumanoid` names) and baked skin weights and LODs. Strand-card hair, textured skin with pores and SSS, detailed eyes, relaxed expression. | `tools/sculta/player/`, `tools/player/bake_player.gd`, `scripts/player/README.md` |
 | **Animations** | Procedural (IK-planned) clips: idle, walk, run, sprint, sneak idle and walk, turn left and right, jump, fall, land. Stride matches ground speed. To be replaced by mocap. | `tools/player/bake_animations.gd` |
-| **Inventory** | I opens the pack. Drag items to assign shortcuts, use 1–9 and 0 during play, G collects nearby pickups. 24 pack slots and four armour slots. | `notes/inventory.md`, `scripts/inventory/` |
-| **Equipment and clothing** | Slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Wind-driven spring cape and kinematic tunic panels with collision deflection. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
-| **Magic / class / stat / level framework** | Data-driven backend with no content yet:<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Save/load.<br>The player and sparring partner each have a `CharacterSheet`. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
+| **Camera** | The eye camera hides the head and cloak while retaining the body and real weapon poses. Pitch changes the view. Contextual targeting still sets attack height. Committed swings limit free look. | [Player guide](../scripts/player/README.md) |
+| **Combat** | Continuous 1,000-unit HP and stamina pools. Swept weapon contacts, guard, parry, dodge, directional footwork and AI sparring. The merged sword pass adds faster chains, a loaded wind-up, acceleration, braking and carry that tracks gait and turning. | [Combat](../notes/combat.md) |
+| **Axe and timber** | Chops progressively notch a tree until it hinges and settles on terrain. Nearby obstacles do not redirect falls. Crosscutting creates physical sections and then collectable wood. | [Felling](../notes/felling.md) |
+| **Inventory and foraging** | 24 stack slots, four armour slots and ten shortcuts. Consumables restore HP or stamina. All six flower species stack as Wildflower. Full packs leave pickups in place. Armour assignments track equipment only and do not yet change the outfit or damage rules. | [Inventory](../notes/inventory.md), [Foraging](../notes/foraging.md) |
+| **Shared UI** | One player HUD owns the inventory and encounter displays. Reuse the surface, slot and vitals components for palette, layout, icons and fractional bars. Keep drawing out of gameplay scripts. | [UI conventions](../scripts/ui/README.md) |
+| **Clothing visuals** | Separate appearance slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Wind-driven spring cape and kinematic tunic panels with collision deflection. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
+| **Magic / class / stat / level framework** | Data-driven backend with no content yet:<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Framework save/load.<br>The player and sparring partner each have a `CharacterSheet`. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
 | **Wildlife** | Horses, sheep and cattle graze in herds of 3–5. Passive wolves roam and sniff in packs of 2–3. Use E to draw or sheathe the longsword and left click to strike. Ground stains last until area unload, sword stains last ten gameplay minutes after the last damaging hit. | `notes/horses.md`, `scripts/world/wildlife.gd` |
+| **Fur and wounds** | Seeded coats and skinned hair on all four species. Horse and cattle fur now fades at 13–17 m. Each damaging hit on a blood-bearing, unarmoured target projects a cut or puncture onto the nearest posed surface. Wounds move with the skin until unload and can end at material seams. | [Coats](../notes/animal_groom.md), [Wounds](../notes/wounds.md) |
 | **Dev tools** | Screenshot capture, world benchmark and shot scenes, player test and pose-capture scenes, measurement scripts. | `scenes/dev/`, `scripts/dev/`, `tools/` |
+
+**Persistence.** Harvested flowers, tree cuts, log sections and collected wood survive chunk streaming within a scene. Reloading the scene resets the pack and these world changes. Wildlife respawns with fresh health when its chunk reloads. The character framework does not provide a complete world save.
 
 ## 5. Decided design (not yet implemented, or only partly)
 
@@ -89,10 +119,8 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 
 ### Combat — `notes/combat.md`
 
-- Melee, ranged and magic. Stamina is spent on physical attacks and blocks.
-- There are damage types.
-- The style is Elden Ring-like: mobile, with jumping, dodging, parrying and various moves.
-- Start with a single longsword. Attacks cycle round robin through left swing, right swing and thrust.
+- The current melee alpha has a longsword and felling axe. Sword attacks cycle through left cut, right cut and thrust. Physical attacks and blocks use stamina.
+- Future combat includes ranged weapons and magic. Damage types exist, but armour interactions are undecided. The design target remains mobile Elden Ring-style combat.
 - Weapon classes (shortsword, greataxe, …) come later, each working differently.
 - A poise/posture hybrid has been proposed but not decided. The playable duel is in `scenes/dev/longsword_duel.tscn`.
 
@@ -114,14 +142,14 @@ The clothing, facial shading and vegetation branches are merged locally. See `no
 ## 7. Known issues and next steps (see `notes/todo.md`)
 
 1. **Performance (high priority):**
-   - The game feels slow: about 45–50 fps at 1080p on an M5 in vegetation-heavy views.
+   - The earlier user report was 45–50 fps at 1080p on an M5 in dense vegetation. [Headless benchmarks](../notes/performance.md) measured 7.3% lower median idle and 6.0% lower sprint loop times after streaming and culling improvements, with 7.5 MiB more startup memory. These measurements predate the latest features. Rendered FPS remains unverified.
    - Profile first. Check Retina/HiDPI rendering resolution and add resolution scaling; cut leaf and shadow cost (about 6.5M primitives in grove views); tune shadows, SSAO and fog.
    - Use C++ GDExtension only for generation hot paths, and only if profiling shows it causes hitches.
 2. **Character polish:**
    - Review the latest beard density, hair sheen, skin tone and eye highlights in a close-up.
    - Review independent eye bindings and new 1536 px face detail in motion.
 3. **Mocap animation pass:** retarget CMU or CC0 mocap onto the humanoid skeleton.
-4. **Combat playtest** — see `notes/combat.md` for controls and checks.
+4. **Graphical playtest by the designer.** Check first-person comfort and clipping, combat feel and audio, UI readability at different resolutions, falling trees, fur transparency and wound visibility. Headless checks cover logic and projections only.
 5. Drive movement speed from the sheet’s `move_speed` stat.
 6. **World:**
    - Review the 164–180 m transition into tree billboards after refreshing the atlas.
