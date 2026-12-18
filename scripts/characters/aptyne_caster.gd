@@ -26,7 +26,6 @@ var _rng := RandomNumberGenerator.new()
 var _cues := AptyneCues.new()
 var _siphon := AptyneSiphon.new()
 var _summon := AptyneSummon.new()
-var _engaged := 0.0
 var _cast: SpellDef
 var _last: StringName
 var _wait := 0.0
@@ -87,10 +86,7 @@ func _physics_process(delta: float) -> void:
 		_cooldowns[id] = maxf(0.0, _cooldowns[id] - delta)
 	_wait -= delta
 	var visible_foe := _senses.update(delta)
-	if visible_foe:
-		_engaged += delta
-	elif not _senses.searching:
-		_engaged = 0.0
+	_summon.advance(delta, visible_foe != null or _senses.searching)
 	if visible_foe != target:
 		# Redirect a gathering spell when the front rank changes. The
 		# Siphon link and a lance committed to a line cannot retarget.
@@ -161,10 +157,15 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 	if _cast:
 		_channel(delta, forward)
 	elif cast_release <= 0.0 and not silenced and _wait <= 0.0 and global_basis.z.dot(forward) > 0.94:
-		if _can_drain(forward, distance) and _siphon.begin(self, target.combatant):
+		var raise := AptyneSummon.SPELL
+		if _summon.take_roll() and combatant.sheet.get_stat(&"mana") >= raise.costs[&"mana"] \
+				and _summon.begin(self, forward, _side):
+			_cast = raise
+		elif _can_drain(forward, distance) and _siphon.begin(self, target.combatant):
 			cast_charge = _siphon.charge()
 			return Vector3.ZERO
-		_cast = _select_spell(distance)
+		else:
+			_cast = _select_spell(distance)
 		if _cast:
 			SpellAudio.cast(self, &"hush" if _cast == AptyneSummon.SPELL else _cast.id)
 			_channel(delta, forward)
@@ -199,15 +200,6 @@ func _can_drain(forward: Vector3, distance: float) -> bool:
 
 
 func _select_spell(distance: float) -> SpellDef:
-	# A quarter of casters lead with a summon. Others call reinforcements
-	# in sustained fights, with room to complete the longer gesture.
-	var opening := _last == &"" and posmod(fighter_seed, 4) == 3
-	var raise := AptyneSummon.SPELL
-	if (opening or _engaged >= 5.0) and distance >= 4.0 and _cooldowns.get(raise.id, 0.0) <= 0.0 \
-			and combatant.sheet.get_stat(&"mana") >= raise.costs[&"mana"]:
-		if _summon.begin(self, global_basis.z, _side):
-			return raise
-		_cooldowns[raise.id] = 1.0
 	var choices: Array[StringName] = []
 	if distance < STORM_PRIORITY_RANGE and not target.combatant.sheet.tags.has_tag(&"chilled"):
 		choices.append(STORM)

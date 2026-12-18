@@ -6,10 +6,15 @@ extends RefCounted
 const SPELL: SpellDef = preload("res://data/combat/summon_skeleton.tres")
 const BODY := preload("res://scenes/characters/sparring_partner.tscn")
 const KITS := [&"longsword", &"shortsword", &"battleaxe", &"bow", &"mage"]
-const LIMIT := 2
+const LIMIT := 3
+const INTERVAL := 10.0
+const CHANCE := 0.30
 const LIFETIME := 42.0
 const RISE := 0.62
 
+var _rng := RandomNumberGenerator.new()
+var _elapsed := 0.0
+var _pending := false
 var _allies: Array[FactionFighter] = []
 var _seal: AptyneSummonFX
 var _point: Vector3
@@ -24,9 +29,32 @@ func _init() -> void:
 	_query.collision_mask = 1 | 2 | 4 | 8 | 16
 
 
-func begin(caster: Aptyne, direction: Vector3, side: float) -> bool:
+## Rolls follow combat time, independent of which spell is currently casting.
+## Keep at most one opportunity until the next roll or the end of battle.
+func advance(delta: float, in_combat: bool) -> void:
+	if not in_combat:
+		_elapsed = 0.0
+		_pending = false
+		return
+	_elapsed += delta
+	while _elapsed + 0.000001 >= INTERVAL:
+		_elapsed -= INTERVAL
+		_pending = _rng.randf() < CHANCE and _has_room()
+
+
+func take_roll() -> bool:
+	var success := _pending
+	_pending = false
+	return success
+
+
+func _has_room() -> bool:
 	_allies = _allies.filter(func(ally): return is_instance_valid(ally) and ally.combatant.action != &"death")
-	if _allies.size() >= LIMIT or is_instance_valid(_seal):
+	return _allies.size() < LIMIT
+
+
+func begin(caster: Aptyne, direction: Vector3, side: float) -> bool:
+	if is_instance_valid(_seal) or not _has_room():
 		return false
 	# Place reinforcements off the line of fire, favouring the side away
 	# from the caster's strafe. Probe real floors, including subterranean ones.
