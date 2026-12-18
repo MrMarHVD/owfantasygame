@@ -65,6 +65,8 @@ func _verify(velocity: Vector3, eyes: bool, camera: Camera3D) -> void:
 	var last := {}
 	var visible := 0
 	var peak := 0.0
+	var toe_speed := 0.0
+	var previous := _bone("LeftToes").origin
 	var split := 0.0
 	var label := "%s, first person %s" % [velocity, eyes]
 	for frame in 210:
@@ -77,13 +79,17 @@ func _verify(velocity: Vector3, eyes: bool, camera: Camera3D) -> void:
 			last[bone] = rotation
 			if frame >= 48:
 				bounds[bone] = bounds.get(bone, AABB(pose.origin, Vector3.ZERO)).expand(pose.origin)
+		var toes := _bone("LeftToes").origin
+		toe_speed = maxf(toe_speed, toes.distance_to(previous) / DT)
+		previous = toes
 		if frame < 48:
 			continue
 		var hand := _bone("LeftHand").origin
 		if camera.is_position_in_frustum(_rig.to_global(hand)):
 			visible += 1
 		split = maxf(split, absf(_bone("LeftFoot").origin.z - _bone("RightFoot").origin.z))
-	_check(peak < 18, label + " snapped joint (%f degrees)" % peak)
+	_check(toe_speed < 8.0, label + " sudden leg acceleration (%f m/s)" % toe_speed)
+	_check(peak < 14, label + " snapped joint (%f degrees)" % peak)
 	_check(bounds.Head.position.y > 1.5 and bounds.Head.end.y < 1.63, label + " head bob outside surface band")
 	_check(bounds.LeftHand.size.x > .29, label + " missing outsweep")
 	_check(visible > 25, label + " wrist never reaches camera")

@@ -4,6 +4,8 @@ extends HumanoidPose
 ## and the legs whip out and close together as the hands shoot forward.
 ## At low speed the hands scull and the legs tread in alternating circles.
 
+const BLEND_TIME := .30
+
 # Wrist arc on the left side (model space, Y relative to the shoulder).
 # Reach, catch, outsweep, pull, gather below chin, recover and glide.
 const STROKE := [
@@ -16,6 +18,7 @@ const STROKE := [
 var _phase := 0.0
 var _velocity := Vector3.ZERO
 var _eyes := 0.0
+var _prone := 0.0
 var _start: Array[Transform3D] = []
 var _blend := 0.0
 var _leaving := false
@@ -45,7 +48,7 @@ func find_footing(delta: float) -> void:
 	if not _leaving:
 		_capture()
 		_leaving = true
-	_blend = minf(1, _blend + delta / .30)
+	_blend = minf(1, _blend + delta / BLEND_TIME)
 
 
 func apply_exit() -> bool:
@@ -61,7 +64,11 @@ func update(delta: float, velocity: Vector3, eyes: bool) -> void:
 	_eyes = lerpf(_eyes, float(eyes), weight)
 	_velocity = _velocity.lerp(Vector3(velocity.x, 0, velocity.z), weight)
 	var speed := _velocity.length()
-	var forward := smoothstep(.2, 2.1, _velocity.z)
+	# Redirecting from a full glide to sideways treading should not whip
+	# the ankles through the water even if the camera turns abruptly.
+	var target := smoothstep(.2, 2.1, velocity.z)
+	_prone = move_toward(_prone, lerpf(_prone, target, weight), 2.15 * delta)
+	var forward := _prone
 	var lateral := clampf(_velocity.x / 2.3, -1, 1)
 	_phase = fmod(_phase + delta * (.59 + minf(speed, 3.45) * .175), 1)
 	var cycle := TAU * _phase
@@ -99,7 +106,7 @@ func update(delta: float, velocity: Vector3, eyes: bool) -> void:
 		_arm(side, sign_side, forward, cycle, lateral)
 		_leg(side, sign_side, forward, cycle, lateral)
 	if _blend < 1.0:
-		_blend = minf(1, _blend + delta / .30)
+		_blend = minf(1, _blend + delta / BLEND_TIME)
 		_transition()
 
 
