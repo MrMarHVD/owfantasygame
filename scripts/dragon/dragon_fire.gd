@@ -9,6 +9,7 @@ const PULSE := 0.25
 const NOZZLE := 0.22
 const OPENING := 0.14
 const VOLUME := preload("res://assets/shaders/dragon_fire.gdshader")
+const WAKE := preload("res://assets/shaders/dragon_wake.gdshader")
 const BURN := preload("res://data/effects/burning.tres")
 
 static var _eddies: ImageTexture3D
@@ -18,13 +19,18 @@ var _breath := SpellDef.new()
 var _jet := MeshInstance3D.new()
 var _material := ShaderMaterial.new()
 var _throat := OmniLight3D.new()
+var _mid := OmniLight3D.new()
 var _glow := OmniLight3D.new()
 var _cinders := CPUParticles3D.new()
+var _wake := CPUParticles3D.new()
 var _area := PhysicsShapeQueryParameters3D.new()
 var _ray := PhysicsRayQueryParameters3D.new()
 var _time := 0.0
 var _front := 0.0
+var _reach := 0.0
 var _power := 0.0
+var _pressure := 0.0
+var _last_tip := Vector3.ZERO
 var _tick := 0.0
 var _cooldown := 0.0
 var _last_mark := Vector3.INF
@@ -54,11 +60,14 @@ func setup(owner_body: CharacterBody3D) -> void:
 	_area.shape = BoxShape3D.new()
 	_build_volume()
 	_build_sparks()
-	for light in [_throat, _glow]:
+	_build_wake()
+	for light in [_throat, _mid, _glow]:
 		light.light_color = Color("ff8b35")
 		light.visible = false
 		add_child(light)
 	_throat.omni_range = 5.0
+	_mid.omni_range = 8.5
+	_mid.light_color = Color("ffb658")
 	_glow.omni_range = 9.0
 
 
@@ -84,7 +93,7 @@ func _build_volume() -> void:
 	_jet.mesh = shell
 	_jet.material_override = _material
 	_jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var bound := (NOZZLE + OPENING * RANGE) * 1.5
+	var bound := (NOZZLE + OPENING * RANGE) * 1.8
 	_jet.custom_aabb = AABB(Vector3(-bound, 0, -bound), Vector3(2 * bound, RANGE, 2 * bound))
 	_jet.visible = false
 	add_child(_jet)
@@ -122,54 +131,114 @@ func _build_sparks() -> void:
 	add_child(_cinders)
 
 
+## Spawn smoke within the jet, then let it rise and disperse independently
+## in world space as the muzzle pans past or the dragon flies overhead.
+func _build_wake() -> void:
+	var smoke := ShaderMaterial.new()
+	smoke.shader = WAKE
+	smoke.set_shader_parameter("eddies", _eddies)
+	var card := QuadMesh.new()
+	card.material = smoke
+	_wake.mesh = card
+	_wake.emitting = false
+	_wake.local_coords = false
+	_wake.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wake.amount = 48
+	_wake.lifetime = 2.45
+	_wake.lifetime_randomness = .36
+	_wake.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_wake.spread = 48
+	_wake.damping_min = 1.2
+	_wake.damping_max = 2.7
+	_wake.gravity = Vector3(.43, 3.8, .17)
+	_wake.color_initial_ramp = Gradient.new()
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	_wake.color_ramp = fade
+	add_child(_wake)
+
+
 func advance(delta: float, mouth: Vector3, direction: Vector3, strength: float) -> void:
 	_cooldown -= delta
 	if strength <= 0.0 or direction.is_zero_approx():
 		_front = 0.0
 		_tick = 0.0
-		if _power > 0.0:
-			_cinders.emitting = false
-			_illuminate(delta, move_toward(_power, 0.0, delta * 6.0))
+		_power = 0.0
+		_cinders.emitting = false
+		_wake.emitting = false
+		if _pressure > 0.0:
+			_illuminate(delta)
 		return
 
 	var old_front := _front
 	_front = minf(RANGE, _front + SPEED * delta)
 	var axis := direction.normalized()
 	var hit := _solid(mouth, mouth + axis * _front)
-	var reach := _front if hit.is_empty() else mouth.distance_to(hit.position)
-	var end := mouth + axis * reach
+	_reach = _front if hit.is_empty() else mouth.distance_to(hit.position)
+	var end := mouth + axis * _reach
 	var base := Vector3.RIGHT if absf(axis.y) > 0.99 else Vector3.UP
 	var side := base.cross(axis).normalized()
 	var frame := Basis(side, axis, side.cross(axis))
 	_jet.transform = Transform3D(frame, mouth)
-	_material.set_shader_parameter("reach", reach)
-	_throat.position = mouth + axis * minf(reach * 0.5, 0.52)
-	_glow.position = mouth + axis * reach * 0.82
-	_illuminate(delta, clampf(strength, 0.0, 1.0) if reach > 0.01 else 0.0)
-	_cinders.emitting = _power > 0.22 and reach > 1.0
-	_cinders.position = end - 0.24 * axis
-	_cinders.direction = axis if hit.is_empty() else hit.normal
-	if not hit.is_empty() and reach > 0.01 and _power > 0.22 and _cooldown <= 0.0:
-		_impact(end, hit.normal, reach)
+	_material.set_shader_parameter("reach", _reach)
+	_material.set_shader_parameter("contact", 0.0 if hit.is_empty() else 1.0)
+	_power = clampf(strength, 0.0, 1.0) if _reach > 0.01 else 0.0
+	# The oldest gas trails a sweep of the jaw. Keep the deflection inside
+	# the damaging cone, including during fast banking turns.
+	var radius := NOZZLE + _reach * OPENING
+	_last_tip = end if old_front == 0.0 else _last_tip.lerp(end, 1.0 - exp(-delta * 7.5))
+	var drift := (_last_tip - end + Vector3.UP * radius * .15).slide(axis).limit_length(radius * .34)
+	_material.set_shader_parameter("drift", Vector2(drift.dot(frame.x), drift.dot(frame.z)))
+	_throat.position = mouth + axis * minf(_reach * 0.5, 0.52)
+	_mid.position = mouth + axis * _reach * .46 + drift * .21
+	_glow.position = mouth + axis * _reach * .89 + drift * .79
+	_illuminate(delta)
+
+	_shed_particles(mouth, axis, drift, hit)
+	if not hit.is_empty() and _reach > 0.01 and _power > 0.22 and _cooldown <= 0.0:
+		_impact(end, hit.normal, _reach)
 
 	_tick += delta
 	while _tick + 0.000001 >= PULSE:
 		_tick -= PULSE
 		if _power > 0.22:
-			_damage(mouth, frame, minf(reach, old_front + SPEED * (delta - _tick)))
+			_damage(mouth, frame, minf(_reach, old_front + SPEED * (delta - _tick)))
 
 
-func _illuminate(delta: float, power: float) -> void:
+func _shed_particles(mouth: Vector3, axis: Vector3, drift: Vector3, hit: Dictionary) -> void:
+	_cinders.emitting = _power > .22 and _reach > 1.0
+	_wake.emitting = _cinders.emitting
+	if not _wake.emitting:
+		return
+	var radius := NOZZLE + _reach * OPENING
+	_wake.position = mouth + axis * _reach * .65 + drift * .42
+	_wake.emission_sphere_radius = radius * .69
+	_wake.direction = (axis + Vector3.UP * .38).normalized()
+	_wake.initial_velocity_min = _reach * .12
+	_wake.initial_velocity_max = _reach * .38
+	_wake.scale_amount_min = radius * .70
+	_wake.scale_amount_max = radius * 1.56
+	_cinders.position = mouth + axis * (_reach - .24)
+	_cinders.direction = axis if hit.is_empty() else hit.normal
+
+
+## Pressure falls behind the closing jaw. Let the last hot gas travel
+## away from the mouth before extinguishing the light near the impact.
+func _illuminate(delta: float) -> void:
 	_time += delta
-	_power = power
-	_jet.visible = power > 0.0
-	_throat.visible = _jet.visible
-	_glow.visible = _jet.visible
+	_pressure = maxf(_power, _pressure - delta * 1.55)
+	_jet.visible = _pressure > .01 and _reach > .01
+	_throat.visible = _power > .01
+	_mid.visible = _jet.visible and _reach > 6.0
+	_glow.visible = _jet.visible and _reach > 0.2
 	_material.set_shader_parameter("age", _time)
-	_material.set_shader_parameter("power", power)
-	var flicker := power * (1.0 + 0.11 * sin(23 * _time) + 0.068 * sin(44 * _time))
-	_throat.light_energy = 5.5 * flicker
-	_glow.light_energy = 13.0 * flicker
+	_material.set_shader_parameter("power", _pressure)
+	_material.set_shader_parameter("tail", 0.0 if _power >= _pressure else 1.0 - _pressure)
+	var flicker := 1.0 + 0.11 * sin(23 * _time) + 0.068 * sin(44 * _time)
+	_throat.light_energy = 5.5 * _power * flicker
+	_mid.light_energy = 10.0 * _pressure * _pressure * (1.0 + .13 * sin(25 * _time - .9))
+	_glow.light_energy = 13.0 * _pressure * flicker
 
 
 func _impact(point: Vector3, normal: Vector3, reach: float) -> void:
@@ -202,15 +271,10 @@ func _damage(mouth: Vector3, frame: Basis, reach: float) -> void:
 		if not body or seen.has(body):
 			continue
 		seen[body] = true
-		var foe := body.get_node_or_null("Combatant") as Combatant
-		if not foe or not foe.sheet or foe.action == &"death":
+		if not RedDragon.can_attack(body):
 			continue
-		if body.is_in_group("player") and body.get("creative_mode") == true:
-			continue
-		if not (body is HerdAnimal or _caster.can_harm(foe)):
-			continue
-		var height: float = body.strike_height if body is HerdAnimal else 1.0
-		var point := body.global_position + Vector3.UP * height
+		var foe := body.get_node("Combatant") as Combatant
+		var point := RedDragon.vital_point(body)
 		var along := frame.y.dot(point - mouth)
 		if along < 0.0 or along > reach:
 			continue

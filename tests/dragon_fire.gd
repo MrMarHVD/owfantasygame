@@ -67,7 +67,7 @@ func _run() -> void:
 	root.add_child(_stage)
 	_stage.position = Vector3(31, 0, 21)
 	var dragon := _actor(0, 1, &"dragon")
-	var ally := _actor(0, 3, &"dragon")
+	var rival := _actor(0, 3, &"dragon")
 	var enemy := _actor(0, 6)
 	var cover := _actor(-1.4, 11)
 	var side := _actor(1.4, 11, &"skeleton")
@@ -78,7 +78,6 @@ func _run() -> void:
 	observer.collision_layer = 4
 	observer.creative_mode = true
 	observer.add_to_group("player")
-	dragon.get_node("Combatant").intruder = observer.get_node("Combatant")
 	var animal := SHEEP.instantiate() as HerdAnimal
 	_stage.add_child(animal)
 	animal.start(Vector3.ZERO, 444, observer)
@@ -94,14 +93,19 @@ func _run() -> void:
 	var mouth := _stage.to_global(Vector3.UP)
 	await physics_frame
 	await physics_frame
-	_check(Fire.VOLUME.get_shader_uniform_list().size() >= 6, "Dragon volume shader must compile")
+	_check(Fire.VOLUME.get_shader_uniform_list().size() >= 9, "Dragon volume shader must compile")
+	_check(Fire.WAKE.get_shader_uniform_list().size() >= 1, "Dragon smoke shader must compile")
 	fire.advance(.05, mouth, Vector3.BACK, 1.0)
 	_check(_hp(enemy) == 1000 and fire._front < 6, "Breath takes time to reach victims")
 	fire.advance(.2, mouth, Vector3.BACK, 1.0)
 	_check(_hp(enemy) == 900 and _hp(side) == 900, "One hit per pulse on both factions")
 	_check(_hp(cover) == 1000 and _hp(wide) == 1000, "Cover and cone edge")
 	_check(_hp(animal) < before and animal.has_node("Burning"), "Ignite wildlife")
-	_check(_hp(dragon) == 1000 and _hp(ally) == 1000 and _hp(observer) == 1000, "Self, ally and creative immunity")
+	_check(_hp(dragon) == 1000 and _hp(observer) == 1000, "Self and creative immunity")
+	_check(_hp(rival) == 900 and rival.has_node("Burning"), "Other dragons are vulnerable")
+	_check(fire._mid.visible and fire._wake.emitting and not fire._wake.local_coords,
+			"Long jet lights the flight path and leaves a world-space wake")
+	_check(fire._material.get_shader_parameter("contact") == 1.0, "Hot impact against wall")
 	_check(_hp(distant) == 1000, "Wall stops centre jet")
 	_check(absf(fire._material.get_shader_parameter("reach") - 15.9) < .01, "Flame ends at wall")
 	await physics_frame
@@ -113,13 +117,21 @@ func _run() -> void:
 	await physics_frame
 	observer.creative_mode = false
 	fire.advance(.25, mouth, Vector3.BACK, 1.0)
-	_check(_hp(observer) == 900, "Exposed hostile explorer")
+	_check(_hp(observer) == 900, "Exposed explorer without faction")
+	_check(fire._material.get_shader_parameter("contact") == 0.0, "Free jet ends in smoke")
 	_check(_hp(distant) == 900 and _hp(far) == 1000, "Range after cover removed")
 	_check(_hp(enemy) == 800 and enemy.has_node("Burning"), "Existing burn refreshed")
+	fire.advance(.016, mouth + Vector3.RIGHT, Vector3.BACK, 1.0)
+	var drift: Vector2 = fire._material.get_shader_parameter("drift")
+	_check(drift.x < -.4 and drift.y < 0, "Hot gas trails the moving mouth and rises")
 	fire.advance(.25, mouth, Vector3.DOWN, 1.0)
 	_check(fire._jet.global_basis.is_finite() and fire._jet.global_basis.y.is_equal_approx(Vector3.DOWN), "Vertical dive")
 	fire.advance(.2, mouth, Vector3.ZERO, 0.0)
-	_check(not fire._jet.visible and not fire._glow.visible and not fire._cinders.emitting, "Cease fire")
+	_check(not fire._throat.visible and not fire._wake.emitting and not fire._cinders.emitting, "Cease emission")
+	_check(fire._jet.visible and fire._glow.visible and fire._material.get_shader_parameter("tail") > 0.0,
+			"Last hot gas separates from the mouth")
+	fire.advance(.6, mouth, Vector3.ZERO, 0.0)
+	_check(not fire._jet.visible and not fire._glow.visible, "Coast ends after cutoff")
 	await create_timer(4.3).timeout
 	_check(_hp(enemy) == 520 and not enemy.has_node("Burning"), "One four-second burn continues after release")
 	_stage.free()

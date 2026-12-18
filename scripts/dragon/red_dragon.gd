@@ -10,6 +10,10 @@ const DURATION := {
 }
 const AIR_ATTACK := 6.0
 const ATTACK_DURATION := 4.0
+const SIGHT := 68.0
+const MIN_ATTACK := 14.5
+const MAX_ATTACK := 31.0
+const CHEST := Vector3(0, 3.1, -2.4)
 
 var faction: StringName = &"dragon"
 var fighter_seed := 0
@@ -27,6 +31,8 @@ var _fire := DragonFire.new()
 var _sound := DragonAudio.new()
 var _head := CollisionShape3D.new()
 var _scan_in := 0.0
+var _sight := PhysicsShapeQueryParameters3D.new()
+var _eyes := PhysicsRayQueryParameters3D.new()
 var _fall_time := 0.0
 var _dead_meshes: Array[MeshInstance3D] = []
 
@@ -64,13 +70,20 @@ func _build_body() -> void:
 	add_child(combatant)
 	combatant.setup(sheet)
 	add_to_group(FighterSenses.GROUP)
+	var sphere := SphereShape3D.new()
+	sphere.radius = SIGHT
+	_sight.shape = sphere
+	_sight.collision_mask = SpellDelivery.CHARACTERS
+	_sight.exclude = [get_rid()]
+	_eyes.collision_mask = SpellDelivery.WORLD
+	_eyes.hit_from_inside = true
 
 	var chest := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 1.55
 	shape.height = 9.0
 	chest.shape = shape
-	chest.position = Vector3(0, 3.1, -2.4)
+	chest.position = CHEST
 	chest.rotation.x = PI * 0.5
 	add_child(chest)
 	var skull := SphereShape3D.new()
@@ -95,8 +108,8 @@ func _enter(next: StringName, blend := 0.22) -> void:
 
 func _next() -> void:
 	match state:
-		&"idle": _enter(&"breath")
-		&"breath": _enter(&"walk", 0.32)
+		&"idle": _enter(&"takeoff" if target else &"breath")
+		&"breath": _enter(&"idle" if target else &"walk", 0.32)
 		&"walk": _enter(&"takeoff", 0.30)
 		&"takeoff": _enter(&"flight")
 		&"flight":
@@ -112,6 +125,9 @@ func _physics_process(delta: float) -> void:
 	if combatant.action == &"death":
 		_fall(delta)
 		return
+	_scan(delta)
+	if target and state in [&"idle", &"walk", &"breath"]:
+		_pursue(delta)
 	var duration: float = DURATION[state]
 	if state_time >= duration:
 		_next()
@@ -122,18 +138,21 @@ func _physics_process(delta: float) -> void:
 		state_time = duration
 	var ground := state in [&"idle", &"walk", &"breath"]
 	combatant.advance(delta, ground)
-	if state == &"idle" or state == &"breath":
-		_face_prey(delta)
-	else:
-		target = null
+	if state == &"flight" and previous == 0.0:
+		_motion.pass_target = vital_point(target) if target else Vector3.INF
 
 	var origin := global_position
 	_motion.advance(delta, &"idle" if state == &"breath" else state, state_time / duration, duration)
 	velocity = (global_position - origin) / delta
 	_cues(previous)
-	pose.advance(delta, _motion.pitch, _motion.bank)
-	_update_head()
 	var time := state_time - AIR_ATTACK if state == &"flight" else state_time
+	var aim := Vector3.INF
+	var tracking := 0.0
+	if target and state in [&"flight", &"breath"]:
+		tracking = smoothstep(0.4, 1.15, time) * (1.0 - smoothstep(2.8, 3.45, time))
+		aim = vital_point(target)
+	pose.advance(delta, _motion.pitch, _motion.bank, aim, tracking)
+	_update_head()
 	fire_strength = 0.0
 	if state in [&"flight", &"breath"] and not combatant.sheet.tags.has_tag(&"state.silenced"):
 		fire_strength = smoothstep(1.0, 1.22, time) * (1.0 - smoothstep(2.7, 3.0, time))
@@ -170,26 +189,72 @@ func _cues(before: float) -> void:
 				_sound.land()
 
 
-## Track the nearest opposing fighter ahead of the snout. Never turn the
-## whole body abruptly or let a target behind it pull the breath backwards.
-func _face_prey(delta: float) -> void:
+## Use character layers rather than a faction list. Herds, wolves and
+## explorers have combatants but are not members of the fighter group.
+static func can_attack(body: CharacterBody3D) -> bool:
+	if not is_instance_valid(body) or not body.is_inside_tree() or body.is_queued_for_deletion():
+		return false
+	if body.is_in_group("player") and body.get("creative_mode") == true:
+		return false
+	var fighter := body.get_node_or_null("Combatant") as Combatant
+	return fighter and fighter.sheet and fighter.action != &"death" and fighter.sheet.get_stat(&"hp") > 0.0
+
+
+static func vital_point(body: CharacterBody3D) -> Vector3:
+	if body is RedDragon:
+		return body.to_global(CHEST)
+	var height: float = body.strike_height if body is HerdAnimal else 1.0
+	return body.global_position + Vector3.UP * height
+
+
+func _scan(delta: float) -> void:
 	_scan_in -= delta
-	if _scan_in <= 0.0:
-		_scan_in = 0.25
-		target = null
-		var closest := 34.0
-		for foe: CharacterBody3D in get_tree().get_nodes_in_group(FighterSenses.GROUP):
-			if foe.faction == faction or foe.combatant.action == &"death":
-				continue
-			var offset := foe.global_position - global_position
-			var distance := offset.length()
-			if distance > 11.5 and distance < closest and global_basis.z.dot(offset.normalized()) > 0.72:
-				closest = distance
-				target = foe
-	if is_instance_valid(target) and (state == &"idle" or state_time < 2.8):
-		var offset := target.global_position - global_position
-		var speed := 0.34 if state == &"idle" else 0.11
-		rotation.y = rotate_toward(rotation.y, atan2(offset.x, offset.z), speed * delta)
+	if _scan_in > 0.0 and (target == null or can_attack(target)):
+		return
+	_scan_in = 0.22
+	var space := get_world_3d().direct_space_state
+	_sight.transform.origin = global_position
+	_eyes.from = global_position + Vector3.UP * 5.0
+	var best: CharacterBody3D
+	var best_cost := SIGHT
+	var seen := {}
+	for hit in space.intersect_shape(_sight, 256):
+		var body := hit.collider as CharacterBody3D
+		if not body or seen.has(body):
+			continue
+		seen[body] = true
+		if not can_attack(body):
+			continue
+		var point := vital_point(body)
+		var distance := global_position.distance_to(point)
+		# Stay committed through an attack unless a much closer threat arrives.
+		var cost := distance - (7.0 if body == target else 0.0)
+		if cost >= best_cost:
+			continue
+		_eyes.to = point
+		if space.intersect_ray(_eyes).is_empty():
+			best_cost = cost
+			best = body
+	target = best
+
+
+func _pursue(delta: float) -> void:
+	var offset := vital_point(target) - global_position
+	var heading := atan2(offset.x, offset.z)
+	var turn_speed := 0.20 if state == &"breath" else 0.88
+	rotation.y = rotate_toward(rotation.y, heading, turn_speed * delta)
+	if state == &"breath" or state_time < 0.45:
+		return
+	var distance := offset.slide(Vector3.UP).length()
+	# The muzzle extends almost twelve metres from the root. Gain separation
+	# with a flyby when prey gets underneath the neck or above the wings.
+	if distance < MIN_ATTACK or offset.y > 10.0:
+		_enter(&"takeoff", 0.30)
+	elif absf(angle_difference(rotation.y, heading)) < 0.23:
+		if distance <= MAX_ATTACK and absf(offset.y - 4) < DragonFire.RANGE * 0.6:
+			_enter(&"breath")
+		elif state == &"idle":
+			_enter(&"walk", 0.32)
 
 
 func _fall(delta: float) -> void:
