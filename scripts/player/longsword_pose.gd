@@ -5,11 +5,10 @@ extends HumanoidPose
 
 const SWORD_SCENE := preload("res://scenes/weapons/longsword.tscn")
 const CLOSED_HANDS := preload("res://assets/models/weapons/grip_hands.res")
-const STRIKES := {
-	&"cut_left": Combatant.MOVES[0], &"cut_right": Combatant.MOVES[1], &"thrust": Combatant.MOVES[2],
-	&"spin": Combatant.SPIN, &"heavy": Combatant.HEAVY,
-	&"running_cut": Combatant.RUNNING_CUT, &"plunge": Combatant.PLUNGE,
-}
+var _kind: StringName
+var _hand: BoneAttachment3D
+var _weapons: Dictionary[StringName, Node3D] = {}
+var _shield: Node3D
 var first_person := false
 var _weapon: Node3D
 var _axe: FellingAxe
@@ -21,7 +20,9 @@ var _chop_recovery := LongswordMotion.new()
 var _open_hands: Mesh
 var _blade_base: Vector3
 var _blade_tip: Vector3
-var _left_grip: Vector3
+var _right_wrist: Transform3D
+var _left_wrist: Transform3D
+var _mount: Transform3D
 var _sword := Transform3D.IDENTITY
 var _pose := LongswordMotion.new()
 var _previous := LongswordMotion.new()
@@ -50,27 +51,70 @@ var _last_yaw := 0.0
 var _turn_lag := 0.0
 
 
-func _init(rig: Skeleton3D) -> void:
+func _init(rig: Skeleton3D, kind: StringName = &"longsword") -> void:
 	super(rig)
 	_chop_recovery.sample(&"chop", .67)
-	var hands := rig.get_node("Hands") as MeshInstance3D
-	_open_hands = hands.mesh
-	hands.mesh = CLOSED_HANDS
-	var attachment := BoneAttachment3D.new()
-	attachment.name = "SwordHand"
-	attachment.bone_name = "RightHand"
-	rig.add_child(attachment)
-	_weapon = SWORD_SCENE.instantiate()
-	attachment.add_child(_weapon)
-	_left_grip = _weapon.get_node("LeftGrip").position
+	_open_hands = rig.get_node("Hands").mesh
+	_hand = _socket("SwordHand", "RightHand")
+	select_weapon(kind)
+
+
+func _socket(label: String, bone: String) -> BoneAttachment3D:
+	var socket := BoneAttachment3D.new()
+	socket.name = label
+	socket.bone_name = bone
+	_rig.add_child(socket)
+	return socket
+
+
+func _new_motion() -> LongswordMotion:
+	match _kind:
+		&"shortsword":
+			return ShortswordMotion.new()
+		&"battleaxe":
+			return BattleaxeMotion.new()
+	return LongswordMotion.new()
+
+
+## Keep each weapon on its hand between draws so embedded arrows and
+## per-instance blood films last through quickslot changes.
+func select_weapon(kind: StringName) -> void:
+	if _kind == kind:
+		set_drawn(true)
+		return
+	if _weapon:
+		_weapon.hide()
+	_kind = kind
+	_using_axe = false
+	if not _weapons.has(kind):
+		var scene := SWORD_SCENE
+		if kind != &"longsword":
+			scene = load("res://scenes/weapons/%s.tscn" % kind)
+		_weapons[kind] = scene.instantiate()
+		_hand.add_child(_weapons[kind])
+	_weapon = _weapons[kind]
+	var grip: Vector3 = Vector3.ZERO if kind == &"shortsword" else _weapon.get_node("LeftGrip").position
+	_left_wrist = _wrist_transform(true, grip)
+	_right_wrist = _wrist_transform(false, Vector3.ZERO)
+	_mount = _right_wrist.affine_inverse()
 	_blade_base = _weapon.get_node("BladeBase").position
 	_blade_tip = _weapon.get_node("BladeTip").position
-	_weapon.transform = wrist_in_sword(false).affine_inverse()
+	_weapon.transform = _mount
+	if kind == &"shortsword" and not _shield:
+		_shield = load("res://scenes/weapons/shield.tscn").instantiate()
+		_socket("ShieldHand", "LeftHand").add_child(_shield)
+		_shield.transform = wrist_in_sword(true).affine_inverse()
+	set_drawn(true)
+	_action = &""
+	_turn = 0.0
+	_link = _new_motion()
 	update(&"ready", 0, Vector3.ZERO, true, 0)
 
 
 func set_drawn(drawn: bool) -> void:
 	_weapon.visible = drawn
+	if _shield:
+		_shield.visible = drawn and _kind == &"shortsword"
 	_rig.get_node("Hands").mesh = CLOSED_HANDS if drawn else _open_hands
 	if not drawn:
 		_rig.reset_bone_poses()
@@ -93,14 +137,18 @@ func stain_blade() -> void:
 		_weapon.stain()
 
 
-## Closed fingers curl around the palm axis with an oblique wrist angle.
 func wrist_in_sword(left: bool) -> Transform3D:
+	return _left_wrist if left else _right_wrist
+
+
+## Closed fingers curl around the palm axis with an oblique wrist angle.
+## Compute once per draw. Reach projection visits each grip multiple times.
+func _wrist_transform(left: bool, grip: Vector3) -> Transform3D:
 	var side := 1.0 if left else -1.0
 	var along := Vector3(side * 0.53, -0.848, 0).normalized()
 	var out := Vector3(side * 0.848, 0.53, 0).normalized()
 	var palm := Basis(out * side, Vector3.BACK, along)
 	var bone := PlayerRig.rest_global("LeftHand" if left else "RightHand")
-	var grip := _left_grip if left else Vector3.ZERO
 	return Transform3D(palm.inverse() * bone.basis, grip - Vector3(-side * 0.040, 0.054, 0.063))
 
 
@@ -109,6 +157,14 @@ func blade_segment() -> PackedVector3Array:
 	if _using_axe:
 		return PackedVector3Array([world * FellingAxe.HEEL, world * FellingAxe.TOE])
 	return PackedVector3Array([world * _blade_base, world * _blade_tip])
+
+
+## At close quarters the target can get inside the cutting arc.
+func haft_segment() -> PackedVector3Array:
+	if _kind != &"battleaxe" or not _weapon.visible:
+		return PackedVector3Array()
+	var world := _rig.global_transform * _sword
+	return PackedVector3Array([world * Vector3(0, .06, 0), world * Vector3(0, .76, 0)])
 
 
 ## Choose height once at commitment so an animal moving away can still evade.
@@ -175,6 +231,11 @@ func _carry(flat: Vector3, grounded: bool, delta: float, weight: float) -> void:
 	_pose.twist += weight * (5 * swing + 7 * side - 10 * run - 7 * sprint - 6 * _turn_lag)
 	_pose.dip += weight * (0.014 * walk + 0.026 * run + 0.016 * sprint)
 	_pose.shift += weight * (0.02 * run + 0.024 * sprint - 0.032 * inertia.z)
+	if _kind == &"shortsword":
+		# The shield lags the leading shoulder and pumps opposite the blade.
+		_pose.shield.origin += Vector3(-.024 * swing + .03 * trail,
+				.012 * rise - .05 * run, -.032 * swing + .025 * inertia.z) * weight
+		_pose.shield.basis = Basis(Vector3.UP, (.12 * run + .07 * trail) * weight) * _pose.shield.basis
 
 
 func _over_log() -> bool:
@@ -244,7 +305,7 @@ func _lower_strike(move: MoveDef, t: float) -> void:
 	if move in Combatant.MOVES and not _rising_cut:
 		var settle := .70 if _action == &"thrust" else .615
 		low = _strike_drop * smoothstep(.10, .32, t) * (1.0 - smoothstep(.48, settle, t))
-	elif move == Combatant.RUNNING_CUT or _rising_cut:
+	elif move.clip == &"running_cut" or _rising_cut:
 		# Delay lowering a rising cut to keep its low chamber off the ground.
 		low *= smoothstep(move.wind_up - .02, move.wind_up + .07, t)
 	_pose.elevation -= 42.0 * low
@@ -269,7 +330,7 @@ func _aim_on_slope(move: MoveDef, t: float, opponent: Node3D, grounded: bool) ->
 	if standard:
 		var settle := .70 if _action == &"thrust" else .615
 		aim = smoothstep(.05, .28, t) * (1.0 - smoothstep(.48, settle, t))
-	elif move == Combatant.PLUNGE or move == Combatant.HEAVY:
+	elif move.clip in [&"plunge", &"heavy"]:
 		# Preserve the high chamber and leave room for the elbows at the bottom.
 		var drive := t - move.wind_up
 		aim *= smoothstep(0, .08, drive) * (1.0 - smoothstep(.10, .17, drive))
@@ -278,13 +339,28 @@ func _aim_on_slope(move: MoveDef, t: float, opponent: Node3D, grounded: bool) ->
 	_pose.dip += maxf(-_incline, 0) * 0.23 * aim
 
 
+## Hips and foot plants use the original footwork clock. Match the
+## boundaries of preparation, contact and recovery for each weapon.
+func _body_time(attack: MoveDef, t: float) -> float:
+	if not attack or _kind == &"longsword":
+		return t
+	var base := Combatant.weapon_move(&"longsword", attack.clip)
+	if t < attack.wind_up:
+		return t * base.wind_up / attack.wind_up
+	var contact := t - attack.wind_up
+	if contact < attack.active:
+		return base.wind_up + contact * base.active / attack.active
+	return base.wind_up + base.active + (contact - attack.active) * base.recovery / attack.recovery
+
+
 func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float,
 		follow_up: StringName = &"", opponent: Node3D = null) -> void:
-	var attack: MoveDef = STRIKES.get(action)
+	var attack := Combatant.weapon_move(_kind, action)
+	var body_time := _body_time(attack, elapsed)
 	if action != _action or elapsed < _last_elapsed:
 		_interrupted_turn = wrapf(_turn, -PI, PI)
 		_previous = _pose
-		_pose = LongswordMotion.new()
+		_pose = _new_motion()
 		_transition = 1.0 if _action == &"" else 0.0
 		_from_ready = _action == &"ready"
 		_rising_cut = not first_person and _action == &"cut_left" and action == &"cut_right" and _link_time > 0
@@ -293,7 +369,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		if action == &"chop":
 			_chop_recovery.sample(&"crosscut" if _crosscut else &"chop", .67)
 		# Overhead blows already cut through the full target height.
-		var low_target := attack and attack != Combatant.HEAVY and attack != Combatant.PLUNGE
+		var low_target := attack and action not in [&"heavy", &"plunge"]
 		_strike_drop = _wildlife_drop() if low_target and (not opponent or opponent is HerdAnimal) else 0.0
 		_link_time = 0.0
 		_advance = 0.0
@@ -309,7 +385,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	# fixed facing. A blow during the turn must unwind rather than snap.
 	_turn = _interrupted_turn * (1.0 - smoothstep(0, .20, elapsed))
 	if action == &"spin":
-		_turn -= TAU * smoothstep(.17, .64, elapsed)
+		_turn -= TAU * smoothstep(.17, .64, body_time)
 	var fast := action in [&"parry", &"hit", &"block"]
 	_transition = minf(1.0, _transition + delta / (0.055 if fast else 0.085))
 	# Arrest the head where it struck. Draw the bit out along the entry
@@ -352,7 +428,9 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_link_time += delta
 		var rising := not first_person and action == &"cut_left" and follow_up == &"cut_right"
 		_link.sample(&"rising_cut" if rising else follow_up, Combatant.LINK)
-		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
+		# The long haft needs the extra recovery time to change direction.
+		var link_window := .26 if attack and _kind == &"battleaxe" else .15
+		_pose.blend_from(_link, 1.0 - smoothstep(0.0, link_window, _link_time))
 	var dodge := 0.0
 	if attack:
 		_aim_on_slope(attack, elapsed, opponent, grounded)
@@ -363,7 +441,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		dodge = sin(PI * clampf(elapsed / 0.45, 0, 1))
 		_pose.grip += _step_direction * dodge * 0.07
 		_pose.twist += _step_direction.x * dodge * 17.0
-	var walk := grounded and (action in [&"ready", &"guard", &"block"] or (action == &"running_cut" and elapsed < .17))
+	var walk := grounded and (action in [&"ready", &"guard", &"block"] or (action == &"running_cut" and body_time < .17))
 	var amount := 1.0 - exp(-delta * 17.0)
 	_air = lerpf(_air, 0.0 if grounded else 1.0, amount)
 	_speed = lerpf(_speed, flat.length() if walk else 0.0, amount)
@@ -395,7 +473,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		lean += .30*smoothstep(.40,.46,elapsed)*(1.0-smoothstep(.49,.67,elapsed))
 	hips.x += .048 * flinch.x
 	lean += .14 * flinch.z - .21 * flinch.y
-	var hip_yaw := twist * 0.32 + deg_to_rad(_hip_lead(action, elapsed))
+	var hip_yaw := twist * 0.32 + deg_to_rad(_hip_lead(action, body_time))
 	_set_global("Hips", root * Transform3D(Basis(Vector3.UP, hip_yaw) * PlayerRig.rest_global("Hips").basis, hips))
 	for name in ["Spine", "Chest", "UpperChest", "Neck", "Head"]:
 		var weight: float = {"Spine":0.55, "Chest":0.80, "UpperChest":1.0, "Neck":0.5, "Head":0.10}[name]
@@ -405,23 +483,39 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 
 	var rotation := Basis(Vector3.UP, deg_to_rad(_pose.yaw)) * Basis(Vector3.RIGHT, deg_to_rad(90.0 - _pose.elevation))
 	if _crosscut:
-		var roll := smoothstep(.0,.21, elapsed) * (1.0-smoothstep(.55,.83,elapsed))
-		rotation = rotation * Basis(Vector3.UP, PI*.5*roll)
+		var chop_roll := smoothstep(.0,.21, elapsed) * (1.0-smoothstep(.55,.83,elapsed))
+		rotation = rotation * Basis(Vector3.UP, PI*.5*chop_roll)
+	# Roll through the wrists, letting the shaft rotate inside the grip
+	# on reverse cuts rather than folding the forearms through a half turn.
+	var roll := deg_to_rad(_pose.roll)
+	var wrist_roll := .36 * tanh(roll / .36)
+	var slip := Basis(Vector3.UP, roll - wrist_roll)
+	rotation *= Basis(Vector3.UP, wrist_roll)
 	_sword = root * Transform3D(rotation, _pose.grip + Vector3(0, bob, 0))
-	# Project a single hilt back into both arm reach spheres, preserving grip spacing.
-	for iteration in 3:
-		for left in [false, true]:
-			var arm := "LeftUpperArm" if left else "RightUpperArm"
-			var offset := (_sword * wrist_in_sword(left)).origin - _global(arm).origin
-			_sword.origin += offset.limit_length(0.534) - offset
+	var single := _kind == &"shortsword"
+	var offhand := _pose.shield
+	if single:
+		offhand.origin.y += bob
+		offhand = root * offhand
+		offhand.origin += _reach_correction(offhand, true)
+		_sword.origin += _reach_correction(_sword, false)
+	else:
+		# Project one hilt into both reach spheres, preserving grip spacing.
+		for iteration in 3:
+			_sword.origin += _reach_correction(_sword, false)
+			_sword.origin += _reach_correction(_sword, true)
 	var spread := .72
-	if _rising_cut or attack == Combatant.SPIN or attack == Combatant.RUNNING_CUT or attack == Combatant.HEAVY:
+	if _rising_cut or action in [&"spin", &"running_cut", &"heavy"]:
 		spread += .55 * smoothstep(.05, .2, elapsed) * (1 - smoothstep(attack.duration() - .2, attack.duration(), elapsed))
 	for side in ["Left", "Right"]:
 		var left: bool = side == "Left"
 		var sign_x := 1.0 if left else -1.0
-		var wrist := _sword * wrist_in_sword(left)
-		_solve(side + "UpperArm", side + "LowerArm", wrist.origin, collapse * Vector3(sign_x * spread, -1, -0.38))
+		var wrist := (offhand if left and single else _sword) * wrist_in_sword(left)
+		var pole := collapse * Vector3(sign_x * spread, -1, -0.38)
+		if left and single:
+			# Keep the elbow behind the shield as its face turns outwards.
+			pole -= offhand.basis.z * 1.02
+		_solve(side + "UpperArm", side + "LowerArm", wrist.origin, pole)
 		_set_global(side + "Hand", wrist)
 		var foot := Vector3(sign_x * 0.195, 0.075, 0.014 + sign_x * 0.13)
 		var gait := fmod(_phase + (0.0 if left else 0.5), 1.0)
@@ -431,7 +525,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot.y += maxf(0, -sin(gait * TAU)) * moving * (0.09 + 0.23 * running)
 		foot += Vector3(0, 0.18 + sign_x * 0.09, -0.16) * _air
 		if attack:
-			foot = _strike_step(foot, attack, left, elapsed)
+			foot = _strike_step(foot, attack, left, elapsed, body_time)
 		if action == &"dodge":
 			var toward := _step_direction.x if absf(_step_direction.x) > absf(_step_direction.z) else _step_direction.z
 			var lead := sign_x * signf(toward)
@@ -441,37 +535,48 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_solve(side + "UpperLeg", side + "LowerLeg", foot, collapse * Vector3(sign_x * 0.25, 0, 1))
 		_orient(side + "Foot", collapse * PlayerRig.rest_global(side + "Foot").basis)
 
+	# Apply the same residual rotation to the mesh and the damage segment.
+	if _kind != &"longsword":
+		_weapon.transform = _mount * Transform3D(slip, Vector3.ZERO)
+		_sword.basis *= slip
 
-func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) -> Vector3:
+
+func _reach_correction(grip: Transform3D, left: bool) -> Vector3:
+	var arm := "LeftUpperArm" if left else "RightUpperArm"
+	var offset := (grip * wrist_in_sword(left)).origin - _global(arm).origin
+	return offset.limit_length(0.534) - offset
+
+
+func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float, body_time: float) -> Vector3:
 	var sign_x := 1.0 if left else -1.0
 	# A wall or another fighter can stop the body short. Allow the foot
 	# to lead a moving lunge, but never reach ahead of a stationary one.
 	var stride := smoothstep(0, attack.lunge * .7, _advance) if attack.lunge > 0 else 0.0
-	if attack == Combatant.RUNNING_CUT:
+	if attack.clip == &"running_cut":
 		# Carry the stride into a long braking step.
-		var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.16, .49, elapsed)
+		var step := smoothstep(.11, .26, body_time) if left else smoothstep(.16, .49, body_time)
 		var target := Vector3(sign_x * .195, .075 + .17 * sin(PI * step), .014 + sign_x * .13)
-		var reach := .46 * stride * (1.0 - smoothstep(.26, .46, elapsed))
+		var reach := .46 * stride * (1.0 - smoothstep(.26, .46, body_time))
 		target.z += minf(reach, attack.lunge - _advance) * step - .31 * (1.0 - step)
-		foot = foot.lerp(target, smoothstep(.12, .23, elapsed))
-	elif attack == Combatant.PLUNGE:
+		foot = foot.lerp(target, smoothstep(.12, .23, body_time))
+	elif attack.clip == &"plunge":
 		# Land in a wide split stance and push up off the front leg.
-		var land := smoothstep(.08, .27, elapsed)
-		var recover := smoothstep(.52, .78, elapsed) if left else smoothstep(.44, .68, elapsed)
+		var land := smoothstep(.08, .27, body_time)
+		var recover := smoothstep(.52, .78, body_time) if left else smoothstep(.44, .68, body_time)
 		foot.z += sign_x * .21 * land * (1.0 - recover)
 		foot.x += sign_x * .055 * land * (1.0 - recover)
 		foot.y += .079 * sin(PI * recover)
-	elif attack == Combatant.SPIN:
-		foot = _pivot_step(foot, left, elapsed, stride)
+	elif attack.clip == &"spin":
+		foot = _pivot_step(foot, left, body_time, stride, attack.lunge)
 	elif attack.lunge > 0:
 		# Lead foot lands at contact, rear foot catches up in recovery.
 		# Subtract actual travel to keep the planted foot still in world space.
 		var start := attack.wind_up * .5
 		var end := attack.wind_up + attack.active
 		var step := smoothstep(start, end, elapsed) if left else smoothstep(end - .115, end + .17, elapsed)
-		if attack == Combatant.HEAVY:
-			step = smoothstep(.24, .56, elapsed) if left else smoothstep(.44, .77, elapsed)
-			var reach := .22 * stride * (1.0 - smoothstep(.56, .78, elapsed))
+		if attack.clip == &"heavy":
+			step = smoothstep(.24, .56, body_time) if left else smoothstep(.44, .77, body_time)
+			var reach := .22 * stride * (1.0 - smoothstep(.56, .78, body_time))
 			foot.z += minf(attack.lunge * step, _advance + reach) - _advance
 		else:
 			foot.z += minf(attack.lunge * step, _advance) - _advance
@@ -481,7 +586,7 @@ func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) ->
 
 ## Alternate pivots under the spin. Keep each support ankle planted in
 ## world space, lifting the free leg to step through the turn.
-func _pivot_step(foot: Vector3, left: bool, t: float, stride: float) -> Vector3:
+func _pivot_step(foot: Vector3, left: bool, t: float, stride: float, lunge: float) -> Vector3:
 	var plant := smoothstep(.11, .22, t) if left else smoothstep(.25, .37, t)
 	var release := smoothstep(.31, .56, t) if left else smoothstep(.52, .78, t)
 	var pivot := Vector3(.10, .075, .23) if left else Vector3(-.04, .075, .60)
@@ -491,7 +596,7 @@ func _pivot_step(foot: Vector3, left: bool, t: float, stride: float) -> Vector3:
 		foot.z += .14 * sin(PI * release)
 		var land := smoothstep(.44, .57, t)
 		var reach := .14 * stride * (1.0 - smoothstep(.57, .72, t))
-		var final := Vector3(.195, .075, .144 + minf(reach, Combatant.SPIN.lunge - _advance))
+		var final := Vector3(.195, .075, .144 + minf(reach, lunge - _advance))
 		var goal := Basis(Vector3.UP, -_turn) * final
 		foot.x = lerpf(foot.x, goal.x, land)
 		foot.z = lerpf(foot.z, goal.z, land)

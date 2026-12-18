@@ -142,10 +142,10 @@ func update_state(delta: float, ground_speed: float, is_sneaking: bool, is_airbo
 
 func _blend_land() -> void:
 	if _swim.apply_exit():
-		_finish_swim()
+		finish_swim()
 
 
-func _finish_swim() -> void:
+func finish_swim() -> void:
 	if mixer_applied.is_connected(_blend_land):
 		mixer_applied.disconnect(_blend_land)
 	_swim = null
@@ -182,14 +182,18 @@ func _stride_at(speed: float) -> float:
 
 ## Armed actors use the combat clock for all poses, including weapon contact.
 func equip_longsword(axe := false) -> void:
-	if _swim:
-		_finish_swim()
+	equip_weapon(&"longsword", axe)
+
+
+func equip_weapon(kind: StringName, felling := false) -> void:
+	finish_swim()
 	active = false
 	if _longsword == null:
-		_longsword = LongswordPose.new(get_parent().get_node("Skeleton3D"))
+		_longsword = LongswordPose.new(get_parent().get_node("Skeleton3D"), kind)
 	else:
-		_longsword.set_drawn(true)
-	_longsword.select_axe(axe)
+		_longsword.select_weapon(kind)
+	if kind == &"longsword":
+		_longsword.select_axe(felling)
 
 
 func sheathe_longsword() -> void:
@@ -216,6 +220,10 @@ func blade_segment() -> PackedVector3Array:
 	return _longsword.blade_segment()
 
 
+func haft_segment() -> PackedVector3Array:
+	return _longsword.haft_segment() if _longsword else PackedVector3Array()
+
+
 func _spell_pose() -> SpellPose:
 	if not _spells:
 		_spells = SpellPose.new(get_parent().get_node("Skeleton3D"))
@@ -232,7 +240,7 @@ func update_spells(delta: float, local_velocity: Vector3, grounded: bool,
 		left_id: StringName, right_id: StringName, cast_left: bool, phase: float,
 		action: StringName = &"ready", elapsed: float = 0.0) -> void:
 	if _swim:
-		_finish_swim()
+		finish_swim()
 	active = false
 	_spell_pose().update(delta, local_velocity, grounded, left_id, right_id,
 			cast_left, phase, action, elapsed, first_person)
