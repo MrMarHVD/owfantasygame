@@ -47,6 +47,20 @@ const CLIPS := {
 		[0.504, Vector3(-0.225, 1.13, 0.35), -91, -21, -32, 0.083, 0.045],
 		[0.566, Vector3(-0.15, 1.17, 0.39), -43, 13, -9, 0.028, 0.014],
 		[0.63, READY[1], 5, 47, 10, 0.0, 0.0]],
+	# Link from the low finish of the left cut. Sink onto the rear leg,
+	# draw the point down, then drive through to the opposite shoulder.
+	&"rising_cut": [READY,
+		[.08, Vector3(-.21,1.09,.34), -94, -24, -36, .12, .005],
+		[.16, Vector3(-.23,1.01,.31), -108, -33, -47, .158, -.062],
+		[.22, Vector3(-.22,.96,.32), -104, -38, -40, .18, -.049],
+		[.28, Vector3(-.18,1.02,.41), -77, -33, -26, .15, .02],
+		[.33, Vector3(-.08,1.15,.52), -34, -15, -7, .103, .077],
+		[.36, Vector3(.0,1.27,.55), 0, 0, 6, .072, .105],
+		[.40, Vector3(.11,1.42,.49), 43, 21, 25, .043, .096],
+		[.44, Vector3(.18,1.53,.39), 74, 37, 39, .037, .058],
+		[.48, Vector3(.19,1.54,.34), 84, 48, 41, .05, .025],
+		[.54, Vector3(.11,1.41,.36), 50, 56, 28, .032, -.012],
+		[.62, READY[1], 5, 47, 10, 0, 0]],
 	# Raise above the brow, pause under the weight, then let the hips
 	# fall forward ahead of the vertical blow. Drag the point back low.
 	&"heavy": [READY,

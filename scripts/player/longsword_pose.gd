@@ -37,6 +37,7 @@ var _interrupted_turn := 0.0
 var _step_direction := Vector3.ZERO
 var _link := LongswordMotion.new()
 var _link_time := 0.0
+var _rising_cut := false
 var _phase := 0.0
 var _speed := 0.0
 var _travel := Vector3.ZERO
@@ -225,6 +226,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_pose = LongswordMotion.new()
 		_transition = 1.0 if _action == &"" else 0.0
 		_from_ready = _action == &"ready"
+		_rising_cut = not first_person and _action == &"cut_left" and action == &"cut_right" and _link_time > 0
 		_action = action
 		_crosscut = action == &"chop" and _over_log()
 		if action == &"chop":
@@ -249,6 +251,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	if action != &"chop" or elapsed < chop_stop:
 		chop_stop = 0.0
 	var clip := &"crosscut" if _crosscut else action
+	if _rising_cut:
+		clip = &"rising_cut"
 	if chop_stop > 0.0 and elapsed < .67:
 		var pull := smoothstep(chop_stop + .055, .67, elapsed)
 		_pose.sample(clip, chop_stop - .025 * pull)
@@ -273,10 +277,10 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		aim = smoothstep(.05, attack.wind_up, elapsed) * (1.0 - smoothstep(end, attack.duration(), elapsed))
 	if _strike_drop > 0.0:
 		var low := _strike_drop * aim
-		if attack == Combatant.RUNNING_CUT:
+		if attack == Combatant.RUNNING_CUT or _rising_cut:
 			# Lower the rising cut as it crosses the animal. Avoid
 			# sweeping through the ground during the low chamber.
-			low *= smoothstep(.22, .31, elapsed)
+			low *= smoothstep(attack.wind_up - .02, attack.wind_up + .07, elapsed)
 		_pose.elevation -= 42.0 * low
 		_pose.grip.y -= 0.50 * low
 		_pose.dip += 0.30 * low
@@ -288,7 +292,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	# contact or snapping the hilt back to neutral between cuts.
 	if follow_up != &"":
 		_link_time += delta
-		_link.sample(follow_up, Combatant.LINK)
+		var rising := not first_person and action == &"cut_left" and follow_up == &"cut_right"
+		_link.sample(&"rising_cut" if rising else follow_up, Combatant.LINK)
 		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
 	var dodge := 0.0
 	if attack:
@@ -321,7 +326,12 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	if walk and flat.length() > 0.01:
 		_travel = _travel.lerp(flat.normalized(), amount)
 	var stride := clampf(_speed * 0.65, 0.95, 3.65)
-	_phase = fmod(_phase + delta * _speed / stride, 1.0)
+	# During the braking stride, match the stance foot's travel to the
+	# actual distance covered by the body before the last plant.
+	var rate := _speed / stride
+	if action == &"running_cut":
+		rate = maxf(flat.z, 0.0) / minf(stride, 1.65)
+	_phase = fmod(_phase + delta * rate, 1.0)
 	var running := clampf(_speed / 3.8, 0.0, 1.0)
 	var bob := sin(_time * 2.5) * 0.005 - cos(_phase * TAU * 2.0) * running * 0.038
 	var fall := smoothstep(0.17, 0.84, elapsed) if action == &"death" else 0.0
@@ -363,7 +373,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		var sign_x := 1.0 if left else -1.0
 		var wrist := _sword * wrist_in_sword(left)
 		var spread := .72
-		if attack == Combatant.SPIN or attack == Combatant.RUNNING_CUT or attack == Combatant.HEAVY:
+		if _rising_cut or attack == Combatant.SPIN or attack == Combatant.RUNNING_CUT or attack == Combatant.HEAVY:
 			spread += .55 * smoothstep(.05, .2, elapsed) * (1 - smoothstep(attack.duration() - .2, attack.duration(), elapsed))
 		_solve(side + "UpperArm", side + "LowerArm", wrist.origin, collapse * Vector3(sign_x * spread, -1, -0.38))
 		_set_global(side + "Hand", wrist)
@@ -376,7 +386,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot += Vector3(0, 0.18 + sign_x * 0.09, -0.16) * _air
 		if attack == Combatant.RUNNING_CUT:
 			# Carry the stride into a long braking step.
-			var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.22, .49, elapsed)
+			var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.16, .49, elapsed)
 			var target := Vector3(sign_x * .195, .075 + .17 * sin(PI * step), .014 + sign_x * .13)
 			var reach := .46 * (1.0 - smoothstep(.26, .46, elapsed))
 			target.z += minf(reach, attack.lunge - _advance) * step - .31 * (1.0 - step)
