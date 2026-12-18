@@ -2,7 +2,7 @@
 """Leather tunic (CHEST slot) for the default player: run via tools/clothing/build.sh leather_tunic.
 
 Layers, inside out (all fitted to the CC0 MakeHuman body, see garmentlib.Body):
-  linen undershirt   long loose sleeves gathered at the wrist, collar showing above the leather;
+  linen undershirt   tapered sleeves gathered into a stitched wristband, collar showing above the leather;
                      it runs at least SHIRT_OVERLAP under every edge of the jerkin, so no
                      gap opens between the layers
   leather jerkin     sleeveless (a 15th/16th c. jerkin worn over the shirt): stiff panels with
@@ -107,21 +107,27 @@ def undershirt(body, jerkin_piece):
     def offset(p, n):
         d = 0.007
         warp = mo.fbm(mo.mul(p, 7), 2, 13) - 0.5
-        patchy = mo.smoothstep(0.35, 0.7, mo.fbm(mo.mul(p, 5), 2, 17))
         for s, shoulder, axis, cuff in sleeve_axes:
             if (p[0] > 0) != (s == "l"):
                 continue
             along, angle = clothing.ring_coordinates(p, shoulder, axis)
-            in_sleeve = mo.smoothstep(0.06, 0.14, along)
-            if in_sleeve <= 0.0:
+            sleeve = mo.smoothstep(0.055, 0.125, along)
+            if sleeve <= 0.0:
                 continue
+            # Ease across the depth of the arm. A downward offset in the
+            # A-pose becomes inward bulging when the shoulder rotates to idle.
             to_cuff = mo.dot(mo.sub(cuff, p), axis)
-            sag = max(0.0, -n[2]) * 0.012
-            spiral = along + 0.014 * math.sin(angle + 6 * warp) + 0.02 * warp
-            bunch = mo.smoothstep(0.24, 0.03, to_cuff) * (0.4 + 0.6 * patchy) * clothing.folds(spiral, 0.034, 1.5)
-            elbow = math.exp(-((along - 0.24) / 0.06) ** 2) * patchy * clothing.folds(spiral * 1.1, 0.028, 1.5)
-            gather = mo.smoothstep(0.04, 0.0, to_cuff)
-            d += in_sleeve * (0.008 + sag + 0.012 * bunch + 0.007 * elbow - 0.012 * gather)
+            elbow = mo.length(mo.sub(j[s + "-elbow"], shoulder))
+            bend = math.exp(-((along - elbow) / 0.061) ** 2)
+            gather = math.exp(-((to_cuff - 0.081) / 0.043) ** 2)
+            bias = along + 0.021 * math.cos(angle + 0.9) + 0.022 * warp
+            pleat = clothing.folds(bias, 0.046, 1.7)
+            tension = math.sin(6 * angle + 13 * along + 2.4 * warp)
+            ease = 0.001 + 0.004 * n[1] ** 2 + 0.0017 * tension
+            ease += (0.008 * bend + 0.009 * gather) * (pleat - 0.15)
+            # A doubled band flattens the gathered folds at the wrist.
+            band = mo.smoothstep(0.045, 0.032, to_cuff)
+            d += sleeve * ((1.0 - band) * ease - 0.001 * band)
         # A little fullness at the collar so the linen stands proud of the skin.
         d += 0.003 * mo.smoothstep(1.42, 1.5, p[2])
         d += 0.0015 * (mo.fbm(mo.mul(p, 18), 3, 7) - 0.5)
@@ -130,14 +136,32 @@ def undershirt(body, jerkin_piece):
     mesh = clothing.grow(*clothing.select_patch(positions, faces, normals, keep), offset,
                          subdivisions=1, relax=8, hem=0.0, keep_out=0.7)
     piece = piece_from("chest__undershirt", mesh, gl.mat("linen", LINEN, 0.92))
-    # Ease the inner forearm away from the belt in the hanging pose.
+    # Restore fold peaks after relaxing the cloth. Keep the elbow centred
+    # on the joint so the fitted sleeve bends with the underlying arm.
+    normals = piece.normals()
     for i, p in enumerate(piece.positions):
-        along = mo.smoothstep(0.30, 0.40, abs(p[0])) * mo.smoothstep(0.56, 0.48, abs(p[0]))
-        if along > 0.0:
-            piece.positions[i] = (p[0] + math.copysign(0.022 * along, p[0]), p[1], p[2] + 0.020 * along)
+        s, shoulder, axis, cuff = sleeve_axes[0 if p[0] > 0 else 1]
+        along, angle = clothing.ring_coordinates(p, shoulder, axis)
+        if along < 0.045 or abs(p[0]) < shoulder_x:
+            continue
+        to_cuff = mo.dot(mo.sub(cuff, p), axis)
+        elbow = mo.length(mo.sub(j[s + "-elbow"], shoulder))
+        band = math.exp(-((to_cuff - 0.036) / 0.006) ** 2)
+        bend = math.exp(-((along - elbow) / 0.069) ** 2)
+        gather = math.exp(-((to_cuff - 0.086) / 0.04) ** 2)
+        bias = along + 0.019 * math.cos(angle + 0.9) + 0.006 * math.sin(3 * angle + 16 * along)
+        ridge = clothing.folds(bias, 0.045, 1.8)
+        relief = 0.003 * band + (bend + gather) * 0.005 * (ridge - 0.35)
+        piece.positions[i] = mo.add(p, mo.mul(normals[i], relief))
+        # Signed distance keeps the inset stitch lines continuous across
+        # triangles straddling the join between sleeve and cuff.
+        if to_cuff < 0.10:
+            piece.seam[i] = (to_cuff - 0.036, angle * 0.038)
+        if along > 0.14:
+            side = "Left" if s == "l" else "Right"
+            lower = mo.smoothstep(elbow - 0.067, elbow + 0.067, along)
+            piece.rig[i] = {side + "UpperArm": 1.0 - lower, side + "LowerArm": lower}
     gl.compute_edges(piece)
-    # Cuff hems and the collar band are sewn: stitch rows 6 mm in from the edge (the
-    # shader draws edge stitching from piece.edge), no extra seams.
     gl.compute_shading(piece, wear_scale=0.3, tint=0.5, seed=1)
     gl.add_hem(piece, 0.003)
     return piece
@@ -255,6 +279,12 @@ def jerkin(body):
     piece = piece_from("chest__jerkin", mesh, gl.mat("leather", LEATHER, 0.55))
     gl.compute_edges(piece)
     gl.compute_seams(piece, seams)
+    # Carry the panel side through interpolation. Taking absolute values
+    # only at the fragment avoids broken princess seams on coarse triangles.
+    for i, p in enumerate(piece.positions):
+        if p[1] < -0.005 and abs(p[0]) > princess_line(p[2]):
+            distance, along = piece.seam[i]
+            piece.seam[i] = (-distance, along)
     # Anchor the tucked hem to the belt and blend back to skin weights above it.
     for i, p in enumerate(piece.positions):
         if p[2] < BELT_HIGH + 0.05:
@@ -268,6 +298,11 @@ def jerkin(body):
     gl.compute_shading(piece, occlusion, tint=0.5, seed=2)
     gl.add_hem(piece, LEATHER_THICKNESS)
     return piece
+
+
+def princess_line(z):
+    """Horizontal location of the shaped front seam at a given height."""
+    return 0.085 - 0.012 * mo.smoothstep(1.3, 1.1, z) + 0.02 * mo.smoothstep(1.32, 1.46, z)
 
 
 def jerkin_seams(body):
@@ -287,8 +322,7 @@ def jerkin_seams(body):
     def princess(p):
         if p[1] > -0.02:
             return 1.0
-        x_seam = 0.085 - 0.012 * mo.smoothstep(1.3, 1.1, p[2]) + 0.02 * mo.smoothstep(1.32, 1.46, p[2])
-        return abs(p[0]) - x_seam
+        return abs(p[0]) - princess_line(p[2])
 
     def back_yoke(p):
         if p[1] < 0.0:
@@ -468,7 +502,7 @@ def skirt_tabs(body, garment, centre):
                 # Reserve extra depth at the front corner for the raised leg.
                 allowance = 0.0
                 if abs(centre_deg) == 30:
-                    allowance = (0.021 * mo.smoothstep(0.02, 0.04, drop) * mo.smoothstep(0.09, 0.055, drop)
+                    allowance = (0.024 * mo.smoothstep(0.02, 0.04, drop) * mo.smoothstep(0.09, 0.055, drop)
                                  * mo.smoothstep(0.3, 0.6, abs(direction[0])))
                     r += 0.047 * mo.smoothstep(0.01, 0.04, drop) * mo.smoothstep(0.11, 0.06, drop) * abs(direction[0])
                 elif abs(centre_deg) == 150:
@@ -658,6 +692,12 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
     lines.append("_pouch_flap = box(0.090, 0.041, 0.005) | bevel(all, 0.002) | move(0, 0.013, 0.017) | rot(5, 0, 0)")
     lines.append("chest__pouch = _pouch_body | add(_pouch_flap) | rot(%.3f, %.3f, %.3f) | move%s | smooth(35) | %s"
                  % (rx, ry, rz, gl.v3(q), gl.mat("leather", LEATHER, 0.55)))
+    # Folded tongue is cut from the same leather as the pouch flap.
+    lines.append("chest__toggle_loop = box(0.010, 0.031, 0.006) | bevel(all, 0.002) | move(0, -0.003, 0.021) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
+                 % (rx, ry, rz, gl.v3(q), gl.mat("leather", LEATHER, 0.55)))
+    for k, x in enumerate((-0.034, 0.034)):
+        lines.append("chest__flap_pin%d = sphere(0.0035, segs=8, rings=4) | scale(1, 1, 0.65) | move(%.3f, 0.023, 0.020) | rot(%.3f, %.3f, %.3f) | move%s | smooth(80) | %s"
+                     % (k, x, rx, ry, rz, gl.v3(q), brass))
     toggle_point = mo.add(q, mo.add(mo.mul(n, 0.026), (0.0, 0.0, -0.012)))
     lines.append("chest__pouch_toggle = cyl(0.0045, 0.03, axis=x, segs=10) | bevel(all, 0.0015) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
                  % (rx, ry, rz, gl.v3(toggle_point), gl.mat("bone", (0.78, 0.72, 0.6), 0.6)))
