@@ -1,0 +1,60 @@
+# Hand-centred heater. Sculta X, Z and -Y become Godot X, Y and +Z.
+units("mm")
+
+# Take sections through the crowned field at each change of curvature.
+# Chamfer front and rear lips, then turn the sections upright.
+def bow(x) = 100 - 0.00057*x*x
+def rim(x,lo,hi,t,c) = (x,[
+    (-bow(x)-t+c,lo),(-bow(x)+t-c,lo),(-bow(x)+t,lo+c),(-bow(x)+t,hi-c),
+    (-bow(x)+t-c,hi),(-bow(x)-t+c,hi),(-bow(x)-t,hi-c),(-bow(x)-t,lo+c)
+])
+def outline(x,y,z) = rim(x,y,z,10,4)
+iron = loft([
+    outline(-310,74,277),outline(-307,26,284),outline(-294,-42,295),
+    outline(-274,-110,300),outline(-242,-184,301),outline(-202,-258,304),
+    outline(-160,-315,310),outline(-115,-366,317),outline(-65,-412,327),
+    outline(-15,-455,340),outline(0,-465,345),outline(15,-455,340),
+    outline(65,-412,327),outline(115,-366,317),outline(160,-315,310),
+    outline(202,-258,304),outline(242,-184,301),outline(274,-110,300),
+    outline(294,-42,295),outline(307,26,284),outline(310,74,277)
+],segs=8) | rot(0,90,0) | rot(90,0,0) | smooth(angle=32) | mat("Forged iron",color=(0.45,0.50,0.54),metallic=0.74,roughness=0.37)
+
+def panel(x,y,z) = rim(x,y,z,13,2.5)
+field = loft([
+    panel(-285,75,265),panel(-282,29,271),panel(-269,-37,275),
+    panel(-249,-103,276),panel(-218,-175,278),panel(-181,-244,282),
+    panel(-140,-299,288),panel(-97,-349,295),panel(-48,-394,306),
+    panel(0,-434,319),panel(48,-394,306),panel(97,-349,295),
+    panel(140,-299,288),panel(181,-244,282),panel(218,-175,278),
+    panel(249,-103,276),panel(269,-37,275),panel(282,29,271),panel(285,75,265)
+],segs=8) | rot(0,90,0) | rot(90,0,0) | smooth(angle=32) | mat("Lacquer",color=(0.09,0.28,0.32),roughness=0.61)
+
+# The fluted umbo is seated deep enough to meet the board along its whole circle.
+boss = revolve([
+    (0,104),(94,104),(94,114),(91,117),(84,117),(82,115),(78,115),(75,118),
+    (73,122),(65,122),(61,127),(50,139),(38,147),(24,152),(0,154)
+],segs=24) | rot(90,0,0) | smooth(angle=34) | mat("Blued steel",color=(0.29,0.34,0.39),metallic=0.79,roughness=0.33)
+
+# Peened through-rivets show on the back as well. Slightly crowned brass
+# heads are faceted so the light picks them out during a turn.
+def pin(x,y) = revolve([
+    (0,-14),(4.5,-14),(7,-11),(7,11),(5.5,14),(3,15),(0,15)
+],segs=8) | rot(90,0,0) | move(x,-bow(x),y)
+def pair(x,y) = union([pin(x,y),pin(-x,y)])
+rivets = union([
+    pin(0,330), pair(80,311), pair(160,298), pair(234,289), pair(292,278),
+    pair(297,192), pair(297,106), pair(293,20), pair(275,-66),
+    pair(245,-147), pair(205,-225), pair(154,-303), pair(90,-369),
+    pair(33,-420), pin(0,-447),
+    revolve([(0,150),(22,150),(22,154),(18,157),(9,157),(5,155),(0,155)],segs=12) | rot(90,0,0),
+    revolve([(63,119),(73,119),(73,123),(69,126),(66,126),(63,123),(63,119)],segs=24) | rot(90,0,0)
+]) | flat() | mat("Brass",color=(0.84,0.62,0.31),metallic=0.81,roughness=0.34)
+
+# Anchors and broad forged shoulders leave clearance behind the knuckles.
+def bracket() = extrude2d([
+    (-14,71),(-7,67),(9,67),(24,78),(57,88),(73,85),(77,60),(89,60),(89,143),(78,143),(71,118),(57,111),(9,99),(-8,95),(-14,86)
+],-17,17) | bevel(all,1.8) | rot(0,-90,0) | rot(90,0,0)
+brackets = union([bracket(), bracket() | rot(0,180,0)]) | flat() | mat("Forged iron",color=(0.45,0.50,0.54),metallic=0.74,roughness=0.37)
+
+def wrap(i) = (15 + min(i%3,1)*1.2,-72+12*floor(i/3)+2*(i%3)+6*max(0,i%3-1))
+grip = revolve([wrap(i) for i in range(37)],segs=10) | scale(1,0.84,1) | smooth(angle=36) | mat("Leather",color=(0.28,0.10,0.06),roughness=0.70)
