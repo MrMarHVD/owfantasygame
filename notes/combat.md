@@ -110,3 +110,42 @@ Run the standalone suite above plus `tests/sword_exchange.gd` at fixed 60 fps.
 The exchange exercises both controllers through a live guard, then holds
 the target still for a deterministic linked cut and thrust. The motion test
 samples angular speed around cut keys and wrist extension on slopes.
+
+### Load, acceleration and two-handed carry
+
+The cuts now load the rear leg, unwind from the hips, let the shoulders
+lead the tip and brake on the far side. The thrust holds the hands back
+during weight transfer and extends late. These are original pose keys.
+No input delay, damage or contact-window changes were needed.
+
+Written references consulted for this pass:
+
+- [Bandai Namco's Elden Ring combat guide](https://www.bandainamcoent.com/pt_br/news/elden-ring-introduction-part-4-combat-guide)
+  describes movement-dependent attacks. Here the current locomotion
+  posture carries into the first 130 ms of an attack.
+- [GamesRadar's Margit breakdown](https://www.gamesradar.com/elden-ring-margit-boss-how-to-beat-fell-omen/)
+  describes a held wind-up. The player gets a short, fixed loading beat
+  and an immediate opening movement.
+- [Developer commentary on God of War](https://blog.playstation.com/2022/10/04/game-developers-explain-what-makes-god-of-war-2018s-combat-tick/)
+  discusses broad follow-through and resistance on impact. The tip carries
+  beyond the hips' braking point and retains the existing brief hit stop.
+
+These are qualitative references. No video frames or game assets were
+extracted. Measurements below come from this project's solved blade.
+
+Run `godot --headless --fixed-fps 60 -s res://tests/sword_dynamics.gd`.
+The script samples the tip at 120 Hz relative to a stationary model.
+Values are mean m/s in the load, release and braking intervals.
+
+| Move | Before | After |
+| --- | --- | --- |
+| Left | 7.28 / 18.71 / 11.18 | 1.70 / 26.42 / 6.35 |
+| Right | 7.55 / 18.76 / 10.09 | 1.82 / 26.53 / 5.65 |
+| Thrust | 3.40 / 3.46 / 1.15 | 0.89 / 4.72 / 1.24 |
+
+Mean tip heights were previously 1.99 m across all four forward gaits.
+Idle, walk, run and sprint now average 1.99, 1.87, 1.58 and 1.38 m.
+Compare these poses from the side, then reverse strafe, turn in place,
+brake from a sprint and raise guard. Check how the hands and point settle.
+Try cutting directly out of a sprint and linking all three strikes. Check
+that anticipation remains readable without a pause between attacks.
