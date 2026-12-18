@@ -28,6 +28,9 @@ var _cast: SpellDef
 var _last: StringName
 var _wait := 0.0
 var _side := 1.0
+var _orbit := 0.0
+var _yaw_rate := 0.0
+var _stride_phase := 0.0
 var _cooldowns: Dictionary[StringName, float] = {}
 var _aim := Vector3.ZERO
 
@@ -36,6 +39,7 @@ func _ready() -> void:
 	super._ready()
 	fighter_seed = appearance_seed
 	_rng.seed = fighter_seed
+	_stride_phase = float(fighter_seed & 255) * TAU / 256.0
 	var sheet := CharacterSheet.new()
 	sheet.name = "CharacterSheet"
 	add_child(sheet)
@@ -89,14 +93,15 @@ func _physics_process(delta: float) -> void:
 		target = visible_foe
 
 	var motion := Vector3.ZERO
+	_stride_phase += delta * 1.72
+	var bearing := rotation.y
 	aim_pitch = 0.0
 	if combatant.action != &"ready" or not is_on_floor():
 		_interrupt()
 	elif target or _senses.searching:
 		var point := target.global_position if target else _senses.last_known
 		var offset := (point - global_position).slide(Vector3.UP)
-		var bearing := atan2(offset.x, offset.z)
-		rotation.y = rotate_toward(rotation.y, bearing, delta * 4.25)
+		bearing = atan2(offset.x, offset.z)
 		if target:
 			motion = _engage(offset.normalized(), offset.length(), delta)
 			var aim := _aim if _cast or cast_release > 0.0 else point + Vector3.UP * 1.35
@@ -107,9 +112,19 @@ func _physics_process(delta: float) -> void:
 	else:
 		_interrupt()
 
+	# Turning carries a little momentum. Ease out of a bank instead of
+	# stopping instantly as the target crosses the centre of the view.
+	var yaw_error := angle_difference(rotation.y, bearing)
+	var desired_rate := clampf(yaw_error * 8.0, -4.25, 4.25)
+	_yaw_rate = lerpf(_yaw_rate, desired_rate, 1.0 - exp(-16.0 * delta))
+	rotation.y += _yaw_rate * delta
 	combatant.advance(delta, is_on_floor())
 	motion *= combatant.sheet.get_stat(&"move_speed")
-	var horizontal := velocity.slide(Vector3.UP).move_toward(motion, delta * 13.0)
+	var horizontal := velocity.slide(Vector3.UP)
+	var response := 12.0 if _siphon.active or combatant.action != &"ready" else 6.75
+	horizontal = horizontal.lerp(motion, 1.0 - exp(-response * delta))
+	if horizontal.length_squared() < 0.0001:
+		horizontal = Vector3.ZERO
 	if not horizontal.is_zero_approx():
 		var ahead := global_position + horizontal.normalized() * 0.36
 		if WorldGen.get_water_level(ahead.x, ahead.z) != -INF:
@@ -147,8 +162,12 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 		_side = 1.0 if get_wall_normal().dot(tangent) >= 0.0 else -1.0
 	# Keep gliding at full pace when cornered, and ease into the
 	# release at a safer distance.
-	var radial := clampf((distance - 7.25) * 1.1, -2.6, 3.25)
-	var glide := forward * radial + tangent * _side * 1.55
+	# Reverse over a curved arc instead of changing strafe direction on
+	# the exact frame a spell leaves the hand.
+	_orbit = lerpf(_orbit, _side, 1.0 - exp(-4.0 * delta))
+	var stand_off := 7.25 + 0.44 * sin(_stride_phase * 0.69)
+	var radial := clampf((distance - stand_off) * 1.1, -2.6, 3.25)
+	var glide := forward * radial + tangent * _orbit * (1.62 + 0.38 * cos(_stride_phase))
 	var ease := smoothstep(2.0, 5.0, distance) * maxf(cast_charge, cast_release)
 	return glide * (1.0 - 0.5 * ease)
 
