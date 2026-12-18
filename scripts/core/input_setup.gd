@@ -4,6 +4,7 @@ extends Node
 
 const KEY_ACTIONS := {
 	"inventory": [KEY_I],
+	"toggle_view": [KEY_V],
 	"pick_up": [KEY_G],
 	"move_forward": [KEY_W, KEY_UP],
 	"move_back": [KEY_S, KEY_DOWN],

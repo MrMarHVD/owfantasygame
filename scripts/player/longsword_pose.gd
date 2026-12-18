@@ -5,6 +5,7 @@ extends RefCounted
 
 const SWORD_SCENE := preload("res://scenes/weapons/longsword.tscn")
 const CLOSED_HANDS := preload("res://assets/models/weapons/grip_hands.res")
+var first_person := false
 var _rig: Skeleton3D
 var _weapon: Node3D
 var _axe: FellingAxe
@@ -148,6 +149,13 @@ func _carry(flat: Vector3, grounded: bool, delta: float, weight: float) -> void:
 	var x := 0.01 * breath - 0.027 * run - 0.024 * sprint + 0.031 * swing + 0.038 * trail
 	var y := 0.009 * breath - 0.048 * walk - 0.084 * run - 0.055 * sprint + 0.018 * rise
 	var z := -0.035 * run - 0.03 * sprint + 0.044 * inertia.z + 0.013 * rise
+	# Keep the steel to the right of the sight line in the eye camera.
+	# Offset the actual two-handed grip, fading before contact.
+	if first_person:
+		x -= .074
+		y += .068
+		z += .04
+		_pose.yaw -= weight * (14.0 - 10.0 * run)
 	_pose.grip += Vector3(x, y, z) * weight
 	_pose.yaw += weight * (2.3 * breath - 8 * walk - 16 * run - 17 * sprint
 			+ 10 * side + 15 * trail + (3 + 3 * run) * swing)

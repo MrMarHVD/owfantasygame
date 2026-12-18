@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## Third-person player controller: camera-relative movement, walk/run/sprint,
+## First- and third-person player controller: camera-relative movement, walk/run/sprint,
 ## sneaking with a crouched capsule, jumping, step-up on small ledges, and an
 ## orbit camera on a SpringArm3D. Drives PlayerAnimator from the actual motion.
 ##
@@ -39,7 +39,11 @@ const SHOULDER_OFFSET := 0.45
 @onready var camera_pitch: Node3D = $CameraRig/Pitch
 @onready var shoulder: Node3D = $CameraRig/Pitch/Shoulder
 @onready var spring_arm: SpringArm3D = $CameraRig/Pitch/Shoulder/SpringArm3D
-@onready var camera: Camera3D = $CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D
+@onready var _orbit: Camera3D = $CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D
+
+@onready var camera: Camera3D = _orbit
+@onready var _eyes: Camera3D = $CameraRig/Pitch/Eyes
+var first_person := false
 
 @onready var combatant: Combatant = $Combatant
 var opponent: CharacterBody3D
@@ -79,6 +83,16 @@ func _ready() -> void:
 	spring_arm.add_excluded_object(get_rid())
 	if not _is_headless():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_eyes.cull_mask = _orbit.cull_mask & ~PlayerAppearance.HEAD_LAYER
+	camera.make_current()
+
+
+func set_first_person(enabled: bool) -> void:
+	first_person = enabled
+	camera = _eyes if enabled else _orbit
+	animator.first_person = enabled
+	_camera_pitch = maxf(_camera_pitch, deg_to_rad(-89.0) if enabled else PITCH_MIN)
+	_update_camera(0.0)
 	camera.make_current()
 
 
@@ -108,6 +122,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
+	if event.is_action_pressed("toggle_view") and combatant.action != &"death":
+		set_first_person(not first_person)
 	var axe := event.is_action_pressed("toggle_axe")
 	if axe or event.is_action_pressed("toggle_sword"):
 		var weapon := &"axe" if axe else &"sword"
@@ -135,10 +151,12 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Orbits the camera; yaw/pitch deltas in radians.
 func rotate_camera(yaw_delta: float, pitch_delta: float) -> void:
 	_camera_yaw = wrapf(_camera_yaw + yaw_delta, -PI, PI)
-	_camera_pitch = clampf(_camera_pitch + pitch_delta, PITCH_MIN, PITCH_MAX)
+	_camera_pitch = clampf(_camera_pitch + pitch_delta, deg_to_rad(-89.0) if first_person else PITCH_MIN, PITCH_MAX)
 
 
 func set_zoom(distance: float) -> void:
+	if first_person:
+		return
 	_target_zoom = clampf(distance, ZOOM_MIN, ZOOM_MAX)
 
 
@@ -179,7 +197,7 @@ func _physics_process(delta: float) -> void:
 	_move_with_step_up(delta, was_on_floor)
 
 	_update_air_state(delta)
-	_update_facing(delta, move_direction)
+	_update_facing(delta, -camera_basis.z if first_person else move_direction)
 	var ground_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
 	if not is_on_floor():
 		ground_speed = Vector2(velocity.x, velocity.z).length()
@@ -217,6 +235,10 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	combatant.advance(delta, is_on_floor())
 	if not duel_over and (combatant.action in [&"ready", &"guard", &"parry"] or combatant.winding_up()):
 		_update_facing(delta, aim)
+	elif first_person:
+		# Do not spin a committed strike by turning the view mid-swing.
+		var facing := _model_yaw + PI
+		_camera_yaw = facing + clampf(angle_difference(facing, _camera_yaw), -0.65, 0.65)
 	var motion := combatant.movement_velocity(model.global_basis.z)
 	if combatant.action in [&"ready", &"guard"]:
 		var speed := WALK_SPEED if is_walk_toggled or combatant.action == &"guard" else RUN_SPEED
@@ -236,6 +258,8 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	if first_person and combatant.action == &"death":
+		set_first_person(false)
 	# A tap moves one wheel step. Continue at constant speed when held.
 	var held := Input.get_axis("zoom_in", "zoom_out")
 	var duration := maxf(0.0, delta - _zoom_delay)
@@ -304,7 +328,7 @@ func _update_facing(delta: float, move_direction: Vector3) -> void:
 	if move_direction.length() > 0.1:
 		var target_yaw := atan2(move_direction.x, move_direction.z)
 		var turn_speed := TURN_SPEED if is_on_floor() else TURN_SPEED * 0.3
-		_model_yaw = lerp_angle(_model_yaw, target_yaw, 1.0 - exp(-turn_speed * delta))
+		_model_yaw = target_yaw if first_person else lerp_angle(_model_yaw, target_yaw, 1.0 - exp(-turn_speed * delta))
 	model.rotation.y = _model_yaw
 	_turn_rate = lerpf(_turn_rate, angle_difference(previous_yaw, _model_yaw) / maxf(delta, 0.0001), 1.0 - exp(-delta * 8.0))
 
@@ -342,6 +366,14 @@ func _update_camera(delta: float) -> void:
 	follow.x = lerpf(follow.x, target.x, horizontal_blend)
 	follow.z = lerpf(follow.z, target.z, horizontal_blend)
 	follow.y = lerpf(follow.y, target.y, vertical_blend)
+	if first_person:
+		# Keep the viewpoint inside the capsule. No spring lag through walls or
+		# bone-driven camera roll when sprinting, attacking or taking a hit.
+		var down := smoothstep(0.38, 1.45, -_camera_pitch)
+		var eye_height := 1.04 if is_sneaking else 1.61
+		_camera_height = minf(eye_height, lerpf(_camera_height, eye_height, 1.0 - exp(-delta * 16)))
+		var forward := -Basis(Vector3.UP, _camera_yaw).z
+		follow = global_position + Vector3.UP * _camera_height + forward * (0.09 + 0.13 * down)
 	camera_rig.global_position = follow
 	camera_rig.rotation = Vector3(0.0, _camera_yaw, 0.0)
 	camera_pitch.rotation = Vector3(_camera_pitch, 0.0, 0.0)

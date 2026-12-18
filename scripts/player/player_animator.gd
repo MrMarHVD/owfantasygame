@@ -19,6 +19,7 @@ const LIBRARY_PATH := "res://assets/models/player/player_animations.res"
 const LOCOMOTION_POINTS := {"walk": 1.4, "run": 3.8, "sprint": 6.5}
 const SNEAK_WALK_SPEED := 1.4
 
+var first_person := false
 var _longsword: LongswordPose
 var _strides := {}
 var _sneak_stride := 1.4
@@ -174,6 +175,7 @@ func stain_blade() -> void:
 
 func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool,
 		delta: float, follow_up: StringName = &"", opponent: Node3D = null) -> void:
+	_longsword.first_person = first_person
 	_longsword.update(action, elapsed, local_velocity, grounded, delta, follow_up, opponent)
 
 
