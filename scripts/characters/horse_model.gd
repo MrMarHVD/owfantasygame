@@ -18,16 +18,18 @@ var _fall := 0.0
 var _state: StringName
 var _elapsed := 0.0
 var _bones := {}
-@onready var _rig: Skeleton3D = $Anatomy/HorseRig/Skeleton3D
-@onready var _skin: MeshInstance3D = $Anatomy/HorseRig/Skeleton3D/Horse
+var _rig: Skeleton3D
+var _coat: ShaderMaterial
 
 
 func _ready() -> void:
+	_rig = $Anatomy/HorseRig/Skeleton3D
+	var skin: MeshInstance3D = $Anatomy/HorseRig/Skeleton3D/Horse
 	for i in _rig.get_bone_count():
 		_bones[_rig.get_bone_name(i)] = i
-	var coat := ShaderMaterial.new()
-	coat.shader = COAT
-	_skin.set_surface_override_material(_skin.mesh.surface_find_by_name("Coat"), coat)
+	_coat = ShaderMaterial.new()
+	_coat.shader = COAT
+	skin.set_surface_override_material(skin.mesh.surface_find_by_name("Coat"), _coat)
 	set_coat(_seed)
 
 
@@ -37,10 +39,10 @@ func set_coat(seed_value: int) -> void:
 	rng.seed = seed_value
 	coat_index = rng.randi_range(0, TINTS.size() - 1)
 	_time = rng.randf_range(0, TAU)
-	if _skin:
-		_skin.set_instance_shader_parameter("coat_tint", TINTS[coat_index])
-		_skin.set_instance_shader_parameter("patch_seed", rng.randf_range(0, 100))
-		_skin.set_instance_shader_parameter("paint_amount", 1.0 if rng.randf() < 0.28 else 0.0)
+	if _coat:
+		_coat.set_shader_parameter("coat_tint", TINTS[coat_index])
+		_coat.set_shader_parameter("patch_seed", rng.randf_range(0, 100))
+		_coat.set_shader_parameter("paint_amount", 1.0 if rng.randf() < 0.28 else 0.0)
 
 
 func head_position() -> Vector3:
@@ -60,8 +62,8 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	var recoil := sin(PI * clampf(_elapsed / 0.38, 0, 1)) if state == &"hit" else 0.0
 	var graze := smoothstep(0.0, 1.0, _grazing)
 	var motion := 1.0 - _fall
-	var nod := (0.024 * sin(_time*2.1) + _walking * 0.057 * sin(_phase * TAU*2)) * motion
-	_rig.set_bone_pose_rotation(_bones.Neck, Quaternion(Vector3.RIGHT, graze*1.52 + nod - recoil*0.25))
+	var nod := ((0.024 - 0.016*graze) * sin(_time*2.1) + _walking * 0.057 * sin(_phase * TAU*2)) * motion
+	_rig.set_bone_pose_rotation(_bones.Neck, Quaternion(Vector3.RIGHT, graze*1.585 + nod - recoil*0.25))
 	_rig.set_bone_pose_rotation(_bones.Head, Quaternion(Vector3.RIGHT, -graze*0.85 + nod))
 	_rig.set_bone_pose_rotation(_bones.Tail, Quaternion(Vector3.FORWARD, motion*0.19*sin(_time*2.7)))
 	_rig.set_bone_pose_rotation(_bones.Body, Quaternion(Vector3.BACK, _fall*PI*0.5))
@@ -78,7 +80,17 @@ func _step(i: int, phase: float, graze: float) -> void:
 	var flex := sin(PI*swing) * _walking
 	var bend := (0.78 if i%2 == 0 else -0.64)*flex
 	var stagger := (0.14 if i == 0 else -0.14) * graze if i%2 == 0 else 0.0
-	var angle := -travel*_walking - bend*0.5 + stagger
+	var front := i%2 == 0
+	var length := 1.085 if front else 1.0
+	var angle := -asin(travel*_walking/length) - bend*0.5 + stagger
 	var upper: int = _bones[LIMBS[i][0]]
+	# Compensate for the shortened vertical reach as the planted leg swings.
+	# In swing, let flexion lift the hoof. Hind fetlocks sit behind their hip.
+	var rest := _rig.get_bone_rest(upper).origin
+	var toe_offset := 0.021 if front else -0.064
+	var lift := length*(1.0-cos(angle)) - toe_offset*sin(angle)
+	var bob := _rig.get_bone_pose_position(_bones.Body).y - 1.15
+	rest.y -= (lift+bob) * (1.0-flex) * (1.0-_fall)
+	_rig.set_bone_pose_position(upper,rest)
 	_rig.set_bone_pose_rotation(upper, Quaternion(Vector3.RIGHT, angle))
 	_rig.set_bone_pose_rotation(_bones[LIMBS[i][1]], Quaternion(Vector3.RIGHT, bend))

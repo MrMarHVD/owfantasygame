@@ -175,19 +175,19 @@ for side in [-1,1]:
           [.003,.004,.004,.003,.001],'Nostril')
 
 # Layered tapered locks. Outer tips vary independently of the dense core.
-for i in range(250):
+for i in range(395):
     t = random.random()
     f = .437+.601*t
     h = 1.57+.408*t+.035*sin(t*pi)
     side = -1 if i%7 else 1
-    spread = .91+random.random()*.22
+    spread = .91+random.random()*.23
     length = random.uniform(.23,.41)*(1-.55*t)
-    width = random.uniform(.005,.015)
+    width = random.uniform(.002,.006) if i>270 else random.uniform(.007,.019)
     def lock(x,dy,dz):
         return (side*x*spread*(1-.35*t),f+dy,h+dz)
-    strand([lock(.002,0,-.043), lock(.034,.009,.047), lock(.092,.012,.008),
-            lock(.145,-.005,-.098), lock(.203,-.051,-length*.82),
-            lock(.264,-.083,-length)], [width*q for q in (1,1,1.05,1,.65,.025)],
+    strand([lock(.002,0,-.043), lock(.034,.009,.042+(.033*random.random() if i>270 else 0)), lock(.099,.012,.028),
+            lock(.175,-.005,-.066), lock(.232,-.051,-length*.72),
+            lock(.283,-.083-random.random()*.032,-length)], [width*q for q in (1,1,1.05,1,.65,.025)],
             'Highlight' if i%5==1 else 'Hair',4)
 
 for i in range(35):
@@ -239,7 +239,7 @@ def material(name,col,rough=.60):
 
 materials = {n:material(n,col) for n,col in {
     'Coat':(1,1,1), 'Lid':(.031,.014,.009), 'Ear':(.103,.057,.032),
-    'Nostril':(.005,.003,.003),'Hair':(.013,.007,.006),
+    'Nostril':(.005,.003,.003),'Hair':(.009,.005,.004),
     'Highlight':(.034,.017,.01),'Hoof':(.033,.026,.021)}.items()}
 materials['Eye']=material('Eye',(.018,.006,.003),.07)
 colors = body.data.color_attributes.new(name="CoatColor",type='FLOAT_COLOR',domain='POINT')
@@ -317,7 +317,141 @@ for loop in horse.data.loops:
 
 activate(horse)
 rig.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(root/'assets/models/horse/horse.glb'),
+if 'preview-only' not in sys.argv:
+    bpy.ops.export_scene.gltf(filepath=str(root/'assets/models/horse/horse.glb'),
                           use_selection=True, export_animations=False,
                           export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True)
 
+
+def meadow():
+    # Short foreground blades and a wildflower verge, all excluded from the GLB.
+    random.seed(85)
+    verts,faces,indices = [],[],[]
+    for _ in range(98000):
+        x,y = random.uniform(-2.2,5.5),random.uniform(-2.8,5.9)
+        height = random.uniform(.046,.19)*min(1,max(.28,.22*(x*x+y*y)))
+        index = random.choice([0,1,1,2,2,3])
+        for blade in range(3):
+            a=random.uniform(0,2*pi)
+            origin=Vector((x+random.uniform(-.05,.05),y+random.uniform(-.05,.05),-.008))
+            span=Vector((cos(a),sin(a),0))*random.uniform(.002,.006)
+            lean=Vector((-sin(a)+.32,cos(a),0))*height*.68
+            tip=origin+Vector((0,0,height*random.uniform(.56,1.22)))+lean
+            mid=(tip+origin)*.5-lean*.28
+            i=len(verts)
+            verts.extend([origin-span,origin+span,mid+span*.6,mid-span*.6,tip])
+            faces.extend([(i,i+1,i+2,i+3),(i+3,i+2,i+4)])
+            indices.extend([index,index])
+        if random.random()<.033 and x*x+y*y>1.8:
+            i=len(verts)
+            c = tip
+            r=random.uniform(.008,.025)
+            for k in range(6):
+                a=k*pi/3
+                verts.append(c+Vector((r*cos(a),r*sin(a),.007)))
+            verts.append(c)
+            for k in range(6):
+                faces.append((i+k,i+(k+1)%6,i+6))
+                indices.append(4 if index==0 else 5)
+    grass=mesh("Meadow",verts,faces)
+    for col in [(.127,.20,.034),(.11,.164,.036),(.237,.276,.063),
+                (.35,.293,.07),(.92,.56,.11),(.89,.82,.71)]:
+        grass.data.materials.append(material("Meadow",col))
+    for poly,idx in zip(grass.data.polygons,indices):
+        poly.material_index=idx
+
+    for j in range(3):
+        m=material('Ridge',[(.085,.134,.063),(.102,.155,.137),(.18,.246,.251)][j])
+        for i in range(-9,10):
+            distance=11+8*j
+            pos=Vector((.841,.541,0))*distance+Vector((-.541,.841,0))*i*3
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3,location=pos)
+            hill=bpy.context.object
+            hill.scale=(8,7,random.uniform(.22,1.3)+1.55*j)
+            hill.data.materials.append(m)
+            for p in hill.data.polygons:
+                p.use_smooth=True
+    trees = []
+    leaf_colors = [material("Grove",c) for c in [(.028,.063,.027),(.041,.085,.029),(.059,.095,.039),(.079,.111,.048)]]
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+    proto=bpy.context.object
+    for v in proto.data.vertices:
+        v.co *= random.uniform(.82,1.24)
+    for c in leaf_colors:
+        proto.data.materials.append(c)
+    for poly in proto.data.polygons:
+        poly.material_index=random.randrange(4)
+    for _ in range(230):
+        pos=Vector((.841,.541,0))*random.uniform(7,11)+Vector((-.541,.841,0))*random.uniform(-12,12)
+        h=random.uniform(.35,2.9)
+        if -5 < pos.x-pos.y*1.55 < 6:
+            h*=.31
+        core=proto.copy()
+        scene.collection.objects.link(core)
+        core.location=pos
+        core.scale=(.43,.43,h*.78)
+        for k in range(44):
+            bush=proto.copy()
+            scene.collection.objects.link(bush)
+            bush.location=pos+Vector((random.uniform(-.44,.44),random.uniform(-.44,.44),random.random()*h*.88))
+            bush.rotation_euler.z=random.random()*pi
+            w = random.uniform(.15,.32)
+            bush.scale=(w,w,.92*w)
+    bpy.data.objects.remove(proto,do_unlink=True)
+
+def portrait():
+    meadow()
+    # Relaxed staggered stance at rest.
+    for name,pitch in [('FrontL',-.092),('FrontR',.14),('HindL',-.012),('HindR',.12)]:
+        rig.pose.bones[name].rotation_mode='XYZ'
+        rig.pose.bones[name].rotation_euler.x=pitch
+    mat = materials['Coat']
+    attr = mat.node_tree.nodes.new('ShaderNodeVertexColor')
+    attr.layer_name='CoatColor'
+    mat.node_tree.links.new(attr.outputs[0],mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    scene.world=bpy.data.worlds.new('Sky')
+    scene.world.use_nodes=True
+    bg=scene.world.node_tree.nodes['Background']
+    bg.inputs[0].default_value=(.53,.70,.94,1)
+    bg.inputs[1].default_value=.75
+    bpy.ops.mesh.primitive_plane_add(size=70)
+    ground=bpy.context.object
+    ground.data.materials.append(material('grass',(.033,.043,.012)))
+    bpy.ops.object.light_add(type='SUN',location=(-3,-3,6))
+    sun=bpy.context.object
+    sun.data.energy=3
+    sun.data.color=(1,.831,.63)
+    sun.data.angle=.14
+    sun.rotation_euler=Vector((.85,.64,-1.2)).to_track_quat('-Z','Y').to_euler()
+    bpy.ops.object.camera_add(location=(-4.83,-2.82,1.21))
+    camera=scene.camera=bpy.context.object
+    camera.rotation_euler=(Vector((0,-.19,1.078))-camera.location).to_track_quat('-Z','Y').to_euler()
+    camera.data.lens=50
+    camera.data.dof.use_dof=True
+    camera.data.dof.focus_distance=5.62
+    camera.data.dof.aperture_fstop=.83
+    scene.view_settings.look='AgX - Medium High Contrast'
+    bpy.ops.object.light_add(type='AREA',location=(1,3,4))
+    rim=bpy.context.object
+    rim.data.energy=390
+    rim.data.color=(1,.74,.43)
+    rim.data.shape='DISK'
+    rim.data.size=3.0
+    rim.rotation_euler=Vector((-1,-3,-3)).to_track_quat('-Z','Y').to_euler()
+    bpy.ops.object.light_add(type='AREA',location=(-1.5,-2.5,2.4))
+    glint=bpy.context.object
+    glint.data.energy=28
+    glint.data.shape='DISK'
+    glint.data.size=.6
+    glint.rotation_euler=Vector((1.45,1.3,-.6)).to_track_quat('-Z','Y').to_euler()
+    scene.render.engine='CYCLES'
+    scene.cycles.samples=16
+    scene.cycles.use_denoising=True
+    scene.render.resolution_x=1500
+    scene.render.resolution_y=1100
+    scene.render.resolution_percentage=100
+    scene.render.filepath=str(root/'screenshots/characters/horse.png')
+    bpy.ops.render.render(write_still=True)
+
+if "portrait" in sys.argv:
+    portrait()
