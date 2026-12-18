@@ -43,6 +43,7 @@ static func launch(player: CharacterBody3D, spell: SpellDef, origin: Vector3, ai
 static func _pierce(player: CharacterBody3D, spell: SpellDef, origin: Vector3, end: Vector3) -> PackedVector3Array:
 	var space := player.get_world_3d().direct_space_state
 	var caster: CharacterSheet = player.get_node("CharacterSheet")
+	var attacker := player.get_node_or_null("Combatant") as Combatant
 	var contacts := PackedVector3Array()
 	var seen: Array[RID] = [player.get_rid()]
 	var ray := PhysicsRayQueryParameters3D.create(origin, end, CHARACTERS)
@@ -59,6 +60,10 @@ static func _pierce(player: CharacterBody3D, spell: SpellDef, origin: Vector3, e
 		if not body or body.is_in_group("player_allies"):
 			continue
 		var fighter := body.get_node_or_null("Combatant") as Combatant
+		if attacker and fighter and not attacker.can_harm(fighter):
+			continue
 		if SpellRules.hit(caster, fighter, spell):
 			contacts.append(hit.position)
+			if attacker and fighter.action != &"death":
+				fighter.projectile_hit.emit(player, origin.direction_to(end))
 	return contacts
