@@ -359,7 +359,9 @@ func _skin_region(p: Vector3) -> String:
 	# Neck border follows the tunic's neckline (lower in front), a little below it.
 	var front_amount := _smoothstep(neck.z - 0.07, neck.z + 0.09, p.z)
 	var collar := lerpf(neck.y - 0.035, neck.y - 0.1, front_amount)
-	if p.y > neck.y + 0.03 or (p.y > collar and Vector2(p.x / 1.15, p.z - neck.z).length() < 0.095):
+	# Keep the underside of the jaw on the head even when clothing hides the torso.
+	var jaw := p.y > neck.y and absf(p.x) < 0.1
+	if p.y > neck.y + 0.03 or jaw or (p.y > collar and Vector2(p.x / 1.15, p.z - neck.z).length() < 0.095):
 		return "Head"
 	if p.y < 0.28:
 		return "Feet"
