@@ -34,11 +34,15 @@ const DEFAULT_GARMENTS: Array[String] = [
 @onready var skeleton: Skeleton3D = $Skeleton3D
 
 var _equipped := {}
+var _head_layer := 1
 
 
 func _ready() -> void:
-	for part in [$Skeleton3D/Head, $Skeleton3D/Hair]:
-		part.layers = HEAD_LAYER
+	# The eye camera belongs to the player. Other actors keep their heads in view.
+	if get_parent().is_in_group("player"):
+		_head_layer = HEAD_LAYER
+		for part in [$Skeleton3D/Head, $Skeleton3D/Hair]:
+			part.layers = _head_layer
 	for slot in DEFAULT_ITEMS:
 		var item := skeleton.get_node_or_null(DEFAULT_ITEMS[slot]) as MeshInstance3D
 		if item != null:
@@ -71,7 +75,7 @@ func equip(slot: Slot, item: MeshInstance3D) -> void:
 		item.skin = (skeleton.get_node("Torso") as MeshInstance3D).skin
 	item.skeleton = NodePath("..")
 	if slot == Slot.HELMET or slot == Slot.CLOAK:
-		item.layers = HEAD_LAYER
+		item.layers = _head_layer
 	item.visible = true
 	_equipped[slot] = item
 	_refresh_visibility()
@@ -93,15 +97,17 @@ func get_equipped(slot: Slot) -> MeshInstance3D:
 func _refresh_visibility() -> void:
 	var hidden := {}
 	for slot in _equipped:
-		for region_name in BODY_HIDDEN_BY_SLOT.get(slot, []):
-			hidden[region_name] = true
-		for region_name in (_equipped[slot] as Node).get_meta("hidden_regions", PackedStringArray()):
+		var piece: MeshInstance3D = _equipped[slot]
+		if not piece.get_meta("open_armor", false):
+			for region_name in BODY_HIDDEN_BY_SLOT.get(slot, []):
+				hidden[region_name] = true
+		for region_name in piece.get_meta("hidden_regions", PackedStringArray()):
 			hidden[region_name] = true
 	for slot in BODY_HIDDEN_BY_SLOT:
 		for region_name in BODY_HIDDEN_BY_SLOT[slot]:
 			var region := skeleton.get_node_or_null(region_name) as Node3D
 			if region != null:
-				region.visible = not hidden.has(region_name)
+				region.visible = not get_meta("skeletal", false) and not hidden.has(region_name)
 	for region_name in hidden:
 		var extra := skeleton.get_node_or_null(region_name) as Node3D
 		if extra != null:
