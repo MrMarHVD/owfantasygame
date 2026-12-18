@@ -1,0 +1,95 @@
+extends SceneTree
+## godot --headless --path . -s res://tests/armor_loadout.gd
+
+const Slot := PlayerAppearance.Slot
+const PACK := PlayerInventory.PACK
+const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
+const MODEL := preload("res://scenes/player/player_model.tscn")
+
+var failed := false
+
+
+class Fighter extends "res://scripts/combat/sparring_ai.gd":
+	var faction: StringName
+	var fighter_seed := 212
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		push_error(message)
+		failed = true
+
+
+func _run() -> void:
+	_check(_test_fighter(&"knight", "knight"), "Knight finished")
+	_check(_test_fighter(&"skeleton", "rust"), "Skeleton finished")
+	_check(_test_player(), "Player finished")
+	print("Armor loadout ", "FAILED" if failed else "passed")
+	quit(1 if failed else 0)
+
+
+func _test_fighter(faction: StringName, armor_set: String) -> bool:
+	var actor := PARTNER.instantiate()
+	actor.set_script(Fighter)
+	actor.faction = faction
+	root.add_child(actor)
+	var model: PlayerAppearance = actor.model
+	var bag := ArmorLoadout.outfit(actor)
+	_check(bag == actor.get_meta("inventory") and bag.quantity("longsword") == 1, "Fighter pack")
+	_check(actor.combatant.armored, "Chest armor filters surface wounds")
+	_check(not model.get_equipped(Slot.CLOAK), "Armor replaces cloak")
+	var nodes := model.skeleton.get_child_count()
+	for i in 4:
+		var slot: PlayerAppearance.Slot = ArmorLoadout.SLOTS[i]
+		var id := bag.item(PACK + i)
+		var piece := model.get_equipped(slot)
+		_check(id == armor_set + ["_helm", "_cuirass", "_greaves", "_boots"][i], "Item in correct slot")
+		_check(piece and piece.mesh and piece.visible and piece.skin, "Worn and skinned " + id)
+		_check(piece and piece.layers & 1, "NPC gear visible to eye camera")
+		_check(bag.toggle_armour(PACK + i), "Unequip " + id)
+		_check(bag.item(1) == id and piece and not piece.visible, "Piece moved to pack")
+		if faction == &"skeleton":
+			for part in ["Torso", "Hair", "Head", "Hands", "Legs", "Feet"]:
+				_check(not model.skeleton.get_node(part).visible, "Hidden on skeleton " + part)
+			_check(not model.get_equipped(slot), "No human clothing restored on skeleton")
+		else:
+			_check((model.skeleton.get_node("Head").layers & 1) != 0, "NPC head visible in eye camera")
+			if slot == Slot.CHEST:
+				_check(not actor.combatant.armored and model.get_equipped(Slot.CLOAK), "Cloak restored")
+		_check(bag.toggle_armour(1) and piece and piece.visible, "Re-equip " + id)
+	_check(nodes == model.skeleton.get_child_count(), "No duplicate equipment meshes")
+	actor.free()
+	return true
+
+
+func _test_player() -> bool:
+	var player := Node3D.new()
+	player.add_to_group("player")
+	var model := MODEL.instantiate() as PlayerAppearance
+	player.add_child(model)
+	root.add_child(player)
+	var bag := PlayerInventory.new()
+	bag.add("knight_helm")
+	bag.add("rust_cuirass")
+	bag.add("knight_cuirass")
+	var default_chest := model.get_equipped(Slot.CHEST)
+	var default_cloak := model.get_equipped(Slot.CLOAK)
+	ArmorLoadout.watch(model, bag)
+	bag.move(0, PACK)
+	var helm := model.get_equipped(Slot.HELMET)
+	_check(helm and helm.layers == PlayerAppearance.HEAD_LAYER, "Player helm hidden in eye camera")
+	bag.move(1, PACK + 1)
+	var rust := model.get_equipped(Slot.CHEST)
+	var torso := model.skeleton.get_node("Torso") as MeshInstance3D
+	_check(rust != default_chest and torso.visible, "Open armor reveals skin on humans")
+	_check(not default_chest.visible and not default_cloak.visible, "Underlying garments hidden")
+	bag.move(2, PACK + 1)
+	_check(not torso.visible and not rust.visible, "Closed armor replaces open armor")
+	bag.remove(PACK + 1)
+	_check(default_chest.visible and default_cloak.visible, "Original garments restored")
+	player.free()
+	return true

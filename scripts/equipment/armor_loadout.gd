@@ -1,0 +1,85 @@
+class_name ArmorLoadout
+extends Node
+## Mirrors equipment slots on a character. The inventory remains authoritative,
+## including when a drag exchanges pieces or a shortcut moves one into the pack.
+
+const Slot := PlayerAppearance.Slot
+const SLOTS := [Slot.HELMET, Slot.CHEST, Slot.LEGS, Slot.FEET]
+
+var _model: PlayerAppearance
+var _bag: PlayerInventory
+var _clothes := {}
+var _pieces := {}
+var _worn := {}
+
+
+## Called after the fighter has taken its sword grip. Load the relevant visual
+## assets on demand so normal exploration doesn't pay for both armies at startup.
+static func outfit(fighter: CharacterBody3D) -> PlayerInventory:
+	var model: PlayerAppearance = fighter.get_node("Model")
+	var armor_set := "knight"
+	if fighter.faction == &"skeleton":
+		load("res://scripts/characters/skeleton_body.gd").apply(model)
+		armor_set = "rust"
+	else:
+		load("res://scripts/characters/human_features.gd").apply(model, fighter.fighter_seed)
+
+	var bag := PlayerInventory.new()
+	bag.add("longsword")
+	for id: String in ItemCatalog.ITEMS:
+		if ItemCatalog.ITEMS[id].get("armor_set") == armor_set:
+			bag.add(id)
+			# The sword stays in slot zero. Each piece frees the next slot.
+			bag.toggle_armour(1)
+	fighter.set_meta("inventory", bag)
+	watch(model, bag)
+	return bag
+
+
+static func watch(model: PlayerAppearance, bag: PlayerInventory) -> void:
+	var loadout := ArmorLoadout.new()
+	loadout.name = "ArmorLoadout"
+	loadout._model = model
+	loadout._bag = bag
+	model.add_child(loadout)
+
+
+func _ready() -> void:
+	if not _model.get_meta("skeletal", false):
+		for slot in Slot.values():
+			_clothes[slot] = _model.get_equipped(slot)
+	_bag.changed.connect(_sync)
+	_sync()
+
+
+func _sync() -> void:
+	for i in SLOTS.size():
+		var slot: PlayerAppearance.Slot = SLOTS[i]
+		var id := _bag.item(PlayerInventory.PACK + i)
+		var armor_set: String = ItemCatalog.ITEMS.get(id, {}).get("armor_set", "")
+		if _worn.get(slot, "") == armor_set:
+			continue
+		_worn[slot] = armor_set
+		if armor_set.is_empty():
+			_restore(slot)
+		else:
+			if not _pieces.has(id):
+				var factory := load("res://scripts/equipment/%s_armor.gd" % armor_set)
+				_pieces[id] = factory.make_piece(slot)
+			_model.equip(slot, _pieces[id])
+		if slot == Slot.CHEST:
+			if armor_set.is_empty():
+				_restore(Slot.CLOAK)
+			else:
+				_model.unequip(Slot.CLOAK)
+			var combatant := _model.get_parent().get_node_or_null("Combatant") as Combatant
+			if combatant:
+				combatant.armored = not armor_set.is_empty()
+
+
+func _restore(slot: PlayerAppearance.Slot) -> void:
+	var garment: MeshInstance3D = _clothes.get(slot)
+	if garment:
+		_model.equip(slot, garment)
+	else:
+		_model.unequip(slot)
