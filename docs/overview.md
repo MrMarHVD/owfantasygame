@@ -38,7 +38,7 @@ Full details are in `CLAUDE.md`.
 | Sculta (`~/git/clones/sculta/.../sculta`) | Our modelling tool for hard-surface parts and props, plus assembling garments and characters. Sources live in `tools/sculta/`. |
 | Blender 5.3 (headless, Python) | Detail work: baking, UVs, cloth draping, texture generation. Scripts live in `tools/blender/`. |
 | MakeHuman data (CC0) | Base mesh, morphs, expressions, hair/eye/skin assets for humans. |
-| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (55 tests). |
+| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (56 tests). |
 | Godot MCP server | Configured in `.mcp.json` (optional). |
 
 Options to weigh for future models are listed in `notes/modeling-tools.md`. BoneDry (rigging) was blocked by auto mode and would need approval to install. `blender-mcp` is deliberately not used, because it opens windows.
@@ -56,6 +56,7 @@ Options to weigh for future models are listed in `notes/modeling-tools.md`. Bone
 | **Animations** | Procedural (IK-planned) clips: idle, walk, run, sprint, sneak idle and walk, turn left and right, jump, fall, land. Stride matches ground speed. To be replaced by mocap. | `tools/player/bake_animations.gd` |
 | **Equipment and clothing** | Slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Wind-driven spring cape and kinematic tunic panels with collision deflection. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
 | **Magic / class / stat / level framework** | Data-driven backend with no content yet:<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Save/load.<br>The player and sparring partner each have a `CharacterSheet`. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
+| **Wild horses** | Seeded herds of three to five graze and roam. Use E to draw or sheathe the longsword and left click to strike. Ground stains last until area unload, sword stains last ten gameplay minutes after the last damaging hit. | `notes/horses.md`, `scripts/world/horse_herds.gd` |
 | **Dev tools** | Screenshot capture, world benchmark and shot scenes, player test and pose-capture scenes, measurement scripts. | `scenes/dev/`, `scripts/dev/`, `tools/` |
 
 ## 5. Decided design (not yet implemented, or only partly)

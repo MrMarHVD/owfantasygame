@@ -48,3 +48,9 @@ v2 built on the CC0 MakeHuman base mesh: realistic anatomy, continuous skin, dra
 ## Follow-up integrated on dev
 
 Independent eye and cornea bindings and a 1536 px facial texture are in place. GPU shading remains unreviewed. Both 12-sample crouch checks now pass at 3 mm tolerance, with 0 mm outward trouser penetration. Reverse penetration measured 0 mm idle and 2.1 mm walking. Only five of 17 clothing scenarios passed. Review hand contact with side panels (20.4 mm), trouser contact (5.9 mm), panel flare and a 107.6 mm cape reading on landing that the preview did not confirm. Combat poses need separate visual review.
+
+## Arm proportions, clothing and guard
+
+- The revised bare upper arm measures 95 mm across and 119 mm deep at mid-biceps. The dressed arm measures 108 × 136 mm, down from 155 × 145 mm. Dressed forearm width and depth are 98 × 113 mm.
+- Skin now has regional roughness and colour variation. Sleeves have tapered cuffs and folds, with revised leather grain and linen weave. Twelve samples per crouch scenario measured 0.3 mm idle and 2.7 mm walking at worst.
+- The previous guard pulled the right forearm through the chest. The revised guard, block, parry and guard-break hilt trajectories passed the headless clearance test. Material response and garment motion still need a rendered review.
