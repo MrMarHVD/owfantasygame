@@ -1,0 +1,55 @@
+# Leaf blade with two sunken flutes and a high central rib.
+# The right palm is the origin. Sculta Z is local Y after import.
+units("mm")
+
+# Radii step from spine to inner lip, flute, outer lip, cutting bevel and edge.
+def section_ring(w,c,a,b,d,l,h,e) = [(-w,-e),(-.76*w,-h),(-.42*w,-l),(-.33*w,-d),(-.19*w,-b),(-.12*w,-a),(0,-c),(.12*w,-a),(.19*w,-b),(.33*w,-d),(.42*w,-l),(.76*w,-h),(w,-e),(w,e),(.76*w,h),(.42*w,l),(.33*w,d),(.19*w,b),(.12*w,a),(0,c),(-.12*w,a),(-.19*w,b),(-.33*w,d),(-.42*w,l),(-.76*w,h),(-w,e)]
+def fluted(w,t) = section_ring(w,t,.88*t,.59*t,.56*t,.78*t,.39*t,.1)
+def diamond(w,t) = section_ring(w,t,.89*t,.83*t,.70*t,.61*t,.31*t,.05)
+blade = loft([
+    (68,section_ring(35,5.7,5.5,5.4,5.2,5,4.5,2)),
+    (116,section_ring(35,5.7,5.5,5.4,5.2,5,4.5,2)),
+    (130,section_ring(33,5.6,5.2,4.1,4,4.8,2.3,.2)),
+    (152,fluted(31,5.5)), (220,fluted(29,5.2)),
+    (300,fluted(28,5)), (370,fluted(29,4.8)),
+    (450,fluted(32,4.5)), (500,fluted(33,4.3)),
+    (540,section_ring(32,4.2,3.8,3,2.88,3,1.48,.1)),
+    (580,diamond(28,4)), (615,diamond(21,3.6)),
+    (640,diamond(13.5,2.8)), (670,diamond(.25,.20))
+],segs=26) | flat() | mat("Silvered steel",color=(.76,.83,.88),metallic=.85,roughness=.25)
+
+# Recurved quillons spread from the waisted knot like a pair of leaves.
+def wing(z,h,b) = [(-z-h,-b*.42),(-z-h*.55,-b),(-z+h*.55,-b),(-z+h,-b*.42),(-z+h,b*.42),(-z+h*.55,b),(-z-h*.55,b),(-z-h,b*.42)]
+guard = loft([
+    (-97,wing(116,2,2)), (-94,wing(108,11,4)), (-87,wing(96,16,6)),
+    (-77,wing(85,16,8)), (-66,wing(78,12,8)), (-51,wing(74,8,9)),
+    (-39,wing(73,9,10)), (-27,wing(73,14,13)), (-16,wing(76,18,16)),
+    (0,wing(80,23,16)), (16,wing(76,18,16)), (27,wing(73,14,13)),
+    (39,wing(73,9,10)), (51,wing(74,8,9)), (66,wing(78,12,8)),
+    (77,wing(85,16,8)), (87,wing(96,16,6)), (94,wing(108,11,4)), (97,wing(116,2,2))
+],segs=8) | rot(0,90,0) | flat() | mat("Blued iron",color=(.2,.26,.31),metallic=.72,roughness=.34)
+
+# Twelve leather turns around a flattened oval core.
+def turn(i) = -60+10*floor(i/3)+1.4*(i%3)+5.8*max(i%3-1,0)
+def wrap(i) = (14.6+.028*abs(turn(i))+1.2*min(1,i%3),turn(i))
+grip = revolve([wrap(i) for i in range(37)],segs=12) | scale(1,.81,1) | smooth(angle=41) | mat("Oxhide",color=(.25,.105,.065),roughness=.72)
+
+# Pommel wheel, with chamfered rim and a pair of pinned rosettes.
+def wheel(x,z,r,d,n) = revolve([(0,-d),(r*.75,-d),(r,-d*.64),(r,d*.64),(r*.75,d),(0,d)],segs=n) | rot(90,0,0) | move(x,0,z)
+pommel = wheel(0,-90,31,17,16) | flat() | mat("Blued iron",color=(.2,.26,.31),metallic=.72,roughness=.34)
+
+def collar(z,r,h) = revolve([(0,-h),(r-1.5,-h),(r,-h+1),(r,h-1),(r-1.5,h),(0,h)],segs=12) | scale(1,.86,1) | move(0,0,z)
+bronze = union([
+    collar(-61,21,6), collar(-50,18.6,2.6), collar(50,18.6,2.6), collar(59,21,5),
+    wheel(0,-90,20,19,12), wheel(0,79,16,18,8),
+    wheel(-74,83,6,9,8), wheel(74,83,6,9,8),
+    wheel(-31,74,4,13,8), wheel(31,74,4,13,8),
+    pipe(32,30,8,segs=16) | rot(90,0,0) | move(0,0,-90)
+]) | flat() | mat("Honey bronze",color=(.84,.57,.23),metallic=.81,roughness=.27)
+
+# Two-sided stones with short tables, sloping crowns and broad girdles.
+def jewel(z,r,d) = revolve([
+    (0,-d-4),(.35*r,-d-4),(.82*r,-d-2),(r,-d-.4),(r,d+.4),
+    (.82*r,d+2),(.35*r,d+4),(0,d+4)
+],segs=8) | rot(90,0,0) | move(0,0,z)
+stones = union([jewel(-90,12,19),jewel(79,9,18)]) | flat() | mat("Malachite",color=(.05,.46,.37),metallic=.32,roughness=.18)
