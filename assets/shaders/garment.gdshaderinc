@@ -174,11 +174,17 @@ void fragment() {
 			height += stitch_height(edge_distance, edge_data.y, stitch_inset) * edge_stitches;
 		}
 		if (seam_stitches > 0.0) {
-			float seam_distance = seam_data.x;
+			// Cuffs carry a signed coordinate so the stitched join can cross
+			// a triangle without depending on the spacing of its vertices.
+			float seam_distance = abs(seam_data.x);
 			thread = max(thread, stitch_row(seam_distance, seam_data.y, seam_stitch_offset) * seam_stitches);
 			height += stitch_height(seam_distance, seam_data.y, seam_stitch_offset) * seam_stitches;
 			// The seam itself: a tight crease where the panels meet.
-			float crease = exp(-pow(seam_distance / 0.0014, 2.0));
+			float crease = exp(-pow(seam_distance / 0.002, 2.0));
+			// Preserve the recessed stitch channel when individual threads
+			// become too small to resolve at the normal follow-camera distance.
+			float channel = 1.0 - smoothstep(0.0, seam_stitch_offset + 0.003, seam_distance);
+			color *= 1.0 - 0.18 * channel * seam_stitches;
 			height -= crease * seam_groove_depth;
 			color *= 1.0 - crease * 0.35 * seam_stitches;
 		}
