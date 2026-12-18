@@ -110,10 +110,39 @@ def portrait(image):
         r2 = (x[box] - cx)**2 + (y[box] - cy)**2
         freckles[box] += rng.uniform(.015, .105) * np.exp(-r2 / rng.uniform(2, 19))
     pigment += freckles * (cheeks + .7 * nose + .25 * brow)
-    result = np.empty((size, size, 3), np.float32)
+    # Large features survive mip filtering at dialogue distance. The mid-face
+    # catches more sun, while the skin under the eyes is cooler and thinner.
+    eyes = area(434, 246, 4, 9) + area(434, 282, 4, 9)
+    lips = area(466, 264, 4, 10)
+    temples = area(426, 232, 15, 8) + area(426, 296, 15, 8)
+    sun = .65 * brow + cheeks + .65 * nose + .45 * temples
+    variation = noise(76) * .009 + noise(22) * .006
+    flush += (cheeks + nose) * .027 + sun * variation
+    pigment += sun * (.035 + variation + .5 * freckles)
+    # Broken creases below the lids, at the eye corners and across the brow.
+    # Work in the atlas's rotated coordinate frame, allowing slight asymmetry.
+    lateral = np.abs(v - 264)
+    jitter = noise(28) * .12 + noise(7) * .04
+    lids = u - 435.0 + .045 * (lateral - 18)**2 + jitter
+    folds = np.exp(-(lids / .36)**2 - ((lateral - 18) / 7)**2)
+    for slope in (-.22, .13, .52):
+        line = u - 429.0 - slope * (lateral - 24) + jitter
+        folds += np.exp(-(line / .24)**2 - ((lateral - 29) / 3.2)**2)
+    for level in (403, 407, 411):
+        line = u - level - 1.2 * np.cos(v * .19 + level * .08) + jitter
+        folds += .50 * np.exp(-(line / .28)**2 - (lateral / 21)**2)
+    folds *= np.clip(.7 + noise(12) * .35, 0, 1)
+    pigment += .058 * folds
+    # Alpha stores local roughness offset around neutral 0.5. Sebum gathers
+    # around the nose and forehead; pores and creases stay less reflective.
+    relief = noise(6) * .04 + noise(17) * .035 + noise(55) * .024
+    result = np.empty((size, size, 4), np.float32)
+    result[:, :, 3] = np.clip(.5 + relief + 3 * pores + .14 * folds
+                              - .24 * nose - .11 * brow - .23 * lips + .1 * temples, .08, .92)
     for c in range(3):
         base = sample(crop[:, :, c], (x + .5) / 3 - .5, (y + .5) / 3 - .5)
         result[:, :, c] = base - pores - pigment * (.66, 1, .95)[c] + flush * (.55, -.65, -.55)[c]
+        result[:, :, c] -= eyes * (.062, .047, .026)[c] + lips * (.035, .012, .006)[c]
     return result
 
 

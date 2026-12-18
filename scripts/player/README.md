@@ -12,7 +12,7 @@
 0. Textures (only when their generators change; Blender runs headless, numpy only):
    `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/gen_hair_textures.py`
    (hair strand atlas, skin detail normal) and `... --python tools/blender/player/pad_skin_texture.py`
-   (edge-padded CC0 MakeHuman skin texture and a 1536 px portrait tile with procedural pigment and pores). Sources: `assets/textures/player/SOURCES.md`.
+   (edge-padded CC0 MakeHuman skin texture and a 1536 px portrait tile with procedural pigmentation, pores, creases and roughness in alpha). Sources: `assets/textures/player/SOURCES.md`.
 1. `sh tools/sculta/player/build.sh` — `gen_player.py` loads the CC0 MakeHuman base mesh
    (`tools/sculta/player/base/`, see its `SOURCES.md`), applies morph targets (including the
    default facial expression), straightens the arms into the A-pose, relaxes the fingers,
