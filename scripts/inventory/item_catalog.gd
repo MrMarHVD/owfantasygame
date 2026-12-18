@@ -20,7 +20,22 @@ const ITEMS := {
 		"description": "Hurl an explosive orb that sets nearby enemies ablaze for 4 seconds."},
 	"ice_storm": {"name": "Ice Storm", "category": "Spell", "default_left": false,
 		"description": "Cast up to 12 m away. Each hit slows movement and stamina recovery."},
+	"brace": {"name": "Brace", "category": "Spell", "default_left": true,
+		"description": "Ward the next blow. Cast just before impact to deflect it."},
+	"mend": {"name": "Mend", "category": "Spell", "default_left": true,
+		"description": "Channel healing light to restore health. Taking damage breaks the channel."},
+	"spark_lance": {"name": "Spark Lance", "category": "Spell", "default_left": false,
+		"description": "Pierce enemies in a line with a bolt of lightning up to 28 m long."},
+	"rally": {"name": "Rally", "category": "Spell", "default_left": true,
+		"description": "Bolster stamina and resist stagger for yourself and nearby allies."},
+	"hush": {"name": "Hush", "category": "Spell", "default_left": false,
+		"description": "Interrupt a foe and silence their spells for 4 seconds."},
+	"second_sight": {"name": "Second Sight", "category": "Spell", "default_left": true,
+		"description": "Reveal nearby creatures and their tracks through the undergrowth."},
 }
+
+## Known through the spellbook. These never occupy physical pack slots.
+const LEARNED: Array[String] = ["brace", "mend", "spark_lance", "rally", "hush", "second_sight"]
 
 const STARTER := {
 	"longsword": 1, "axe": 1, "apple": 4, "tonic": 2, "hide": 3,
