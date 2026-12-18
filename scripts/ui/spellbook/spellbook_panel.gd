@@ -10,11 +10,9 @@ const INVENTORY_RECT := Rect2(840, 58, 150, 38)
 const CLOSE_RECT := Rect2(1002, 58, 154, 38)
 const ACCENTS := [
 	Color("ff9386"), Color("ffb179"), Color("f8da86"), Color("8ddbb2"),
-	Color("81d8ea"), Color("a6b5ff"), Color("d9a8ff"),
+	Color("81d8ea"), Color("a6b5ff"),
 ]
-const LILAC := Color("eedcff")
-const VIOLET := Color("ae82ef")
-const PER_ROW := 2
+const PER_ROW := 3
 
 var _pages: Array = []
 var _slots: Array = []
@@ -91,14 +89,14 @@ func assign(index: int) -> void:
 
 
 func _tab_rect(index: int) -> Rect2:
-	return Rect2(125 + index * 148, 112, 142, 46)
+	return Rect2(125 + index * 173, 112, 165, 46)
 
 
 func _spell_rect(tier: int, entry: int) -> Rect2:
 	var column: int = entry - _first[tier]
 	if column < 0 or column >= PER_ROW:
 		return Rect2()
-	return Rect2(125 + column * 248, 208 + tier * 108, 238, 64)
+	return Rect2(125 + column * 210, 208 + tier * 108, 200, 64)
 
 
 func _slot_rect(index: int) -> Rect2:
@@ -162,7 +160,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("020e16ac"))
 	_begin_layout(true)
 	_box(Rect2(88, 38, 1104, 540), INK, RULE, 18)
-	_crest(Vector2(137, 79), 15, VIOLET)
+	_crest(Vector2(137, 79), 15, SPELL_RIM)
 	_text("Spellbook", 168, 91, 400, 34, PAPER)
 	_button(INVENTORY_RECT, "I    Inventory")
 	_button(CLOSE_RECT, "B / Esc    Close")
@@ -171,9 +169,9 @@ func _draw() -> void:
 	var page: Dictionary = _pages[_page]
 	for i in page.tiers.size():
 		_tier(i, page.tiers[i])
-	draw_line(Vector2(640, 194), Vector2(640, 486), RULE)
+	draw_line(Vector2(765, 194), Vector2(765, 486), RULE)
 	for y in [182, 498]:
-		_crest(Vector2(640, y), 5)
+		_crest(Vector2(765, y), 5)
 	_details(page)
 	draw_line(Vector2(125, 520), Vector2(1155, 520), RULE)
 	var hint := "← →   Chakra       ↑ ↓   Spell       Click slot or 1–0   Assign       Right click slot or Del   Unequip spell"
@@ -210,8 +208,8 @@ func _tab(index: int) -> void:
 	var selected := _page == index
 	var outline := tint if selected or rect == _hover else RULE
 	_box(rect, Color(tint, 0.14) if selected else TILE, outline)
-	_seal(rect.position + Vector2(26, 23), 14, index)
-	_text(_pages[index].name, rect.position.x + 50, 141, 88, 18, PAPER if selected else SILVER)
+	_seal(rect.position + Vector2(34, 23), 15, index)
+	_text(_pages[index].name, rect.position.x + 61, 141, 96, 18, PAPER if selected else SILVER)
 	if selected:
 		_diamond(Vector2(rect.get_center().x, rect.end.y), 5, tint)
 
@@ -223,9 +221,9 @@ func _tier(index: int, tier: Dictionary) -> void:
 	var status: String = tier.status
 	if tier.spells.size() > PER_ROW:
 		status += "   ·   %d / %d" % [1 + int(_first[index] / PER_ROW), ceili(float(tier.spells.size()) / PER_ROW)]
-	_text(status, 253, y, 358, CAPTION, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(status, 253, y, 492, CAPTION, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
 	if tier.spells.is_empty():
-		row.size.x = 486
+		row.size.x = 620
 		_box(row, EMPTY, RULE)
 		_crest(row.position + Vector2(32, 32), 8, RULE)
 		_text("No spells", 185, y + 48, 200, BODY, SILVER)
@@ -234,23 +232,27 @@ func _tier(index: int, tier: Dictionary) -> void:
 		var spell: Dictionary = tier.spells[j]
 		var rect := _spell_rect(index, j)
 		var chosen: bool = _selected == spell.id
-		_box(rect, Color("382855") if chosen else TILE, VIOLET if chosen else (GOLD if rect == _hover else RULE))
+		_box(rect, Color("382855") if chosen else TILE, SPELL_RIM if chosen else (GOLD if rect == _hover else RULE))
 		_icon(ICONS.find(spell.id), Rect2(rect.position + Vector2(6, 6), Vector2(52, 52)))
-		_text(spell.name, rect.position.x + 64, y + 38, 164, 18, PAPER)
+		_text(spell.name, rect.position.x + 62, y + 38, 132, 17, PAPER)
 		var detail := "%d mana" % spell.mana if spell.available else "Locked"
 		for slot in range(BAR, SLOTS):
 			if _slots[slot].get("id") == spell.id:
 				detail += "   ·   Slot %d" % ((slot - BAR + 1) % 10)
-		_text(detail, rect.position.x + 64, y + 59, 164, CAPTION, LILAC if chosen else SILVER)
+		_text(detail, rect.position.x + 62, y + 59, 132, CAPTION, SPELL_LIGHT if chosen else SILVER)
 
 
 func _details(page: Dictionary) -> void:
 	var spell := _selection()
 	var tint: Color = ACCENTS[_page]
-	var center := Vector2(907, 298)
-	_text(page.category.to_upper(), 660, 195, 494, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
+	var center := Vector2(970, 287)
+	_text(page.category.to_upper(), 785, 188, 370, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
 	for radius in [79, 86]:
 		draw_arc(center, radius, 0, TAU, 96, Color(tint, 0.38), 1, true)
+	for side: int in [-1, 1]:
+		var ray := Vector2.RIGHT * side
+		draw_line(center + ray * 93, center + ray * 151, RULE)
+		_crest(center + ray * 151, 4, tint)
 	for i in 12:
 		var ray := Vector2.UP.rotated(i * TAU / 12)
 		_diamond(center + ray * 86, 5 if i % 3 == 0 else 2, GOLD)
@@ -259,10 +261,10 @@ func _details(page: Dictionary) -> void:
 	else:
 		_icon(ICONS.find(spell.id), Rect2(center - Vector2(68, 68), Vector2(136, 136)))
 	var title: String = page.name if spell.is_empty() else spell.name
-	_text(title, 660, 419, 494, 26, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(title, 785, 404, 370, 26, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 	var body := "No spells in this chakra yet."
 	if not spell.is_empty():
 		body = spell.description
 		if not spell.available:
 			body = spell.reason
-	draw_multiline_string(ThemeDB.fallback_font, Vector2(688, 449), body, HORIZONTAL_ALIGNMENT_CENTER, 438, BODY, 3, SILVER)
+	draw_multiline_string(ThemeDB.fallback_font, Vector2(785, 434), body, HORIZONTAL_ALIGNMENT_CENTER, 370, BODY, 4, SILVER)
