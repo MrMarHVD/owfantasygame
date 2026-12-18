@@ -49,9 +49,26 @@ func _run() -> void:
 	await _frames(3)
 	_check(player.first_person and player.camera == root.get_camera_3d(), "Toggle to eye camera")
 	_check((player.camera.cull_mask & player.model.skeleton.get_node("Head").layers) == 0, "Head hidden")
-	_check((player.camera.cull_mask & player.model.skeleton.get_node("LegsCloth").layers) != 0, "Legs visible")
+	var rig := player.model.skeleton as Skeleton3D
+	var tunic := player.model.get_equipped(PlayerAppearance.Slot.CHEST) as MeshInstance3D
+	for part in [rig.get_node("Hands"), rig.get_node("LegsCloth"), rig.get_node("FeetCloth"), tunic]:
+		_check(part.visible and (third.cull_mask & part.layers) != 0, "Orbit and shadows retain " + part.name)
+		_check((player.camera.cull_mask & part.layers) == 0, "Eye camera hides " + part.name)
+	player.rotate_camera(0.0, deg_to_rad(-57))
+	await _frames(3)
+	_check((player.camera.cull_mask & tunic.layers) == 0, "Chest hidden at 69 degrees")
+	player.rotate_camera(0.0, deg_to_rad(-7))
+	await _frames(3)
+	_check((player.camera.cull_mask & tunic.layers) != 0 and absf(tunic.transparency - 0.5) < 0.01,
+			"Smooth reveal at 76 degrees")
+	_key(KEY_V)
+	await _frames(3)
+	_check(tunic.transparency == 0.0, "No armor fade left over in orbit")
+	_key(KEY_V)
 	player.rotate_camera(0.7, -1.6)
 	await _frames(4)
+	for part in [rig.get_node("LegsCloth"), rig.get_node("FeetCloth"), tunic]:
+		_check((player.camera.cull_mask & part.layers) != 0 and part.transparency == 0.0, "Fully visible " + part.name)
 	for bone in ["LeftFoot", "RightUpperLeg", "Spine"]:
 		_check(_visible(_project(bone)), "Visible when looking down: " + bone)
 	_check(player.model.global_basis.z.dot(-player.camera_rig.global_basis.z) > .999, "Body must face view")
@@ -65,6 +82,12 @@ func _run() -> void:
 	for weapon in [&"sword", &"axe"]:
 		player.equip_weapon(weapon)
 		await _frames(12)
+		_check((player.camera.cull_mask & rig.get_node("Hands").layers) != 0, "Weapon grip visible")
+		_check((player.camera.cull_mask & tunic.layers) == 0, "Weapons leave the torso hidden")
+		var arms := tunic.get_node("EyeSleeves") as MeshInstance3D
+		_check(arms.mesh.get_surface_count() > 0 and (player.camera.cull_mask & arms.layers) != 0, "Sleeves retained")
+		_check(arms.skin == tunic.skin and arms.get_node(arms.skeleton) == rig, "Same pose as arm mesh")
+		_check((third.cull_mask & arms.layers) == 0, "No duplicate sleeves in orbit")
 		var blade: PackedVector3Array = player.animator.blade_segment()
 		for hand in ["LeftHand", "RightHand"]:
 			_check(_visible(_project(hand)), "Visible ready wrist " + hand)
@@ -80,6 +103,20 @@ func _run() -> void:
 		_check(_visible(_project("RightHand")), "Strike wrist")
 		await _frames(43)
 	player.equip_weapon(&"")
+	player.equip_spell(&"fireball", false)
+	await _frames(4)
+	_check(player.spells.equipped() and (player.camera.cull_mask & rig.get_node("Hands").layers) != 0,
+			"Spell hands visible")
+	var armor := KnightArmor.make_piece(PlayerAppearance.Slot.CHEST)
+	player.model.equip(PlayerAppearance.Slot.CHEST, armor)
+	await _frames(3)
+	_check((player.camera.cull_mask & armor.layers) == 0 and armor.has_node("EyeSleeves"), "Swapped chest stays hidden")
+	player.model.equip(PlayerAppearance.Slot.CHEST, tunic)
+	await _frames(3)
+	_check(not armor.is_visible_in_tree() and tunic.visible, "Can restore tunic in eye camera")
+	player.equip_spell(&"", false)
+	await _frames(4)
+	_check((player.camera.cull_mask & rig.get_node("Hands").layers) == 0, "Idle hands hidden")
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	await _frames(25)

@@ -113,6 +113,7 @@ func _ready() -> void:
 	spring_arm.add_excluded_object(get_rid())
 	if not _is_headless():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_orbit.cull_mask &= ~PlayerAppearance.SLEEVE_LAYER
 	_eyes.cull_mask = _orbit.cull_mask & ~PlayerAppearance.HEAD_LAYER
 	camera.make_current()
 
@@ -122,6 +123,8 @@ func set_first_person(enabled: bool) -> void:
 	# out of the rotating body until the sword is free again.
 	if enabled and _orbit_sword() and combatant.action not in [&"ready", &"guard"]:
 		return
+	if not enabled:
+		model.update_eye_view(_eyes, 1.0, false)
 	first_person = enabled
 	camera = _eyes if enabled else _orbit
 	animator.first_person = enabled
@@ -704,6 +707,8 @@ func _update_camera(delta: float) -> void:
 	if first_person:
 		# Keep the viewpoint inside the capsule. No spring lag through walls or
 		# bone-driven camera roll when sprinting, attacking or taking a hit.
+		var reveal := smoothstep(deg_to_rad(70.0), deg_to_rad(82.0), -_camera_pitch)
+		model.update_eye_view(_eyes, reveal, sword_drawn or opponent or spells.equipped())
 		var down := smoothstep(0.38, 1.45, -_camera_pitch)
 		var eye_height := 1.04 if is_sneaking else 1.61
 		if is_swimming:
