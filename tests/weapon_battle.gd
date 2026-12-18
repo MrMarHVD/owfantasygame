@@ -26,7 +26,8 @@ func _run() -> void:
 	var ground := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(150, 1, 150)
+	# A prolonged chase must not end at the edge of the test floor.
+	box.size = Vector3(512, 1, 512)
 	collider.shape = box
 	ground.add_child(collider)
 	ground.position.y = -0.5
@@ -37,7 +38,7 @@ func _run() -> void:
 		for j in range(0 if balance else i, KITS.size()):
 			var wins := {}
 			var seconds := 0.0
-			var distances := DISTANCES if balance else [15.0 if j == 3 else 6.0]
+			var distances := DISTANCES if balance else [15.0 if KITS[j] == &"bow" else 6.0]
 			for n in distances.size():
 				var number := 8100 + 100 * i + 10 * j + n
 				var result := await _fight([KITS[i]], [KITS[j]], distances[n], number)
@@ -107,7 +108,14 @@ func _fight(knights: Array, skeletons: Array, distance: float, number: int) -> D
 				living[actor.faction] = true
 		if living.size() < 2:
 			break
-	_check(living.size() < 2, "Fight stalled")
+	if living.size() > 1:
+		for actor in fighters:
+			if actor.combatant.action == &"death":
+				continue
+			var kit := &"mage" if actor.is_mage else actor.weapon_kind
+			print(actor.faction, " ", kit, " ", actor.position, " HP ", actor.combatant.sheet.get_stat(&"hp"),
+					" action ", actor.combatant.action, " target ", actor.target)
+		_check(false, "Fight stalled")
 	# Clear the whole arena, including arrows, between rounds.
 	arena.queue_free()
 	await process_frame
