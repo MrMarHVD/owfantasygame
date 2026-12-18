@@ -56,6 +56,7 @@ func _generate() -> void:
 	quit(page.save_png(OUTPUT))
 
 
+## Count all occupied pixels and each 1 m square under 2% cover.
 func _coverage() -> Vector2:
 	var count := 0
 	var bare := 0
@@ -78,7 +79,9 @@ func _grasses() -> void:
 	for z in range(start.y, end.y + 1):
 		for x in range(start.x, end.x + 1):
 			var coord := Vector2i(x, z)
-			var grass := GrassField.build_tile_buffer(coord, _grass.tile_size, _grass.max_density)
+			var sedges := PackedFloat32Array()
+			var grass := GrassField.build_tile_buffer(coord, _grass.tile_size, _grass.max_density, sedges)
+			_blades(coord, sedges, _grass._sedge_high)
 			_blades(coord, grass, _grass._high_mesh)
 
 
@@ -87,7 +90,7 @@ func _blades(coord: Vector2i, buffer: PackedFloat32Array, mesh: ArrayMesh) -> vo
 	var arrays := mesh.surface_get_arrays(0)
 	for i in range(0, buffer.size(), GrassField.FLOATS_PER_INSTANCE):
 		var root_xz := origin + Vector2(buffer[i + 3], buffer[i + 11]) - _site
-		if root_xz.abs().x > 5 or root_xz.abs().y > 5:
+		if root_xz.length_squared() > 50.0:
 			continue
 		var basis := Basis(Vector3(buffer[i], buffer[i + 4], buffer[i + 8]),
 				Vector3(buffer[i + 1], buffer[i + 5], buffer[i + 9]),
@@ -111,10 +114,13 @@ func _plants() -> void:
 		for transform: Transform3D in plants[key]:
 			var p := origin + transform.origin
 			var root_xz := Vector2(p.x, p.z) - _site
-			if root_xz.abs().x < 6 and root_xz.abs().y < 6:
+			if root_xz.length_squared() <= 72.0:
 				_draw(arrays, root_xz, transform.basis, atlas, 0.0)
 
 
+## Project the static near meshes. The camera
+## looks along +Z. At 30° an upright metre projects over √3 metres of soil.
+## Use the highest surface as depth, with card alpha cut out before writing.
 func _draw(arrays: Array, root_xz: Vector2, basis: Basis, atlas: Image, flags: float) -> void:
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR].duplicate()
@@ -126,7 +132,9 @@ func _draw(arrays: Array, root_xz: Vector2, basis: Basis, atlas: Image, flags: f
 			uv[i] *= Vector2(atlas.get_size())
 		else:
 			var kind := colors[i].g
-			if (kind > 0.75 and fmod(flags, 0.5) < 0.24) or (kind > 0.25 and kind < 0.75 and flags < 0.49):
+			var weed_hidden := kind > 0.75 and fmod(flags, 0.5) < 0.24
+			var stalk_hidden := kind > 0.25 and kind < 0.75 and flags < 0.49
+			if weed_hidden or stalk_hidden:
 				p = Vector3.ZERO
 			colors[i] = Color("334723").lerp(Color("87963f"), uv[i].y) * (0.72 + 0.36 * colors[i].r)
 		pos[i] = Vector3((4 + root_xz.x + p.x) * RES, (4 + root_xz.y + p.z - p.y * sqrt(3)) * RES / 2, p.y)
