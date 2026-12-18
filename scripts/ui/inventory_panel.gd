@@ -6,7 +6,7 @@ signal activated(index: int)
 signal moved(source: int, dest: int)
 
 const ART := preload("res://assets/textures/inventory/items.svg")
-const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots", "flower"]
+const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots", "flower", "oatcake", "bandage"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
 const GOLD := Color("f5d399")
 const MINT := Color("95ead2")
