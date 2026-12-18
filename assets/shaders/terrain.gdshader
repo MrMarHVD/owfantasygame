@@ -1,6 +1,7 @@
 // Meadow and forest floor with triplanar rock on slopes.
 // Vertex COLOR carries WorldGen data baked by TerrainMesher:
-//   r = moisture (0 dry .. 1 lush), g = bare dirt, b = canopy (TerrainSurface).
+//   r = moisture (0 dry .. 1 lush), g = bare dirt, b = canopy (TerrainSurface),
+//   a = distance above still lake water in [-2, 2] m, 1 outside basins.
 // Tiling is broken up by sampling every layer at two rotated scales blended by
 // a macro noise, plus large-scale brightness/hue variation. Beyond the grass
 // blade range the ground is tinted toward the grass blade colour so the
@@ -44,14 +45,19 @@ uniform float erosion_slope_start = 0.07;
 uniform float erosion_slope_end = 0.17;
 uniform float normal_strength = 1.0;
 
+// TerrainStreamer sets these from the same rules used to place grass.
+uniform float sea_level = -32.0;
+uniform vec2 ocean_sand = vec2(0.45, 1.30);
+uniform vec2 lake_sand = vec2(0.25, 0.85);
+
 varying vec3 v_world_position;
 varying vec3 v_world_normal;
-varying vec3 v_cover;
+varying vec4 v_cover;
 
 void vertex() {
 	v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_cover = COLOR.rgb;
+	v_cover = COLOR;
 }
 
 vec3 unpack_normal(vec4 texel) {
@@ -142,6 +148,36 @@ void fragment() {
 	albedo = mix(albedo, field_color, field_fade * grass_presence);
 	roughness = mix(roughness, 0.9, field_fade * grass_presence);
 
+	// --- Shore sediment ---
+	// Reuse the scanned soil's grain, pebbles and normals without additional
+	// texture reads. Dry beaches have broad pale sand bars. On the sheltered
+	// lake banks the material grades from silt to small stones.
+	float sea_height = v_world_position.y - sea_level;
+	float lake_height = v_cover.a * 4.0 - 2.0;
+	float wet = 0.0;
+	if (sea_height < ocean_sand.y || lake_height < lake_sand.y) {
+		bool lake = lake_height < sea_height;
+		vec2 band = lake ? lake_sand : ocean_sand;
+		float h = min(sea_height, lake_height);
+		float gravel = smoothstep(0.03, 0.18, luminance(dirt.rgb));
+		float drift = (macro_small - 0.5) * 0.42 + (gravel - 0.4) * 0.16;
+		float bank = clamp((h - band.x) / (band.y - band.x), 0.0, 1.0);
+		float shore = 1.0 - smoothstep(0.0, 1.0, bank + 3.0 * bank * (1.0 - bank) * drift);
+		vec3 sand = lake ? vec3(0.28, 0.22, 0.14) : vec3(0.51, 0.40, 0.24);
+		sand = mix(sand, vec3(0.29, 0.25, 0.19), macro_medium * 0.54);
+		sand *= (0.72 + 0.73 * gravel) * mix(0.79, 1.17, macro_small);
+		albedo = mix(albedo, sand, shore);
+		roughness = mix(roughness, 0.72 + 0.2 * dirt.a, shore);
+		vec3 bed_normal = normalize(geometry_normal + vec3(dirt_tangent.x, 0.0, dirt_tangent.y)
+				* (lake ? 0.62 : 0.38));
+		world_normal = normalize(mix(world_normal, bed_normal, shore));
+
+		// Wet sand extends past the waterline. The specular film recedes
+		// below the lowest troughs, where the water itself reflects the sky.
+		float wash = h + drift * 0.6;
+		wet = 1.0 - smoothstep(0.03, band.x, wash);
+	}
+
 	// --- Rock on steep slopes (triplanar) ---
 	float rock_weight = smoothstep(rock_slope_start, rock_slope_end, slope + (macro_small - 0.5) * 0.08);
 	if (rock_weight > 0.001) {
@@ -170,6 +206,14 @@ void fragment() {
 		albedo = mix(albedo, rock_color, rock_mask);
 		roughness = mix(roughness, rock_rough, rock_mask);
 		world_normal = normalize(mix(world_normal, rock_normal_world, rock_mask));
+	}
+
+	// Rock faces darken at the same waterline as the beach.
+	if (wet > 0.0) {
+		float film = wet * smoothstep(-0.65, -0.08, min(sea_height, lake_height));
+		albedo *= mix(vec3(1.0), vec3(0.45, 0.50, 0.55), wet);
+		roughness = mix(roughness, 0.28, film * 0.88);
+		world_normal = normalize(mix(world_normal, geometry_normal, film * 0.35));
 	}
 
 	// Fade normal detail with distance to avoid shimmer.

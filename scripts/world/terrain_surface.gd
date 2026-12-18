@@ -9,6 +9,11 @@ extends RefCounted
 const GRASS_SLOPE_START := 30.0
 const GRASS_SLOPE_END := 38.0
 
+## Metres above still water where bare sediment first gives way to grass
+## and where the usual cover returns. Ocean beaches are broader than lake banks.
+const OCEAN_SAND := Vector2(0.45, 1.30)
+const LAKE_SAND := Vector2(0.25, 0.85)
+
 static var _noise_seed := -1
 static var _dirt_noise: FastNoiseLite
 static var _dirt_detail_noise: FastNoiseLite
@@ -18,6 +23,17 @@ static var _dirt_detail_noise: FastNoiseLite
 static func warm_up() -> void:
 	WorldGen.get_height(0.0, 0.0)
 	_ensure_noises()
+
+
+## Local water plane, including the dry rim, for grass and prop placement.
+## Pass nearby lakes from WorldGen.lakes_in_rect once per small tile.
+static func water_plane(x: float, z: float, lakes: Array[Dictionary]) -> float:
+	var point := Vector2(x, z)
+	for lake in lakes:
+		var radius: float = lake.radius
+		if point.distance_squared_to(lake.center) <= radius * radius:
+			return lake.level
+	return WorldGen.SEA_LEVEL
 
 
 ## Amount of bare dirt/soil in [0, 1]. Patches are larger and more common where

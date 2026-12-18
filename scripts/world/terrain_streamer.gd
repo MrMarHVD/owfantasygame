@@ -47,6 +47,10 @@ var _last_update_focus := Vector3(INF, 0.0, INF)
 
 func _ready() -> void:
 	TerrainSurface.warm_up()
+	if material is ShaderMaterial:
+		material.set_shader_parameter("sea_level", WorldGen.SEA_LEVEL)
+		material.set_shader_parameter("ocean_sand", TerrainSurface.OCEAN_SAND)
+		material.set_shader_parameter("lake_sand", TerrainSurface.LAKE_SAND)
 	_shared_indices = TerrainMesher.build_indices(cells_per_node)
 
 
