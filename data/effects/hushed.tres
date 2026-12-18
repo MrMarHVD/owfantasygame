@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="EffectDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/effects/effect_def.gd" id="1_effect"]
+
+[resource]
+script = ExtResource("1_effect")
+id = &"hushed"
+display_name = "Hushed"
+duration = 4.0
+granted_tags = Array[StringName]([&"state.silenced"])
