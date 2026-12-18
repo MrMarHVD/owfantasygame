@@ -19,7 +19,7 @@ const ITEMS := {
 	"fireball": {"name": "Fireball", "category": "Spell", "default_left": true,
 		"description": "Hurl an explosive orb that sets nearby enemies ablaze for 4 seconds."},
 	"ice_storm": {"name": "Ice Storm", "category": "Spell", "default_left": false,
-		"description": "Call down a storm of ice. Each hit slows movement and stamina recovery."},
+		"description": "Cast up to 12 m away. Each hit slows movement and stamina recovery."},
 }
 
 const STARTER := {
