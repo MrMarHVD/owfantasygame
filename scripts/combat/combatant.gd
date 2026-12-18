@@ -284,9 +284,16 @@ func sample_blade(segment: PackedVector3Array) -> void:
 		previous = segment
 	var start_weight := maxf(0.0, inverse_lerp(_previous_time, elapsed, _move.wind_up))
 	var end_weight := minf(1.0, inverse_lerp(_previous_time, elapsed, end))
-	var contact := BladeSweep.trace(get_parent(), previous, segment, start_weight, end_weight, using_axe)
-	if contact.is_empty() or _targets.has(contact.collider):
-		return
+	var contacts := BladeSweep.trace(get_parent(), previous, segment, start_weight, end_weight,
+			using_axe, _move == SPIN)
+	for contact in contacts:
+		if not _move: # A prior block or parry stopped this swing.
+			break
+		if not _targets.has(contact.collider):
+			_resolve_contact(contact, segment[1] - previous[1])
+
+
+func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 	if using_axe:
 		if not _targets.is_empty():
 			return
@@ -302,7 +309,7 @@ func sample_blade(segment: PackedVector3Array) -> void:
 	if target and target.sheet:
 		_targets[contact.collider] = true
 		var offset: Vector3 = get_parent().global_position - contact.collider.global_position
-		target.receive_strike(self, _move, offset, contact.position, segment[1] - previous[1])
+		target.receive_strike(self, _move, offset, contact.position, sweep)
 
 
 ## Offset points from the defender to the attacker, independent of blade angle.

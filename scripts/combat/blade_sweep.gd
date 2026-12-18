@@ -8,8 +8,13 @@ const WORLD := 1 | 2
 const CHARACTERS := 4 | 8
 
 
+## Wide attacks can cross several fighters between physics ticks. Keep
+## contacts in sweep order so a successful defence arrests the remaining arc.
 static func trace(wielder: CharacterBody3D, previous: PackedVector3Array,
-		current: PackedVector3Array, start: float, end: float, include_props := false) -> Dictionary:
+		current: PackedVector3Array, start: float, end: float, include_props := false,
+		multiple := false) -> Array[Dictionary]:
+	var contacts: Array[Dictionary] = []
+	var last_hit: Object
 	var space := wielder.get_world_3d().direct_space_state
 	var base_delta := current[0] - previous[0]
 	var old_blade := previous[1] - previous[0]
@@ -25,15 +30,20 @@ static func trace(wielder: CharacterBody3D, previous: PackedVector3Array,
 		ray.to = ray.from + old_blade.slerp(blade, weight)
 		ray.collision_mask = WORLD | CHARACTERS
 		var contact := space.intersect_ray(ray)
-		if contact.is_empty():
+		if contact.is_empty() or contact.collider == last_hit:
 			continue
 		if not contact.collider is CharacterBody3D:
-			return contact if include_props else {}
+			if include_props:
+				contacts.append(contact)
+			break
 		# A hilt can end up beyond a thin wall. Also check the line from
 		# the wielder's chest to the contact point.
 		ray.collision_mask = WORLD
 		ray.from = wielder.global_position + Vector3.UP * 1.25
 		ray.to = contact.position
 		if space.intersect_ray(ray).is_empty():
-			return contact
-	return {}
+			contacts.append(contact)
+			if not multiple:
+				break
+			last_hit = contact.collider
+	return contacts
