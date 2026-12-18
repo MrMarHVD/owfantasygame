@@ -25,6 +25,7 @@ func _initialize() -> void:
 	if not clearings.is_empty():
 		_check_edges(clearings[0])
 		_check_blades(clearings.slice(0, 6))
+		_check_bare_patches()
 	print("Forest floor failures: ", _failures)
 	quit(1 if _failures else 0)
 
@@ -76,9 +77,13 @@ func _check_blades(clearings: Array[Vector2]) -> void:
 			for x in range(-2, 3):
 				var coord := tile + Vector2i(x, z)
 				var origin := Vector2(coord) * 16.0
-				var buffer := GrassField.build_tile_buffer(coord, 16.0, 8.0)
+				var sedges := PackedFloat32Array()
+				var buffer := GrassField.build_tile_buffer(coord, 16.0, 8.0, sedges)
 				if x == 0 and z == 0:
-					_check(buffer == GrassField.build_tile_buffer(coord, 16.0, 8.0), "Grass changed on reload")
+					var reload_sedges := PackedFloat32Array()
+					_check(buffer == GrassField.build_tile_buffer(coord, 16.0, 8.0, reload_sedges), "Grass changed on reload")
+					_check(sedges == reload_sedges, "Sedges changed on reload")
+				buffer.append_array(sedges)
 				for j in 16:
 					for i in 16:
 						var zone := _zone(origin + Vector2(i + 0.5, j + 0.5))
@@ -94,8 +99,32 @@ func _check_blades(clearings: Array[Vector2]) -> void:
 	var mean_height := heights / counts
 	print("Clearing, canopy clumps/m² ", density, " mean vertical scale ", mean_height)
 	_check(density.x > 6.5, "Glades lost their grass")
-	_check(density.y > 0.2 and density.y < 0.3 * density.x, "Shaded grass density out of range")
-	_check(mean_height.y < mean_height.x * 0.8, "Tall meadow grass under canopy")
+	_check(density.y > 3.0 and density.y < 0.65 * density.x, "Shaded grass density out of range")
+	_check(mean_height.y < mean_height.x * 0.95, "Tall meadow grass under canopy")
+
+
+## The three lowest-coverage sites from the 30° forest floor survey.
+func _check_bare_patches() -> void:
+	var field := GrassField.new()
+	field._ready()
+	var close_triangles := field._sedge_high.surface_get_array_index_len(0) / 3
+	var far_triangles := field._sedge_low.surface_get_array_index_len(0) / 3
+	_check(close_triangles <= 36 and far_triangles <= 4, "Woodland grass mesh cost regressed")
+	for centre in [Vector2(-56, 280), Vector2(-8, 248), Vector2(40, 264)]:
+		var tile := Vector2i((centre / 16.0).floor())
+		var sedges := PackedFloat32Array()
+		GrassField.build_tile_buffer(tile, 16.0, 8.0, sedges)
+		var count := 0
+		var previous := -1.0
+		for i in range(0, sedges.size(), GrassField.FLOATS_PER_INSTANCE):
+			var point := Vector2(sedges[i + 3], sedges[i + 11])
+			if Rect2(4, 4, 8, 8).has_point(point):
+				count += 1
+			_check(sedges[i + 14] > previous, "Unsorted sedge ranks")
+			previous = sedges[i + 14]
+		print("Sedges at ", centre, " per m² ", count / 64.0)
+		_check(count >= 2.5 * 64, "Sparse woodland patch at %s" % centre)
+	field.free()
 
 
 func _zone(point: Vector2) -> int:

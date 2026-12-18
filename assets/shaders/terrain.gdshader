@@ -28,8 +28,8 @@ uniform float rock_scale = 0.12;
 uniform vec3 grass_tint_lush : source_color = vec3(0.55, 0.85, 0.3);
 uniform vec3 grass_tint_dry : source_color = vec3(0.8, 0.85, 0.45);
 uniform vec3 dirt_tint : source_color = vec3(0.78, 0.74, 0.64);
-uniform vec3 moss_tint : source_color = vec3(0.42, 0.64, 0.37);
-uniform vec3 duff_tint : source_color = vec3(0.53, 0.47, 0.42);
+uniform vec3 moss_tint : source_color = vec3(0.49, 0.73, 0.36);
+uniform vec3 duff_tint : source_color = vec3(0.65, 0.55, 0.38);
 uniform vec3 rock_tint : source_color = vec3(0.85, 0.85, 0.82);
 // Average colour of the grass blades; distant grassy ground fades to it.
 uniform vec3 grass_field_color : source_color = vec3(0.16, 0.25, 0.07);
@@ -111,7 +111,9 @@ void fragment() {
 	vec3 grass_tint = mix(grass_tint_dry, grass_tint_lush, smoothstep(0.2, 0.8, moisture));
 	// The leafy layer includes both fallen leaves and live ground cover.
 	// Keep its warm hues on drier ground, with green cushions in damp hollows.
-	float moss = smoothstep(0.35, 0.72, moisture + (macro_small - 0.5) * 0.55);
+	// Break up moss at leaf scale with the existing leafy-grass texture.
+	float leaf_green = grass.g - grass.r;
+	float moss = smoothstep(0.26, 0.63, moisture + (macro_small - 0.5) * 0.68 + leaf_green);
 	vec3 forest_tint = mix(duff_tint, moss_tint, moss);
 	grass.rgb *= mix(grass_tint, forest_tint, canopy) * mix(0.85, 1.12, macro_large);
 
@@ -121,7 +123,7 @@ void fragment() {
 	dirt.rgb = mix(dirt.rgb, vec3(luminance(dirt.rgb)), 0.3) * dirt_tint * mix(0.9, 1.1, macro_medium);
 	dirt.rgb *= 1.0 - 0.25 * canopy;
 
-	float dirt_mask = mix(v_cover.g, 1.0, canopy * (0.35 - 0.2 * moss));
+	float dirt_mask = mix(v_cover.g, 1.0, canopy * (0.38 - 0.32 * moss));
 	dirt_mask += smoothstep(erosion_slope_start, erosion_slope_end, slope) * 0.6;
 	dirt_mask += (macro_small - 0.5) * 0.35;
 	float dirt_weight = height_blend(luminance(grass.rgb), luminance(dirt.rgb), clamp(dirt_mask, 0.0, 1.0), 0.12);
