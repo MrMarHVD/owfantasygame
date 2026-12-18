@@ -14,13 +14,14 @@ extends RefCounted
 static func build_node_arrays(origin_x: float, origin_z: float, size: float, cells: int, indices: PackedInt32Array) -> Array:
 	var cell_size := size / cells
 	var row := cells + 3  # One extra sample on each side for normals.
+	var sampler := WorldGen.HeightSampler.new()
 	var heights := PackedFloat32Array()
 	heights.resize(row * row)
 	for gz in row:
 		var world_z := origin_z + (gz - 1) * cell_size
 		for gx in row:
 			var world_x := origin_x + (gx - 1) * cell_size
-			heights[gz * row + gx] = WorldGen.get_height(world_x, world_z)
+			heights[gz * row + gx] = sampler.get_height(world_x, world_z)
 
 	var clearings := WorldGen.ClearingSampler.new()
 	var grid_row := cells + 1
@@ -149,9 +150,10 @@ static func build_indices(cells: int) -> PackedInt32Array:
 static func build_collision_heights(coord: Vector2i, samples_per_side: int) -> PackedFloat32Array:
 	var origin := WorldGen.chunk_origin(coord)
 	var spacing := WorldGen.CHUNK_SIZE / (samples_per_side - 1)
+	var sampler := WorldGen.HeightSampler.new()
 	var heights := PackedFloat32Array()
 	heights.resize(samples_per_side * samples_per_side)
 	for z in samples_per_side:
 		for x in samples_per_side:
-			heights[z * samples_per_side + x] = WorldGen.get_height(origin.x + x * spacing, origin.z + z * spacing)
+			heights[z * samples_per_side + x] = sampler.get_height(origin.x + x * spacing, origin.z + z * spacing)
 	return heights
