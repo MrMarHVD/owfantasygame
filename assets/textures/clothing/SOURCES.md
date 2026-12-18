@@ -16,4 +16,7 @@ material), see `docs/clothing-pipeline.md`.
 publicly released on 2025-09-05 (public API download, same CC0 licence as every Poly Haven asset).
 
 Stitching, edge binding, wear, dye variation and seams are procedural
-(`assets/shaders/garment.gdshaderinc`); no other image data is used.
+(`assets/shaders/garment.gdshaderinc`).
+
+`mage_chart.svg` is an original vector stitch mask drawn for the skeletal mage's stole.
+One SVG unit corresponds to one millimetre on the garment.

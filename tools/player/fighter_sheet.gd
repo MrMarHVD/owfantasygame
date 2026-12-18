@@ -18,6 +18,8 @@ func _run() -> void:
 	var mage := args.size() > 0 and args[0] == "--mage"
 	var phase := clampf(float(args[1]), -1, 2) if mage and args.size() > 1 else 0.85
 	if mage:
+		var chart := preload("res://assets/textures/clothing/mage_chart.svg").get_image()
+		chart.save_png(OUT + "/mage_chart.png")
 		args.clear()
 	var seed_value := int(args[0]) if args.size() > 0 else 19
 	var action := StringName(args[1]) if args.size() > 1 else &"ready"
@@ -115,6 +117,10 @@ func _export_mesh(file: FileAccess, node: MeshInstance3D, rig: Skeleton3D) -> vo
 			info.rough = mat.roughness
 		elif mat is ShaderMaterial:
 			info.shader = mat.shader.resource_path.get_file()
+			if info.shader == "mage.gdshader":
+				var cloth: PackedColorArray = data[Mesh.ARRAY_COLOR]
+				for i in points.size():
+					points[i].y -= cloth[i].b * 0.5
 			if info.shader == "weathered_bone.gdshader" and node.get_instance_shader_parameter(&"violet_eyes"):
 				info.violet = true
 				# Bake the local light falloff in bind space before exporting.
