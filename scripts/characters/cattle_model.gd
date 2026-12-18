@@ -1,6 +1,7 @@
 extends Node3D
 ## Cattle motion in metres. The rig faces +Z, with the ground at Y = 0.
 
+const GROOM := preload("res://assets/shaders/cattle_groom.gdshader")
 const COAT := preload("res://assets/shaders/cattle_coat.gdshader")
 # Linear multipliers on the chestnut hide, leaving the pale face and socks intact.
 const TINTS := [
@@ -43,6 +44,7 @@ func set_coat(seed_value: int) -> void:
 		_coat.set_shader_parameter("hide_tint", TINTS[coat_index])
 		_coat.set_shader_parameter("pattern_seed", rng.randf_range(0.0, 100.0))
 		_coat.set_shader_parameter("patch_threshold", rng.randf_range(0.40, 0.68) if rng.randf() < 0.58 else 1.4)
+		AnimalGroom.configure(_rig, GROOM, _coat)
 
 
 func head_position() -> Vector3:

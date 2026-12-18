@@ -1,6 +1,7 @@
 extends Node3D
 ## Shared wolf presentation. Only the dedicated pack scene requests attacks.
 
+const GROOM := preload("res://assets/shaders/wolf_groom.gdshader")
 const COAT := preload("res://assets/shaders/wolf_coat.gdshader")
 const TINTS := [
 	Vector3.ONE, Vector3(.21, .235, .26), Vector3(1.34, .94, .64),
@@ -46,6 +47,7 @@ func set_coat(seed_value: int) -> void:
 		_coat.set_shader_parameter("tint", TINTS[coat_index])
 		_coat.set_shader_parameter("lightness", .63 if coat_index == 4 else 0.0)
 		_coat.set_shader_parameter("seed_offset", rng.randf_range(0, 100))
+		AnimalGroom.configure(_rig, GROOM, _coat)
 
 
 func head_position() -> Vector3:

@@ -207,7 +207,17 @@ for s in [-1,1]:
     oval((s*.109,.673,.895),(.007,.020,.011),-15,'Iris')
     oval((s*.114,.675,.895),(.003,.017,.005),-11,'Pupil')
     oval((s*.116,.68,.899),(.0014,.002,.0016),0,'Glint')
-    oval((s*.032,.872,.763),(.013,.005,.006),-28,'Lid')
+    for j in range(12):
+        f=.656+j*.003
+        z=.904+.004*sin(j*.29)
+        strand([(s*.105,f,z),(s*.114,f,z+.003),(s*.122,f,z+.011)],
+               [.001,.00065,.0001],'Lid',3)
+        x=.045-.012*(j/11)**2
+        f=.838+j*.002
+        z=.748+.005*sin(j*2.63)
+        strand([(s*x,f,z),(s*(x+.011),f+.007,z),(s*(x+.024+.004*cos(j)),f+.014+.008*sin(j),z-.007+.006*sin(j*2.7))],
+               [.00055,.00036,.00008],'Hair',3)
+    oval((s*.032,.872,.763),(.012,.003,.006),-28,'Lid')
     strand([(0,.876,.74),(s*.028,.866,.736),(s*.047,.847,.734),
            (s*.052,.824,.733),(s*.053,.802,.743)], [.002,.002,.003,.002,.0008],'Lid')
 strand([(0,.877,.74),(0,.88,.758),(0,.875,.769)],[.0018,.0018,.0006],'Lid')
@@ -283,11 +293,15 @@ for v in sheep.data.vertices:
             sheep.vertex_groups[name].add([v.index],value,'REPLACE')
 activate(sheep)
 rig.select_set(True)
+sys.path.insert(0, str(root/'tools/blender'))
+import groom
+nap = groom.grow(sheep, 'sheep')
 bpy.ops.export_scene.gltf(filepath=str(root/'assets/models/sheep/sheep.glb'), use_selection=True,
                           export_animations=False, export_vertex_color='ACTIVE')
 
 
 def portrait():
+    groom.preview(nap, root)
     mat=mats['Fleece']
     nodes=mat.node_tree.nodes
     link=mat.node_tree.links.new
@@ -364,6 +378,8 @@ def portrait():
     scene.render.resolution_percentage=100
     scene.render.filepath=str(root/'screenshots/characters/sheep.png')
     bpy.ops.render.render(write_still=True)
+    if 'closeup' in sys.argv:
+        groom.closeup(scene, 'sheep', root)
 
 
 if 'portrait' in sys.argv:
