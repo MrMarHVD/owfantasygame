@@ -176,6 +176,20 @@ func _dodge_branch(heavy: bool) -> void:
 	_check(_fighter.sheet.get_stat(&"stamina") == 750 - move.stamina_cost, "Pay once for both actions")
 
 
+func _rising_chain() -> void:
+	await _start(1.65)
+	_light()
+	await _frames(27)
+	_light()
+	await _frames(34)
+	_heavy()
+	await _frames(58)
+	_check(_hits == [&"cut_left", &"cut_right", &"spin"], "Rising return can link to a close spin")
+	_check(_target.sheet.get_stat(&"hp") == 140 and _fighter.sheet.get_stat(&"stamina") == 370,
+			"Three attacks resolve once each despite contact stopping the lunge")
+	_check(_target.get_parent().position.z - _player.position.z >= 0.59, "Fighters cannot pass through each other")
+
+
 func _locked_spin() -> void:
 	_arena.queue_free()
 	change_scene_to_file("res://scenes/dev/longsword_duel.tscn")
@@ -214,6 +228,7 @@ func _run() -> void:
 	await _plunge()
 	await _dodge_branch(false)
 	await _dodge_branch(true)
+	await _rising_chain()
 	await _locked_spin()
 	print("Sword branches ", "FAILED" if _failed else "passed")
 	quit(1 if _failed else 0)
