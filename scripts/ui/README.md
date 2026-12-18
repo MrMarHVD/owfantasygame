@@ -44,3 +44,11 @@ Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
 and `tests/inventory.gd` when changing presentation or interaction. Check
 `tests/spellbook.gd`, `tests/tier_one.gd`, `tests/map_ui.gd` and
 `tests/map_atlas.gd` for the associated menus.
+
+## Creative controls
+
+Both cameras use the HUD centre for free aim. The spell lock marker remains
+projected over its target. In creative mode the inventory controller mounts
+two additional controls. P opens the catalogue and T inspects the fighter
+under the crosshair. Both use the same menu pause and cursor handling as
+the pack. See [creative playtests](../../notes/creative.md).
