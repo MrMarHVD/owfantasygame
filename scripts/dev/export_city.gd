@@ -19,6 +19,14 @@ func _initialize() -> void:
 	for key in ["spawn", "look", "plaza", "tower"]:
 		var point: Vector3 = layout[key]
 		manifest[key] = [point.x, point.y, point.z]
+	var lot: Dictionary = layout.houses[0]
+	var floor_frame := CityInterior.floor_frame(lot, 0)
+	var eye := floor_frame * Vector3(lot.width * 0.5 - 3.08, 1.51, -0.66)
+	var target := floor_frame * Vector3(-lot.width * 0.5 + 2.36, 1.12, -lot.depth * 0.68)
+	var lights := []
+	for point in CityInterior.light_points(lot):
+		lights.append([point.x, point.y, point.z])
+	manifest.interior = {"eye": [eye.x, eye.y, eye.z], "target": [target.x, target.y, target.z], "lights": lights}
 	var file := FileAccess.open(OUTPUT + "scene.json", FileAccess.WRITE)
 	file.store_string(JSON.stringify(manifest, "", false))
 	file.close()
@@ -37,5 +45,7 @@ func _store(mesh: CityMesh, label: String, _layer: int) -> void:
 	file.store_buffer(swatches.to_byte_array())
 	file.store_buffer(mesh.indices.to_byte_array())
 	file.close()
-	_chunks.append({"file": name, "count": mesh.vertices.size(), "indices": mesh.indices.size()})
+	_chunks.append({"file": name, "count": mesh.vertices.size(), "indices": mesh.indices.size(), "cards": not mesh.uv.is_empty()})
 	_triangles += mesh.indices.size() / 3
+	if mesh.cards:
+		_store(mesh.cards, label + "Plants", _layer)

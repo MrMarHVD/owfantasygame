@@ -8,6 +8,8 @@ var vertices := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var indices := PackedInt32Array()
+var cards: CityMesh
+var uv := PackedVector2Array()
 var solids: Array[Transform3D] = []
 static var _swatches: Dictionary[StringName, Color] = {}
 
@@ -30,6 +32,31 @@ func tri(a: Vector3, b: Vector3, c: Vector3, mat: StringName) -> void:
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, mat: StringName) -> void:
 	_face(frame * a, frame * b, frame * c, frame * d, _swatches[mat])
+
+
+## Alpha-tested plants share a second surface. Keep the opaque architecture
+## on its own pass so only foliage pays the alpha test and wind cost.
+func card(a: Vector3, b: Vector3, c: Vector3, d: Vector3, mat: StringName) -> void:
+	if not cards:
+		cards = CityMesh.new()
+	var before := cards.vertices.size()
+	cards._face(frame * a, frame * b, frame * c, frame * d, _swatches[mat])
+	if before < cards.vertices.size():
+		cards.uv.append(Vector2(0, 1))
+		cards.uv.append(Vector2(1, 1))
+		cards.uv.append(Vector2(1, 0))
+		cards.uv.append(Vector2(0, 0))
+
+
+func reverse_winding() -> void:
+	for i in range(0, indices.size(), 3):
+		var v := indices[i + 1]
+		indices[i + 1] = indices[i + 2]
+		indices[i + 2] = v
+	for i in normals.size():
+		normals[i] = -normals[i]
+	if cards:
+		cards.reverse_winding()
 
 
 func _triangle(a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
@@ -150,7 +177,7 @@ func ball(center: Vector3, radii: Vector3, mat: StringName, sides := 8, rings :=
 		row = next
 
 
-func instantiate(parent: Node3D, label: String, material: Material, layer := 2) -> void:
+func instantiate(parent: Node3D, label: String, material: Material, layer := 2) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = label
 	var arrays := []
@@ -159,13 +186,17 @@ func instantiate(parent: Node3D, label: String, material: Material, layer := 2) 
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if not uv.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = uv
 	var surface := ArrayMesh.new()
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	node.mesh = surface
 	node.material_override = material
 	parent.add_child(node)
+	if cards:
+		cards.instantiate(node, "Foliage", CityPaint.leaves())
 	if solids.is_empty():
-		return
+		return node
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
 	body.collision_mask = 0
@@ -175,5 +206,9 @@ func instantiate(parent: Node3D, label: String, material: Material, layer := 2) 
 		shape.size = solid.basis.get_scale().abs()
 		var collision := CollisionShape3D.new()
 		collision.shape = shape
+		# BoxShape3D is symmetric about X. Keep physics transforms right-handed.
+		if solid.basis.determinant() < 0:
+			solid.basis.x *= -1.0
 		collision.transform = solid.orthonormalized()
 		body.add_child(collision)
+	return node

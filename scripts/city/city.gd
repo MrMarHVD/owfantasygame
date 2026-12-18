@@ -13,14 +13,22 @@ func generate(seed_value: int) -> void:
 		child.free()
 	_material = CityPaint.material()
 	plan = CityPlan.generate(seed_value)
-	build(plan, _add_batch)
+	build(plan, _add_batch, true)
+	for lot: Dictionary in plan.houses:
+		var door := CityDoorway.new()
+		add_child(door)
+		door.install(lot, _material)
+		CityInterior.light_rooms(self, lot)
 
 
 func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
-	mesh.instantiate(self, label, _material, layer)
+	var batch := mesh.instantiate(self, label, _material, layer)
+	if label.begins_with("Rooms"):
+		batch.visibility_range_end = 22.0
+		batch.visibility_range_end_margin = 2.0
 
 
-static func build(layout: Dictionary, emit: Callable) -> void:
+static func build(layout: Dictionary, emit: Callable, interactive := false) -> void:
 	var ground := CityMesh.new()
 	ground.quad(Vector3(-330, -0.06, 330), Vector3(330, -0.06, 330),
 			Vector3(330, -0.06, -330), Vector3(-330, -0.06, -330), &"grass")
@@ -47,4 +55,9 @@ static func build(layout: Dictionary, emit: Callable) -> void:
 		CityHouse.build(house, lot)
 		CityProps.house(house, lot)
 		CityFlora.house(house, lot)
+		if not interactive:
+			var side := -1.0 if lot.style % 2 == 0 else 1.0
+			house.frame = lot.frame.translated_local(Vector3(lot.width * 0.31 * side, 0, 0))
+			CityDoors.leaf(house, lot.style)
 		emit.call(house, "House%02d" % i, 2)
+		emit.call(CityInterior.build(lot), "Rooms%02d" % i, 2)

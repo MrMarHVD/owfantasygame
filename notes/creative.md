@@ -62,3 +62,10 @@ godot --headless -s res://tests/mage_armor.gd
 ```
 
 The weapon test above runs 96 duels and one mixed battle. Append `-- --balance` to `faction_battle.gd` to run 96 duels, 48 two-on-two fights and 12 four-on-four fights on open ground. This uses the live controllers and sword contacts and skips cosmetic equipment. For an armour fit check, export the posed actors with `godot --headless -s tools/player/fighter_sheet.gd`, then run `tools/blender/player/fighter_sheet.py` in headless Blender. Pass `-- --mage` to both commands for the casting pose. The studio renders approximate the Godot materials.
+
+
+## Siphon
+
+Only an Aptyne can start this channel. Below 80% health it looks for a target within six metres and enough time to wind up safely. A 0.45-second windup costs 24 mana on completion. The stream carries life from the target’s chest into the caster’s medallion, transferring up to 20 HP every 0.2 seconds for 13 pulses. Healing is capped by actual health lost. Breaking sight, leaving range, silencing or staggering the caster, or killing either participant stops it. Cooldown is 11 seconds.
+
+The creative menu displays Oreum for the internal faction key `skeleton`. The warriors, archers and skeletal mages share violet eyes. Aptyne eyes keep their blue rosettes. [Squad command ideas](../docs/oreum-command.md) remain a design proposal.
