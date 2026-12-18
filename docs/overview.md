@@ -9,7 +9,7 @@ These commands open the game for the designer. Agents use headless checks only.
 | From project root | What to try |
 |---|---|
 | `./run` | Explore. Press **G** to pick the pink flowers just ahead of spawn and **I** to inspect the pack. |
-| `./run --den` | Observe an [Oreic Den](oreic-dens.md) from inside the alchemy lab. The patrol assembles after two minutes. F5 returns to the lab, F6 overlooks the hall, F7 looks into the cave from outside, N skips to nightfall or dawn and R resets. |
+| `./run --den` | Observe an [Oreic Den](oreic-dens.md) from inside the alchemy lab. The patrol assembles after two minutes. F4 shows the jail, G takes keys or opens a cell, F5 returns to the lab, F6 overlooks the hall, F7 looks into the cave from outside, N skips to nightfall or dawn and R resets. |
 | `./run --cave` | Start outside an unoccupied forest cave. Both previews accept `-- --site 2` to select another generated site. |
 | `./run --aptyne` | Watch the hovering caster fight five knights. Space skips the opening orbit and R restarts the encounter. |
 | `./run --ruins` | Enter the nearest generated forest ruin. Follow the flagstones and press G at the chest. Try `./run --ruins -- --ruin 3` or `./run --ruins -- --ruin 7` for different sites on the same map. |

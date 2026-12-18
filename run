@@ -3,7 +3,7 @@ set -eu
 
 usage() {
     echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --realism | --ruins | --den | --cave | --aptyne | --duel] [Godot options]'
-    echo '--den starts inside a generated Oreic Den two minutes before nightfall. F5 lab, F6 hall, F7 entrance, N nightfall/dawn, R reset.'
+    echo '--den starts inside a generated Oreic Den two minutes before nightfall. F4 jail, G keys or lock, F5 lab, F6 hall, F7 entrance, N nightfall/dawn, R reset.'
     echo '--cave starts at an unoccupied forest cave. Try --den or --cave with -- --site 2 for another location.'
     echo '--ruins starts at a generated forest sanctuary. Approach the chest and press G to loot.'
     echo '--aptyne previews an Aptyne against five knights. Press Space to skip the intro or R to restart.'
