@@ -6,7 +6,7 @@ signal close_requested
 const REACH := 30.0
 const WIDTH := 330
 const HEIGHT := 484
-const TITLES := {"knight": "Knight", "rust": "Skeleton warrior", "mage": "Skeletal mage"}
+const TITLES := {"knight": "Knight", "rust": "Skeleton warrior", "mage": "Skeletal mage", "soldier": "Soldier"}
 
 var _fighter: CharacterBody3D
 var _title := ""
@@ -47,6 +47,8 @@ func inspect(player: CharacterBody3D) -> bool:
 	var armor_set := "knight" if fighter.faction == &"knight" else "rust"
 	if fighter.get("is_mage"):
 		armor_set = "mage"
+	elif fighter.get("is_soldier"):
+		armor_set = "soldier"
 	_pieces.resize(BAR - PACK)
 	for id: String in ItemCatalog.ITEMS:
 		var item: Dictionary = ItemCatalog.ITEMS[id]

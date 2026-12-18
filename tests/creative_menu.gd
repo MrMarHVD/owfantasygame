@@ -121,6 +121,26 @@ func _run() -> void:
 		_check(menu.selected_item() == helm, "Archers share faction armour")
 		_key(KEY_UP)
 		_check(menu.selected_item() == id, "Return to archer")
+	# Moving sideways from a different set must also find the soldier.
+	_key(KEY_DOWN)
+	for step in 5:
+		_key(KEY_LEFT)
+	_check(menu.selected_item() == "soldier_boots", "Wrap around to soldier boots")
+	_key(KEY_UP)
+	_check(menu.selected_item() == "spawn_soldier", "Soldier gear selects the matching command")
+	_key(KEY_RIGHT)
+	_check(menu.selected_item() == "spawn_knight", "Soldier is the final command")
+	_key(KEY_LEFT)
+	_key(KEY_8)
+	_check(bag.item(BAR + 7) == "spawn_soldier", "Bind soldier")
+	_key(KEY_DELETE)
+	_key(KEY_DOWN)
+	for id in ["soldier_helm", "soldier_cuirass", "soldier_greaves", "soldier_boots"]:
+		_check(menu.selected_item() == id, "Navigate to " + id)
+		_key(KEY_ENTER)
+		_check(bag.quantity(id) == 1, "Add " + id)
+		_key(KEY_DELETE)
+		_key(KEY_RIGHT)
 	for id in ["shortsword", "battleaxe", "bow"]:
 		_click(menu, menu._item_rect(2, menu._rows[2].find(id)))
 		_key(KEY_8)
