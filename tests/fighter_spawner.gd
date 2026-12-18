@@ -67,22 +67,24 @@ func _run() -> void:
 	FighterSpawner.clear(player)
 	await process_frame
 	_check(host.get_child_count() == 0, "Clear removes both factions while paused")
-	# Fill the roster at distinct points around the observer without advancing time.
-	for i in FighterSpawner.LIMIT:
-		camera.rotation.y = TAU * i / (FighterSpawner.LIMIT + 1)
+	# Keep the group paused and aim at distinct points on a 7 m ring.
+	const GROUP_SIZE := 32
+	for i in GROUP_SIZE:
+		camera.rotation.y = TAU * i / (GROUP_SIZE + 1)
 		FighterSpawner.spawn(player, &"skeleton")
-	camera.rotation.y = -TAU / (FighterSpawner.LIMIT + 1)
-	FighterSpawner.spawn(player, &"knight")
-	_check(host.get_child_count() == FighterSpawner.LIMIT, "A full roster must preserve living fighters")
+	await process_frame
+	_check(host.get_child_count() == GROUP_SIZE, "All 32 living fighters should coexist")
 	var fallen: CharacterBody3D = host.get_child(0)
 	fallen.combatant.action = &"death"
+	camera.rotation.y = -TAU / (GROUP_SIZE + 1)
 	FighterSpawner.spawn(player, &"knight")
 	await process_frame
-	_check(not is_instance_valid(fallen) and host.get_child_count() == FighterSpawner.LIMIT,
-			"Replace a fallen warrior when the roster is full")
+	_check(is_instance_valid(fallen) and host.get_child_count() == GROUP_SIZE + 1,
+			"Spawning another fighter should preserve fallen warriors")
 	FighterSpawner.clear(player)
 	camera.rotation.y = 0.0
 	await process_frame
+	_check(host.get_child_count() == 0, "Clear removes the entire group including fallen warriors")
 	paused = false
 
 	var wall := _box(stage, Vector3(0, 1.5, -3), Vector3(8, 3, 1), 2)
