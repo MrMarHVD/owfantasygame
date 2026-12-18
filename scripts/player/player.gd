@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## sneaking with a crouched capsule, jumping, step-up on small ledges, and an
 ## orbit camera on a SpringArm3D. Drives PlayerAnimator from the actual motion.
 ##
-## Origin is at the feet. Physics layer 3 (player), collides with 1 and 2.
+## Origin is at the feet. Physics layer 3 (player), collides with terrain, props and characters.
 
 const WALK_SPEED := 1.4
 const RUN_SPEED := 3.8
@@ -40,6 +40,12 @@ const SHOULDER_OFFSET := 0.45
 @onready var spring_arm: SpringArm3D = $CameraRig/Pitch/Shoulder/SpringArm3D
 @onready var camera: Camera3D = $CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D
 
+@onready var combatant: Combatant = $Combatant
+var opponent: CharacterBody3D
+var target_locked := false
+var duel_over := false
+var _attack_pressed := false
+
 var is_sneaking := false
 var is_walk_toggled := false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
@@ -60,6 +66,7 @@ func _ready() -> void:
 	collision_shape.shape = _capsule
 	_set_capsule_height(STAND_HEIGHT)
 	animator.setup(animation_player)
+	combatant.setup($CharacterSheet)
 	camera_rig.top_level = true
 	camera_rig.global_position = global_position + Vector3.UP * _camera_height
 	_model_yaw = model.rotation.y
@@ -79,6 +86,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	if opponent and event.is_action_pressed("attack"):
+		_attack_pressed = true
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		rotate_camera(-motion.relative.x * MOUSE_SENSITIVITY, -motion.relative.y * MOUSE_SENSITIVITY)
@@ -88,7 +98,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_target_zoom = clampf(_target_zoom - ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			_target_zoom = clampf(_target_zoom + ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
-	if event.is_action_pressed("sneak"):
+	if not opponent and event.is_action_pressed("sneak"):
 		_toggle_sneak()
 	if event.is_action_pressed("walk_toggle"):
 		is_walk_toggled = not is_walk_toggled
@@ -111,6 +121,10 @@ func _physics_process(delta: float) -> void:
 	move_direction.y = 0.0
 	if move_direction.length() > 1.0:
 		move_direction = move_direction.normalized()
+
+	if opponent:
+		_duel_step(delta, move_direction, -camera_basis.z)
+		return
 
 	var target_speed := _target_speed() * move_direction.length()
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
@@ -139,6 +153,53 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		ground_speed = Vector2(velocity.x, velocity.z).length()
 	animator.update_state(delta, ground_speed, is_sneaking, _air_time > 0.15, _turn_rate)
+
+
+func enter_duel(target: CharacterBody3D) -> void:
+	opponent = target
+	animator.equip_longsword()
+
+
+## Aiming is independent of travel. Freeze facing once the blade becomes live.
+func _duel_step(delta: float, direction: Vector3, aim: Vector3) -> void:
+	var grounded := is_on_floor()
+	var active := not duel_over and (_is_headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+	if active and Input.is_action_just_pressed("lock_target"):
+		target_locked = not target_locked
+	if target_locked:
+		var offset := opponent.global_position - global_position
+		aim = Vector3(offset.x, 0, offset.z).normalized()
+		_camera_yaw = lerp_angle(_camera_yaw, atan2(-aim.x, -aim.z), 1.0 - exp(-12.0 * delta))
+	if not active:
+		direction = Vector3.ZERO
+	combatant.set_guard(active and grounded and Input.is_action_pressed("guard"))
+	if active and grounded:
+		if Input.is_action_just_pressed("dodge"):
+			combatant.request_dodge(direction)
+		elif Input.is_action_just_pressed("parry"):
+			combatant.request_parry()
+		elif _attack_pressed:
+			combatant.request_attack()
+		elif Input.is_action_just_pressed("jump") and combatant.action == &"ready":
+			velocity.y = JUMP_VELOCITY
+	_attack_pressed = false
+	combatant.advance(delta)
+	if not duel_over and (combatant.action in [&"ready", &"guard", &"parry"] or combatant.winding_up()):
+		_update_facing(delta, aim)
+	var motion := combatant.movement_velocity(model.global_basis.z)
+	if combatant.action in [&"ready", &"guard"]:
+		var speed := WALK_SPEED if is_walk_toggled or combatant.action == &"guard" else RUN_SPEED
+		if grounded and not direction.is_zero_approx() and Input.is_action_pressed("sprint") and combatant.spend_sprint(delta):
+			speed = SPRINT_SPEED
+		var acceleration := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
+		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed, acceleration * delta)
+	if duel_over:
+		motion = Vector3.ZERO
+	velocity.x = motion.x
+	velocity.z = motion.z
+	velocity.y -= gravity * delta
+	_move_with_step_up(delta, grounded)
+	animator.update_combat(combatant.action, combatant.elapsed, model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta)
 
 
 func _process(delta: float) -> void:
