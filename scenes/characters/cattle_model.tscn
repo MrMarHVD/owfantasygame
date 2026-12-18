@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/cattle_model.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/cattle/cattle.glb" id="2"]
+
+[node name="CattleModel" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Anatomy" parent="." instance=ExtResource("2")]
