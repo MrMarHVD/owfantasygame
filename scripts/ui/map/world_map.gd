@@ -195,7 +195,7 @@ func _draw() -> void:
 	var offset := (_player_point() - _center) / _units() if expanded else Vector2.ZERO
 	if offset.length() > 22:
 		_crest(rect.get_center(), 6, PAPER)
-	var bound := rect.size * 0.5 - Vector2.ONE * 18
+	var bound := rect.size * 0.5 - Vector2.ONE * 21
 	var t := maxf(absf(offset.x / bound.x), absf(offset.y / bound.y))
 	if t > 1.0:
 		# Indicate the way back when the player is outside the current map.
@@ -212,12 +212,19 @@ func _draw() -> void:
 
 
 func _pointer(pos: Vector2, direction: Vector2, colour: Color) -> void:
+	# A dark medallion and pale keyline keep the bearing legible over
+	# both sunlit grass and deep water. The point breaks the outer rim.
+	draw_circle(pos, 18, Color("09121775"))
+	draw_circle(pos, 15, INK)
+	draw_arc(pos, 15, 0, TAU, 48, GOLD, 1.5, true)
 	var side := direction.orthogonal() * 8
-	var tail := pos - direction * 9
-	var dart := PackedVector2Array([pos + direction * 13, tail + side, pos - direction * 5, tail - side])
-	dart.append(dart[0])
-	draw_polyline(dart, INK, 4, true)
-	draw_colored_polygon(dart.slice(0, 4), colour)
+	var tail := pos - direction * 8
+	var tip := pos + direction * 18
+	var notch := pos - direction * 3
+	var dart := PackedVector2Array([tip, tail + side, notch, tail - side])
+	draw_polyline(PackedVector2Array([tail - side, tip, tail + side]), INK, 4, true)
+	draw_colored_polygon(dart, colour)
+	draw_colored_polygon(PackedVector2Array([tip, notch, tail - side]), GOLD if colour == PAPER else Color("d69745"))
 
 
 func _button(rect: Rect2, label: String) -> void:
