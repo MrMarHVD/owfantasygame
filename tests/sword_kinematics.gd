@@ -73,6 +73,8 @@ func sample_strike(move: MoveDef, height: float, blocked: bool) -> void:
 	var reach := 0.0
 	var pivot := Vector3.ZERO
 	var drift := 0.0
+	var plant := Vector3.ZERO
+	var drift_left := 0.0
 	for frame in ceili(move.duration() / DT):
 		fighter.advance(DT)
 		if fighter.action != move.clip:
@@ -91,11 +93,18 @@ func sample_strike(move: MoveDef, height: float, blocked: bool) -> void:
 			if pivot == Vector3.ZERO:
 				pivot = foot
 			drift = maxf(drift, pivot.distance_to(foot))
+		var plant_time := .27 if move == Combatant.RUNNING_CUT else .58
+		if move != Combatant.PLUNGE and t >= plant_time:
+			var foot := model.position + bone("LeftFoot").origin
+			if plant == Vector3.ZERO:
+				plant = foot
+			drift_left = maxf(drift_left, plant.distance_to(foot))
 		if t >= move.wind_up and t <= move.wind_up + move.active:
 			var tip := pose.blade_segment()[1]
 			if absf(tip.x) < .20 and absf(tip.y - height - 1.15) < .50 and tip.z - model.position.z > 1.20:
 				reached = true
 			reach = maxf(reach, tip.z)
+	check(drift_left < .02, "%s front foot drifted %.3f m" % [move.clip, drift_left])
 	check(reached, "%s misses torso at height %.2f" % [move.clip, height])
 	check(absf(yaw + (TAU if move == Combatant.SPIN else 0.0)) < .03, "Unexpected body rotation")
 	check(drift < .02, "Spin support foot drifted %.3f m" % drift)
