@@ -118,6 +118,7 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 		"near": TreeGenerator.build_mesh(near_data, bark_material, leaf_material),
 		"far": TreeGenerator.build_mesh(data["far"], bark_material, leaf_material),
 		"height": near_data["height"],
+		"trunk_stride": near_data["trunk_stride"],
 		"trunk_radius": near_data["trunk_radius"],
 		"crown_radius": near_data["crown_radius"],
 	}

@@ -11,6 +11,7 @@ const RADIUS := 3
 var _mesh := QuadMesh.new()
 var _material := ShaderMaterial.new()
 var _tiles := {}
+var _removed := {}
 ## Only newly built batches need to poll terrain readiness.
 var _waiting_for_terrain := {}
 var _pending: Array[Vector2i] = []
@@ -74,6 +75,12 @@ func update(parent: Node3D, terrain: TerrainStreamer, camera: Vector3,
 			if batch.instance_count > 0:
 				batch.buffer = buffer
 			instance.multimesh = batch
+			# Preserve the position index. Reading back GPU buffers stalls,
+			# and the headless renderer returns identity transforms.
+			var roots := PackedVector3Array()
+			for i in range(0, buffer.size(), 16):
+				roots.append(Vector3(buffer[i+3],buffer[i+7],buffer[i+11]))
+			instance.set_meta("roots", roots)
 			instance.position = WorldGen.chunk_origin(_active * TILE_CHUNKS)
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			instance.extra_cull_margin = 16.0
@@ -81,6 +88,8 @@ func update(parent: Node3D, terrain: TerrainStreamer, camera: Vector3,
 			instance.visible = false
 			parent.add_child(instance)
 			_tiles[_active] = instance
+			for position: Vector3 in _removed.get(_active, []):
+				_hide(instance, position)
 			_waiting_for_terrain[_active] = true
 	if not _pending.is_empty():
 		_active = _pending.pop_front()
@@ -109,3 +118,22 @@ func _build(tile: Vector2i, place: Callable) -> void:
 						s, 0, 0, p.x, 0, s, 0, p.y, 0, 0, s, p.z,
 						i % 4, floori(i / 4.0), 0, 0]))
 	_result.buffer = buffer
+
+
+func remove_tree(position: Vector3) -> void:
+	var tile := Vector2i(floori(position.x / TILE_SIZE), floori(position.z / TILE_SIZE))
+	if not _removed.has(tile):
+		_removed[tile] = []
+	_removed[tile].append(position)
+	if _tiles.has(tile):
+		_hide(_tiles[tile], position)
+
+
+func _hide(instance: MultiMeshInstance3D, position: Vector3) -> void:
+	var batch := instance.multimesh
+	var roots: PackedVector3Array = instance.get_meta("roots")
+	for i in roots.size():
+		if (instance.position + roots[i]).distance_squared_to(position) < .001:
+			var t := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * .00001), roots[i])
+			batch.set_instance_transform(i, t)
+			return

@@ -57,3 +57,95 @@ The two-handed grip, controls and mechanics below are approved for V1. Both bars
 | Thrust | 0.36 s | 0.12 s | 0.46 s | 300 piercing | 220 |
 
 One complete sequence costs 580 stamina and deals 800 damage. At full stamina the attacker can still dodge once, but cannot also afford a block before regenerating.
+
+
+## Swordfighting review branch
+
+Keep this pass separate pending playtest. Input bindings, strike windows,
+costs and damage stay as above. The single-slot buffer accepts the next strike from the start of active
+contact. Dodge, parry and other timed actions retain the 150 ms late buffer. The first valid press
+wins. Interruptions clear it, airborne execution is rejected, and commitment
+still spends stamina once. A queued return cut blends into its chamber.
+
+A damaging strike adds 33 ms of local attacker hold. A successful guard
+arrests the attack with 400 ms of rebound. A parry still gives 650 ms.
+Defence continues to resolve against the frontal arc on body contact,
+without physical sword-on-sword collision. The partner observes visible
+wind-up for 180 ms before reacting and alternates between short pressure
+and longer circling retreats. Aim adjusts for terrain during preparation.
+
+### Cadence revision
+
+Recoveries are now 170, 180 and 230 ms for left cut, right cut and thrust.
+Queued attacks overlap their first 80 ms of preparation with recovery.
+Each still requires its own press. Input during the opening wind-up is ignored.
+Blade contact windows, damage and stamina costs are unchanged.
+
+Measured time between centreline keys at 60 Hz with no enemy in reach
+using `tests/sword_cadence.gd` follows. A damaging contact still adds 33 ms.
+
+| Transition | Previous | Press when ready | Buffered |
+| --- | ---: | ---: | ---: |
+| Left to right | 783 ms | 617 ms | 533 ms |
+| Right to thrust | 900 ms | 733 ms | 650 ms |
+| Thrust to left | 867 ms | 633 ms | 550 ms |
+
+### Playtest
+
+1. In exploration, draw the sword. Try isolated attacks, then click again
+   as the blade returns. Check that the wind-up starts immediately, that
+   the rear foot catches the lunge and that the air rush peaks during travel.
+2. Run the duel scene and lock on. On the first approach, attack inside
+   2 m. Check for the raised guard, clang and rebound. Follow with another
+   cut and thrust. Watch grip, elbows and feet, especially across slopes.
+3. Guard, then parry on a later swing. Compare counterattack windows.
+   Press Alt during late recovery while strafing, then reverse direction.
+   Verify the committed step keeps the captured direction.
+4. In the wolf pack scene, lock onto a wolf. Tap again during each strike.
+   Verify the blade lowers and retargets the surviving wolf after a kill.
+5. Rematch and trade attacks without lock. Confirm that evading a committed
+   strike works and that a missed thrust leaves time to punish.
+
+Run the standalone suite above plus `tests/sword_exchange.gd` at fixed 60 fps.
+The exchange exercises both controllers through a live guard, then holds
+the target still for a deterministic linked cut and thrust. The motion test
+samples angular speed around cut keys and wrist extension on slopes.
+
+### Load, acceleration and two-handed carry
+
+The cuts now load the rear leg, unwind from the hips, let the shoulders
+lead the tip and brake on the far side. The thrust holds the hands back
+during weight transfer and extends late. These are original pose keys.
+No input delay, damage or contact-window changes were needed.
+
+Written references consulted for this pass:
+
+- [Bandai Namco's Elden Ring combat guide](https://www.bandainamcoent.com/pt_br/news/elden-ring-introduction-part-4-combat-guide)
+  describes movement-dependent attacks. Here the current locomotion
+  posture carries into the first 130 ms of an attack.
+- [GamesRadar's Margit breakdown](https://www.gamesradar.com/elden-ring-margit-boss-how-to-beat-fell-omen/)
+  describes a held wind-up. The player gets a short, fixed loading beat
+  and an immediate opening movement.
+- [Developer commentary on God of War](https://blog.playstation.com/2022/10/04/game-developers-explain-what-makes-god-of-war-2018s-combat-tick/)
+  discusses broad follow-through and resistance on impact. The tip carries
+  beyond the hips' braking point and retains the existing brief hit stop.
+
+These are qualitative references. No video frames or game assets were
+extracted. Measurements below come from this project's solved blade.
+
+Run `godot --headless --fixed-fps 60 -s res://tests/sword_dynamics.gd`.
+The script samples the tip at 120 Hz relative to a stationary model.
+Values are mean m/s in the load, release and braking intervals.
+
+| Move | Before | After |
+| --- | --- | --- |
+| Left | 7.28 / 18.71 / 11.18 | 1.70 / 26.42 / 6.35 |
+| Right | 7.55 / 18.76 / 10.09 | 1.82 / 26.53 / 5.65 |
+| Thrust | 3.40 / 3.46 / 1.15 | 0.89 / 4.72 / 1.24 |
+
+Mean tip heights were previously 1.99 m across all four forward gaits.
+Idle, walk, run and sprint now average 1.99, 1.87, 1.58 and 1.38 m.
+Compare these poses from the side, then reverse strafe, turn in place,
+brake from a sprint and raise guard. Check how the hands and point settle.
+Try cutting directly out of a sprint and linking all three strikes. Check
+that anticipation remains readable without a pause between attacks.
