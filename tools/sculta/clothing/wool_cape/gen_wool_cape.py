@@ -159,7 +159,19 @@ def rig_cape(piece, draped, garment, body):
             garment.add_bone(name, parent, joints[b], joints[b + 1])
             names.append(name)
         edge = k in (0, CHAINS - 1)
+        # Sample the cloth between spring joints so a raised skirt cannot pass
+        # through a segment whose endpoints both clear the leg.
+        samples = []
+        for b in range(CHAIN_BONES):
+            points = []
+            for c in (column - 2, column, column + 2):
+                arcs = column_arc_lengths(draped, c)
+                for f in (0.33, 0.67, 1.0):
+                    s = arcs[YOKE_ROWS] + (arcs[-1] - arcs[YOKE_ROWS]) * (b + f) / CHAIN_BONES
+                    points.append(list(gl.godot(point_at_arc(draped, c, arcs, s))))
+            samples.append(points)
         garment.chains.append({
+            "bones": names, "samples": samples, "outward": list(gl.godot((0.0, 1.0, 0.0))),
             "root": names[0], "end": names[-1], "end_length": mo.length(mo.sub(joints[-1], joints[-2])) * 0.3,
             "radius": 0.04, "stiffness": 0.5 if not edge else 0.42, "drag": 0.22, "gravity": 1.6,
             "wind_factor": 1.4 if edge else 1.0,
