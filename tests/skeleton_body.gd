@@ -79,6 +79,7 @@ func _run() -> void:
 	var other := MeshInstance3D.new()
 	other.mesh = mesh
 	root.add_child(other)
+	_check_mage(body)
 	var combatant := actor.get_node("Combatant") as Combatant
 	combatant.sheet.stats.set_base_value(&"hp", 0.0)
 	_check(body.get_instance_shader_parameter(&"ember_strength") == 0.0, "Extinguish both eye lights")
@@ -95,3 +96,26 @@ func _run() -> void:
 	actor.queue_free()
 	await process_frame
 	quit(int(_failed))
+
+
+## Mage and warrior share the baked mesh and material, but the violet glow
+## and open hands must affect only the character that equipped Fireball.
+func _check_mage(warrior: MeshInstance3D) -> void:
+	var mage := preload("res://scenes/characters/sparring_partner.tscn").instantiate() as CharacterBody3D
+	root.add_child(mage)
+	mage.set_physics_process(false)
+	var model := mage.get_node("Model") as PlayerAppearance
+	SkeletonBody.apply(model, true)
+	var body := model.skeleton.get_node("Bones") as MeshInstance3D
+	_check(body.mesh == warrior.mesh, "Mage should share the warrior's anatomy")
+	var material := body.get_active_material(0) as ShaderMaterial
+	_check(not material.shader.get_shader_uniform_list().is_empty(), "Bone shader failed to compile")
+	_check(body.get_instance_shader_parameter(&"violet_eyes") == true, "Missing violet glow")
+	_check(warrior.get_instance_shader_parameter(&"violet_eyes") != true, "Recoloured warrior eyes")
+	_check(body.get_blend_shape_value(0) == 1.0, "Casting fingers remain curled")
+	_check(warrior.get_blend_shape_value(0) == 0.0, "Mage loosened a warrior's grip")
+	var combatant := mage.get_node("Combatant") as Combatant
+	combatant.sheet.stats.set_base_value(&"hp", 0.0)
+	_check(body.get_instance_shader_parameter(&"ember_strength") == 0.0, "Mage glow outlived caster")
+	_check(warrior.get_instance_shader_parameter(&"ember_strength") != 0.0, "Dimmed living warrior eyes")
+	mage.free()
