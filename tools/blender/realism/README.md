@@ -22,3 +22,16 @@ Use `-- draft` in place of `-- bake` for a faster preview without replacing the 
 ## Sources
 
 The geometry is generated locally. Texture sources and CC0 attribution are recorded in the [terrain catalogue](../../../assets/textures/terrain/SOURCES.md) and [vegetation catalogue](../../../assets/textures/vegetation/SOURCES.md).
+
+## Streamed forest ruins
+
+The forest uses the same carved arch, spiral plant trails, buttresses, fractured wall and crystal shrine as movable sections. Rebuild these assets separately from the complete grove.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python tools/blender/realism/kit.py
+godot --headless --path . --import
+godot --headless --path . -s res://tools/bake_ruin_kit.gd
+godot --headless --path . -s res://tests/ruin_kit.gd
+```
+
+Blender writes temporary buffers into `screenshots/realism/kit/`. The Godot baker packs the meshes, layer 2 collision and local lights into four shared scenes in `assets/models/realism/kit/`. Each local origin is at ground height in the centre of the footprint, with +Z toward the carved front. The stone foundations extend at least 1.25 m below grade. Stone surfaces have baked distance detail levels. The three shadowless lights in each gate and relic pair fade between 18 m and 30 m.
