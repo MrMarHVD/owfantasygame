@@ -39,6 +39,7 @@ var sheet: CharacterSheet
 var action: StringName = &"ready"
 var elapsed := 0.0
 var dodge_direction := Vector3.ZERO
+var hit_sweep := Vector3.ZERO  ## World-space blade travel for the current reaction.
 
 var _guard_held := false
 var _next_move := 0
@@ -79,6 +80,7 @@ func react_to_blast() -> void:
 
 func _change(next: StringName) -> void:
 	action = next
+	hit_sweep = Vector3.ZERO
 	elapsed = 0.0
 	_previous_time = 0.0
 	_move = null
@@ -347,6 +349,8 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 	sheet.stats.add_to_base_value(&"hp", -move.damage)
 	if action != &"death":
 		_change(reaction)
+		if reaction == &"hit" and not attacker.using_axe:
+			hit_sweep = sweep.normalized()
 	if has_blood and not armored and move.damage > 0.0 and is_inside_tree():
 		Wound.apply(get_parent().get_node("Model"), point, sweep, move.damage_type != &"slashing")
 	if move.damage > 0.0:

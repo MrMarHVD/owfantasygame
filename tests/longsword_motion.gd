@@ -15,6 +15,7 @@ func _run() -> void:
 	test_guard_clearance()
 	test_readability_and_flow()
 	test_sloped_approaches()
+	test_sword_reactions()
 	quit(1 if _failed else 0)
 
 
@@ -152,3 +153,56 @@ func test_sloped_approaches() -> void:
 	opponent.free()
 	print("Maximum wrist stretch across slopes ", worst, " m")
 	assert_true(worst < 0.001, "Slope aiming exceeds arm reach")
+
+
+## Use the incoming world sweep with a rotated defender and keep both grips
+## on the same hilt through the stagger and its return to the ready stance.
+func test_sword_reactions() -> void:
+	var body := load("res://scenes/characters/sparring_partner.tscn").instantiate() as CharacterBody3D
+	root.add_child(body)
+	body.set_physics_process(false)
+	body.model.rotation.y = 1.7
+	var fighter: Combatant = body.combatant
+	fighter.has_blood = false
+	var attacker := Combatant.new()
+	var pose: LongswordPose = body.animator._longsword
+	var rig := body.get_node("Model/Skeleton3D") as Skeleton3D
+	var rest := rig.get_bone_global_pose(rig.find_bone("Head")).origin
+	var offsets := PackedVector3Array()
+	var stretch := 0.0
+	var directions := [Vector3.LEFT, Vector3.RIGHT, Vector3.DOWN, Vector3.FORWARD, Vector3.ZERO,
+			Vector3.LEFT, Vector3.RIGHT]
+	for i in directions.size():
+		var direction: Vector3 = directions[i]
+		pose.first_person = i == 5
+		attacker.using_axe = i == 6
+		fighter.sheet.stats.refill_resource_pools()
+		if direction == Vector3.ZERO:
+			fighter.react_to_blast()
+		else:
+			fighter.receive_strike(attacker, Combatant.MOVES[0], Vector3.BACK,
+					Vector3.ZERO, rig.global_basis * direction)
+		for frame in range(1, 19):
+			pose.update(&"hit", frame / 60.0, Vector3.ZERO, true, 1.0 / 60)
+			var head := rig.get_bone_global_pose(rig.find_bone("Head")).origin
+			if frame == 6:
+				offsets.append(head - rest)
+			for left in [true, false]:
+				var hand := rig.find_bone("LeftHand" if left else "RightHand")
+				var wrist := rig.get_bone_global_pose(hand)
+				var hilt := wrist * pose.wrist_in_sword(left).affine_inverse()
+				assert_true(hilt.origin.distance_to(pose._sword.origin) < .001, "Grip slip in hit reaction")
+				stretch = maxf(stretch, rig.get_bone_pose(hand).origin.distance_to(rig.get_bone_rest(hand).origin))
+		assert_true(rig.get_bone_global_pose(rig.find_bone("Head")).origin.distance_to(rest) < .01, "Unsettled head")
+		fighter.advance(.3)
+		assert_true(fighter.action == &"ready" and fighter.hit_sweep.is_zero_approx(), "Stale impulse")
+	print("Head offsets in reaction ", offsets, ", wrist stretch ", stretch)
+	assert_true(stretch < .001, "Overextended arms on impact")
+	assert_true(offsets[0].x < -.08 and offsets[1].x > .08, "Head must follow the cut")
+	assert_true(offsets[2].y < -.18, "Overhead must compress the stance")
+	assert_true(offsets[3].z < -.18, "Thrust must drive the shoulders back")
+	assert_true(absf(offsets[4].z) < .15, "A spell must clear the previous sword impulse")
+	assert_true(offsets[5].distance_to(offsets[4]) < .01, "First-person reaction changed")
+	assert_true(offsets[6].distance_to(offsets[4]) < .01, "Axe reaction changed")
+	attacker.free()
+	body.free()
