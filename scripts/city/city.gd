@@ -26,6 +26,8 @@ func generate(seed_value: int) -> void:
 func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
 	var batch := mesh.instantiate(self, label, _material, layer)
 	if label.begins_with("Rooms"):
+		var right := mesh.frame.basis.x
+		batch.set_instance_shader_parameter(&"board_axis", Vector2(right.x, right.z))
 		batch.visibility_range_end = 22.0
 		batch.visibility_range_end_margin = 2.0
 
