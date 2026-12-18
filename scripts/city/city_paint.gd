@@ -1,8 +1,8 @@
 class_name CityPaint
 extends RefCounted
-## One opaque material for the whole district. CityMesh writes each sRGB swatch
+## Shared opaque and cutout finishes. CityMesh writes each sRGB swatch
 ## and its zero-based palette index into vertex RGBA. Keep this order in sync
-## with assets/shaders/city.gdshader and the city geometry export.
+## with both city shaders and the city geometry export.
 
 
 const COLORS: Dictionary[StringName, Color] = {
@@ -44,7 +44,17 @@ const COLORS: Dictionary[StringName, Color] = {
 	&"hill": Color("72874a"),
 	&"mountain": Color("7e8991"),
 	&"bark": Color("61412f"),
+	&"canopy": Color.WHITE,
+	&"cypress": Color.WHITE,
+	&"sprig": Color.WHITE,
+	&"fern": Color.WHITE,
+	&"sorrel": Color.WHITE,
+	&"plantain": Color.WHITE,
+	&"bramble": Color.WHITE,
 }
+
+
+static var _leaves: ShaderMaterial
 
 
 static func material() -> ShaderMaterial:
@@ -52,4 +62,21 @@ static func material() -> ShaderMaterial:
 	finish.shader = preload("res://assets/shaders/city.gdshader")
 	finish.set_shader_parameter(&"stone", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
 	finish.set_shader_parameter(&"grain", preload("res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg"))
+	finish.set_shader_parameter(&"bark", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
+	finish.set_shader_parameter(&"bark_normal", preload("res://assets/textures/vegetation/Bark001_1K-JPG_NormalGL.jpg"))
+	finish.set_shader_parameter(&"bark_roughness", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Roughness.jpg"))
 	return finish
+
+
+static func leaves() -> ShaderMaterial:
+	if not _leaves:
+		_leaves = ShaderMaterial.new()
+		_leaves.shader = preload("res://assets/shaders/city_leaves.gdshader")
+		_leaves.set_shader_parameter(&"hazel", preload("res://assets/textures/vegetation/leaf_cluster_hazel.png"))
+		_leaves.set_shader_parameter(&"hazel_normal", preload("res://assets/textures/vegetation/leaf_cluster_hazel_normal.png"))
+		_leaves.set_shader_parameter(&"conifer", preload("res://assets/textures/vegetation/leaf_cluster_conifer.png"))
+		_leaves.set_shader_parameter(&"conifer_normal", preload("res://assets/textures/vegetation/leaf_cluster_conifer_normal.png"))
+		_leaves.set_shader_parameter(&"ash_leaf", preload("res://assets/textures/vegetation/leaf_cluster_ash.png"))
+		_leaves.set_shader_parameter(&"ash_normal", preload("res://assets/textures/vegetation/leaf_cluster_ash_normal.png"))
+		_leaves.set_shader_parameter(&"herbs", preload("res://assets/textures/vegetation/forest_flora.png"))
+	return _leaves
