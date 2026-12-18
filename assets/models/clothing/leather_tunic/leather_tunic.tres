@@ -8,157 +8,329 @@
 
 [sub_resource type="Resource" id="Resource_ghnnl"]
 script = ExtResource("1_fk1y0")
+mode = 1
 root_bone = &"Tab0_1"
-end_bone = &"Tab0_2"
-end_length = 0.15749999999999997
-radius = 0.015
-stiffness = 9.0
-drag = 0.3
-gravity = 0.5
-collider_names = PackedStringArray("thigh_l", "thigh_r", "hips")
+end_bone = &"Tab0_3"
+end_length = 0.09633333333333333
+radius = 0.006
+stiffness = 5.0
+gravity = 0.4
+collider_names = PackedStringArray("thigh0_l", "thigh1_l", "thigh2_l", "thigh3_l", "thigh_front0_l", "thigh_front1_l", "thigh_lower_l", "knee_l", "shin_l", "thigh0_r", "thigh1_r", "thigh2_r", "thigh3_r", "thigh_front0_r", "thigh_front1_r", "thigh_lower_r", "knee_r", "shin_r")
+bone_samples = Array[PackedVector3Array]([PackedVector3Array(-0.087183066, 0.009984672, -0.013970166, -0.042968273, 0.018031597, -0.014974147, 0.005987376, 0.020706832, -0.010283902, 0.055100277, 0.021653414, 0.009884149, 0.08660668, 0.013922393, 0.05216199, -0.0890026, 0.03680694, -0.014417052, -0.04400287, 0.048241556, -0.015198633, 0.005987361, 0.05095917, -0.010283902, 0.056077912, 0.05191058, 0.010411516, 0.08794074, 0.040750563, 0.053498566, -0.09082214, 0.06362915, -0.014863923, -0.045037456, 0.07845163, -0.015423119, 0.005987376, 0.081211746, -0.010283902, 0.057055518, 0.082167745, 0.010938868, 0.089274764, 0.06757873, 0.05483514, -0.091731906, 0.077040315, -0.015087336, -0.04555475, 0.09355658, -0.015535384, 0.005987361, 0.096337974, -0.010283887, 0.057544306, 0.0972963, 0.011202544, 0.089941785, 0.08099282, 0.055503443), PackedVector3Array(-0.09446122, 0.02012974, -0.01575765, -0.04710663, 0.041727662, -0.015872106, 0.005987376, 0.04457265, -0.010283902, 0.05901073, 0.045538068, 0.011993587, 0.09194283, 0.024091065, 0.05750829, -0.09810029, 0.07377422, -0.016651362, -0.049175814, 0.10214764, -0.016321093, 0.005987361, 0.105077505, -0.010283902, 0.06096594, 0.10605234, 0.013048306, 0.094610915, 0.077747345, 0.060181454), PackedVector3Array(-0.100829616, 0.016863644, -0.017321631, -0.05072771, 0.0503186, -0.016657814, 0.005987346, 0.053312182, -0.010283902, 0.06243235, 0.05429405, 0.013839349, 0.09661195, 0.020845711, 0.062186345, -0.10355891, 0.057097018, -0.017991945, -0.05227959, 0.095633686, -0.01699455, 0.005987346, 0.09869093, -0.010283902, 0.06389876, 0.09967977, 0.014630392, 0.09861301, 0.061087847, 0.06419121)])
+outward = Vector3(0.4989471, 0.12891524, -0.85699046)
+follow_bone = &"RightUpperLeg"
 
 [sub_resource type="Resource" id="Resource_lmwbf"]
 script = ExtResource("1_fk1y0")
+mode = 1
 root_bone = &"Tab1_1"
-end_bone = &"Tab1_2"
-end_length = 0.15749999999999997
-radius = 0.015
-stiffness = 9.0
-drag = 0.3
-gravity = 0.5
-collider_names = PackedStringArray("thigh_l", "thigh_r", "hips")
+end_bone = &"Tab1_3"
+end_length = 0.09633333333333333
+radius = 0.006
+stiffness = 5.0
+gravity = 0.4
+collider_names = PackedStringArray("thigh0_l", "thigh1_l", "thigh2_l", "thigh3_l", "thigh_front0_l", "thigh_front1_l", "thigh_lower_l", "knee_l", "shin_l", "thigh0_r", "thigh1_r", "thigh2_r", "thigh3_r", "thigh_front0_r", "thigh_front1_r", "thigh_lower_r", "knee_r", "shin_r")
+bone_samples = Array[PackedVector3Array]([PackedVector3Array(-0.035317898, 0.0037830472, -0.09500897, -0.008278072, 0.017332137, -0.05213843, 0.0116993785, 0.023477554, 0, 0.009955704, 0.022941172, 0.057518687, -0.023960233, 0.007276833, 0.102290824, -0.040474415, 0.03009665, -0.0967298, -0.011046171, 0.047867954, -0.05392434, 0.011852622, 0.05491203, 0, 0.00930506, 0.05412835, 0.05992942, -0.027206123, 0.034178197, 0.105236635, -0.04563093, 0.056410253, -0.09845063, -0.01381433, 0.07840377, -0.05571025, 0.012005806, 0.08634651, 0, 0.008654416, 0.085315585, 0.062340144, -0.030452013, 0.06107956, 0.10818243, -0.04820919, 0.069567144, -0.099311054, -0.01519841, 0.09367174, -0.056603204, 0.012082398, 0.102063775, 0, 0.008329123, 0.10090917, 0.06354551, -0.032075018, 0.0745303, 0.10965532), PackedVector3Array(-0.055943966, 0.008249223, -0.10189229, -0.019350648, 0.03868711, -0.05928207, 0.012312174, 0.048427165, 0, 0.0073531866, 0.046901703, 0.067161605, -0.036943853, 0.014093995, 0.11407402, -0.066257, 0.06087649, -0.105333954, -0.024886936, 0.099758744, -0.06285389, 0.0126185715, 0.11129612, 0, 0.006051898, 0.10927606, 0.07198307, -0.043435693, 0.067896724, 0.11996563), PackedVector3Array(-0.073991805, -0.00044125319, -0.10791521, -0.029039174, 0.044774294, -0.06553275, 0.012848347, 0.057659626, 0, 0.0050759614, 0.055268705, 0.075599164, -0.048304558, 0.007460594, 0.12438433, -0.08172658, 0.03902912, -0.11049646, -0.033191383, 0.09057796, -0.068211615, 0.013078123, 0.10481131, 0, 0.0041000545, 0.10204947, 0.07921526, -0.053173453, 0.04781258, 0.12880301)])
+outward = Vector3(0.95579916, 0.2940203, 6.123234e-17)
+follow_bone = &"RightUpperLeg"
+follow = 0.8
 
 [sub_resource type="Resource" id="Resource_440hf"]
 script = ExtResource("1_fk1y0")
+mode = 1
 root_bone = &"Tab2_1"
-end_bone = &"Tab2_2"
-end_length = 0.15749999999999997
-radius = 0.015
-stiffness = 9.0
-drag = 0.3
-gravity = 0.5
-collider_names = PackedStringArray("thigh_l", "thigh_r", "hips")
+end_bone = &"Tab2_3"
+end_length = 0.09633333333333333
+radius = 0.006
+stiffness = 5.0
+gravity = 0.4
+collider_names = PackedStringArray("thigh0_l", "thigh1_l", "thigh2_l", "thigh3_l", "thigh_front0_l", "thigh_front1_l", "thigh_lower_l", "knee_l", "shin_l", "thigh0_r", "thigh1_r", "thigh2_r", "thigh3_r", "thigh_front0_r", "thigh_front1_r", "thigh_lower_r", "knee_r", "shin_r")
+bone_samples = Array[PackedVector3Array]([PackedVector3Array(0.10514432, 0.016779184, -0.037526995, 0.056562856, 0.022247255, -0.005450815, 0.0061169863, 0.02074033, 0.010506511, -0.039484397, 0.018802464, 0.019806713, -0.08314144, 0.010879278, 0.01957953, 0.10870087, 0.043885887, -0.03767799, 0.057469934, 0.052492023, -0.0060460865, 0.006203413, 0.05101508, 0.010654986, -0.04048872, 0.04902762, 0.020149618, -0.0849569, 0.03768444, 0.019871622, 0.11225739, 0.07099253, -0.037828997, 0.058377013, 0.08273703, -0.006641358, 0.006289825, 0.08128989, 0.0108034015, -0.04149306, 0.07925302, 0.020492524, -0.08677237, 0.06448954, 0.020163715, 0.114035666, 0.08454597, -0.0379045, 0.05883056, 0.09785944, -0.006938994, 0.006333038, 0.09642726, 0.010877609, -0.041995212, 0.09436566, 0.020664006, -0.0876801, 0.077892125, 0.020309746), PackedVector3Array(0.119370446, 0.028062046, -0.03813103, 0.060191154, 0.046082854, -0.007831931, 0.0064626634, 0.044695497, 0.011100233, -0.04350172, 0.042559624, 0.021178365, -0.0904033, 0.020955801, 0.0207479, 0.12648349, 0.08227551, -0.03843303, 0.062005296, 0.10657263, -0.009022474, 0.006635487, 0.105244994, 0.011397123, -0.04551038, 0.10301012, 0.021864176, -0.09403424, 0.074566066, 0.021332055), PackedVector3Array(0.13181828, 0.025791645, -0.038659543, 0.06336592, 0.05479598, -0.009915352, 0.0067651123, 0.05351317, 0.011619747, -0.047016874, 0.051204085, 0.022378594, -0.09675745, 0.017629802, 0.02177018, 0.13715307, 0.06645167, -0.03888607, 0.06472653, 0.1001634, -0.010808289, 0.0068947375, 0.09892535, 0.0118424, -0.048523366, 0.09654206, 0.022892952, -0.099480644, 0.057837486, 0.022208333)])
+outward = Vector3(0.4989471, 0.12891524, 0.85699046)
+follow_bone = &"RightUpperLeg"
+follow = 0.85
 
 [sub_resource type="Resource" id="Resource_q0cbh"]
 script = ExtResource("1_fk1y0")
+mode = 1
 root_bone = &"Tab3_1"
-end_bone = &"Tab3_2"
-end_length = 0.15749999999999997
-radius = 0.015
-stiffness = 9.0
-drag = 0.3
-gravity = 0.5
-collider_names = PackedStringArray("thigh_l", "thigh_r", "hips")
+end_bone = &"Tab3_3"
+end_length = 0.09633333333333333
+radius = 0.006
+stiffness = 5.0
+gravity = 0.4
+collider_names = PackedStringArray("thigh0_l", "thigh1_l", "thigh2_l", "thigh3_l", "thigh_front0_l", "thigh_front1_l", "thigh_lower_l", "knee_l", "shin_l", "thigh0_r", "thigh1_r", "thigh2_r", "thigh3_r", "thigh_front0_r", "thigh_front1_r", "thigh_lower_r", "knee_r", "shin_r")
+bone_samples = Array[PackedVector3Array]([PackedVector3Array(0.0831486, 0.010909438, 0.019851744, 0.039389774, 0.018850267, 0.020177037, -0.0060074925, 0.020712078, 0.010318458, -0.05626531, 0.022195518, -0.0057373047, -0.10528517, 0.016796827, -0.037451863, 0.084968835, 0.037734628, 0.020325333, 0.04033102, 0.049107313, 0.020766854, -0.0060209036, 0.05096793, 0.0103414655, -0.056974024, 0.052405953, -0.0065235794, -0.108935565, 0.04391527, -0.037552774, 0.08678907, 0.06455976, 0.020798922, 0.041272268, 0.07936454, 0.021356672, -0.0060343146, 0.081223905, 0.010364503, -0.057682723, 0.08261651, -0.007309854, -0.11258599, 0.071033716, -0.0376537, 0.08769919, 0.07797241, 0.021035671, 0.04174289, 0.09449309, 0.021651596, -0.00604102, 0.09635186, 0.010376036, -0.058037072, 0.097721696, -0.0077030063, -0.114411175, 0.08459306, -0.03770417), PackedVector3Array(0.090429544, 0.021066189, 0.02174604, 0.04315476, 0.04273492, 0.022536308, -0.006061122, 0.044591725, 0.010410577, -0.059100136, 0.04589343, -0.008882403, -0.11988683, 0.028126776, -0.037855566, 0.09407003, 0.07471663, 0.022693187, 0.045037255, 0.10324913, 0.023715943, -0.006087944, 0.10510355, 0.010456651, -0.060517564, 0.10631436, -0.010454953, -0.12718765, 0.082363784, -0.038057417), PackedVector3Array(0.09680039, 0.017810524, 0.023403525, 0.046449125, 0.051490843, 0.024600685, -0.0061080605, 0.053343415, 0.010491192, -0.061580613, 0.054486036, -0.01163435, -0.13266326, 0.025897563, -0.038208798, 0.09953074, 0.058048308, 0.024113894, 0.047861002, 0.09687656, 0.025485396, -0.006128177, 0.098727345, 0.010525763, -0.06264369, 0.09980184, -0.012813777, -0.13813888, 0.06657529, -0.03836018)])
+outward = Vector3(-0.4989471, 0.12891524, 0.85699046)
+follow_bone = &"LeftUpperLeg"
+follow = 0.85
 
 [sub_resource type="Resource" id="Resource_eagpl"]
 script = ExtResource("1_fk1y0")
+mode = 1
 root_bone = &"Tab4_1"
-end_bone = &"Tab4_2"
-end_length = 0.15749999999999997
-radius = 0.015
-stiffness = 9.0
-drag = 0.3
-gravity = 0.5
-collider_names = PackedStringArray("thigh_l", "thigh_r", "hips")
+end_bone = &"Tab4_3"
+end_length = 0.09633333333333333
+radius = 0.006
+stiffness = 5.0
+gravity = 0.4
+collider_names = PackedStringArray("thigh0_l", "thigh1_l", "thigh2_l", "thigh3_l", "thigh_front0_l", "thigh_front1_l", "thigh_lower_l", "knee_l", "shin_l", "thigh0_r", "thigh1_r", "thigh2_r", "thigh3_r", "thigh_front0_r", "thigh_front1_r", "thigh_lower_r", "knee_r", "shin_r")
+bone_samples = Array[PackedVector3Array]([PackedVector3Array(0.023588091, 0.0073913336, 0.10252942, -0.009955704, 0.022941172, 0.057518687, -0.011262953, 0.023343265, 0, 0.008337498, 0.017313898, -0.052120894, 0.034953237, 0.0038952231, -0.09524278, 0.026585877, 0.03436899, 0.10563429, -0.00930506, 0.05412835, 0.05992942, -0.011125147, 0.054688215, 0, 0.011145234, 0.047837496, -0.053895112, 0.039866567, 0.03028363, -0.09711951, 0.029583693, 0.06134665, 0.10873915, -0.008654416, 0.085315585, 0.062340144, -0.010987371, 0.086033225, 0, 0.01395303, 0.07836115, -0.055669334, 0.044779956, 0.056672037, -0.09899622, 0.0310826, 0.0748356, 0.110291585, -0.008329123, 0.10090917, 0.06354551, -0.010918498, 0.10170573, 0, 0.015356898, 0.09362298, -0.05655644, 0.04723668, 0.0698663, -0.09993458), PackedVector3Array(0.035579324, 0.014513731, 0.11494888, -0.0073531866, 0.046901703, 0.067161605, -0.010711789, 0.04793483, 0, 0.019568563, 0.038620114, -0.05921777, 0.054606736, 0.008660555, -0.102749646, 0.041574955, 0.06846911, 0.121158615, -0.006051898, 0.10927606, 0.07198307, -0.010436237, 0.11062479, 0, 0.025184095, 0.09966737, -0.06276621, 0.064433515, 0.061437428, -0.10650307), PackedVector3Array(0.04607168, 0.008147478, 0.12581591, -0.0050759614, 0.055268705, 0.075599164, -0.010229558, 0.05685401, 0, 0.02939573, 0.04466462, -0.065427534, 0.0718036, 0.00023186207, -0.10931815, 0.0505684, 0.048613906, 0.13047321, -0.0041000545, 0.10204947, 0.07921526, -0.010022908, 0.103871465, 0, 0.033607394, 0.09045005, -0.06808886, 0.079173714, 0.039814472, -0.11213322)])
+outward = Vector3(-0.95579916, 0.2940203, 6.123234e-17)
+follow_bone = &"LeftUpperLeg"
+follow = 0.8
 
 [sub_resource type="Resource" id="Resource_fkv5n"]
 script = ExtResource("1_fk1y0")
+mode = 1
 root_bone = &"Tab5_1"
-end_bone = &"Tab5_2"
-end_length = 0.15749999999999997
-radius = 0.015
-stiffness = 9.0
-drag = 0.3
-gravity = 0.5
-collider_names = PackedStringArray("thigh_l", "thigh_r", "hips")
+end_bone = &"Tab5_3"
+end_length = 0.09633333333333333
+radius = 0.006
+stiffness = 5.0
+gravity = 0.4
+collider_names = PackedStringArray("thigh0_l", "thigh1_l", "thigh2_l", "thigh3_l", "thigh_front0_l", "thigh_front1_l", "thigh_lower_l", "knee_l", "shin_l", "thigh0_r", "thigh1_r", "thigh2_r", "thigh3_r", "thigh_front0_r", "thigh_front1_r", "thigh_lower_r", "knee_r", "shin_r")
+bone_samples = Array[PackedVector3Array]([PackedVector3Array(-0.08679916, 0.013946533, 0.052059323, -0.054824933, 0.02160567, 0.01014927, -0.0058506727, 0.020671487, -0.010049105, 0.042883173, 0.018074572, -0.015307233, 0.08719151, 0.010020196, -0.014291108, -0.088261515, 0.040790737, 0.05332744, -0.055618986, 0.051830888, 0.01085338, -0.005759537, 0.05090034, -0.009892568, 0.04386103, 0.04831326, -0.015753761, 0.08901666, 0.03686613, -0.014951915, -0.08972387, 0.06763494, 0.05459556, -0.056413025, 0.082056284, 0.01155749, -0.0056684017, 0.08112931, -0.009736031, 0.044838883, 0.07855195, -0.016200319, 0.09084183, 0.063712, -0.015612751, -0.09045504, 0.08105713, 0.055229634, -0.056810036, 0.09716886, 0.0119095445, -0.005622849, 0.09624374, -0.009657785, 0.045327812, 0.0936712, -0.016423598, 0.09175441, 0.07713497, -0.01594314), PackedVector3Array(-0.09264858, 0.024179518, 0.057131827, -0.0580011, 0.04536283, 0.012965709, -0.0054861307, 0.04444313, -0.009422988, 0.046794593, 0.041885316, -0.017093435, 0.09449215, 0.020259857, -0.016934365, -0.09557329, 0.077867985, 0.059668094, -0.059589162, 0.105813384, 0.014373928, -0.0053038597, 0.104900956, -0.009109914, 0.048750296, 0.10236257, -0.017986506, 0.098142475, 0.07395172, -0.018255979), PackedVector3Array(-0.09776682, 0.020990431, 0.0615703, -0.060780227, 0.05400729, 0.015430108, -0.0051671565, 0.053100288, -0.008875087, 0.050217092, 0.050576568, -0.018656328, 0.100880235, 0.017076671, -0.01924719, -0.09996036, 0.061256707, 0.06347248, -0.061971277, 0.09934521, 0.016486272, -0.0050304383, 0.09844369, -0.008640304, 0.051683873, 0.09593457, -0.019326136, 0.10361798, 0.05734551, -0.020238414)])
+outward = Vector3(-0.4989471, 0.12891524, -0.85699046)
+follow_bone = &"LeftUpperLeg"
 
 [sub_resource type="Resource" id="Resource_psdab"]
 script = ExtResource("2_wc3om")
-collider_name = &"thigh_l"
+collider_name = &"thigh0_l"
 bone = &"LeftUpperLeg"
-radius = 0.072
-height = 0.5687536365325788
-position_offset = Vector3(-5.2154064e-07, 0.21237636, -4.224479e-06)
+radius = 0.09798118669676392
+position_offset = Vector3(-0.003970191, 0.05338472, 0.023878828)
+rotation_offset = Quaternion(0.5453098, 0, 0.8350408, 0.07310379)
 
 [sub_resource type="Resource" id="Resource_i78aa"]
 script = ExtResource("2_wc3om")
-collider_name = &"thigh_r"
-bone = &"RightUpperLeg"
-radius = 0.072
-height = 0.5687536365325788
-position_offset = Vector3(5.2154064e-07, 0.21237636, -4.224479e-06)
+collider_name = &"thigh1_l"
+bone = &"LeftUpperLeg"
+radius = 0.10375120319767804
+position_offset = Vector3(-0.0039702803, 0.09161252, 0.023878857)
+rotation_offset = Quaternion(0.5453098, 0, 0.8350408, 0.07310379)
 
 [sub_resource type="Resource" id="Resource_yskiw"]
 script = ExtResource("2_wc3om")
-collider_name = &"hips"
-bone = &"Hips"
-radius = 0.125
-position_offset = Vector3(0, -0.0058780313, -0.012862772)
-rotation_offset = Quaternion(0.17739251, 0, 0, 0.9841403)
+collider_name = &"thigh2_l"
+bone = &"LeftUpperLeg"
+radius = 0.11058536743593857
+position_offset = Vector3(-0.0039703697, 0.12984031, 0.023878895)
+rotation_offset = Quaternion(0.5453098, 0, 0.8350408, 0.07310379)
 
 [sub_resource type="Resource" id="Resource_nffe1"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh3_l"
+bone = &"LeftUpperLeg"
+radius = 0.112
+position_offset = Vector3(-0.003970474, 0.16806823, 0.02387894)
+rotation_offset = Quaternion(0.5453098, 0, 0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_87hu1"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh_front0_l"
+bone = &"LeftUpperLeg"
+radius = 0.07
+position_offset = Vector3(-7.4505806e-08, 0.038799644, 0.05980169)
+rotation_offset = Quaternion(0.5453098, 0, 0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_80ltj"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh_front1_l"
+bone = &"LeftUpperLeg"
+position_offset = Vector3(-2.0861626e-07, 0.08936846, 0.054817908)
+rotation_offset = Quaternion(0.5453098, 0, 0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_g7dgm"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh_lower_l"
+bone = &"LeftUpperLeg"
+radius = 0.1
+height = 0.3522312785510319
+position_offset = Vector3(-0.0009932071, 0.29023904, 0.015934333)
+rotation_offset = Quaternion(-0.052389946, 0, -0.0065277065, 0.9986054)
+
+[sub_resource type="Resource" id="Resource_jr2q4"]
+script = ExtResource("2_wc3om")
+collider_name = &"knee_l"
+bone = &"LeftLowerLeg"
+position_offset = Vector3(-1.0579824e-06, -0.00014173985, 0.0039937627)
+rotation_offset = Quaternion(-0.31929767, 0, 0.94596046, 0.056638658)
+
+[sub_resource type="Resource" id="Resource_236k5"]
+script = ExtResource("2_wc3om")
+collider_name = &"shin_l"
+bone = &"LeftLowerLeg"
+radius = 0.072
+height = 0.24590006163859857
+position_offset = Vector3(-7.4505806e-08, 0.088008374, -3.3974648e-06)
+
+[sub_resource type="Resource" id="Resource_bn8d2"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh0_r"
+bone = &"RightUpperLeg"
+radius = 0.09808135145899548
+position_offset = Vector3(0.003970191, 0.05338472, 0.023878828)
+rotation_offset = Quaternion(0.5453098, 0, -0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_uh3kd"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh1_r"
+bone = &"RightUpperLeg"
+radius = 0.10388810289526113
+position_offset = Vector3(0.0039702803, 0.09161252, 0.023878857)
+rotation_offset = Quaternion(0.5453098, 0, -0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_18hcw"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh2_r"
+bone = &"RightUpperLeg"
+radius = 0.11080693503685048
+position_offset = Vector3(0.0039703697, 0.12984031, 0.023878895)
+rotation_offset = Quaternion(0.5453098, 0, -0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_i5tn2"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh3_r"
+bone = &"RightUpperLeg"
+radius = 0.112
+position_offset = Vector3(0.003970474, 0.16806823, 0.02387894)
+rotation_offset = Quaternion(0.5453098, 0, -0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_jr0ec"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh_front0_r"
+bone = &"RightUpperLeg"
+radius = 0.07
+position_offset = Vector3(7.4505806e-08, 0.038799644, 0.05980169)
+rotation_offset = Quaternion(0.5453098, 0, -0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_1arrj"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh_front1_r"
+bone = &"RightUpperLeg"
+position_offset = Vector3(2.0861626e-07, 0.08936846, 0.054817908)
+rotation_offset = Quaternion(0.5453098, 0, -0.8350408, 0.07310379)
+
+[sub_resource type="Resource" id="Resource_wmbb5"]
+script = ExtResource("2_wc3om")
+collider_name = &"thigh_lower_r"
+bone = &"RightUpperLeg"
+radius = 0.1
+height = 0.3522312785510319
+position_offset = Vector3(0.0009932071, 0.29023904, 0.015934333)
+rotation_offset = Quaternion(-0.052389946, 0, 0.0065277065, 0.9986054)
+
+[sub_resource type="Resource" id="Resource_cumbw"]
+script = ExtResource("2_wc3om")
+collider_name = &"knee_r"
+bone = &"RightLowerLeg"
+position_offset = Vector3(1.0579824e-06, -0.00014173985, 0.0039937627)
+rotation_offset = Quaternion(-0.31929767, 0, -0.94596046, 0.056638658)
+
+[sub_resource type="Resource" id="Resource_pyqgy"]
+script = ExtResource("2_wc3om")
+collider_name = &"shin_r"
+bone = &"RightLowerLeg"
+radius = 0.072
+height = 0.24590006163859857
+position_offset = Vector3(7.4505806e-08, 0.088008374, -3.3974648e-06)
+
+[sub_resource type="Resource" id="Resource_bwlkg"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab0_1"
 bone = &"Tab0_1"
 radius = 0.04
-height = 0.17832042323444292
-position_offset = Vector3(0.005987361, 0.111212075, -0.010283902)
+height = 0.17714393953762053
+position_offset = Vector3(0.005987361, 0.050118923, -0.010283902)
 
-[sub_resource type="Resource" id="Resource_87hu1"]
+[sub_resource type="Resource" id="Resource_qongc"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab0_2"
 bone = &"Tab0_2"
 radius = 0.04
-height = 0.21865700712549652
-position_offset = Vector3(0.005987361, 0.070875525, -0.010283887)
+height = 0.17714393953762064
+position_offset = Vector3(0.005987376, 0.050118864, -0.010283917)
 
-[sub_resource type="Resource" id="Resource_80ltj"]
+[sub_resource type="Resource" id="Resource_h6l20"]
+script = ExtResource("2_wc3om")
+collider_name = &"tab0_3"
+bone = &"Tab0_3"
+radius = 0.04
+height = 0.15697564759209376
+position_offset = Vector3(0.005987361, 0.04003477, -0.0102838725)
+
+[sub_resource type="Resource" id="Resource_4tkf2"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab1_1"
 bone = &"Tab1_1"
 radius = 0.04
-height = 0.1820088755883036
-position_offset = Vector3(0.011469603, 0.117307365, 0)
+height = 0.18078825656417005
+position_offset = Vector3(0.011469603, 0.053922296, 0)
 
-[sub_resource type="Resource" id="Resource_g7dgm"]
+[sub_resource type="Resource" id="Resource_06ryg"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab1_2"
 bone = &"Tab1_2"
 radius = 0.04
-height = 0.22385867070145385
-position_offset = Vector3(0.011469603, 0.07545751, 0)
+height = 0.18078825656417016
+position_offset = Vector3(0.011469603, 0.053922296, 0)
 
-[sub_resource type="Resource" id="Resource_jr2q4"]
+[sub_resource type="Resource" id="Resource_o8821"]
+script = ExtResource("2_wc3om")
+collider_name = &"tab1_3"
+bone = &"Tab1_3"
+radius = 0.04
+height = 0.1598633590075949
+position_offset = Vector3(0.011469573, 0.043459892, 0)
+
+[sub_resource type="Resource" id="Resource_x4har"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab4_1"
 bone = &"Tab4_1"
 radius = 0.04
-height = 0.1820088755883036
-position_offset = Vector3(-0.011469603, 0.117307365, 0)
+height = 0.18078825656417005
+position_offset = Vector3(-0.011469603, 0.053922296, 0)
 
-[sub_resource type="Resource" id="Resource_236k5"]
+[sub_resource type="Resource" id="Resource_1kucx"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab4_2"
 bone = &"Tab4_2"
 radius = 0.04
-height = 0.22385867070145385
-position_offset = Vector3(-0.011469603, 0.07545751, 0)
+height = 0.1807882565641702
+position_offset = Vector3(-0.011469603, 0.053922296, 0)
 
-[sub_resource type="Resource" id="Resource_bn8d2"]
+[sub_resource type="Resource" id="Resource_3o72c"]
+script = ExtResource("2_wc3om")
+collider_name = &"tab4_3"
+bone = &"Tab4_3"
+radius = 0.04
+height = 0.1598633590075949
+position_offset = Vector3(-0.011469573, 0.043459892, 0)
+
+[sub_resource type="Resource" id="Resource_pc05m"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab5_1"
 bone = &"Tab5_1"
 radius = 0.04
-height = 0.17832042323444292
-position_offset = Vector3(-0.005987361, 0.111212075, -0.010283902)
+height = 0.17714393953762053
+position_offset = Vector3(-0.005987361, 0.050118923, -0.010283902)
 
-[sub_resource type="Resource" id="Resource_uh3kd"]
+[sub_resource type="Resource" id="Resource_nbchn"]
 script = ExtResource("2_wc3om")
 collider_name = &"tab5_2"
 bone = &"Tab5_2"
 radius = 0.04
-height = 0.21865700712549652
-position_offset = Vector3(-0.005987361, 0.070875525, -0.010283887)
+height = 0.17714393953762064
+position_offset = Vector3(-0.005987376, 0.050118864, -0.010283917)
+
+[sub_resource type="Resource" id="Resource_1vuba"]
+script = ExtResource("2_wc3om")
+collider_name = &"tab5_3"
+bone = &"Tab5_3"
+radius = 0.04
+height = 0.15697564759209376
+position_offset = Vector3(-0.005987361, 0.04003477, -0.0102838725)
 
 [resource]
 script = ExtResource("4_4c1qx")
@@ -167,10 +339,10 @@ slot = 1
 mesh = ExtResource("3_43hqx")
 skin = ExtResource("5_unh36")
 hidden_regions = PackedStringArray()
-bone_names = PackedStringArray("Tab0_1", "Tab0_2", "Tab1_1", "Tab1_2", "Tab2_1", "Tab2_2", "Tab3_1", "Tab3_2", "Tab4_1", "Tab4_2", "Tab5_1", "Tab5_2")
-bone_parents = PackedStringArray("Hips", "Tab0_1", "Hips", "Tab1_1", "Hips", "Tab2_1", "Hips", "Tab3_1", "Hips", "Tab4_1", "Hips", "Tab5_1")
-bone_rests = Array[Transform3D]([Transform3D(-0.99789417, -0.0644576, -0.007241563, 0.06486311, -0.99165565, -0.11140868, 0, -0.111643784, 0.9937483, -0.08064022, 1, -0.119672954), Transform3D(-0.99789417, -0.064457625, -0.0072415755, 0.06486314, -0.9916555, -0.11140882, 0, -0.11164391, 0.9937483, -0.09087772, 0.8425, -0.13740481), Transform3D(-0.9557992, -0.29402024, 0, 0.29402027, -0.95579916, 0, 0, 0, 1, -0.17968704, 1, 0.02), Transform3D(-0.95579916, -0.29402038, 0, 0.2940204, -0.9557991, 0, 0, 0, 1, -0.22813675, 0.8425, 0.02), Transform3D(-0.99789417, -0.0644576, 0.007241563, 0.06486311, -0.99165565, 0.11140868, 0, 0.111643784, 0.9937483, -0.07662364, 1, 0.15271604), Transform3D(-0.99789417, -0.064457625, 0.0072415755, 0.06486314, -0.9916555, 0.11140882, 0, 0.11164391, 0.9937483, -0.08686114, 0.8425, 0.1704479), Transform3D(-0.99789417, 0.0644576, -0.007241563, -0.06486311, -0.99165565, 0.11140868, 0, 0.111643784, 0.9937483, 0.07662364, 1, 0.15271604), Transform3D(-0.99789417, 0.064457625, -0.0072415755, -0.06486314, -0.9916555, 0.11140882, 0, 0.11164391, 0.9937483, 0.08686114, 0.8425, 0.1704479), Transform3D(-0.9557992, 0.29402024, 0, -0.29402027, -0.95579916, 0, 0, 0, 1, 0.17968704, 1, 0.02), Transform3D(-0.95579916, 0.29402038, 0, -0.2940204, -0.9557991, 0, 0, 0, 1, 0.22813675, 0.8425, 0.02), Transform3D(-0.99789417, 0.0644576, 0.007241563, -0.06486311, -0.99165565, -0.11140868, 0, -0.111643784, 0.9937483, 0.08064022, 1, -0.119672954), Transform3D(-0.99789417, 0.064457625, 0.0072415755, -0.06486314, -0.9916555, -0.11140882, 0, -0.11164391, 0.9937483, 0.09087772, 0.8425, -0.13740481)])
+bone_names = PackedStringArray("Tab0_1", "Tab0_2", "Tab0_3", "Tab1_1", "Tab1_2", "Tab1_3", "Tab2_1", "Tab2_2", "Tab2_3", "Tab3_1", "Tab3_2", "Tab3_3", "Tab4_1", "Tab4_2", "Tab4_3", "Tab5_1", "Tab5_2", "Tab5_3")
+bone_parents = PackedStringArray("Hips", "Tab0_1", "Tab0_2", "Hips", "Tab1_1", "Tab1_2", "Hips", "Tab2_1", "Tab2_2", "Hips", "Tab3_1", "Tab3_2", "Hips", "Tab4_1", "Tab4_2", "Hips", "Tab5_1", "Tab5_2")
+bone_rests = Array[Transform3D]([Transform3D(-0.99789417, -0.06445765, -0.007241571, 0.06486315, -0.9916556, -0.111408725, 0, -0.11164382, 0.9937483, -0.08233021, 0.974, -0.122600116), Transform3D(-0.99789417, -0.06445765, -0.0072415755, 0.06486315, -0.9916556, -0.1114088, 0, -0.111643896, 0.9937483, -0.08859188, 0.87766665, -0.13344564), Transform3D(-0.99789417, -0.06445765, -0.0072415755, 0.06486315, -0.9916556, -0.1114088, 0, -0.111643896, 0.9937483, -0.09485355, 0.7813333, -0.14429116), Transform3D(-0.95579916, -0.2940203, 0, 0.2940203, -0.95579916, 0, 0, 0, 1, -0.18768509, 0.974, 0.02), Transform3D(-0.95579916, -0.2940203, 0, 0.2940203, -0.95579916, 0, 0, 0, 1, -0.21731888, 0.87766665, 0.02), Transform3D(-0.95579916, -0.2940204, 0, 0.29402044, -0.9557991, 0, 0, 0, 1, -0.24695267, 0.7813333, 0.02), Transform3D(-0.99789417, -0.064457566, 0.007241566, 0.06486307, -0.9916556, 0.1114088, 0, 0.111643896, 0.9937483, -0.07831364, 0.974, 0.1556432), Transform3D(-0.99789417, -0.06445765, 0.0072415755, 0.06486315, -0.9916556, 0.1114088, 0, 0.111643896, 0.9937483, -0.0845753, 0.87766665, 0.16648872), Transform3D(-0.99789417, -0.06445765, 0.0072415755, 0.06486315, -0.9916556, 0.1114088, 0, 0.111643896, 0.9937483, -0.09083697, 0.7813333, 0.17733425), Transform3D(-0.99789417, 0.064457566, -0.007241566, -0.06486307, -0.9916556, 0.1114088, 0, 0.111643896, 0.9937483, 0.07831364, 0.974, 0.1556432), Transform3D(-0.99789417, 0.06445765, -0.0072415755, -0.06486315, -0.9916556, 0.1114088, 0, 0.111643896, 0.9937483, 0.0845753, 0.87766665, 0.16648872), Transform3D(-0.99789417, 0.06445765, -0.0072415755, -0.06486315, -0.9916556, 0.1114088, 0, 0.111643896, 0.9937483, 0.09083697, 0.7813333, 0.17733425), Transform3D(-0.95579916, 0.2940203, 0, -0.2940203, -0.95579916, 0, 0, 0, 1, 0.18768509, 0.974, 0.02), Transform3D(-0.95579916, 0.2940203, 0, -0.2940203, -0.95579916, 0, 0, 0, 1, 0.21731888, 0.87766665, 0.02), Transform3D(-0.95579916, 0.2940204, 0, -0.29402044, -0.9557991, 0, 0, 0, 1, 0.24695267, 0.7813333, 0.02), Transform3D(-0.99789417, 0.06445765, 0.007241571, -0.06486315, -0.9916556, -0.111408725, 0, -0.11164382, 0.9937483, 0.08233021, 0.974, -0.122600116), Transform3D(-0.99789417, 0.06445765, 0.0072415755, -0.06486315, -0.9916556, -0.1114088, 0, -0.111643896, 0.9937483, 0.08859188, 0.87766665, -0.13344564), Transform3D(-0.99789417, 0.06445765, 0.0072415755, -0.06486315, -0.9916556, -0.1114088, 0, -0.111643896, 0.9937483, 0.09485355, 0.7813333, -0.14429116)])
 chains = Array[ExtResource("1_fk1y0")]([SubResource("Resource_ghnnl"), SubResource("Resource_lmwbf"), SubResource("Resource_440hf"), SubResource("Resource_q0cbh"), SubResource("Resource_eagpl"), SubResource("Resource_fkv5n")])
-colliders = Array[ExtResource("2_wc3om")]([SubResource("Resource_psdab"), SubResource("Resource_i78aa"), SubResource("Resource_yskiw")])
-layer_colliders = Array[ExtResource("2_wc3om")]([SubResource("Resource_nffe1"), SubResource("Resource_87hu1"), SubResource("Resource_80ltj"), SubResource("Resource_g7dgm"), SubResource("Resource_jr2q4"), SubResource("Resource_236k5"), SubResource("Resource_bn8d2"), SubResource("Resource_uh3kd")])
+colliders = Array[ExtResource("2_wc3om")]([SubResource("Resource_psdab"), SubResource("Resource_i78aa"), SubResource("Resource_yskiw"), SubResource("Resource_nffe1"), SubResource("Resource_87hu1"), SubResource("Resource_80ltj"), SubResource("Resource_g7dgm"), SubResource("Resource_jr2q4"), SubResource("Resource_236k5"), SubResource("Resource_bn8d2"), SubResource("Resource_uh3kd"), SubResource("Resource_18hcw"), SubResource("Resource_i5tn2"), SubResource("Resource_jr0ec"), SubResource("Resource_1arrj"), SubResource("Resource_wmbb5"), SubResource("Resource_cumbw"), SubResource("Resource_pyqgy")])
+layer_colliders = Array[ExtResource("2_wc3om")]([SubResource("Resource_bwlkg"), SubResource("Resource_qongc"), SubResource("Resource_h6l20"), SubResource("Resource_4tkf2"), SubResource("Resource_06ryg"), SubResource("Resource_o8821"), SubResource("Resource_x4har"), SubResource("Resource_1kucx"), SubResource("Resource_3o72c"), SubResource("Resource_pc05m"), SubResource("Resource_nbchn"), SubResource("Resource_1vuba")])
 wind_response = 0.15

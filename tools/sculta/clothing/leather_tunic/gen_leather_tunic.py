@@ -2,14 +2,20 @@
 """Leather tunic (CHEST slot) for the default player: run via tools/clothing/build.sh leather_tunic.
 
 Layers, inside out (all fitted to the CC0 MakeHuman body, see garmentlib.Body):
-  linen undershirt   long loose sleeves gathered at the wrist, collar showing above the leather
-  leather jerkin     stiff panels with sewn seams (centre back, side, princess, back yoke,
-                     shoulder), a laced V at the chest, standing collar, bound edges
-  shoulder caps      two overlapping leather lames per shoulder
+  linen undershirt   long loose sleeves gathered at the wrist, collar showing above the leather;
+                     it runs at least SHIRT_OVERLAP under every edge of the jerkin, so no
+                     gap opens between the layers
+  leather jerkin     sleeveless (a 15th/16th c. jerkin worn over the shirt): stiff panels with
+                     sewn seams (centre back, side, princess, back yoke, shoulder), a laced V
+                     at the chest, standing collar, bound edges. Real armholes: an oval cut
+                     around the arm root, from inside the shoulder point down to ARMHOLE_DROP
+                     below the armpit, with the leather thinning to a bound edge that lies on
+                     the shirt
   belt               wide belt with iron buckle, keeper, hanging tongue, studs and a pouch
-  skirt tabs         six overlapping tabs below the belt; each hangs on its own two-bone
-                     spring chain (bones Tab<n>_1/_2) so the thighs push them aside instead
-                     of poking through
+  skirt tabs         six overlapping tabs below the belt; each is a kinematic three-bone chain
+                     (bones Tab<n>_1.._3) that GarmentDeflector rotates out of the thigh/knee
+                     colliders every frame, so the legs lift the leather instead of passing
+                     through it
 
 Hardware (buckle, studs, rivets, eyelets, lace, pouch) is modelled with Sculta primitives in
 the generated leather_tunic.sculta. Sculta space: metres, Z up, facing -Y, left = +X.
@@ -35,6 +41,17 @@ JERKIN_HEM = 0.985
 TAB_TOP, TAB_BOTTOM = 1.0, 0.685
 TAB_COUNT = 6
 TAB_WIDTH_DEG = 63.0
+TAB_BONES = 3
+TAB_FOLLOW = {30: 0.85, 90: 0.8, 150: 0.0}  # share of the thigh's rotation, by |tab angle|
+
+JERKIN_OFFSET = 0.019        # leather panels stand this far off the skin (over the shirt)
+JERKIN_EDGE_OFFSET = 0.0125  # ... and come down to this at the armholes and the V, onto the shirt
+EDGE_TAPER = 0.035           # distance from an edge over which the leather comes down
+LEATHER_THICKNESS = 0.004
+ARMHOLE_TOP_INSET = 0.022    # armhole top this far inside the shoulder joint (x)
+ARMHOLE_DROP = 0.045         # armhole bottom this far below the armpit
+SHIRT_OVERLAP = 0.05         # the shirt runs at least this far under the jerkin's edges
+TAB_HINGE = BELT_LOW - 0.004  # the tabs swing about the belt's lower edge
 
 
 # ---------------------------------------------------------------- helpers
@@ -51,22 +68,16 @@ def neck_field(body, front_drop, back_drop, radius):
     return field
 
 
-def arm_plane(body, side, along):
-    """Plane across the arm `along` metres from the shoulder joint (keep > 0 = body side)."""
-    j = body.joints
-    axis = mo.normalize(mo.sub(j[side + "-elbow"], j[side + "-shoulder"]))
-    point = mo.add(j[side + "-shoulder"], mo.mul(axis, along))
-    return lambda p: -mo.dot(mo.sub(p, point), axis)
-
-
 def piece_from(name, mesh, material):
     positions, faces = mesh
     return gl.Piece(name, positions, faces, material)
 
 
 # ---------------------------------------------------------------- linen undershirt
-def undershirt(body):
-    """Linen shirt: torso snug under the jerkin, full sleeves with folds bunching at the cuff."""
+def undershirt(body, jerkin_piece):
+    """Linen shirt: full sleeves with folds bunching at the cuff, a collar above the leather,
+    and wherever the jerkin is open (armholes, V) plus SHIRT_OVERLAP under its edges. Deep
+    under the leather it is left out (never seen, and it would only fight the jerkin)."""
     positions, faces, normals = body.skin
     j = body.joints
     wrist_planes, sleeve_axes = [], []
@@ -80,15 +91,16 @@ def undershirt(body):
     neck = body.landmarks.neck
     shoulder_x = body.j("l-shoulder")[0]
 
+    under_jerkin = jerkin_cover(jerkin_piece)
+
     def visible(p):
-        """> 0 where the shirt can show: collar, the laced V, the sleeves (the rest is under leather)."""
+        """> 0 where the shirt can show or lies near an edge of the jerkin."""
         collar = p[2] - (neck[2] - 0.16)
-        v_area = min(0.07 - abs(p[0]), p[2] - 1.27, -0.02 - p[1])
-        sleeve = abs(p[0]) - (shoulder_x - 0.05)
-        return max(collar, v_area, sleeve)
+        sleeve = abs(p[0]) - (shoulder_x + 0.01)
+        return max(collar, sleeve, under_jerkin(p))
 
     def keep(p):
-        return min(p[2] - 0.95, neckline(p), wrist_planes[0](p), wrist_planes[1](p), visible(p))
+        return min(p[2] - (BELT_HIGH + 0.005), neckline(p), wrist_planes[0](p), wrist_planes[1](p), visible(p))
 
     def offset(p, n):
         d = 0.007
@@ -125,18 +137,74 @@ def undershirt(body):
 
 
 # ---------------------------------------------------------------- jerkin
+def jerkin_cover(jerkin_piece):
+    """Field over body points: > 0 unless the point is under the jerkin, further than
+    SHIRT_OVERLAP from any of its edges."""
+    cell = 0.03
+    grid = {}
+    for i, p in enumerate(jerkin_piece.positions):
+        if jerkin_piece.edge[i][0] == 0.0 or p[2] < BELT_HIGH + 0.03:
+            continue  # hem band; the bottom hem is under the belt, the shirt needn't reach it
+        grid.setdefault(tuple(math.floor(c / cell) for c in p), []).append(i)
+
+    def field(p):
+        key = tuple(math.floor(c / cell) for c in p)
+        best, best_d = None, 0.045
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for i in grid.get((key[0] + dx, key[1] + dy, key[2] + dz), ()):
+                        d = mo.length(mo.sub(jerkin_piece.positions[i], p))
+                        if d < best_d:
+                            best, best_d = i, d
+        if best is None:
+            return 1.0
+        return SHIRT_OVERLAP - jerkin_piece.edge[best][0]
+    return field
+
+
+def armpit_height(body):
+    """Top of the trunk's side wall under the arm (the armpit)."""
+    shoulder = body.j("l-shoulder")
+    side = [p for p in body.positions if shoulder[0] - 0.06 < abs(p[0]) < shoulder[0] and abs(p[1] - shoulder[1]) < 0.05
+            and body.region_of(p) == "trunk" and p[2] < shoulder[2]]
+    return max(p[2] for p in side)
+
+
+def armhole_field(body):
+    """Signed distance-like field of the jerkin's armholes: > 0 on the jerkin, < 0 cut away.
+
+    Each armhole is the side of a near-vertical plane through the armhole's top (on the
+    shoulder, inside the shoulder point) and its bottom (below the armpit), above a rounded
+    floor at the bottom's height: an oval around the arm root like a real pattern's scye.
+    The arms themselves are always cut."""
+    shoulder = body.j("l-shoulder")
+    top = (shoulder[0] - ARMHOLE_TOP_INSET, shoulder[2] + 0.05)
+    bottom = (shoulder[0] - 0.06, armpit_height(body) - ARMHOLE_DROP)
+    # Plane normal in the x/z plane (pointing outward, slightly down), through bottom and top.
+    dx, dz = top[0] - bottom[0], top[1] - bottom[1]
+    length = math.hypot(dx, dz)
+    nx, nz = dz / length, -dx / length
+    rounding = 0.03
+
+    def field(p):
+        x = abs(p[0])
+        outside_plane = (x - bottom[0]) * nx + (p[2] - bottom[1]) * nz
+        above_floor = p[2] - bottom[1]
+        # Smooth minimum: the cut is where both are positive, with a rounded bottom corner.
+        cut = 0.5 * (outside_plane + above_floor - math.sqrt((outside_plane - above_floor) ** 2 + rounding ** 2))
+        if p[2] < shoulder[2] - 0.04 and body.region_of(p) != "trunk":
+            cut = max(cut, 0.01)  # the arm below the shoulder (A-pose)
+        return -cut
+    return field
+
+
 def jerkin(body):
     positions, faces, normals = body.skin
     neck = body.landmarks.neck
     neckline = neck_field(body, 0.095, 0.03, 0.098)
     v_bottom, v_top = 1.315, neck[2] - 0.095
-    shoulder_x = body.j("l-shoulder")[0] - 0.004
-
-    def armhole(p):
-        """Sleeveless: a vertical cut at the shoulder joint, and nothing on the arm below it."""
-        if p[2] < 1.42 and body.region_of(p) != "trunk":
-            return -0.01
-        return shoulder_x - abs(p[0])
+    armhole = armhole_field(body)
 
     def v_opening(p):
         """> 0 outside the laced V at the chest."""
@@ -153,7 +221,12 @@ def jerkin(body):
     seams = jerkin_seams(body)
 
     def offset(p, n):
-        d = 0.021
+        # The leather comes down onto the shirt toward the armholes and the laced V (bound
+        # edges lie on the linen instead of floating over it); the neckline less, under the collar.
+        to_edge = min(armhole(p), v_opening(p) if p[1] < -0.03 and p[2] > v_bottom - 0.04 else 1.0)
+        down = mo.smoothstep(EDGE_TAPER, 0.0, to_edge)
+        down = max(down, 0.5 * mo.smoothstep(0.03, 0.0, neckline(p)))
+        d = JERKIN_OFFSET + (JERKIN_EDGE_OFFSET - JERKIN_OFFSET) * down
         # Panels puff a little between seams; seams themselves pull in.
         seam_distance = min(abs(f(p)) for f, _ in seams)
         d += 0.0025 * mo.smoothstep(0.004, 0.03, seam_distance) - 0.0018 * math.exp(-(seam_distance / 0.005) ** 2)
@@ -180,7 +253,7 @@ def jerkin(body):
         return (1.0 - under_belt) * (1.0 - 0.0 * under_collar)
 
     gl.compute_shading(piece, occlusion, tint=0.5, seed=2)
-    gl.add_hem(piece, 0.004)
+    gl.add_hem(piece, LEATHER_THICKNESS)
     return piece
 
 
@@ -274,41 +347,6 @@ def collar(body, jerkin_piece):
     gl.compute_shading(piece, tint=0.45, seed=3)
     gl.add_hem(piece, 0.004)
     return piece
-
-
-def shoulder_caps(body):
-    """Two overlapping leather lames per shoulder (upper lame over the lower one)."""
-    positions, faces, normals = body.skin
-    pieces = []
-    for side in ("l", "r"):
-        sign = 1.0 if side == "l" else -1.0
-        for lame, (start, stop, extra) in enumerate(((-0.01, 0.075, 0.009), (0.055, 0.125, 0.0))):
-            begin = arm_plane(body, side, start)
-            finish = arm_plane(body, side, stop)
-            j = body.joints
-            axis = mo.normalize(mo.sub(j[side + "-elbow"], j[side + "-shoulder"]))
-
-            def keep(p, begin=begin, finish=finish, sign=sign, axis=axis, side=side):
-                if p[0] * sign < 0.1:
-                    return -1.0
-                # Covers the top and outside of the arm only (not the armpit).
-                along, angle = clothing.ring_coordinates(p, j[side + "-shoulder"], axis)
-                up = mo.normalize(mo.sub((0.0, 0.0, 1.0), mo.mul(axis, axis[2])))
-                rel = mo.sub(p, mo.add(j[side + "-shoulder"], mo.mul(axis, along)))
-                height = mo.dot(mo.normalize(rel), up)
-                return min(-begin(p), finish(p), height + 0.25)
-
-            def offset(p, n, extra=extra):
-                return 0.032 + extra + 0.001 * (mo.fbm(mo.mul(p, 12), 2, 5) - 0.5)
-
-            mesh = clothing.grow(*clothing.select_patch(positions, faces, normals, keep), offset,
-                                 subdivisions=1, relax=6, relax_factor=0.5, hem=0.0, keep_out=0.85)
-            piece = piece_from("chest__cap_%s%d" % (side, lame), mesh, gl.mat("leather", LEATHER, 0.55))
-            gl.compute_edges(piece)
-            gl.compute_shading(piece, tint=0.42 + 0.06 * lame, seed=4 + lame)
-            gl.add_hem(piece, 0.004)
-            pieces.append(piece)
-    return pieces
 
 
 # ---------------------------------------------------------------- belt
@@ -412,41 +450,7 @@ def skirt_tabs(body, garment, centre):
         faces = clothing.orient_outward(positions, faces, lambda p: (centre[0], centre[1], p[2]))
         name = "chest__tab%d" % index
         piece = gl.Piece(name, positions, faces, gl.mat("leather", LEATHER, 0.55))
-        # Rig: two-bone chain down the tab's middle, slightly inside the leather.
-        mid = column_profiles[columns // 2]
-        direction, top_r, slope = mid
-        z_mid = TAB_TOP + (TAB_BOTTOM - TAB_TOP) * 0.5
-
-        def axis_point(z, inset=0.012):
-            r = top_r + slope * (TAB_TOP - z) - inset
-            return (centre[0] + direction[0] * r, centre[1] + direction[1] * r, z)
-
-        bone1, bone2 = "Tab%d_1" % index, "Tab%d_2" % index
-        garment.add_bone(bone1, "Hips", axis_point(TAB_TOP), axis_point(z_mid))
-        garment.add_bone(bone2, bone1, axis_point(z_mid), axis_point(TAB_BOTTOM))
-        if centre_deg not in (-30.0, 30.0):
-            # Garments worn over the tunic (a cape) slide over the side and back tabs.
-            for bone, top, bottom in ((bone1, TAB_TOP - 0.06, z_mid), (bone2, z_mid, TAB_BOTTOM + 0.02)):
-                garment.layer_colliders.append(gl.capsule("tab%d_%s" % (index, bone[-1]), bone,
-                                                          axis_point(top, 0.0), axis_point(bottom, 0.0), 0.04))
-        garment.chains.append({"root": bone1, "end": bone2, "end_length": (TAB_TOP - TAB_BOTTOM) * 0.5,
-                               "radius": 0.015, "stiffness": 9.0, "drag": 0.3, "gravity": 0.5,
-                               "colliders": ["thigh_l", "thigh_r", "hips"]})
-        # Where tabs overlap, each edge partly follows the neighbouring tab's chain so
-        # overlapping leather moves together instead of poking through.
-        count = len(tab_centres())
-        for i, p in enumerate(positions):
-            t = (TAB_TOP - p[2]) / (TAB_TOP - TAB_BOTTOM)
-            s = (i % columns) / (columns - 1) * 2 - 1
-            on_chain = mo.smoothstep(0.0, 0.1, t)
-            lower = mo.smoothstep(0.35, 0.65, t)
-            neighbour = (index - 1) % count if s < 0 else (index + 1) % count
-            shared = 0.5 * mo.smoothstep(0.72, 1.0, abs(s))
-            weights = {"Hips": 1.0 - on_chain}
-            for tab, share in ((index, 1.0 - shared), (neighbour, shared)):
-                weights["Tab%d_1" % tab] = weights.get("Tab%d_1" % tab, 0.0) + on_chain * (1 - lower) * share
-                weights["Tab%d_2" % tab] = weights.get("Tab%d_2" % tab, 0.0) + on_chain * lower * share
-            piece.rig[i] = {k: w for k, w in weights.items() if w > 1e-4}
+        rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns, rows)
         gl.compute_edges(piece)
         # Decorative stitched channel down the middle of each tab.
         tab_direction = front_angle_to_xy(centre_deg)
@@ -463,6 +467,84 @@ def skirt_tabs(body, garment, centre):
         gl.add_hem(piece, 0.004)
         pieces.append(piece)
     return pieces
+
+
+def tab_bone_names(index):
+    return ["Tab%d_%d" % (index, b + 1) for b in range(TAB_BONES)]
+
+
+def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns, rows):
+    """Kinematic chain of TAB_BONES bones down the tab's middle (slightly inside the leather).
+
+    GarmentDeflector keeps sample points of the tab's inner surface (both edges, the middle
+    and between, at the middle and the end of every bone) outside the leg colliders, so a
+    raised thigh lifts the whole tab like stiff leather. Rows blend smoothly between bones;
+    where tabs overlap, the edge partly follows the neighbouring tab so the layers move
+    together."""
+    direction, top_r, slope = column_profiles[columns // 2]
+    names = tab_bone_names(index)
+    joints_z = [TAB_HINGE + (TAB_BOTTOM - TAB_HINGE) * b / TAB_BONES for b in range(TAB_BONES + 1)]
+
+    def axis_point(z, inset=0.012):
+        r = top_r + slope * (TAB_TOP - z) - inset
+        return (centre[0] + direction[0] * r, centre[1] + direction[1] * r, z)
+
+    for b in range(TAB_BONES):
+        garment.add_bone(names[b], "Hips" if b == 0 else names[b - 1], axis_point(joints_z[b]), axis_point(joints_z[b + 1]))
+    if centre_deg not in (-30.0, 30.0):
+        # Garments worn over the tunic (a cape) slide over the side and back tabs.
+        for b in range(TAB_BONES):
+            top = max(joints_z[b], TAB_TOP - 0.06) if b == 0 else joints_z[b]
+            bottom = joints_z[b + 1] + (0.02 if b == TAB_BONES - 1 else 0.0)
+            garment.layer_colliders.append(gl.capsule("tab%d_%d" % (index, b + 1), names[b],
+                                                      axis_point(top, 0.0), axis_point(bottom, 0.0), 0.04))
+
+    # Deflection samples: the inner surface at five columns, at the middle and end of each bone.
+    samples = []
+    for b in range(TAB_BONES):
+        points = []
+        for fraction in ((0.25, 0.5, 0.75, 1.0) if b == 0 else (0.5, 1.0)):
+            z = joints_z[b] + (joints_z[b + 1] - joints_z[b]) * fraction
+            row = min(rows - 1, round((TAB_TOP - z) / (TAB_TOP - TAB_BOTTOM) * (rows - 1)))
+            for c in (0, columns // 4, columns // 2, 3 * columns // 4, columns - 1):
+                p = piece.positions[row * columns + c]
+                radial = column_profiles[c][0]
+                inner = (p[0] - radial[0] * LEATHER_THICKNESS, p[1] - radial[1] * LEATHER_THICKNESS, p[2])
+                points.append(list(gl.godot(inner)))
+        samples.append(points)
+    garment.chains.append({
+        "mode": "kinematic", "root": names[0], "end": names[-1], "bones": names,
+        "end_length": (TAB_HINGE - TAB_BOTTOM) / TAB_BONES, "radius": 0.006, "stiffness": 5.0, "gravity": 0.4,
+        "colliders": LEG_COLLIDERS, "samples": samples, "outward": list(gl.godot((direction[0], direction[1], 0.0))),
+        # Front and side tabs swing with their thigh (lying on it when it is raised); the back
+        # tabs only get pushed (a raised thigh moves away from them).
+        "follow_bone": ("LeftUpperLeg" if centre_deg > 0 else "RightUpperLeg"),
+        "follow": TAB_FOLLOW[abs(round(centre_deg))],
+    })
+
+    count = len(tab_centres())
+    for i, p in enumerate(piece.positions):
+        t = max(0.0, (TAB_HINGE - p[2]) / (TAB_HINGE - TAB_BOTTOM))
+        s = (i % columns) / (columns - 1) * 2 - 1
+        on_chain = mo.smoothstep(TAB_HINGE + 0.004, TAB_HINGE - 0.012, p[2])
+        neighbour = (index - 1) % count if s < 0 else (index + 1) % count
+        shared = 0.3 * mo.smoothstep(0.72, 1.0, abs(s))
+        weights = {"Hips": 1.0 - on_chain}
+        position = max(0.0, min(TAB_BONES - 1e-6, t * TAB_BONES))
+        b = int(position)
+        frac = position - b
+        # Blend half a bone either side of each joint.
+        if frac > 0.5 and b + 1 < TAB_BONES:
+            pairs = ((b, 1.0 - 0.5 * mo.smoothstep(0.5, 1.0, frac)), (b + 1, 0.5 * mo.smoothstep(0.5, 1.0, frac)))
+        elif frac <= 0.5 and b > 0:
+            pairs = ((b, 1.0 - 0.5 * mo.smoothstep(0.5, 0.0, frac)), (b - 1, 0.5 * mo.smoothstep(0.5, 0.0, frac)))
+        else:
+            pairs = ((b, 1.0),)
+        for tab, share in ((index, 1.0 - shared), (neighbour, shared)):
+            for bone_index, w in pairs:
+                bone = tab_bone_names(tab)[bone_index]
+                weights[bone] = weights.get(bone, 0.0) + on_chain * share * w
+        piece.rig[i] = {k: w for k, w in weights.items() if w > 1e-4}
 
 
 # ---------------------------------------------------------------- hardware (Sculta)
@@ -488,6 +570,7 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
     iron = gl.mat("iron", IRON, 0.38, 0.9)
     brass = gl.mat("brass", BRASS, 0.35, 0.9)
     leather = gl.mat("belt", DARK_LEATHER, 0.5)
+    lace = gl.mat("lace", DARK_LEATHER, 0.5)  # thin cords: excluded from the clipping check
     belt_mid = (BELT_LOW + BELT_HIGH) / 2
 
     def belt_point(angle_deg, outward=0.0, z=belt_mid):
@@ -533,9 +616,6 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
     toggle_point = mo.add(q, mo.add(mo.mul(n, 0.031), (0.0, 0.0, -0.012)))
     lines.append("chest__pouch_toggle = cyl(0.0045, 0.03, axis=x, segs=10) | bevel(all, 0.0015) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
                  % (rx, ry, rz, gl.v3(toggle_point), gl.mat("bone", (0.78, 0.72, 0.6), 0.6)))
-    strap_top, _ = belt_point(-44.0, 0.006, BELT_LOW + 0.004)
-    lines.append("chest__pouch_strap = tube([%s, %s], r=0.004) | scale(1, 1, 1) | smooth(40) | %s"
-                 % (gl.v3(strap_top), gl.v3(mo.add(q, mo.add(mo.mul(n, -0.01), (0.0, 0.0, 0.06)))), leather))
 
     # Rivets: two per skirt tab, just under the belt.
     rivet_index = 0
@@ -575,20 +655,20 @@ def hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre):
             lines.append("chest__eyelet_%s%d = torus(0.0034, 0.0011, segs=10, rings=5) | rot(%.3f, %.3f, %.3f) | move%s | smooth(80) | %s"
                          % (side, k, rx, ry, rz, gl.v3(mo.add(q, (0.0, -0.0012, 0.0))), brass))
     del jerkin_normals
-    lace = []
+    lace_path = []
     for k in range(count):
         a = eyelets["l"][k] if k % 2 == 0 else eyelets["r"][k]
         b = eyelets["r"][k] if k % 2 == 0 else eyelets["l"][k]
-        lace += [mo.add(a, (0.0, -0.002, 0.0)), mo.add(b, (0.0, -0.003, 0.0))]
+        lace_path += [mo.add(a, (0.0, -0.002, 0.0)), mo.add(b, (0.0, -0.003, 0.0))]
     top_l, top_r = eyelets["l"][-1], eyelets["r"][-1]
     knot = ((top_l[0] + top_r[0]) / 2, min(top_l[1], top_r[1]) - 0.006, top_l[2] - 0.004)
-    lace.append(knot)
-    lines.append("chest__lace = tube([%s], r=0.0016) | smooth(60) | %s" % (",".join(gl.v3(p) for p in lace), leather))
-    lines.append("chest__lace_knot = sphere(0.0045, segs=12) | move%s | smooth(80) | %s" % (gl.v3(knot), leather))
+    lace_path.append(knot)
+    lines.append("chest__lace = tube([%s], r=0.0016) | smooth(60) | %s" % (",".join(gl.v3(p) for p in lace_path), lace))
+    lines.append("chest__lace_knot = sphere(0.0045, segs=12) | move%s | smooth(80) | %s" % (gl.v3(knot), lace))
     for k, sway in enumerate((-1.0, 1.0)):
         tail = [knot, mo.add(knot, (0.004 * sway, -0.004, -0.03)), mo.add(knot, (0.009 * sway, -0.006, -0.06)),
                 mo.add(knot, (0.011 * sway, -0.006, -0.075))]
-        lines.append("chest__lace_end%d = tube([%s], r=0.0015) | smooth(60) | %s" % (k, ",".join(gl.v3(p) for p in tail), leather))
+        lines.append("chest__lace_end%d = tube([%s], r=0.0015) | smooth(60) | %s" % (k, ",".join(gl.v3(p) for p in tail), lace))
 
 
 # ---------------------------------------------------------------- main
@@ -596,25 +676,86 @@ def main():
     body = gl.Body()
     garment = gl.Garment("leather_tunic", HERE)
     centre = (0.0, -0.02)
-    shirt = garment.add(undershirt(body))
-    jerkin_piece = garment.add(jerkin(body))
+    jerkin_piece = jerkin(body)
+    shirt = garment.add(undershirt(body, jerkin_piece))
+    garment.add(jerkin_piece)
     garment.add(collar(body, jerkin_piece))
-    for cap in shoulder_caps(body):
-        garment.add(cap)
     tabs = [garment.add(t) for t in skirt_tabs(body, garment, centre)]
     belt_piece, belt_radii = belt([jerkin_piece, shirt] + tabs, centre)
     garment.add(belt_piece)
     hardware(garment, body, jerkin_piece, belt_piece, belt_radii, tabs, centre)
-    garment.colliders = default_colliders(body)
+    garment.colliders = fit_colliders_to_rest(default_colliders(body), garment.chains)
     garment.write()
     garment.export(render=os.path.join(gl.ROOT, "screenshots", "player", "sculta_leather_tunic.png"))
 
 
+THIGH_SPHERES = (0.12, 0.21, 0.30, 0.39)  # along hip -> knee
+# Smaller spheres for the front of the thigh at the hip crease, which bulges forward when
+# the thigh is raised: (along, forward shift, radius).
+THIGH_FRONT_SPHERES = ((0.08, 0.06, 0.07), (0.2, 0.055, 0.08))
+
+
+def leg_collider_names():
+    names = []
+    for side in ("l", "r"):
+        names += ["thigh%d_%s" % (k, side) for k in range(len(THIGH_SPHERES))]
+        names += ["thigh_front%d_%s" % (k, side) for k in range(len(THIGH_FRONT_SPHERES))]
+        names += ["thigh_lower_" + side, "knee_" + side, "shin_" + side]
+    return names
+
+
+LEG_COLLIDERS = leg_collider_names()
+
+
+def fit_colliders_to_rest(colliders, chains):
+    """Shrinks colliders that reach a tab's samples in the rest pose (the round shapes
+    overshoot the thigh near the hip), so the tabs hang untouched until a leg moves."""
+    by_name = {c["name"]: c for c in colliders}
+    for chain in chains:
+        for points in chain.get("samples", []):
+            for point in points:
+                for name in chain["colliders"]:
+                    collider = by_name[name]
+                    centre, axis = collider["centre"], collider["axis"]
+                    half = max(collider["height"] / 2 - collider["radius"], 0.0)
+                    a = [centre[k] - axis[k] * half for k in range(3)]
+                    b = [centre[k] + axis[k] * half for k in range(3)]
+                    clearance = mo.segment_distance(point, a, b) - chain["radius"] - 0.002
+                    if clearance < collider["radius"]:
+                        if collider["height"] > 0.0:
+                            collider["height"] -= 2 * (collider["radius"] - clearance)
+                        collider["radius"] = clearance
+    for collider in colliders:
+        print("collider %-14s radius %.3f" % (collider["name"], collider["radius"]))
+    return colliders
+
+
 def default_colliders(body):
-    """Thigh capsules (the tabs' joints are pushed out of them) and the pelvis."""
-    limbs = [c for c in gl.body_colliders(body, thigh=0.072) if c["name"].startswith("thigh")]
-    pelvis = body.j("pelvis")
-    return limbs + [gl.sphere("hips", "Hips", (0.0, pelvis[1] + 0.01, pelvis[2] - 0.01), 0.125)]
+    """Envelopes of the trouser legs the tabs are kept out of (fitted to the body plus the
+    trousers' ~1.5 cm, measured per thigh section): spheres down the upper thigh (each
+    shrunk on its own where it would touch a tab at rest, near the hip), a capsule for the
+    lower thigh, the knee and the top of the boot shaft. The thigh's cross-section centre
+    lies ahead of the hip-knee line, so they are shifted forward."""
+    j = body.joints
+    colliders = []
+    for side, prefix, sign in (("l", "Left", 1.0), ("r", "Right", -1.0)):
+        hip = (sign * gl.HIP_JOINT_HALF_WIDTH, j[side + "-upper-leg"][1], gl.HIP_JOINT_HEIGHT)
+        knee = j[side + "-knee"]
+
+        def along(t, forward, outward=0.0):
+            p = mo.lerp(hip, knee, t)
+            return (p[0] + sign * outward, p[1] - forward, p[2])
+
+        for k, t in enumerate(THIGH_SPHERES):
+            colliders.append(gl.sphere("thigh%d_%s" % (k, side), prefix + "UpperLeg", along(t, 0.024, 0.004), 0.112))
+        for k, (t, forward, radius) in enumerate(THIGH_FRONT_SPHERES):
+            colliders.append(gl.sphere("thigh_front%d_%s" % (k, side), prefix + "UpperLeg", along(t, forward), radius))
+        colliders.append(gl.capsule("thigh_lower_" + side, prefix + "UpperLeg", along(0.5, 0.024, 0.002), along(0.86, 0.008), 0.1))
+        colliders.append(gl.sphere("knee_" + side, prefix + "LowerLeg", along(1.0, 0.004), 0.08))
+        # The boot shaft below the knee (it rises to the tabs when the knee comes up).
+        shin_end = mo.lerp(knee, j[side + "-ankle"], 0.3)
+        colliders.append(gl.capsule("shin_" + side, prefix + "LowerLeg", mo.lerp(knee, j[side + "-ankle"], 0.08), shin_end, 0.072))
+    return colliders
 
 
 if __name__ == "__main__":
