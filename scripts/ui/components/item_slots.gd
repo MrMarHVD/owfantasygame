@@ -20,6 +20,8 @@ func _icon(index: int, rect: Rect2, alpha := 1.0) -> void:
 
 
 func _slot(rect: Rect2, i: int, item: Dictionary, chosen: bool, active: bool, dragging: bool) -> void:
+	var hand: String = item.get("hand", "")
+	active = active or (i >= BAR and hand != "")
 	var fill := EMPTY if item.is_empty() else TILE
 	if active:
 		fill = ACTIVE
@@ -34,10 +36,14 @@ func _slot(rect: Rect2, i: int, item: Dictionary, chosen: bool, active: bool, dr
 			_diamond(rect.get_center(), 2.5, RULE)
 	else:
 		_icon(ICONS.find(item.id), rect.grow(-rect.size.x * 0.1), 0.35 if dragging else 1.0)
-		if item.count > 1:
+		if hand != "":
+			var width := 28 if hand == "LR" else 19
+			_box(Rect2(rect.end - Vector2(width, 19), Vector2(width, 19)), MINT, INK, 5)
+			_text(hand, rect.end.x - width, rect.end.y - 5, width, CAPTION, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		elif item.count > 1:
 			_box(Rect2(rect.end - Vector2(29, 19), Vector2(29, 19)), INK)
 			_text(str(item.count), rect.end.x - 29, rect.end.y - 5, 25, CAPTION, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
-		if item.equipped or active:
+		if hand == "" and (item.equipped or active):
 			_diamond(Vector2(rect.end.x - 8, rect.position.y + 8), 5, MINT)
 	if i >= BAR:
 		var pos := rect.position - Vector2(3, 5)

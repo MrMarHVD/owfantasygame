@@ -143,7 +143,7 @@ func toggle_armour(index: int) -> bool:
 	return move(index, destination)
 
 
-func snapshot(weapon: String) -> Array:
+func snapshot(weapon: String, left_spell := &"", right_spell := &"") -> Array:
 	var result := []
 	for i in SLOTS:
 		var id := item(i)
@@ -153,5 +153,8 @@ func snapshot(weapon: String) -> Array:
 			data.id = id
 			data.count = _counts[i] if i < BAR else quantity(id)
 			data.equipped = id == weapon or resolve(i) >= PACK
+			if data.has("default_left"):
+				data.hand = ("L" if id == left_spell else "") + ("R" if id == right_spell else "")
+				data.equipped = data.hand != ""
 		result.append(data)
 	return result

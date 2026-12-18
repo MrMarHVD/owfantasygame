@@ -21,10 +21,10 @@ var _remaining := 0.0
 
 func _ready() -> void:
 	bag.stock()
-	bag.changed.connect(_refresh)
+	bag.changed.connect(_bag_changed)
 	panel.focused.connect(_focus)
-	panel.clicked.connect(_focus)
-	panel.activated.connect(_use)
+	panel.clicked.connect(_click)
+	panel.activated.connect(_use.bind(MOUSE_BUTTON_RIGHT))
 	panel.moved.connect(_move)
 	# Opponents and equipment are assigned after the player's children are ready.
 	_start.call_deferred()
@@ -33,6 +33,8 @@ func _ready() -> void:
 func _start() -> void:
 	if not is_inside_tree():
 		return
+	player.spells.changed.connect(_refresh)
+	player.spells.notice.connect(_tell)
 	$Display.setup(player)
 	if player.opponent:
 		panel.set_bottom_inset(panel.HINT_INSET)
@@ -40,6 +42,8 @@ func _start() -> void:
 
 
 func _weapon_id() -> String:
+	if player.spells.equipped():
+		return ""
 	if player.opponent:
 		return "longsword"
 	if player.sword_drawn:
@@ -58,6 +62,15 @@ func _process(delta: float) -> void:
 		_refresh()
 
 
+## Spell assignments refer to pack items, just like shortcuts.
+func _bag_changed() -> void:
+	for left in [true, false]:
+		var id: StringName = player.spells.spell(left)
+		if id != &"" and bag.quantity(id) == 0:
+			player.equip_spell(&"", left)
+	_refresh()
+
+
 func _refresh() -> void:
 	_weapon = _weapon_id()
 	var active := -1
@@ -66,7 +79,11 @@ func _refresh() -> void:
 			if bag.item(index) == _weapon:
 				active = index
 				break
-	panel.render(bag.snapshot(_weapon), selected, opened, active, _message)
+	var slots := bag.snapshot(_weapon, player.spells.spell(true), player.spells.spell(false))
+	if slots[selected].has("default_left"):
+		var spell: SpellDef = player.combatant.sheet.database.get_spell(slots[selected].id)
+		slots[selected].category = "Spell  ·  %d mana" % spell.costs[&"mana"]
+	panel.render(slots, selected, opened, active, _message)
 
 
 func _tell(message: String) -> void:
@@ -90,7 +107,13 @@ func _move(source: int, destination: int) -> void:
 		_tell("That item does not fit here")
 
 
-func _use(index: int) -> void:
+func _click(index: int) -> void:
+	_focus(index)
+	if ItemCatalog.ITEMS.get(bag.item(index), {}).has("default_left"):
+		_use(index, MOUSE_BUTTON_LEFT)
+
+
+func _use(index: int, button := MOUSE_BUTTON_NONE) -> void:
 	var id := bag.item(index)
 	if id == "":
 		return
@@ -98,8 +121,12 @@ func _use(index: int) -> void:
 		_tell("Encounter ended")
 		return
 	var definition: Dictionary = PlayerInventory.ITEMS[id]
-	if WEAPONS.has(id):
-		if player.opponent:
+	if definition.has("default_left"):
+		var left: bool = definition.default_left if button == MOUSE_BUTTON_NONE else button == MOUSE_BUTTON_LEFT
+		if not player.equip_spell(id, left):
+			_tell("Cannot change spells right now")
+	elif WEAPONS.has(id):
+		if player.opponent and (id != "longsword" or not player.spells.equipped()):
 			_tell("Weapon fixed for this encounter")
 			return
 		var draw := _weapon_id() != id
@@ -133,6 +160,7 @@ func _toggle() -> void:
 		_previous_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		player._attack_pressed = false
+		player.spells.cancel_input()
 	else:
 		Input.mouse_mode = _previous_mouse
 	get_tree().paused = opened
@@ -206,5 +234,8 @@ func _input(event: InputEvent) -> void:
 			match key:
 				KEY_ENTER, KEY_KP_ENTER:
 					_use(selected)
+				KEY_L, KEY_R:
+					if ItemCatalog.ITEMS.get(bag.item(selected), {}).has("default_left"):
+						_use(selected, MOUSE_BUTTON_LEFT if key == KEY_L else MOUSE_BUTTON_RIGHT)
 				KEY_DELETE, KEY_BACKSPACE:
 					bag.clear_shortcut(selected)
