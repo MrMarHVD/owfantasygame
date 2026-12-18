@@ -2,13 +2,14 @@ extends Area3D
 ## Counterweighted leaves slide into the rock. The threshold stays clear
 ## until the last traveller has passed, even if two patrols meet here.
 
+const Tatters := preload("res://scripts/world/oreic_tatters.gd")
 const SIDES := [-1.0, 1.0]
 var _leaves: Array[MeshInstance3D] = []
 var _blocker: CollisionShape3D
 var _slide: Tween
 
 
-func install(m: CityMesh, material: Material) -> void:
+func install(m: CityMesh, material: Material, rng: RandomNumberGenerator) -> void:
 	name = "OreicGate"
 	position.z = 5.0
 	collision_layer = 0
@@ -48,10 +49,10 @@ func install(m: CityMesh, material: Material) -> void:
 		for height: float in [0.24, 2.68]:
 			m.box(Vector3(pocket.x, height, -0.341), Vector3(1.58, 0.089, 0.048), &"iron")
 		m.frame = transform.translated_local(Vector3(pocket.x, 2.55, -0.28)).rotated_local(Vector3.UP, PI)
-		CityDining._hanging(m, &"navy", 0.46)
+		Tatters.hanging(m, 0.46, rng)
 		m.frame = transform
 		var leaf := CityMesh.new()
-		_leaf(leaf, side)
+		_leaf(leaf, side, rng)
 		_leaves.append(leaf.instantiate(self, "Leaf", material))
 	m.box(Vector3(0, 3.49, 0), Vector3(4.3, 1.22, 0.26), &"walnut")
 	m.collider(Vector3(0, 3.49, 0), Vector3(4.3, 1.22, 0.26))
@@ -64,12 +65,20 @@ func install(m: CityMesh, material: Material) -> void:
 	body_exited.connect(_depart)
 
 
-func _leaf(m: CityMesh, side: float) -> void:
+func _leaf(m: CityMesh, side: float, rng: RandomNumberGenerator) -> void:
 	var center := Vector3(side * 0.9, 1.46, 0.0)
 	m.box(center, Vector3(1.79, 2.87, 0.11), &"shadow")
 	for i in 9:
 		var timber := &"wood" if i in [0, 3, 5, 8] else &"walnut"
-		m.box(center + Vector3.RIGHT * ((i - 4) * 0.2), Vector3(0.192, 2.87, 0.14), timber)
+		var cut := rng.randf_range(0.009, 0.135)
+		var plank := center + Vector3((i - 4) * 0.2, cut * 0.5, 0)
+		m.box(plank, Vector3(0.192, 2.87 - cut, rng.randf_range(0.129, 0.141)), timber)
+		# Short broken toes expose the backing timber at the damp sill.
+		var toe := Vector3(plank.x, plank.y - (2.87 - cut) * 0.5, 0)
+		for face: float in SIDES:
+			var edge := toe + Vector3.BACK * face * 0.064
+			m.tri(edge + Vector3.LEFT * 0.093, edge + Vector3(rng.randf_range(-0.08, 0.08), -cut, 0),
+					edge + Vector3.RIGHT * 0.093, timber)
 	for face: float in SIDES:
 		for height: float in [0.34, 2.56]:
 			m.box(Vector3(center.x, height, face * 0.09), Vector3(1.79, 0.118, 0.044), &"iron")
