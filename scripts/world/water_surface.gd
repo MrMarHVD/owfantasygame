@@ -19,6 +19,7 @@ var _lakes: Dictionary[Vector2, MeshInstance3D] = {}
 var _pending: Dictionary[Vector2, Rect2] = {}
 var _region := Vector2i.MAX
 var _wet_camera: Camera3D
+var _wet_at_sea := false
 var _original_environment: Environment
 var _underwater: Environment
 var _rippling := false
@@ -136,21 +137,23 @@ func _wake(body: CharacterBody3D) -> void:
 ## Override just the submerged camera. A little hysteresis avoids flashing
 ## between environments when a spring arm rests against the waterline.
 func _camera_waterline(camera: Camera3D) -> void:
-	if _wet_camera and _wet_camera != camera:
-		_restore_camera()
 	var eye := camera.global_position
-	var depth := WorldGen.get_water_level(eye.x, eye.z) - eye.y
-	if _wet_camera and depth < -0.03:
+	var level := WorldGen.get_water_level(eye.x, eye.z)
+	var at_sea := level == WorldGen.SEA_LEVEL
+	var depth := level - eye.y
+	if _wet_camera and (_wet_camera != camera or _wet_at_sea != at_sea or depth < -0.03):
 		_restore_camera()
-	elif depth > 0.03 and not _wet_camera:
+	if depth > 0.03 and not _wet_camera:
 		_original_environment = camera.environment
 		var source := _original_environment if _original_environment else get_world_3d().environment
 		if not source:
 			return
 		_underwater = source.duplicate()
 		_underwater.fog_enabled = true
-		_underwater.fog_light_color = Color("257782")
-		_underwater.fog_density = 0.105
+		# Match the surface tint and shorter sightline of silty inland water.
+		_wet_at_sea = at_sea
+		_underwater.fog_light_color = Color("257782") if at_sea else Color("437965")
+		_underwater.fog_density = 0.105 if at_sea else 0.148
 		_underwater.fog_height_density = 0.0
 		_underwater.fog_aerial_perspective = 0.0
 		_underwater.fog_sky_affect = 1.0
