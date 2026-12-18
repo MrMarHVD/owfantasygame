@@ -14,6 +14,8 @@ uniform vec3 zenith_color : source_color = vec3(0.2, 0.4, 0.78);
 uniform vec3 horizon_color : source_color = vec3(0.66, 0.78, 0.92);
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.3);
 uniform float sky_energy = 1.0;
+// Keep the visible disk independent of the shadow filter's angular size.
+uniform float sun_disk_degrees;
 uniform float sun_disk_energy = 30.0;
 uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
 uniform float cloud_coverage = 0.45;
@@ -43,7 +45,8 @@ void sky() {
 		lit = mix(lit, horizon_color, 1.0 - smoothstep(0.0, 0.35, elevation)); // aerial haze on far clouds
 		color = mix(color, lit, density * 0.92);
 		if (!AT_CUBEMAP_PASS && LIGHT0_ENABLED) {
-			float disk = smoothstep(cos(LIGHT0_SIZE * 0.5), cos(LIGHT0_SIZE * 0.45), dot(direction, sun_direction));
+			float diameter = radians(sun_disk_degrees);
+			float disk = smoothstep(cos(diameter * 0.5), cos(diameter * 0.45), dot(direction, sun_direction));
 			color += sun_color * disk * sun_disk_energy * (1.0 - density);
 		}
 	} else {
@@ -68,6 +71,7 @@ noise = SubResource("cloud_noise_source")
 
 [sub_resource type="ShaderMaterial" id="sky_material"]
 shader = SubResource("sky_shader")
+shader_parameter/sun_disk_degrees = 0.5
 shader_parameter/cloud_noise = SubResource("cloud_noise")
 
 [sub_resource type="Sky" id="sky"]
@@ -124,17 +128,17 @@ material = ExtResource("5")
 rotation_degrees = Vector3(-38, 140, 0)
 light_color = Color(1, 0.96, 0.9, 1)
 light_energy = 1.6
-light_angular_distance = 0.5
+light_angular_distance = 0.0
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
-shadow_blur = 1.2
+shadow_blur = 1.4
 directional_shadow_mode = 2
-directional_shadow_split_1 = 0.06
-directional_shadow_split_2 = 0.18
-directional_shadow_split_3 = 0.45
+directional_shadow_split_1 = 0.056
+directional_shadow_split_2 = 0.17
+directional_shadow_split_3 = 0.43
 directional_shadow_blend_splits = true
-directional_shadow_max_distance = 180.0
+directional_shadow_max_distance = 96.0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("environment")
