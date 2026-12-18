@@ -19,7 +19,11 @@ const LEGEND := {
 
 @onready var _player: CharacterBody3D = get_parent().get_parent()
 var expanded := false
-var _atlas := Atlas.new()
+var _atlas: Atlas
+var _title := "World map"
+var _legend := LEGEND
+var _scales := SCALES
+var _mini_units := 1.0
 var _center := Vector2.INF
 var _zoom := 1
 var _heading := Vector2.UP
@@ -30,7 +34,18 @@ var _grab := Vector2.ZERO
 var _hover := Rect2()
 
 
+## A standalone scene can supply its own chart before the player enters the tree.
+func configure(atlas: Atlas, title: String, legend: Dictionary, scales: Array, mini_units: float) -> void:
+	_atlas = atlas
+	_title = title
+	_legend = legend
+	_scales = scales
+	_mini_units = mini_units
+
+
 func _ready() -> void:
+	if not _atlas:
+		_atlas = Atlas.new()
 	add_child(_atlas)
 	_atlas.changed.connect(queue_redraw)
 	set_process_input(false)
@@ -61,13 +76,13 @@ func set_expanded(value: bool) -> void:
 
 
 func _units() -> float:
-	return SCALES[_zoom] if expanded else 1.0
+	return _scales[_zoom] if expanded else _mini_units
 
 
 func _show_at(point: Vector2) -> void:
 	_center = point
 	_seed = WorldGen.world_seed
-	var span := CHART.size * _units() if expanded else Vector2.ONE * MINI_SIZE
+	var span := (CHART.size if expanded else Vector2.ONE * MINI_SIZE) * _units()
 	_atlas.request(_center, span, maxf(1.0, _units()))
 	queue_redraw()
 
@@ -95,7 +110,7 @@ func _process(delta: float) -> void:
 
 ## Zoom around the point under the pointer. Keyboard zoom holds the centre.
 func _zoom_by(step: int, point := CHART.get_center()) -> void:
-	var next := clampi(_zoom + step, 0, SCALES.size() - 1)
+	var next := clampi(_zoom + step, 0, _scales.size() - 1)
 	if next == _zoom:
 		return
 	var old_scale := _units()
@@ -235,7 +250,7 @@ func _button(rect: Rect2, label: String) -> void:
 func _draw_panel() -> void:
 	_box(Rect2(72, 38, 1136, 644), INK, RULE, 18)
 	_crest(Vector2(112, 78), 15)
-	_text("World map", 143, 90, 218, 32, PAPER)
+	_text(_title, 143, 90, 218, 32, PAPER)
 	var coords := "X  %d     Z  %d" % [roundi(_center.x), roundi(_center.y)]
 	_text(coords, 364, 85, 354, BODY, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_button(HOME, "Home    Find me")
@@ -243,8 +258,8 @@ func _draw_panel() -> void:
 	_button(PLUS, "+")
 	_button(CLOSE, "M / Esc    Close")
 	var x := 179
-	for label: String in LEGEND:
-		_diamond(Vector2(x, 601), 8, LEGEND[label])
+	for label: String in _legend:
+		_diamond(Vector2(x, 601), 8, _legend[label])
 		_text(label, x + 16, 607, 124, BODY, PAPER)
 		x += 164
 	draw_line(Vector2(96, 625), Vector2(1184, 625), RULE)
