@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://assets/shaders/equipment_relief.gdshaderinc"
+
 // Material swatches in linear light. UVs are distances along the cut in
 // millimetres. UV2 stores the distance to the nearest embroidered selvedge.
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
@@ -27,23 +29,30 @@ void fragment() {
 	float span = length(fwidth(UV));
 	float weave = sin(UV.x*4.7)*sin(UV.y*4.5)*(1.0-smoothstep(0.3, 1.6, span));
 	float raised = embroidery(UV2, span);
+	float relief = 0.0;
 	float patina = smoothstep(0.52, 0.72, broad*0.6+grit*0.4);
 	float metal = (kind == 2 || kind == 5) ? 1.0 : 0.0;
 	if (kind == 6) {
 		EMISSION = base * (0.22 + 0.26*grit);
 		ROUGHNESS = 0.16;
 	} else {
-		float sheen = pow(max(0.0, 1.0 - abs(dot(NORMAL, VIEW))), 3.0);
+		float rim = 1.0 - abs(dot(NORMAL, VIEW));
+		float sheen = rim * rim * rim;
+		// The thread stands proud of the cloth but settles into the old
+		// oxidised gold. Keep a woven highlight between embroidered bands.
+		relief = raised * 0.44 + (0.061 * weave + 0.12 * grit) * (1.0 - metal)
+				+ broad * 0.39 - patina * metal * 0.16;
 		base = mix(base*(1.0+sheen*0.56+weave*0.12), PIGMENT[5]*0.78, raised);
 		metal = max(metal, raised);
 		base = mix(base, vec3(0.118, 0.082, 0.045), metal*patina*0.65);
-		ROUGHNESS = mix(kind == 3 ? 0.56 : 0.84, 0.32 + patina*0.33, metal);
+		ROUGHNESS = mix(kind == 3 ? 0.56 : 0.84, 0.32 + patina*0.33, metal)
+				+ (grit - 0.5) * 0.13 - raised * 0.06;
 	}
 	METALLIC = metal*0.75;
 	AO = COLOR.g;
 	ALBEDO = base * COLOR.g * (0.61+broad*0.42+grit*0.36);
+	NORMAL = equipment_normal(VERTEX, NORMAL, relief);
 	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
 		ALBEDO *= 0.44;
 	}
 }

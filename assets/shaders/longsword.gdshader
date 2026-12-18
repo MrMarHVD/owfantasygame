@@ -1,5 +1,7 @@
 shader_type spatial;
 
+#include "res://assets/shaders/equipment_relief.gdshaderinc"
+
 // Local millimetres keep the grind and engraving fixed during a swing.
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D inlay : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -38,8 +40,12 @@ void fragment() {
 	metal += shoulder*0.15;
 	metal = mix(metal, vec3(0.83,0.87,0.90), edge);
 	metal *= 1.0 + 0.17*cloud + 0.19*grain_value;
+	// The honed line breaks at small nicks in the outer bevel. The inlay
+	// sits in a channel, with the cutting tool's outline below the gold.
+	float nick = smoothstep(0.23, 0.43, hone + 0.25 * cloud) * edge;
+	metal *= 1.0 - nick * 0.19;
 	float rough = 0.295 + 0.11*floor_mask + 0.04*forte - 0.08*shoulder - 0.115*edge;
-	rough += 0.16*grain_value + 0.09*cloud;
+	rough += 0.16*grain_value + 0.09*cloud + 0.20*nick;
 
 	// Channel masks on both faces, with the sun centered on the ricasso.
 	vec2 mark = texture(inlay, vec2(0.5, 0.0) + (steel-vec2(0.0,96.0))/vec2(32.0,512.0)).rg;
@@ -47,4 +53,6 @@ void fragment() {
 	ALBEDO = mix(metal, vec3(0.94,0.54,0.17)*(1.0+cloud*0.24), mark.r);
 	ROUGHNESS = mix(mix(clamp(rough,0.14,0.55),0.58,mark.g),0.23,mark.r);
 	METALLIC = 0.87 - 0.39*mark.g;
+	float relief = 0.19 * cloud + 0.036 * grain_value - 0.11 * nick;
+	NORMAL = equipment_normal(VERTEX, NORMAL, relief + 0.075 * mark.r - 0.18 * mark.g);
 }
