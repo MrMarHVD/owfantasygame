@@ -12,12 +12,26 @@ uniform bool fallen = false;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float distance_to_view = distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	float hue = fract(sin(dot(origin.xz, vec2(41.31, 17.77))) * 24634.6345);
 	float fade = 1.0 - smoothstep(fade_end * 0.72, fade_end, distance_to_view);
+	// The upper UV2 phase bands mark fine details. Grow flowers, seed
+	// heads and fallen branches only on a subset of clumps near the viewer.
+	if (UV2.x >= 2.0) {
+		fade *= step(0.61, fract(hue * 7.0)) * (1.0 - smoothstep(9.0, 15.0, distance_to_view));
+		if (UV2.x >= 3.0) {
+			// Neutralise the green sorrel texture for its pale blossom.
+			COLOR.rgb *= vec3(12.0, 3.7, 17.0);
+		}
+		UV2.x = fract(UV2.x);
+	}
 	// Collapse each distant instance at the root before rasterization.
 	if (fade <= 0.0) {
 		VERTEX = vec3(0.0);
 	} else {
 		if (!fallen) {
+			// Even within one patch, plants vary from squat to upright.
+			// Apply to the entire clump so forked shoots stay connected.
+			VERTEX.y *= mix(0.84, 1.12, fract(hue * 5.3));
 			vec4 branch = vec4(UV2.y, 0.0, UV2.x, 1.0);
 			vec2 bend = vec2(UV2.y * max(VERTEX.y, 0.0) * 0.16, 0.0);
 			// Retain the root-to-tip sway at range, avoiding the four
@@ -26,7 +40,7 @@ void vertex() {
 			VERTEX = wind_position(VERTEX, NORMAL, branch, bend, MODEL_MATRIX, TIME, detail);
 		}
 		VERTEX *= fade;
-		float hue = fract(sin(dot(origin.xz, vec2(41.31, 17.77))) * 24634.6345);
+
 		// The atlas supplies the vein detail. Tint fronds independently
 		// inside each rosette without changing the hue of the dry litter.
 		hue = mix(hue, UV2.x, fallen ? 0.0 : 0.33);
