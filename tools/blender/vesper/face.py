@@ -6,8 +6,8 @@ from numpy import sin, cos, exp, sqrt
 # Height, half-width, depth to face, depth to occiput and coronal plane.
 _SKULL = np.array([
     (1765, 0, 0, 0, -91), (1767, 23, 24, 24, -91),
-    (1773, 42, 46, 45, -82), (1787, 60, 73, 61, -68),
-    (1810, 78, 99, 73, -53), (1844, 92, 106, 94, -48),
+    (1773, 42, 46, 45, -82), (1787, 56, 73, 61, -68),
+    (1810, 72, 99, 73, -53), (1844, 88, 106, 94, -48),
     (1870, 103, 110, 105, -44), (1892, 109, 111, 111, -42),
     (1914, 109, 112, 115, -40), (1950, 112, 113, 116, -40),
     (1995, 105, 110, 111, -36), (2030, 90, 92, 97, -32),
@@ -61,6 +61,25 @@ def _crease(x, width):
     return .58*_oval((t-1.45)/1.7) - _oval(t)
 
 
+def _fold(u, z, points, width):
+    """Smooth relief along a folded shelf, even where it turns back on itself."""
+    path = np.array(points, dtype=float)
+    margin = width*3
+    lo, hi = path.min(axis=0)-margin, path.max(axis=0)+margin
+    select = (u>lo[0]) & (u<hi[0]) & (z>lo[1]) & (z<hi[1])
+    x, y = u[select], z[select]
+    dist = np.full_like(x, 1e6)
+    curve = _cubic(path, np.linspace(0, len(points)-1, 8*len(points)))
+    for a, b in zip(curve[:-1], curve[1:]):
+        dx, dy = b-a
+        rx, ry = x-a[0], y-a[1]
+        t = np.clip((rx*dx+ry*dy)/(dx*dx+dy*dy), 0, 1)
+        dist = np.minimum(dist, (rx-dx*t)**2 + (ry-dy*t)**2)
+    ridge = np.zeros_like(u)
+    ridge[select] = exp(-dist/(width*width))
+    return ridge
+
+
 def _features(x, z):
     # Work in a slightly asymmetric, displaced coordinate field so the
     # wrinkles wander over the face instead of falling on circular arcs.
@@ -79,67 +98,85 @@ def _features(x, z):
     h -= 13*_oval(d/21)
     h += 4.6*_oval((d-30)/9)
     h += 2.4*_crease(d-37, 1.7) + 1.4*_crease(d-42, 1.3)
-    brow = 1955 - .009*(u-48)**2
-    h += 6.0*_oval((z-brow)/12)*_oval((u-47)/42)
-    for off, strength in [(5, 2.2), (10, 1.7), (17, .82)]:
-        h += strength*_crease(z-brow-off, 1.4)*_oval((u-47)/41)
-    h += 4*_oval((u-8)/4)*_oval((z-1943)/22)
+    brow = 1955 - .014*(u-48)**2
+    h += 4.7*_oval((z-brow)/11)*_oval((u-47)/45)
+    for i, weight in enumerate([4.5, 3.5, 2.6, 1.5]):
+        brow = 1954 + 6*i - (.016-i*.002)*(u-46-2*i)**2
+        h += weight*_crease(z-brow, 1.65)*_oval((u-42)/39)
+    h += 2.6*_fold(u, z, [(5,1932), (10,1949), (19,1960), (38,1973), (64,1978)], 3.5)
 
-    # Sealed median eye. Edges converge at the canthi.
-    lip = z-1982+.0006*u*u-1.23*_oval((u-19)/10)
+    # Seat the two upper sepals beneath the overhanging brow.
+    h -= 3.1*_oval((u-47)/18)*_oval((z-1951)/14)
+    h -= 2.3*_oval((u-19)/11)*_oval((z-1948)/12)
+
+    # A shallow third lid, with a sharper upper edge. Keep its central
+    # groove nearly level while the banks rise and dip away on either side.
+    lip = z-1982+.00043*u*u-.46*_oval((u-19)/10)
     fade = exp(-(u/30)**4)
-    lid = 1.6+6.5*_oval(u/18)
-    h += 6.4*_oval(lip/9)*_oval(u/33)
-    h += fade*(3.5*_oval((lip-.5*lid)/3.9) + 1.4*_oval((lip+.4*lid)/2.5) - 6.1*_oval(lip/1.36)
-               + 1.85*_crease(lip-lid, 1.35) + 1.6*_crease(lip+.92*lid, 1.35))
+    lid = .95+6.8*_oval(u/19)
+    h += 5.8*_oval(lip/10)*_oval(u/31)
+    h += fade*(3.0*_oval((lip-.5*lid)/3.9) + 1.15*_oval((lip+.4*lid)/2.5) - 5.2*_oval(lip/1.22)
+               + 1.35*_crease(lip-lid, 1.4) + 1.3*_crease(lip+.92*lid, 1.3))
     for s in [1995, 2004, 2013]:
-        h += .86*_crease(z-s+.002*x*x+.8*sin(.17*x+s), 1.25)*_oval(x/56)
+        h += 1.15*_crease(z-s+.002*x*x+.8*sin(.17*x+s), 1.25)*_oval(x/56)
+    h += 1.7*_crease(z-1970-.012*u*u, 1.4)*_oval(u/21)
+    h += 1.4*_crease(z-1966-.014*u*u, 1.4)*_oval(u/18)
 
-    # The feeding cleft is an invagination of the face, not an overlay.
-    # Rounded rectangular lumen pinches at both ends. The central barbs
-    # descend from the bridge and rise from the chin.
-    v = (z-1835)/34
-    edge = 11.6 + 1.45*sin(4*v+.1) + .8*v
-    lip_dist = ((u/edge)**3.5 + abs(v)**3.5)**(1/3.5)
-    opening = 1/(1+exp(np.clip((lip_dist-1)*10, -40, 40)))
-    h -= 24*opening
-    h += 6*_oval((lip_dist-1.36)/.30)
-    h += 2.3*_crease(lip_dist-1.79, .13)*_oval((z-1837)/39)
-    h += .98*_oval((lip_dist-1.39)/.36)*sin(1.18*z+.35*x+sin(.3*z))*_oval(v/.95)
-    h += .44*_oval((lip_dist-1.44)/.29)*sin(.92*z-.47*x)
-    h += 3.1*_oval((u-6)/2.3)*_oval((z-1797)/21)
-    h += 7.8*_oval(x/12)*_oval((z-1884)/31)
-    nose = u-7-.14*(z-1882)
-    h += 2.4*_oval(nose/3.1)*_oval((z-1890)/22)
-    h += 1.8*_crease(nose-4, 1.3)*_oval((z-1890)/24)
-    # Nasolabial folds divide the cheeks into swept, hanging lobes.
-    fold = u - 21.0 - .10*(z-1833) + .0052*(z-1833)**2
-    h += 4.0*_oval(fold/6.0)*_oval((z-1838)/37)
-    for i, width in enumerate([1.65, 1.6, 1.25, 1.2]):
-        g = fold-5-i*4.9 - i*.10*(z-1833)
-        h += (2.65-.46*i)*_crease(g, width)*_oval((z-1831)/37)
-    jowl = z-1803 - .032*(u-45)**2 - .23*(u-46) + 2*sin(.08*u+.04*z)
-    for i in range(4):
-        h += (2.4-i*.35)*_crease(jowl-i*7, 1.7)*_oval((u-54)/26)
-    h += 1.45*_crease(sqrt((x*.88)**2+(z-1840)**2)-54, 1.6)*_oval(x/29)*_oval((z-1790)/18)
-    h += 1.2*_crease(sqrt((x*.91)**2+(z-1840)**2)-60, 1.75)*_oval(x/35)*_oval((z-1782)/13)
-    # Fibrous vertical folds between the curved upper and lower ridges.
-    h += .87*sin(.98*fold+.32*sin(.3*z))*_oval((z-1832)/42)*_oval((u-36)/25)
-    h += .72*sin(1.22*x+.2*sin(.3*z))*_oval((z-1912)/47)*_oval(u/8)
-    h += 5.2*_oval(x/4.2)*_oval((z-1914)/44)
-    h += 1.3*_crease(u-5.7, 1.3)*_oval((z-1914)/31)
-    h += 2.5*_crease(u-7.8-.28*(z-1941), 1.6)*_oval((z-1955)/12)
-    h += 1.45*_crease(u-5-.45*(z-1949), 1.33)*_oval((z-1959)/13)
-    h += 2*_oval(x/13)*_oval((z-1945)/12)
+    # Hollow between two long ridges rising from the brows and descending
+    # to meet the upper median barb at the very lip of the feeding slit.
+    h += 4.0*_oval(x/9)*_oval((z-1894)/36)
+    h += 5.6*_fold(u, z, [(6,1952), (3,1921), (4,1902), (6,1885), (1,1870)], 3.6)
+    h -= 3.1*_fold(u, z, [(8,1940), (7,1910), (10,1884), (5,1867)], 1.7)
+    h += 3.1*_fold(u, z, [(7,1914), (10,1899), (13,1882), (10,1869)], 2.4)
+    h += 4.5*_oval(x/3.4)*_oval((z-1910)/35)
+
+    h -= 4.8*_fold(u, z, [(7,1880), (6,1875), (7,1871), (10,1876)], 1.9)
+    h += 2.6*_fold(u, z, [(9,1891), (13,1881), (12,1874), (9,1868)], 2.2)
+
+    # The cleft contracts at its waist and fans into fine flutes on the chin.
+    v = (z-1835)/37
+    edge = 8.55 + 4.2*v*v + .43*sin(6*v)
+    lip_dist = ((u/edge)**4 + abs(v)**4)**.25
+    h -= 26/(1+exp(np.clip((lip_dist-1)*11, -40, 40)))
+    h += 1.45*_oval((lip_dist-1.39)/.31)*sin(1.12*z+.45*x+sin(.41*z))*_oval(v/.95)
+    h += .68*_oval((lip_dist-1.47)/.31)*sin(.92*z-.41*x)
+
+    # Contiguous doubled lip running into the curve underneath the cheek.
+    # Successive flutes tighten towards the centre as they turn under it.
+    banks = [(13,1884), (16,1866), (13,1835), (16,1818), (23,1807),
+             (33,1800), (41,1805), (46,1818), (54,1834), (67,1857)]
+    drift = [3.6, 3.8, 3.9, 3.8, 2.6, .3, -1.6, -2.4, -2.6, -3.0]
+    for i, amplitude in enumerate([7.3, 5.3, 3.3, 2.4]):
+        outer = [(x+d*i, y+3.7*i) for (x, y),d in zip(banks, drift)]
+        h += amplitude*_fold(u, z, outer, 3.75-i*.28) * _oval((u-18)/37)
+        crease = [(x+d*.48, y+1.77) for (x, y),d in zip(outer, drift)]
+        h -= (3.2-i*.42)*_fold(u, z, crease, 1.6)*_oval((u-18)/37)
+    h += 3.7*_fold(u, z, [(16,1896), (23,1872), (31,1850), (35,1819)], 4)
+    h += 2.2*_fold(u, z, [(20,1899), (28,1870), (38,1855), (39,1843)], 3)
+    h -= 3.0*_fold(u, z, [(9,1814), (16,1804), (31,1796), (42,1799), (67,1826)], 2)
+    h += 4.6*_fold(u, z, [(34,1806), (44,1829), (54,1856), (73,1871)], 4.7)
+    h += 2.6*_fold(u, z, [(33,1812), (42,1844), (65,1877)], 3.2)
+    h -= 2.9*_fold(u, z, [(18,1849), (24,1866), (30,1877)], 2.6)
+    h += 1.35*sin(.8*u+.24*z+sin(.1*z))*_oval((u-37)/20)*_oval((z-1824)/35)
+    # Narrow fan of wrinkled, raised lobes flanking the lower hooks.
+    for i in range(3):
+        line = [(4+5*i,1811), (7+6*i,1797), (14+8*i,1787), (23+9*i,1783+4*i)]
+        h += (4.6-i*.8)*_fold(u, z, line, 3.1)
+        h -= (2.4-i*.5)*_fold(u, z, [(x+3,y+1.8) for x,y in line], 1.5)
+    h += 4.1*_fold(u, z, [(0,1810), (1.5,1790), (6,1776)], 3.1)
+    h += 2.5*_fold(u, z, [(2,1808), (7,1793), (15,1784), (27,1780)], 3.3)
+    h += 2.6*_fold(u, z, [(18,1800), (28,1793), (39,1792), (51,1799)], 3.1)
+    h += 3.2*_oval((u-5)/3.1)*_oval((z-1797)/21)
+    h += .6*sin(1.3*x+.2*sin(.3*z))*_oval((z-1912)/47)*_oval(u/8)
     return h
 
 
 def _head(skin):
     # Concentrate samples around the muzzle and brow.
-    count = [5, 9, 19, 33, 45, 34, 25, 23, 38, 51, 22, 14, 8, 5]
+    count = [5, 9, 19, 40, 54, 40, 30, 27, 48, 61, 22, 14, 8, 5]
     t = np.concatenate([i+np.arange(n)/n for i, n in enumerate(count)])[1:]
     z, width, front, back, mid = _cubic(_SKULL, t).T[:, :, None]
-    f = np.arange(-112, 112)/112
+    f = np.arange(-132, 132)/132
     a = np.pi/2 * np.r_[.45*f+.55*f**3, 1+np.arange(48)/24][None, :]
     x = width*sin(a)
     y = mid - np.where(cos(a)>0, front*(1+.46*sin(a)**2), back)*cos(a)
@@ -198,48 +235,43 @@ def _proboscis(skin):
     _spur(skin, [
         (0, -151, 1907, 0, 0), (0, -156, 1894, 4, 6),
         (0, -161, 1880, 6, 7), (0, -159, 1866, 4, 6),
-        (.4, -157, 1859, 2.5, 4), (.2, -153, 1850, 0, 0),
+        (.4, -158, 1858, 2.6, 4), (.2, -155, 1849, 0, 0),
     ])
     _spur(skin, [
         (0, -138, 1779, 0, 0), (0, -146, 1790, 4, 6),
-        (-.7, -149, 1798, 4, 7), (-.7, -151, 1809, 2, 4),
-        (0, -150, 1819, 0, 0),
+        (-.7, -149, 1798, 4, 7), (-.7, -151, 1811, 2.3, 4),
+        (0, -150, 1820, 0, 0),
     ])
     for s in [-1, 1]:
         _spur(skin, [
             (9*s, -151, 1892, 0, 0), (9*s, -159, 1877, 4.6, 5),
-            (7*s, -157, 1868, 3.5, 5.5), (6*s, -154, 1859, 1.6, 2.8),
-            (6.4*s, -152, 1852+s, 0, 0),
+            (7*s, -157, 1868, 3.5, 5.5), (6*s, -156, 1858, 1.6, 2.8),
+            (6.4*s, -154, 1851+s, 0, 0),
         ])
         _spur(skin, [
             (13*s, -152, 1877, 0, 0), (12*s, -158, 1869, 3.2, 4.5),
-            (11*s, -153, 1861, 2, 3), (10*s, -150, 1857-s, 0, 0),
+            (11*s, -155, 1861, 2, 3), (10*s, -153, 1855-s, 0, 0),
         ])
         _spur(skin, [
             (10*s, -141, 1785, 0, 0), (7*s, -148, 1794, 4.2, 5.6),
             (6*s, -150, 1800, 3.8, 5), (5*s, -149, 1809, 1.8, 2.9),
-            (6*s, -148, 1815+s, 0, 0),
-        ])
-        # The irregular inner fringe frames the black feeding cleft.
-        _spur(skin, [
-            (15*s, -151, 1851, 0, 0), (12*s, -154, 1845, 2.8, 3.3),
-            (10*s, -153, 1841, 1.3, 2), (9*s, -151, 1837+s, 0, 0),
+            (6*s, -148, 1819+s, 0, 0),
         ])
 
 
 def _lumen():
     shadow = bpy.data.materials.new('Vesper | Cleft')
-    shadow.diffuse_color = (.004, .001, .001, 1)
+    shadow.diffuse_color = (.0005, .0001, .0001, 1)
     shadow.use_nodes = True
     shader = shadow.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Base Color'].default_value = shadow.diffuse_color
-    shader.inputs['Roughness'].default_value = .37
-    shader.inputs['Specular IOR Level'].default_value = .17
+    shader.inputs['Roughness'].default_value = .32
+    shader.inputs['Specular IOR Level'].default_value = .075
     # Smooth inset lining allows a true silhouette against the dark aperture
     # even from the side. It terminates inside the raised rims of the cleft.
     profile = np.array([
         (0, -133, 1793, 0, 0), (0, -137, 1804, 14, 8.1),
-        (0, -140, 1821, 15, 8.7), (0, -141, 1841, 17, 9.3),
+        (0, -136, 1821, 15, 8.7), (0, -136, 1841, 17, 9.3),
         (0, -141, 1854, 18, 9.4), (0, -142, 1869, 13, 9),
         (0, -138, 1881, 0, 0),
     ])
@@ -250,6 +282,26 @@ def _lumen():
     ridge = 1 + cilia*.085
     p = np.stack([u+width*sin(a)*ridge, v-depth*cos(a)*ridge, z+0*a], axis=-1)
     _loft('Vesper | Feeding slit', p, profile[0, :3], profile[-1, :3], shadow)
+
+    # Glossy pleats bridge the two rows of hooks. The outer pair sink
+    # into deep gullies that curve past the cheeks on the way to the chin.
+    film = bpy.data.materials.new('Vesper | Fluted membrane')
+    film.diffuse_color = (.005, .001, .0008, 1)
+    film.use_nodes = True
+    wet = film.node_tree.nodes.get('Principled BSDF')
+    wet.inputs['Base Color'].default_value = film.diffuse_color
+    wet.inputs['Roughness'].default_value = .29
+    for i in (-3, -2, -1, 0, 1, 2, 3):
+        edge = abs(i)
+        tuck = .9*edge + .48*sin(4*i)
+        bend = .32*cos(3*i)
+        _spur(film, [
+            (8*i, -138, 1787+edge, 0, 0), (6.45*i, -147+tuck, 1798, 1.7, 2.8),
+            (3.7*i, -147+tuck, 1813, 1.34, 2.8), (2.48*i+bend, -146, 1824, .76, 2),
+            (2.6*i-bend, -146+tuck, 1836, .74, 2.15),
+            (2.97*i+bend, -149+tuck, 1850, 1.12, 2.6), (3.7*i, -153, 1864, 1.65, 3.7),
+            (4*i, -144, 1881, 0, 0),
+        ])
 
 
 def build(skin):
