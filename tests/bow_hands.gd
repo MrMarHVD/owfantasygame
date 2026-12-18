@@ -109,7 +109,11 @@ func _run() -> void:
 ## during the draw, then move the target across the second shot.
 func _archer() -> void:
 	_player.combatant.faction = &"knight"
-	_player.combatant.sheet.stats.set_base_value(&"stamina", 1000.0)
+	var archer: CharacterSheet = _player.combatant.sheet
+	archer.stats.set_base_value(&"stamina", 110.0)
+	_hands.press()
+	_check(not _hands.drawing(), "NPC waits for stamina to complete a full shot")
+	archer.stats.set_base_value(&"stamina", 1000.0)
 	_target.combatant.faction = &"skeleton"
 	_target.position.z = 15.0
 	var victim: CharacterSheet = _target.combatant.sheet

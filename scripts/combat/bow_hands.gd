@@ -57,7 +57,10 @@ func power() -> float:
 func press() -> void:
 	if _pulling or _time > 0.0 or _recovery > 0.0 or _fighter.action != &"ready":
 		return
-	if _fighter.sheet.get_stat(&"stamina") < 90.0:
+	# Faction archers always hold for a full shot. Waiting for the entire
+	# cost prevents repeatedly drawing to exhaustion before release.
+	var reserve := 190.0 if _fighter.faction != &"" else 90.0
+	if _fighter.sheet.get_stat(&"stamina") < reserve:
 		return
 	_pulling = true
 
