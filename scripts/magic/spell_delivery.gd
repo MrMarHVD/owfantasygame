@@ -5,12 +5,12 @@ extends Node3D
 
 ## Each learned spell supplies its own idle hand effect and release behaviour.
 const LEARNED := {
-	&"brace": BraceSpell,
-	&"mend": MendSpell,
-	&"spark_lance": SparkLanceSpell,
-	&"rally": RallySpell,
-	&"hush": HushSpell,
-	&"second_sight": SecondSightSpell,
+	&"brace": preload("res://scripts/magic/brace.gd"),
+	&"mend": preload("res://scripts/magic/mend.gd"),
+	&"spark_lance": preload("res://scripts/magic/spark_lance.gd"),
+	&"rally": preload("res://scripts/magic/rally.gd"),
+	&"hush": preload("res://scripts/magic/hush.gd"),
+	&"second_sight": preload("res://scripts/magic/second_sight.gd"),
 }
 
 const WORLD := 1 | 2
