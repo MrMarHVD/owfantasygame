@@ -16,7 +16,7 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _run() -> void:
-	var panel := preload("res://scenes/ui/inventory.tscn").instantiate()
+	var panel := preload("res://scenes/ui/inventory/inventory.tscn").instantiate()
 	root.add_child(panel)
 	var slots := []
 	for i in 38:

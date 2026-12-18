@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player/player_model.tscn" id="2"]
@@ -7,8 +7,7 @@
 [ext_resource type="Script" path="res://scripts/systems/character/character_sheet.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/combat/combatant.gd" id="5"]
 
-[ext_resource type="Script" path="res://scripts/inventory/inventory_controller.gd" id="6"]
-[ext_resource type="PackedScene" path="res://scenes/ui/inventory.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/ui/player_hud.tscn" id="6"]
 
 [sub_resource type="CapsuleShape3D" id="capsule"]
 radius = 0.3
@@ -74,9 +73,4 @@ script = ExtResource("4")
 [node name="Combatant" type="Node" parent="."]
 script = ExtResource("5")
 
-[node name="Inventory" type="CanvasLayer" parent="."]
-process_mode = 3
-layer = 5
-script = ExtResource("6")
-
-[node name="Panel" parent="Inventory" instance=ExtResource("7")]
+[node name="Inventory" parent="." instance=ExtResource("6")]
