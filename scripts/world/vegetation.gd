@@ -27,7 +27,7 @@ const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZ
 ## *_FAR_END. Distances are from the camera to each plant.
 const TREE_LOD_DISTANCE := 100.0
 const TREE_LOD_BAND := 16.0
-const TREE_FAR_END := 700.0
+const TREE_FAR_END := 180.0
 const BUSH_LOD_DISTANCE := 60.0
 const BUSH_LOD_BAND := 10.0
 const BUSH_FAR_END := 260.0
@@ -49,6 +49,8 @@ const LARGE_ROCK_RADIUS := 0.55
 const SMALL_ROCKS := ["rock_stone_a", "rock_stone_b"]
 const LARGE_ROCKS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round"]
 
+var _distant := DistantTrees.new()
+var _terrain: TerrainStreamer
 var _library: VegetationLibrary
 ## coord -> { "root": Node3D, "state": "queued"|"computing"|"building", "task": int, "result": Dictionary }
 var _chunks: Dictionary = {}
@@ -87,11 +89,13 @@ func _ready() -> void:
 	if world == null:
 		push_warning("Vegetation: world_path does not point to a node; nothing will be scattered.")
 		return
+	_terrain = world.get_node_or_null("Terrain") as TerrainStreamer
 	world.chunk_loaded.connect(_on_chunk_loaded)
 	world.chunk_unloaded.connect(_on_chunk_unloaded)
 
 
 func _exit_tree() -> void:
+	_distant.stop()
 	for coord: Vector2i in _chunks:
 		var chunk: Dictionary = _chunks[coord]
 		if chunk["state"] == "computing" or chunk["state"] == "cancelled":
@@ -131,6 +135,9 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		_library.set_lod_camera_position(camera.global_position)
+		if _terrain:
+			_distant.update(self, _terrain, camera.global_position, _place_trees,
+				TREE_FAR_END - TREE_LOD_BAND, TREE_FAR_END)
 	_collect_finished_jobs()
 	_start_jobs()
 	_build_within_budget()

@@ -203,11 +203,15 @@ func _remove_replaced_nodes() -> bool:
 
 
 func _is_area_covered(old_key: Vector3i) -> bool:
-	var old_rect := _node_rect(old_key)
+	return has_terrain_for(_node_rect(old_key))
+
+
+## True once all requested meshes intersecting this footprint have loaded.
+func has_terrain_for(footprint: Rect2) -> bool:
 	for key: Vector3i in _desired:
 		if _ready_nodes.has(key):
 			continue
 		var rect := _node_rect(key)
-		if rect.intersects(old_rect, false):
+		if rect.intersects(footprint, false):
 			return false
 	return true
