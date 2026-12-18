@@ -12,6 +12,7 @@ var failed := false
 class Fighter extends "res://scripts/combat/sparring_ai.gd":
 	var faction: StringName
 	var fighter_seed := 212
+	var weapon_kind: StringName
 
 
 func _initialize() -> void:
@@ -25,21 +26,23 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
-	_check(_test_fighter(&"knight", "knight"), "Knight finished")
-	_check(_test_fighter(&"skeleton", "rust"), "Skeleton finished")
+	for weapon: StringName in [&"longsword", &"shortsword", &"battleaxe", &"bow"]:
+		_test_fighter(&"knight", "knight", weapon)
+		_test_fighter(&"skeleton", "rust", weapon)
 	_check(_test_player(), "Player finished")
 	print("Armor loadout ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
 
 
-func _test_fighter(faction: StringName, armor_set: String) -> bool:
+func _test_fighter(faction: StringName, armor_set: String, weapon: StringName) -> void:
 	var actor := PARTNER.instantiate()
 	actor.set_script(Fighter)
 	actor.faction = faction
+	actor.weapon_kind = weapon
 	root.add_child(actor)
 	var model: PlayerAppearance = actor.model
 	var bag := ArmorLoadout.outfit(actor)
-	_check(bag == actor.get_meta("inventory") and bag.quantity("longsword") == 1, "Fighter pack")
+	_check(bag == actor.get_meta("inventory") and bag.item(0) == weapon, "Fighter pack holds " + weapon)
 	_check(actor.combatant.armored, "Chest armor filters surface wounds")
 	_check(not model.get_equipped(Slot.CLOAK), "Armor replaces cloak")
 	var nodes := model.skeleton.get_child_count()
@@ -62,8 +65,8 @@ func _test_fighter(faction: StringName, armor_set: String) -> bool:
 				_check(not actor.combatant.armored and model.get_equipped(Slot.CLOAK), "Cloak restored")
 		_check(bag.toggle_armour(1) and piece and piece.visible, "Re-equip " + id)
 	_check(nodes == model.skeleton.get_child_count(), "No duplicate equipment meshes")
+	_check(bag.item(0) == weapon and bag.item(1).is_empty(), "Changing armour preserves " + weapon)
 	actor.free()
-	return true
 
 
 func _test_player() -> bool:

@@ -31,12 +31,12 @@ static func outfit(fighter: CharacterBody3D) -> PlayerInventory:
 		bag = fighter.get_meta("inventory")
 	else:
 		bag = PlayerInventory.new()
-		bag.add("longsword")
+		bag.add(fighter.weapon_kind)
 		fighter.set_meta("inventory", bag)
 	for id: String in ItemCatalog.ITEMS:
 		if ItemCatalog.ITEMS[id].get("armor_set") == armor_set:
 			bag.add(id)
-			# The sword or spell stays in slot zero. Each piece frees the next slot.
+			# The weapon or spell stays in slot zero. Each piece frees the next slot.
 			bag.toggle_armour(1)
 	watch(model, bag)
 	return bag

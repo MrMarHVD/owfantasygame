@@ -48,14 +48,14 @@ func _run() -> void:
 
 	paused = true
 	var result := FighterSpawner.spawn(player, &"knight")
-	var host: Node = stage.get_node("CreativeFighters")
+	var host := stage.get_node("CreativeFighters") as FighterSpawner
 	_check(host.get_child_count() == 1, "Level aim in paused inventory should still spawn: " + result)
 	if not host.get_child_count():
 		quit(1)
 		return
 	var knight: CharacterBody3D = host.get_child(0)
 	_check(knight.position.distance_to(Vector3(0, 0, -7)) < 0.15, "Level aim projects ahead")
-	_check(knight.faction == &"knight" and knight.get_meta("inventory").quantity("longsword") == 1,
+	_check(knight.faction == &"knight" and knight.get_meta("inventory").item(0) == knight.weapon_kind,
 			"Knight was created with equipment")
 	FighterSpawner.spawn(player, &"skeleton")
 	_check(host.get_child_count() == 2, "Consecutive commands on one spot should form a group")
@@ -68,12 +68,20 @@ func _run() -> void:
 	await process_frame
 	_check(host.get_child_count() == 0, "Clear removes both factions while paused")
 	# Keep the group paused and aim at distinct points on a 7 m ring.
+	host._kit_salt = 12345
 	const GROUP_SIZE := 32
 	for i in GROUP_SIZE:
 		camera.rotation.y = TAU * i / (GROUP_SIZE + 1)
-		FighterSpawner.spawn(player, &"skeleton")
+		FighterSpawner.spawn(player, &"skeleton" if i % 2 else &"knight")
 	await process_frame
 	_check(host.get_child_count() == GROUP_SIZE, "All 32 living fighters should coexist")
+	var seen := {&"knight": {}, &"skeleton": {}}
+	for fighter: FactionFighter in host.get_children():
+		seen[fighter.faction][fighter.weapon_kind] = true
+		_check(fighter.get_meta("inventory").item(0) == fighter.weapon_kind, "Pack matches melee kit")
+	for faction: StringName in seen:
+		_check(seen[faction].has_all([&"longsword", &"shortsword", &"battleaxe"]),
+				"Seeded summons should include all three melee kits for " + faction)
 	var fallen: CharacterBody3D = host.get_child(0)
 	fallen.combatant.action = &"death"
 	camera.rotation.y = -TAU / (GROUP_SIZE + 1)
@@ -85,6 +93,19 @@ func _run() -> void:
 	camera.rotation.y = 0.0
 	await process_frame
 	_check(host.get_child_count() == 0, "Clear removes the entire group including fallen warriors")
+	for side: StringName in [&"knight", &"skeleton"]:
+		var command: Dictionary = ItemCatalog.ITEMS["spawn_" + side + "_archer"]
+		result = FighterSpawner.spawn(player, command.spawn)
+		_check(host.get_child_count() == 1, "Archer placement: " + result)
+		if host.get_child_count():
+			var archer := host.get_child(0) as FactionFighter
+			var pack: PlayerInventory = archer.get_meta("inventory")
+			_check(archer.faction == side and not archer.is_mage, "Archer joins " + side)
+			_check(archer.weapon_kind == &"bow" and pack.item(0) == "bow", "Archer carries bow")
+			_check(pack.item(PlayerInventory.PACK) == ("knight_helm" if side == &"knight" else "rust_helm"),
+					"Archer wears faction armour")
+		FighterSpawner.clear(player)
+		await process_frame
 	paused = false
 
 	var wall := _box(stage, Vector3(0, 1.5, -3), Vector3(8, 3, 1), 2)
