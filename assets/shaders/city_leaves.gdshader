@@ -31,8 +31,11 @@ void vertex() {
 	float detail = 1.0 - smoothstep(28.0, 52.0, distance(world, MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
 	VERTEX = wind_position(VERTEX, NORMAL, vec4(flex, flex, phase, 1.0), vec2(0.0), MODEL_MATRIX, TIME, detail);
 	float tint = 0.5 + 0.5 * sin(phase * 13.5);
-	COLOR.rgb *= mix(vec3(0.74, 0.91, 0.95), vec3(1.23, 1.07, 0.72), tint);
-	COLOR.rgb *= mix(0.68, 1.15, tip);
+	// Shade dense branch bases, cool interior leaves and warm new
+	// growth. Keep these weights independent of atlas UV remapping.
+	COLOR.rgb *= mix(vec3(0.78, 0.92, 1.05), vec3(1.22, 1.05, 0.77), tint);
+	COLOR.rgb *= mix(0.66, 1.12, tip);
+	UV2.x = tip;
 	if (id >= FERN) {
 		vec4 patch_rect = PATCHES[id - FERN];
 		UV = (patch_rect.xy + vec2(0.5) + UV * (patch_rect.zw - vec2(1.0))) / 1024.0;
@@ -79,8 +82,10 @@ void fragment() {
 		NORMAL = normalize(NORMAL + (u * slope.x + v * slope.y) * inv_scale * detail * 0.68);
 	}
 
-	ALBEDO = leaf.rgb * COLOR.rgb;
-	ROUGHNESS = 0.68;
+	vec3 tint = leaf.rgb * COLOR.rgb;
+	float luma = dot(tint, vec3(0.299, 0.587, 0.114));
+	ALBEDO = mix(vec3(luma), tint, 0.89);
+	ROUGHNESS = mix(0.79, 0.62, UV2.x);
 	SPECULAR = 0.2 * smoothstep(0.0, 0.4, dot(NORMAL, VIEW));
-	BACKLIGHT = ALBEDO * vec3(0.68, 0.74, 0.44);
+	BACKLIGHT = ALBEDO * vec3(0.74, 0.69, 0.41) * mix(0.5, 1.0, UV2.x);
 }

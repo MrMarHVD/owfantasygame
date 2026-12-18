@@ -20,25 +20,35 @@ void vertex() {
 		if (!fallen) {
 			vec4 branch = vec4(UV2.y, 0.0, UV2.x, 1.0);
 			vec2 bend = vec2(UV2.y * max(VERTEX.y, 0.0) * 0.16, 0.0);
-			VERTEX = apply_wind(VERTEX, NORMAL, branch, bend, MODEL_MATRIX, TIME);
+			// Retain the root-to-tip sway at range, avoiding the four
+			// independent twig oscillations as the clump approaches its LOD.
+			float detail = 1.0 - smoothstep(9.0, 20.0, distance_to_view);
+			VERTEX = wind_position(VERTEX, NORMAL, branch, bend, MODEL_MATRIX, TIME, detail);
 		}
 		VERTEX *= fade;
 		float hue = fract(sin(dot(origin.xz, vec2(41.31, 17.77))) * 24634.6345);
-		COLOR.rgb *= mix(vec3(0.72, 0.91, 1.06), vec3(1.16, 1.02, 0.67), hue);
+		// The atlas supplies the vein detail. Tint fronds independently
+		// inside each rosette without changing the hue of the dry litter.
+		hue = mix(hue, UV2.x, fallen ? 0.0 : 0.33);
+		COLOR.rgb *= mix(vec3(0.79, 0.94, 1.09), vec3(1.19, 1.02, 0.76), hue);
 	}
 }
 
 void fragment() {
 	vec4 leaf = texture(leaves, UV);
-	ALBEDO = leaf.rgb * COLOR.rgb;
-	ALPHA = leaf.a;
-	ALPHA_SCISSOR_THRESHOLD = 0.45;
+	// Keep these cards in the opaque pass and shade only covered texels.
+	if (leaf.a < 0.45) {
+		discard;
+	}
+	vec3 tint = leaf.rgb * COLOR.rgb;
+	float luma = dot(tint, vec3(0.299, 0.587, 0.114));
+	ALBEDO = mix(vec3(luma), tint, 0.89);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ROUGHNESS = fallen ? 0.94 : 0.73;
+	ROUGHNESS = fallen ? 0.94 : 0.85 - 0.22 * COLOR.a;
 	SPECULAR = 0.19 * smoothstep(0.0, 0.45, dot(NORMAL, VIEW));
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.35;
-	BACKLIGHT = ALBEDO * (fallen ? 0.0 : 0.45);
+	BACKLIGHT = ALBEDO * vec3(0.78, 0.69, 0.39) * (fallen ? 0.0 : COLOR.a);
 }
