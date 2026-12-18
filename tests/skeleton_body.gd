@@ -63,6 +63,22 @@ func _run() -> void:
 				around |= 1 << (floori((atan2(p.z, p.x) + PI) * 8.0 / TAU) % 8)
 		_check(around == 0xff, side + " does not wrap the grip")
 
+	_check(mesh.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_NORMALIZED, "Absolute release target expected")
+	var released: PackedVector3Array = mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+	var finger_travel := {9: 0.0, 13: 0.0}
+	for i in vertices.size():
+		var joint := bones[i * 4]
+		var travel := released[i].distance_to(vertices[i])
+		if joint in finger_travel:
+			finger_travel[joint] = maxf(travel, finger_travel[joint])
+		elif travel > .0001:
+			_check(false, "Release altered the body outside the hands")
+			break
+	for travel in finger_travel.values():
+		_check(travel > .025 and travel < .085, "Implausible release distance")
+	var other := MeshInstance3D.new()
+	other.mesh = mesh
+	root.add_child(other)
 	var combatant := actor.get_node("Combatant") as Combatant
 	combatant.sheet.stats.set_base_value(&"hp", 0.0)
 	_check(body.get_instance_shader_parameter(&"ember_strength") == 0.0, "Extinguish both eye lights")
@@ -71,6 +87,11 @@ func _run() -> void:
 	await physics_frame
 	_check(sword.get_parent() is RigidBody3D, "Release the sword on death")
 	_check(not rig.get_node("Hands").visible and body.visible, "Ragdoll exposed the human hands")
+	for frame in 16:
+		await physics_frame
+	_check(body.get_blend_shape_value(0) > .99, "Fingers remained curled")
+	_check(other.get_blend_shape_value(0) == 0.0, "A death relaxed another fighter’s grip")
+	other.queue_free()
 	actor.queue_free()
 	await process_frame
 	quit(int(_failed))

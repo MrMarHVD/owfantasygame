@@ -25,4 +25,7 @@ static func apply(model: PlayerAppearance) -> void:
 	if fighter:
 		fighter.impact.connect(func(kind: StringName) -> void:
 			if kind == &"death":
-				bones.set_instance_shader_parameter(&"ember_strength", 0.0))
+				bones.set_instance_shader_parameter(&"ember_strength", 0.0)
+				# The weapon leaves its socket on the next physics tick.
+				var tween := bones.create_tween().set_trans(Tween.TRANS_SINE)
+				tween.tween_property(bones, "blend_shapes/Release", 1.0, 0.23))
