@@ -58,7 +58,7 @@ class Field:
             for x, y, z, r in np.linspace(start, end, count + 1):
                 self.ell((x, y, z), r * np.array(flat), blend)
 
-    def finish(self, bone, budget, mirror=False, enamel=0):
+    def finish(self, bone, budget, mirror=False, tag=0):
         d = gaussian_filter(self.grid, 0.63)
         assert all(d.take([0, -1], axis=i).min() > 0 for i in range(3)), bone
         v, f, _, _ = marching_cubes(d, level=0, allow_degenerate=False)
@@ -68,7 +68,7 @@ class Field:
         density = gaussian_filter((d < 0).astype(np.float32), 5 / self.step)
         ao = np.clip(1.28 - map_coordinates(density, v.T) * 1.2, 0.3, 1)
         v = v * self.step + self.origin
-        if bone == 5 and not enamel:
+        if bone == 5 and not tag:
             # Bury old dirt in the eye sockets, nasal cavity and tooth roots.
             x, y, z = v.T
             socket = ((abs(x) - 32) / 25) ** 2 + ((y - 1687) / 21) ** 2
@@ -76,10 +76,10 @@ class Field:
             recess = np.clip(1.4 - np.minimum(socket, sinus), 0, 1) * np.clip((143 - z) / 24, 0, 1)
             ao *= 1 - 0.9 * recess
             ao *= 1 - 0.56 * np.clip(1 - abs(y - 1617) / 18, 0, 1) * np.clip((z - 92) / 20, 0, 1)
-        if enamel == 1:
+        if tag == 1:
             # Darken the root where each tooth meets the maxilla or jaw.
             ao *= 0.97 - 0.46 * np.clip((abs(v[:, 1] - 1617) - 6) / 8, 0, 1)
-        if not enamel:
+        if not tag:
             # Subtle uneven wear breaks the bilateral symmetry of the face.
             x, y, z = v.T.copy()
             v[:, 2] += 0.82 * np.sin(0.13 * x + 0.09 * y) * np.cos(0.12 * y - 0.03 * z)
@@ -89,7 +89,7 @@ class Field:
             bones = np.full(len(v), bone + (4 if sign == -1 else 0))
             points = v * (sign, 1, 1)
             faces = f if sign == 1 else f[:, ::-1]
-            data = np.column_stack([points / 1000, bones, ao, np.full(len(v), enamel)])
+            data = np.column_stack([points / 1000, bones, ao, np.full(len(v), tag)])
             parts.append((data, faces.copy()))
 
 
@@ -172,12 +172,12 @@ def skull():
                     t.ell((x0 + 4, y - 8, z0 + 3), 4, -0.4)
                 if h < 0 and i == 1 and lower:
                     t.ell((x0 - 4, y + 6, z0 + 2), 3, -0.45)
-                t.finish(5, 90, enamel=1)
+                t.finish(5, 90, tag=1)
 
         # Pinpricks recessed well inside the sockets.
         t = Field((h * 32 - 9, 1675, 92), (h * 32 + 9, 1700, 124), 1)
         t.ell((h * 32, 1687, 108), (3.4, 4.5, 3.8))
-        t.finish(5, 94, enamel=2)
+        t.finish(5, 94, tag=2)
 
 
 def torso():
@@ -359,10 +359,14 @@ def limbs():
                 ],
                 blend=0.5,
             )
-    hand.stroke(
+    hand.finish(9, 2080, True)
+    # The opposed thumb moves separately when the sword drops. Keep its
+    # vertices independent of the fingertips even where they touch.
+    thumb = Field((505, 917, -20), (670, 1086, 146), 1.64)
+    thumb.stroke(
         palm(11, -5, 19, 8), palm(26, -28, 61, 7), palm(45, -58, 76, 7), palm(72, -67, 62, 6), blend=1
     )
-    hand.finish(9, 2300, True)
+    thumb.finish(9, 240, True, tag=3)
 
 
 if __name__ == "__main__":

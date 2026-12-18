@@ -28,7 +28,9 @@ mesh.polygons.foreach_set("use_smooth", [True] * m)
 body = bpy.data.objects.new("Bones", mesh)
 scene.collection.objects.link(body)
 attr = mesh.color_attributes.new(name="Bone", type="FLOAT_COLOR", domain="POINT")
-albedo = np.array([[0.63, 0.5, 0.33], [0.8, 0.73, 0.55], [1.0, 0.1, 0.02]])[v[:, 5].astype(int)]
+albedo = np.array([[0.63, 0.5, 0.33], [0.8, 0.73, 0.55], [1.0, 0.1, 0.02], [0.63, 0.5, 0.33]])[
+    v[:, 5].astype(int)
+]
 albedo *= np.clip(v[:, 4, None] ** 2 * 1.35, 0.01, 1)
 attr.data.foreach_set("color", np.column_stack([albedo, np.ones(n)]).astype(np.float32).ravel())
 mat = bpy.data.materials.new("Ivory")
