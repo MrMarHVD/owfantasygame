@@ -78,5 +78,9 @@ func _run() -> void:
 	attacker.swing.emit(&"chop")
 	attacker.landed.emit(&"chop")
 	_check(hit.stream == body and swing.stream == original and not trace.is_physics_processing(), "Axe retains original cues")
+	attacker.impact.emit(&"death")
+	var result: String = current_scene.hud._result
+	defender.impact.emit(&"death")
+	_check(current_scene.finished and result == current_scene.hud._result, "Late damage cannot overwrite defeat")
 	print("Sword feedback ", "FAILED" if _failed else "passed")
 	quit(1 if _failed else 0)

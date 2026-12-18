@@ -35,6 +35,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _impact(kind: StringName, on_player: bool) -> void:
+	# A lingering effect can kill the survivor after the duel has ended.
+	if finished:
+		return
 	if player.first_person:
 		audio.stream = _sounds.get(kind, _sounds[&"hit"])
 		audio.play()
