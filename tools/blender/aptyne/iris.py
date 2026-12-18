@@ -11,12 +11,12 @@ from mathutils import Vector
 # Bezier centre lines traced outwards from the right eye, rim to luminous tip.
 # The outer lobes curl back onto the temple, the shorter lobes frame the nose.
 LOBES = (
-    ((-9, 6), (-18, 15), (-11, 28), (-25, 39), 11.9, 3.7),
-    ((3, 10), (5, 27), (26, 33), (23, 53), 14.2, 3.1),
-    ((10, 3), (27, -1), (39, 25), (53, 17), 11.5, 1.4),
-    ((9, -6), (18, -21), (39, -17), (38, -37), 13.1, 2.2),
-    ((0, -10), (-3, -25), (-17, -33), (-8, -49), 11.7, 4.8),
-    ((-10, -2), (-17, -5), (-33, 1), (-32, -14), 9.2, 1.8),
+    ((-9, 6), (-23, 13), (-16, 28), (-25, 39), 13.2, 3.7),
+    ((3, 10), (1, 31), (29, 31), (24, 53), 15.1, 3.1),
+    ((10, 3), (33, -4), (38, 26), (53, 17), 12.9, 1.4),
+    ((9, -6), (15, -25), (33, -16), (39, -37), 14.2, 2.2),
+    ((0, -10), (2, -27), (-15, -33), (-8, -49), 12.9, 4.8),
+    ((-10, -2), (-17, -4), (-32, 5), (-32, -14), 9.2, 1.8),
 )
 
 
@@ -48,30 +48,31 @@ def _iris_material():
     def band(center, spread):
         return np.exp(-((radius - center) / spread)**2)
 
-    swirl = angle + 0.024 * np.sin(9*angle + 5*radius) + 0.018 * np.cos(27*angle - 3*radius)
-    # Outer filaments point inward, separated from the luminous collarette
-    # by an indigo trough. Vary the length and hue of individual fibres.
-    rays = .5 + .5 * np.cos(56*swirl + 4*radius + np.sin(15*angle + 9*radius))
-    detail = .5 + .5 * np.sin(165*swirl - 13*radius)
-    length = .117 + .054*np.sin(30*angle + 5*radius) + .027*np.cos(99*angle)
-    flame = (rays**6 + detail**7 * .46) * band(.40, length)
-    rim = (.22 + .66*rays**8 + .28*detail**5) * band(.787, .057 + .023*np.sin(36*angle))
-    halo = band(.394, .058) * (.77 + .23*np.sin(5*angle + .2))
-    crescent = band(.725, .076) * np.maximum(-z, 0)**2
+    # Thin glassy radial fibres flare on the lower and left banks. The
+    # near-black rim reflects the light from the pupil along a second arc.
+    u = angle + .004 * np.sin(9*angle + 5*radius)
+    rays = .5 + .5*np.cos(34*u + 1.6*radius + .66*np.sin(15*angle))
+    detail = .5 + .5*np.sin(107*u - 6*radius)
+    length = .14 + .064*np.sin(27*angle + 5*radius) + .037*np.cos(48*angle)
+    azimuth = .78 - .18*np.sin(angle) - .15*np.cos(2*angle-.25)
+    flame = (rays**5 + detail**6 * .21) * band(.411, length) * azimuth
+    halo = band(.39, .121) * azimuth
+    crescent = band(.78, .127) * np.maximum(-z, 0)**2
+    blue = band(.565, .222) * (.49 + .45*rays + .2*detail)
     pigment = np.stack((
-        .035*flame + .087*halo + .034*crescent,
-        .002 + .31*flame + .145*halo + .092*rim + .16*crescent,
-        .12*band(.5, .21) + .93*flame + .84*halo + .74*rim + .29*crescent,
+        .029*flame + .0009*halo,
+        .36*flame + .056*halo + .053*crescent + .002*blue,
+        .227*blue + 1.32*flame + .53*halo + .185*crescent,
         np.ones_like(radius),
     ), axis=2)
-    pigment[radius < .331] = (.00008, .00014, .0011, 1)
+    pigment[radius < .349] = (.00003, .00005, .0005, 1)
     pixels = bpy.data.images.new("Aptyne • coronal fibres", 512, 512, alpha=False)
     pixels.colorspace_settings.name = 'sRGB'
     pixels.pixels.foreach_set(pigment.clip(0, 1).ravel())
     pixels.pack()
-    material = _material("Noctilucent iris", (0.001, 0.003, 0.017), .17, 7.9)
+    material = _material("Noctilucent iris", (0.001, 0.003, 0.017), .16, 5.5)
     tree = material.node_tree
-    tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = .12
+    tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = .07
     texture = tree.nodes.new('ShaderNodeTexImage')
     texture.image = pixels
     texture.location = (-360, -180)
@@ -151,27 +152,27 @@ def _lobe(side, spec, t, theta):
     dx, dz = ((b-a)*u*u + (c-b)*2*t*u + (d-c)*t*t).normalized()
     # The blade is inflated near the root, then tapers into a curled filament.
     shape = (u**2 * (.44 + 3.5*t + 5*t*t) + .017)
-    ridge = 4.6*pi*sin(theta) + 1.26*sin(7*t + lift) + .67*sin(3*theta + 9*t)
+    ridge = 6.1*pi*sin(theta) + 1.05*sin(5*t + lift) + .64*sin(4*theta + 7*t)
     vein = (.5 + .5*cos(2*ridge))**4
     w = sin(theta) * width * shape
     x, z = x+w*dz, z-w*dx
     temple = max(0, x)/53
-    depth = -155 + 32*temple**1.95 - lift*sin(pi*t) - 10*t**6
+    depth = -161.5 + 31*temple**1.95 - lift*sin(pi*t) - 14*t**6
     # Keep the upper lobes clear of the forehead folds as they arc back.
     if d.y > 30:
-        depth -= 1.5*t*(2-t)
-    depth -= (width*.69 + vein*1.21 + .38*sin(ridge*3))*shape*cos(theta)
+        depth -= 3*t*(2-t)
+    depth -= (width*.91 + vein*.69 + .18*sin(ridge*3))*shape*cos(theta)
     base = Vector((.003, .001, .010))
-    ridges = Vector((.116, .042, .068)) * (.77 + .92*vein + .24*sin(2.6*ridge))
-    bud = base.lerp(ridges, t**1.18).lerp(Vector((.47, .17, .062)), t**5)
+    ridges = Vector((.094, .042, .075)) * (.84 + .72*vein + .13*sin(2.6*ridge))
+    bud = base.lerp(ridges, t**1.4).lerp(Vector((.47, .17, .062)), t**5)
     return Vector((side*(39+x), depth, 1914+z)), bud
 
 
 def _petals(side, flesh, spots, tips, rng):
     for controls in LOBES:
         spec = [Vector(p) for p in controls[:4]] + list(controls[4:])
-        # Unequal arc sampling reserves 80% of the flutes for the visible face.
-        angles = [pi*(i/48 - .5) for i in range(48)] + [pi*(.5+i/12) for i in range(12)]
+        # Unequal arc sampling reserves most of the flutes for the visible face.
+        angles = [pi*(i/84 - .5) for i in range(84)] + [pi*(.5+i/18) for i in range(18)]
         last = []
         for i in range(25):
             row = [flesh.vertex(*_lobe(side, spec, i/24, theta)) for theta in angles]
@@ -182,7 +183,7 @@ def _petals(side, flesh, spots, tips, rng):
             last = row
         flesh.faces.append(tuple(last[::-1] if side < 0 else last))
         tip, _ = _lobe(side, spec, 1, 0)
-        tips.ellipsoid(tip, (.54, .55, .82), 12, 8)
+        tips.ellipsoid(tip, (.72, .69, .92), 12, 8)
         # Each pearly follicle sits on the actual fluted surface.
         visible = []
         for _ in range(136):
@@ -191,7 +192,7 @@ def _petals(side, flesh, spots, tips, rng):
             if any((other - location).length_squared < 2.0 for other in visible):
                 continue
             visible.append(location)
-            r = rng.uniform(.084, .289)
+            r = rng.uniform(.128, .311)
             spots.ellipsoid(location, (r, r+.075, r), segments=5, steps=3)
 
 
@@ -212,7 +213,7 @@ def _lashes(side, lash, center):
             for j in range(8):
                 v = tau*j/8
                 p = origin + tangent * (r*cos(v)) + Vector((0, r*sin(v), 0))
-                row.append(lash.vertex(p, (.007+t*.015, .002+t*.006, .021+t*.014)))
+                row.append(lash.vertex(p, (.009+t*.012, .003+t*.007, .026+t*.009)))
             if previous:
                 lash.bridge(previous, row, True)
             else:
@@ -226,17 +227,19 @@ def build(skin):
     rng = Random(743)
     lobes = _Surface(_material('Calyx • fluted membrane', (.12, .05, .1), .36, use_color=True))
     lashes = _Surface(_material('Calyx • hooked rim', (.021, .009, .06), .265, use_color=True))
+    socket = _Surface(_material('Orbital bulbs', (.006, .001, .012), .32))
     iris = _Surface(_iris_material())
-    glints = _Surface(_material('Corneal reflections', (.74, .9, 1), .14, 3.7))
+    glints = _Surface(_material('Corneal reflections', (.42, .76, 1), .14, 5.9))
     tips = _Surface(_material('Amber sensory buds', (1, .38, .044), .22, 15.0))
-    spots = _Surface(_material('Phosphor flecks', (.53, .63, 1.0), .23, 2.1))
+    spots = _Surface(_material('Phosphor flecks', (.48, .53, 1.0), .23, 1.72))
     for side in (-1, 1):
-        center = Vector((39*side, -158, 1914))
+        center = Vector((39*side, -164.5, 1914))
+        socket.ellipsoid(center + Vector((0, 21, 0)), (25, 22, 25), 48, 24)
         _petals(side, lobes, spots, tips, rng)
         _lashes(side, lashes, center)
         iris.ellipsoid(center, (10.5, 8.5, 10.5), 64, 40, True)
-        for x, z, r in [(-2.5, 3.45, .61), (-1, 4.27, .22), (3.8, -2.4, .19)]:
+        for x, z, r in [(-2.21, 2.55, .81), (-1.35, 3.08, .39), (-.59, 3.34, .19), (3.6, -2.4, .21)]:
             y = -8.5*sqrt(1-(x*x+z*z)/10.5**2)
             glints.ellipsoid(center + Vector((x, y, z)), (r, r*.45, r), 10, 6)
-    for surface in (lobes, lashes, iris, glints, tips, spots):
+    for surface in (socket, lobes, lashes, iris, glints, tips, spots):
         surface.finish()
