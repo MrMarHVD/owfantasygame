@@ -27,8 +27,8 @@ const LEAF_TINTS := {
 	"oak": Color(0.66, 0.7, 0.5),
 	"ash": Color(0.72, 0.76, 0.56),
 	"birch": Color(0.78, 0.82, 0.58),
-	"shrub": Color(0.76, 0.78, 0.62),
-	"hazel": Color(0.74, 0.78, 0.6),
+	"shrub": Color(0.86, 0.9, 0.72),
+	"hazel": Color(0.85, 0.89, 0.69),
 	"conifer": Color(0.9, 0.95, 0.92),
 }
 const ROCK_MODELS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round", "rock_stone_a", "rock_stone_b"]
@@ -154,6 +154,8 @@ func _create_materials() -> void:
 		material.set_shader_parameter("leaf_texture", load(TEXTURE_DIR + "leaf_cluster_" + leaf_name + ".png"))
 		material.set_shader_parameter("leaf_normal", load(TEXTURE_DIR + "leaf_cluster_" + leaf_name + "_normal.png"))
 		material.set_shader_parameter("tint", LEAF_TINTS[leaf_name])
+		if leaf_name in ["shrub", "hazel"]:
+			material.set_shader_parameter("diffuse_wrap", 0.72)
 		leaf_materials[leaf_name] = material
 
 	flower_material = ShaderMaterial.new()

@@ -18,7 +18,7 @@ const OAK := {
 	"down_angle": [0.0, 55.0, 48.0, 45.0], "length_ratio": [1.0, 0.6, 0.5, 0.42],
 	"radius_ratio": [1.0, 0.62, 0.55, 0.5], "up_attraction": [0.02, 0.05, 0.04, 0.02],
 	"gravity": [0.0, 0.03, 0.04, 0.02], "wobble": [0.035, 0.12, 0.16, 0.2],
-	"leaf_levels_from": 2, "leaf_density": 4.2, "leaf_size": 1.3,
+	"leaf_levels_from": 2, "leaf_density": 5.6, "leaf_size": 0.96,
 	"leaf": "oak", "bark": "oak",
 }
 
@@ -30,7 +30,7 @@ const ASH := {
 	"down_angle": [0.0, 42.0, 45.0, 40.0], "length_ratio": [1.0, 0.42, 0.5, 0.45],
 	"radius_ratio": [1.0, 0.55, 0.55, 0.5], "up_attraction": [0.02, 0.07, 0.04, 0.03],
 	"gravity": [0.0, 0.02, 0.05, 0.03], "wobble": [0.025, 0.08, 0.12, 0.15],
-	"leaf_levels_from": 2, "leaf_density": 4.0, "leaf_size": 1.25,
+	"leaf_levels_from": 2, "leaf_density": 5.5, "leaf_size": 0.98,
 	"leaf": "ash", "bark": "ash",
 }
 
@@ -58,7 +58,7 @@ const SPRUCE := {
 	"length_ratio": [1.0, 0.25, 0.36], "min_limb_length": 0.45,
 	"radius_ratio": [1.0, 0.24, 0.45], "up_attraction": [0.03, 0.0, 0.0],
 	"gravity": [0.0, 0.22, 0.35], "tip_lift": [0.0, 0.5, 0.0], "wobble": [0.008, 0.04, 0.08],
-	"leaf_levels_from": 1, "leaf_density": 7.0, "leaf_size": 0.9, "leader_foliage": 0.1,
+	"leaf_levels_from": 1, "leaf_density": 6.0, "leaf_size": 1.08, "leader_foliage": 0.1,
 	"leaf": "conifer", "bark": "spruce",
 }
 
