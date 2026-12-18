@@ -19,6 +19,7 @@ const LIBRARY_PATH := "res://assets/models/player/player_animations.res"
 const LOCOMOTION_POINTS := {"walk": 1.4, "run": 3.8, "sprint": 6.5}
 const SNEAK_WALK_SPEED := 1.4
 
+var _longsword: LongswordPose
 var _strides := {}
 var _sneak_stride := 1.4
 var _move_amount := 0.0
@@ -145,3 +146,18 @@ func _stride_at(speed: float) -> float:
 	if speed <= run_speed:
 		return lerpf(_strides["walk"], _strides["run"], inverse_lerp(walk_speed, run_speed, speed))
 	return lerpf(_strides["run"], _strides["sprint"], inverse_lerp(run_speed, sprint_speed, speed))
+
+
+## Armed actors use the combat clock for all poses, including weapon contact.
+func equip_longsword() -> void:
+	if _longsword == null:
+		active = false
+		_longsword = LongswordPose.new(get_parent().get_node("Skeleton3D"))
+
+
+func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool, delta: float) -> void:
+	_longsword.update(action, elapsed, local_velocity, grounded, delta)
+
+
+func blade_segment() -> PackedVector3Array:
+	return _longsword.blade_segment()
