@@ -155,8 +155,9 @@ func _carry(flat: Vector3, grounded: bool, delta: float, weight: float) -> void:
 	# Offset the actual two-handed grip, fading before contact.
 	if first_person:
 		x -= .074
-		y += .068
-		z += .04
+		y += .135
+		z += .078
+		_pose.elevation -= weight * (14.0 - 12.0 * run)
 		_pose.yaw -= weight * (14.0 - 10.0 * run)
 	_pose.grip += Vector3(x, y, z) * weight
 	_pose.yaw += weight * (2.3 * breath - 8 * walk - 16 * run - 17 * sprint

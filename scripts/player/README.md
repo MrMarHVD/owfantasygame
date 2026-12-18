@@ -2,10 +2,18 @@
 
 | File | Purpose |
 |---|---|
-| `player.gd` / `scenes/player/player.tscn` | `CharacterBody3D` controller + orbit camera (layer 3, mask 1+2, origin at feet). |
+| `player.gd` / `scenes/player/player.tscn` | `CharacterBody3D` controller with eye and orbit cameras (layer 3, mask 1+2, origin at feet). |
 | `player_animator.gd` | Builds/drives the `AnimationTree` (blend spaces, sneak/air blends, jump/land one-shots). |
 | `player_appearance.gd` | Root script of the baked model; per-slot equipment visibility. |
 | `player_rig.gd` | Humanoid skeleton definition (`SkeletonProfileHumanoid` bone names). |
+
+## First-person view
+
+Press **V** during gameplay to switch cameras. The eye camera sits inside the player capsule and looks down to 89 degrees. It excludes render layer 20 for the head, hair, helmet and cloak. The body, hands, weapons and shadows share the third-person model. In orbit mode the previous zoom is restored. Death returns the camera to orbit.
+
+Turning steers the body while strafing. Pitch controls the view, while existing contextual targeting still selects attack height. The physical grip moves to the right of the sight line at rest and returns to the shared attack path before contact. A committed swing limits free look.
+
+Check projection, movement, inventory pause and a locked sword hit with `godot --headless --fixed-fps 60 -s res://tests/first_person.gd`. Check felling and overhead crosscuts with `godot --headless --fixed-fps 60 -s res://tests/timber.gd -- --first-person`.
 
 ## Pipeline (regenerate, never hand-edit outputs)
 
