@@ -1,0 +1,105 @@
+class_name WildHorse
+extends CharacterBody3D
+## Roam a shared patch of pasture. Terrain collision only exists near the
+## player, so sample height and pitch directly even for distant herds.
+
+@onready var model: Node3D = $Model
+@onready var combatant: Combatant = $Combatant
+var state: StringName = &"idle"
+var _home: Vector3
+var _rng := RandomNumberGenerator.new()
+var _goal: Vector3
+var _remaining := 0.0
+var _player: Node3D
+var _accumulated := 0.0
+var _speed := 0.0
+
+
+func start(center: Vector3, member_seed: int, player: Node3D) -> void:
+	_home = center
+	_player = player
+	_rng.seed = member_seed
+	model.set_coat(member_seed)
+	rotation.y = _rng.randf_range(-PI, PI)
+	_ground()
+	_remaining = _rng.randf_range(0.25, 2.5)
+	combatant.setup($CharacterSheet)
+	combatant.impact.connect(_react)
+
+
+func _react(kind: StringName) -> void:
+	state = kind
+	_speed = 0.0
+	if state == &"death":
+		set_deferred("collision_layer", 0)
+		set_deferred("collision_mask", 0)
+
+
+func _physics_process(delta: float) -> void:
+	_accumulated += delta
+	var distance := global_position.distance_squared_to(_player.global_position)
+	var interval := 0.25 if distance > 10000.0 else (0.08 if distance > 1600.0 else 0.0)
+	if _accumulated < interval:
+		return
+	var dt := _accumulated
+	_accumulated = 0.0
+	combatant.advance(dt)
+	if state == &"death":
+		model.update_pose(state, dt, 0.0)
+		if combatant.elapsed > 4.0:
+			set_physics_process(false)
+		return
+	if state == &"hit" and combatant.action == &"ready":
+		_pick_destination()
+	elif state != &"hit":
+		_remaining -= dt
+		if _remaining <= 0.0:
+			if state == &"walk":
+				_rest()
+			else:
+				_pick_destination()
+	if state == &"walk":
+		_walk(dt)
+	model.update_pose(state, dt, _speed)
+	$Head.position = model.transform * model.head_position()
+
+
+func _rest() -> void:
+	state = &"graze" if _rng.randf() < 0.8 else &"idle"
+	_remaining = _rng.randf_range(3.0, 9.0)
+	_speed = 0.0
+
+
+func _pick_destination() -> void:
+	for attempt in 6:
+		var offset := Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU)
+		_goal = _home + offset * _rng.randf_range(2.0, 10.0)
+		if _goal.distance_to(global_position) > 3.0 and WorldGen.get_slope_degrees(_goal.x, _goal.z) < 14.0:
+			_remaining = _rng.randf_range(5.0, 12.0)
+			state = &"walk"
+			return
+	_rest()
+
+
+func _walk(delta: float) -> void:
+	var direction := (_goal - global_position) * Vector3(1, 0, 1)
+	if direction.length() < 0.55:
+		_rest()
+		return
+	rotation.y = rotate_toward(rotation.y, atan2(direction.x, direction.z), delta * 1.65)
+	var forward := global_basis.z
+	var alignment := maxf(0.0, forward.dot(direction.normalized()))
+	_speed = move_toward(_speed, 1.35 * alignment, delta * 2.0)
+	var motion := forward * _speed * delta
+	var ahead := global_position + motion
+	if WorldGen.get_slope_degrees(ahead.x, ahead.z) > 17.0 or move_and_collide(motion):
+		_rest()
+	_ground()
+
+
+func _ground() -> void:
+	var p := global_position
+	global_position.y = WorldGen.get_height(p.x, p.z)
+	var up := global_basis.inverse() * WorldGen.get_normal(p.x, p.z, 0.9)
+	var right := up.cross(Vector3.BACK).normalized()
+	model.basis = Basis(right, up, right.cross(up))
