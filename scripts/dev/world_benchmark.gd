@@ -219,6 +219,8 @@ func _measure_plants() -> void:
 			var bounds := AABB()
 			var live := 0
 			var count := batch.visible_instance_count if batch.visible_instance_count >= 0 else batch.instance_count
+			if count == 0:
+				continue
 			for i in range(0, buffer.size(), 12):
 				var t := _transform_at(buffer, i)
 				var box := t * mesh.get_aabb()
@@ -238,13 +240,14 @@ func _measure_plants() -> void:
 	var grass: GrassField = _world.get_node("Grass")
 	var submitted := 0
 	var live_clumps := 0
-	for tile: MultiMeshInstance3D in grass._tiles.values():
+	# Tiles at the edge of the woods can contain a second layer of sedges.
+	for tile: MultiMeshInstance3D in grass.find_children("*", "MultiMeshInstance3D", true, false):
 		var mm := tile.multimesh
 		var cost := (mm.mesh as ArrayMesh).surface_get_array_index_len(0) / 3
 		var buffer := mm.buffer
 		submitted += mm.visible_instance_count * cost
 		for i in range(0, mm.visible_instance_count * 16, 16):
-			var root := tile.position + Vector3(buffer[i+3], 0, buffer[i+11])
+			var root := tile.global_position + Vector3(buffer[i+3], 0, buffer[i+11])
 			var distance := Vector2(root.x - _camera.position.x, root.z - _camera.position.z).length()
 			var fade_end := grass.radius - 2.0
 			var t := clampf((distance - grass.density_falloff_start) / (fade_end - grass.density_falloff_start), 0.0, 1.0)
