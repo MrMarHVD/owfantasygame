@@ -132,7 +132,10 @@ func _solve(skeleton: Skeleton3D, entry: Dictionary, shapes: Dictionary, delta: 
 				base = Basis(_follow_rotation(skeleton, entry["follow"], parent, parent_global, chain.follow)) * rest.basis
 			var target := 0.0
 			if chain.gravity > 0.0:
-				target = clampf(_gravity_swing(skeleton, bone, parent_global.basis * rest.basis, hinge) * chain.gravity, -MAX_INWARD, MAX_LIFT)
+				# The root is constrained at the waist. The free ends need the
+				# full bend range to settle back onto a raised thigh.
+				var inward := MAX_INWARD if k == 0 else MAX_BEND
+				target = clampf(_gravity_swing(skeleton, bone, parent_global.basis * rest.basis, hinge) * chain.gravity, -inward, MAX_LIFT)
 			angle = lerpf(swing[k], target, fall) if _has_state else target
 		else:
 			base = Basis(skeleton.get_bone_pose_rotation(bone))
