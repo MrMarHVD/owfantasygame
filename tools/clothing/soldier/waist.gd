@@ -10,7 +10,7 @@ func build() -> void:
 			[1087, 155, 120, 19, 0.6]], 36)
 	for side in [-1, 1]:
 		_bind("Hips", "LeftUpperLeg" if side > 0 else "RightUpperLeg",
-				func(p: Vector3) -> float: return 1.0 - smoothstep(865, 984, p.y))
+				func(p: Vector3) -> float: return (1.0 - smoothstep(865, 984, p.y)) * smoothstep(0, 36, absf(p.x) + maxf(0, 909 - p.y)))
 		_tabard(side)
 		# Keep the centre of the wrap on the belt as the leg moves.
 		blend = func(p: Vector3) -> float:
@@ -60,14 +60,15 @@ func _border(map: Callable, width: float, base: float, repeats: int, rise := 9.0
 func _tabard(side: int) -> void:
 	var panel := func(u: float, v: float, lift: float) -> Vector3:
 		var bottom := 1.0 - v/290.0
+		var opening := smoothstep(0.61, 1.0, bottom)
 		var angle := u * PI / 540.0 if side > 0 else PI - u * PI / 540.0
-		var t := angle + (0.006 + 0.134*bottom*bottom)*cos(angle)
+		var t := angle + (0.002 + 0.112*opening)*cos(angle)
 		var hem := 782.0 - 9*cos(2*t) + 2*cos(12*t)
 		var y := lerpf(hem, 1072, v/290.0)
 		var spread := 1.0 - smoothstep(855, 1085, y)
 		var fold := 5.0*sin(13*t + v*0.003) + 2.0*cos(21*t)
 		var r := lift + fold * bottom
-		var x := 167 + 43*spread + 21*bottom + r
+		var x := 167 + 38*spread + 10*bottom + r
 		var z := 126 + 34*spread + 5*bottom + r
 		return Vector3(side*x*sin(t), y, 19+z*cos(t))
 	_cloth(panel, HIDE, 0, 0, 540, 290, 60, 9)
@@ -87,7 +88,7 @@ func _fold(side: int) -> void:
 		var y := 977 - dip + v + 9*cos(t*2) + 5*sin(3*t)
 		var spread := 1.0 - smoothstep(855, 1085, y)
 		var r := 12.0 + lift + 1.5*cos(t*6 + v*0.13) + 3*sin(v*0.19)
-		return Vector3((173+51*spread+r)*sin(t), y, 19+(130+39*spread+r)*cos(t))
+		return Vector3((172+41*spread+r)*sin(t), y, 19+(130+39*spread+r)*cos(t))
 	_cloth(panel, SASH, 0, 0, 570, 81, 56, 10)
 	for edge in [0, 7, 72, 78]:
 		_cloth(panel, ENAMEL, 0, edge, 570, 3, 56, 1, 2)
@@ -98,11 +99,11 @@ func _tails() -> void:
 	for i in 2:
 		var height := 297 if not i else 163
 		var band := func(u: float, v: float, lift: float) -> Vector3:
-			var a := lerpf(1.12, 0.83, v/height) - 0.27*i + (u-55)*0.005
+			var a := lerpf(0.795, 0.76, v/height) - 0.255*i + (u-55)*0.004
 			var y := 1025 - height + v + (u-55)*0.24
 			var spread := 1.0 - smoothstep(836, 1045, y)
 			var r := 9*i + 5*sin(u*0.19 + v*0.02) + lift
-			return Vector3((213+50*spread+r)*sin(a), y, 19+(175+35*spread+r)*cos(a))
+			return Vector3((208+32*spread+r)*sin(a), y, 19+(174+34*spread+r)*cos(a))
 		_cloth(band, SASH, 0, 0, 110, height, 16, 10)
 		_border(band, 110, 10, 1)
 		for x in [1, 104]:
@@ -110,7 +111,7 @@ func _tails() -> void:
 		for x in range(0, 110, 4):
 			_cloth(band, ENAMEL, x, -16, 3, 17, 1, 1, 2)
 	# Crossed loops of the knot.
-	frame = Transform3D(Basis(Vector3.UP, 0.77), Vector3(153, 1021, 160))
+	frame = Transform3D(Basis(Vector3.UP, 0.77), Vector3(142, 1021, 164))
 	frame = frame.rotated_local(Vector3.BACK, 0.71)
 	_shell(SASH, [[-49, 0.2, 0.2, 0, 0.45], [-45, 30, 18, 0], [-35, 42, 25, 0], [0, 47, 35, 0, 0.92, 5],
 			[29, 43, 25, 0], [46, 30, 18, 0], [50, 0.2, 0.2, 0, 0.45]], 24, 7)
