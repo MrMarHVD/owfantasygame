@@ -12,13 +12,13 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 
-uniform vec3 color_lush : source_color = vec3(0.22, 0.34, 0.1);
-uniform vec3 color_dry : source_color = vec3(0.36, 0.36, 0.17);
-uniform vec3 color_tip : source_color = vec3(0.5, 0.48, 0.27);
+uniform vec3 color_lush : source_color = vec3(0.23, 0.34, 0.145);
+uniform vec3 color_dry : source_color = vec3(0.395, 0.365, 0.205);
+uniform vec3 color_tip : source_color = vec3(0.58, 0.51, 0.31);
 uniform vec3 color_straw : source_color = vec3(0.48, 0.44, 0.28);
 uniform vec3 color_root : source_color = vec3(0.1, 0.12, 0.05);
 uniform vec3 color_weed : source_color = vec3(0.18, 0.31, 0.09);
-uniform vec3 color_seed : source_color = vec3(0.42, 0.35, 0.22);
+uniform vec3 color_seed : source_color = vec3(0.54, 0.435, 0.255);
 // Matches the terrain's grass_field_color so distant grass melts into it.
 uniform vec3 far_color : source_color = vec3(0.16, 0.25, 0.07);
 uniform float tip_amount = 0.45;
@@ -51,7 +51,7 @@ varying vec3 v_world_normal;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
-	vec3 camera_position = INV_VIEW_MATRIX[3].xyz;
+	vec3 camera_position = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	float distance_to_camera = length(root.xz - camera_position.xz);
 	float height = UV.y;
 	float blade_type = COLOR.g;
@@ -105,9 +105,14 @@ void vertex() {
 		vec2 wind_dir = normalize(wind_direction);
 		float gust = texture(macro_noise, root.xz * wind_scale - wind_dir * TIME * wind_speed).r;
 		gust = smoothstep(0.25, 0.85, gust);
-		float flutter = sin(TIME * 2.6 + INSTANCE_CUSTOM.g * 6.2831 + root.x * 0.35 + blade_random * 1.5) * 0.25 + sin(TIME * 4.3 + root.z * 0.6) * 0.1;
-		float bend = (gust * 1.2 + 0.25 + flutter * (0.4 + gust)) * wind_strength;
-		vec3 wind_offset = vec3(wind_dir.x, 0.0, wind_dir.y) * bend;
+		// A wave travels along the wind. Finer crosswind motion separates
+		// neighbouring tips, fading before it can shimmer on distant triangles.
+		float wave = sin(dot(root.xz, wind_dir) * 0.92 - TIME * 2.6 + INSTANCE_CUSTOM.g * 1.7);
+		float flutter = sin(TIME * 4.3 + root.z * 0.6 + blade_random * 5.1);
+		float breeze = gust * 0.88 + 0.18 + wave * (0.05 + gust * 0.25);
+		float crosswind = flutter * (0.04 + gust * 0.14) * (1.0 - smoothstep(7.0, 23.0, distance_to_camera));
+		vec2 drift = (wind_dir * breeze + vec2(-wind_dir.y, wind_dir.x) * crosswind) * wind_strength;
+		vec3 wind_offset = vec3(drift.x, 0.0, drift.y);
 		// Low weed leaves barely move; tall stalks swing more.
 		wind_offset *= blade_type > 0.75 ? 0.15 : (blade_type > 0.25 ? 1.3 : 1.0);
 
@@ -141,10 +146,15 @@ void vertex() {
 		v_height = blade_type > 0.75 ? 0.5 + height * 0.5 : height;
 		// Patch-centre blades and roots sit in each other's shade.
 		v_ao = mix(0.5, 1.0, smoothstep(0.0, 0.6, v_height)) * mix(0.85, 1.0, COLOR.b);
+		// Reuse the root-distance channel for bleached tips. Exposed
+		// outer blades cure earlier than sheltered inner ones.
+		COLOR.b = mix(dryness, COLOR.b, 0.32);
 		v_far = smoothstep(18.0, fade_end * 0.85, distance_to_camera);
 		// Rounded normals bent toward up: soft canopy-like shading, and fully up at
 		// distance to match the terrain's lighting.
-		v_world_normal = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), mix(0.6, 0.92, v_far)));
+		vec3 bent_normal = NORMAL;
+		bent_normal.y -= dot(NORMAL.xz, wind_offset.xz) * height;
+		v_world_normal = normalize(mix(bent_normal, vec3(0.0, 1.0, 0.0), mix(0.62, 0.92, v_far)));
 	}
 }
 
@@ -152,7 +162,7 @@ void fragment() {
 	bool is_stalk = COLOR.g > 0.25 && COLOR.g < 0.75;
 	vec3 albedo = mix(color_root, v_color, smoothstep(0.0, 0.4, v_height));
 	// Sun-bleached, drier tips.
-	float tip = smoothstep(0.55, 1.0, v_height) * tip_amount;
+	float tip = smoothstep(0.78 - COLOR.b * 0.36, 1.0, v_height) * tip_amount * (0.40 + COLOR.b);
 	albedo = mix(albedo, color_tip * mix(0.8, 1.05, COLOR.r), tip * (COLOR.g > 0.75 ? 0.0 : 1.0));
 	if (is_stalk && v_height > 0.76) {
 		albedo = color_seed * mix(0.8, 1.1, COLOR.r);
@@ -160,7 +170,7 @@ void fragment() {
 	albedo = mix(albedo, far_color, v_far * 0.6);
 	ALBEDO = albedo;
 	ROUGHNESS = 0.7;
-	SPECULAR = 0.2;
+	SPECULAR = 0.17 * (1.0 - v_far);
 	// Thin blades transmit light: bright, warm-green glow when backlit.
 	BACKLIGHT = albedo * vec3(0.75, 0.85, 0.45) * (0.4 + 0.6 * v_height);
 	AO = v_ao;

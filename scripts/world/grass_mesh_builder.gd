@@ -64,7 +64,7 @@ static func build_patch(settings: PatchSettings) -> ArrayMesh:
 		height *= lerpf(1.1, 0.8, root.length() / settings.patch_radius)
 		var width := rng.randf_range(settings.blade_width.x, settings.blade_width.y)
 		var lean := rng.randf_range(0.08, 0.55)
-		var profile := func(t: float) -> float: return 1.0 - pow(t, 1.6) * 0.92
+		var profile := func(t: float) -> float: return 1.0 - pow(t, 1.425) * 0.92
 		# Short blades need less curvature detail: one segment fewer.
 		var segments := settings.grass_segments
 		if segments > 2 and height < settings.blade_height.y * 0.55:
@@ -74,11 +74,8 @@ static func build_patch(settings: PatchSettings) -> ArrayMesh:
 	for stalk in settings.stalks:
 		var root := _random_root(rng, settings.patch_radius * 0.8)
 		var height := rng.randf_range(settings.stalk_height.x, settings.stalk_height.y)
-		# Thin stem with a narrow seed head over the top fifth.
-		var profile := func(t: float) -> float:
-			if t < 0.78:
-				return 0.35
-			return 0.35 + 1.4 * sin(PI * (t - 0.78) / 0.22)
+		# Reserve the penultimate ring for the head even on a coarse stalk.
+		var profile := func(t: float) -> float: return 1.2 if t > 0.80 else 0.32
 		_add_blade(arrays, rng, root, height, 0.012, rng.randf_range(0.05, 0.2), settings.stalk_segments, TYPE_STALK, settings.patch_radius, profile)
 
 	# Weed rosette: wide, short, almost horizontal oval leaves around one point.
@@ -87,7 +84,7 @@ static func build_patch(settings: PatchSettings) -> ArrayMesh:
 	for leaf in settings.weed_leaves:
 		weed_angle += TAU / settings.weed_leaves + rng.randf_range(-0.4, 0.4)
 		var direction := Vector3(cos(weed_angle), 0.0, sin(weed_angle))
-		var profile := func(t: float) -> float: return 0.25 + 0.75 * sin(PI * minf(t * 0.9 + 0.1, 1.0))
+		var profile := func(t: float) -> float: return 0.1 + 0.89 * sin(PI * t * 0.84)
 		_add_leaf(arrays, rng, weed_center, direction, rng.randf_range(0.07, 0.12), rng.randf_range(0.035, 0.05), settings.patch_radius, profile)
 
 	var mesh_arrays := []
@@ -123,22 +120,29 @@ static func _add_blade(arrays: _Arrays, rng: RandomNumberGenerator, root: Vector
 	var side := lean_direction.cross(Vector3.UP).normalized().rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
 	var lean_amount := lean * height
 	var color := Color(rng.randf(), type, root.length() / patch_radius, 1.0)
+	# Curl toward the light, with the outer third relaxing over the tuft.
+	# Use the existing seed so no later clump or LOD changes position.
+	var turn := (color.r - 0.5) * (0.96 if type == TYPE_GRASS else 0.33)
+	var arch := 0.42 * lean_amount if type == TYPE_GRASS else 0.0
 	var first := arrays.vertices.size()
 	for level in segments + 1:
 		var t := float(level) / segments
-		var center := root + Vector3.UP * (t * height) + lean_direction * (lean_amount * t * t)
-		var tangent := (Vector3.UP * height + lean_direction * (2.0 * lean_amount * t)).normalized()
-		var face_normal := side.cross(tangent).normalized()
+		if type == TYPE_STALK and segments >= 3 and level < segments:
+			t = 0.88 if level == segments - 1 else 0.74 * level / (segments - 2)
+		var center := root + Vector3.UP * (t * height + arch * t * (1.0 - t)) + lean_direction * (lean_amount * t * t)
+		var tangent := (Vector3.UP * (height + arch * (1.0 - 2.0 * t)) + lean_direction * (2.0 * lean_amount * t)).normalized()
+		var across := side.rotated(Vector3.UP, turn * t)
+		var face_normal := across.cross(tangent).normalized()
 		if face_normal.dot(lean_direction) < 0.0:
 			face_normal = -face_normal
 		if level == segments:
-			arrays.add(center, face_normal, side, Vector2(0.5, t), 0.0, color)
+			arrays.add(center, face_normal, across, Vector2(0.5, t), 0.0, color)
 			continue
 		var half_width := width * 0.5 * float(width_profile.call(t))
 		# Rounded normals: edges tilt outward so a flat blade shades like a
 		# shallow cylinder (soft terminator instead of a hard flat facet).
-		arrays.add(center - side * half_width, (face_normal - side * 0.6).normalized(), side, Vector2(0.0, t), -half_width, color)
-		arrays.add(center + side * half_width, (face_normal + side * 0.6).normalized(), side, Vector2(1.0, t), half_width, color)
+		arrays.add(center - across * half_width, (face_normal - across * 0.6).normalized(), across, Vector2(0.0, t), -half_width, color)
+		arrays.add(center + across * half_width, (face_normal + across * 0.6).normalized(), across, Vector2(1.0, t), half_width, color)
 	_strip_indices(arrays, first, segments)
 
 
@@ -153,7 +157,8 @@ static func _add_leaf(arrays: _Arrays, rng: RandomNumberGenerator, root: Vector3
 	for level in segments + 1:
 		var t := float(level) / segments
 		var center := root + direction * (length * t) + Vector3.UP * (rise * sin(PI * t * 0.8) + 0.005)
-		var normal := (Vector3.UP + direction * (0.4 - 0.8 * t)).normalized()
+		var slope := rise * PI * 0.8 * cos(PI * t * 0.8) / length
+		var normal := (Vector3.UP - direction * slope).normalized()
 		if level == segments:
 			arrays.add(center, normal, side, Vector2(0.5, t), 0.0, color)
 			continue
