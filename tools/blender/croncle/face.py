@@ -1,4 +1,4 @@
-"""A continuous, hollow-eyed sculpt. The light comes from the walls of the socket itself."""
+"""A continuous, hollow-eyed sculpt. A pinpoint of light sits at the back of each cavity."""
 
 import bpy
 from math import sin, cos, exp, pi
@@ -30,17 +30,18 @@ def orbit(x, z):
 
 
 def surface(m):
-    # Bake an emission mask in the sculpture's own angular UVs. Leave the
-    # depths dark and pool violet light along the inner orbital ridge.
+    # Bake light directly into the back of the sculpted sockets in angular UVs.
     n = 1024
     u = (np.arange(n)[None, :] + 0.5) / n
     z = PROFILE[0][0] + (PROFILE[-1][0] - PROFILE[0][0]) * (np.arange(n)[:, None] + 0.5) / n
     x = 0.094 * np.sin((u - 0.5) * 2 * pi)
     radius = orbit(x, z)
-    # A diffuse pool low in each cavity leaves the top wall black.
-    h = (EYE - z + 0.005 * (abs(x) - 0.043) / 0.032) / 0.0215
-    light = np.exp(-(((h - 0.41) / 0.33) ** 2)) * np.exp(-((radius / 0.75) ** 6)) * (abs(u - 0.5) < 0.22)
-    rgb = light[..., None] * np.array([0.55, 0.058, 1.0])
+    # Measure radial falloff in metres, independent of the orbital shape.
+    distance = np.hypot(abs(x) - 0.043, z - EYE)
+    core = np.exp(-((distance / 0.0033) ** 4))
+    halo = 0.043 * np.exp(-((distance / 0.0063) ** 2))
+    light = (core + halo) * (abs(u - 0.5) < 0.22)
+    rgb = light[..., None] * np.array([0.44, 0.046, 1.0])
     pixels = np.ones((n, n, 4), dtype="f")
     pixels[:, :, :3] = np.minimum(rgb, 1)
     image = bpy.data.images.new("Violet hollows", n, n, alpha=False, is_data=True)
@@ -54,7 +55,7 @@ def surface(m):
     glaze = nt.nodes.new("ShaderNodeTexImage")
     glaze.image = image
     nt.links.new(glaze.outputs[0], surf.inputs["Emission Color"])
-    surf.inputs["Emission Strength"].default_value = 2.8
+    surf.inputs["Emission Strength"].default_value = 1.7
     surf.inputs["Specular IOR Level"].default_value = 0.29
     # Keep the hide's roughness map so fine fissures remain matte while
     # the raised edges pick up the violet glow under the hood.
@@ -76,7 +77,7 @@ def surface(m):
             mottling = np.clip(1 + 4.6 * (grain - grain.mean()), 0.66, 1.26)
             skin[:, :, :3] = (skin[:, :, :3] * 0.64 + 0.005) * mottling[..., None]
             shadow = np.maximum(
-                np.exp(-((radius / 1.1) ** 10)), np.exp(-(((z - MOUTH) / 0.0015) ** 2) - (x / 0.047) ** 10)
+                np.exp(-((radius / 1.16) ** 16)), np.exp(-(((z - MOUTH) / 0.0015) ** 2) - (x / 0.047) ** 10)
             )
             skin[:, :, :3] *= 1 - 0.99 * shadow[..., None]
             face_map = bpy.data.images.new("Graphite", n, n, alpha=False)

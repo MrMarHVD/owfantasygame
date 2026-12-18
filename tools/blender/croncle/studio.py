@@ -6,15 +6,12 @@ import math
 
 
 def render(scene, root, draft):
-    def lamp(name, p, c, power, size, aim=(0, 0, 1.36), kind="AREA"):
-        d = bpy.data.lights.new(name, kind)
+    def lamp(name, p, c, power, size, aim=(0, 0, 1.36)):
+        d = bpy.data.lights.new(name, "AREA")
         d.color = c
         d.energy = power
-        if kind == "AREA":
-            d.shape = "DISK"
-            d.size = size
-        else:
-            d.shadow_soft_size = size
+        d.shape = "DISK"
+        d.size = size
         o = bpy.data.objects.new(name, d)
         scene.collection.objects.link(o)
         o.location = p
@@ -26,7 +23,6 @@ def render(scene, root, draft):
     lamp("Rim", (0.76, 1.4, 3), (0.66, 0.76, 1), 198, 1.4)
     lamp("Fill", (2.5, -2, 1.7), (0.89, 0.67, 1), 55, 2)
     lamp("Bounce", (-2, 1, 1.9), (0.64, 0.8, 0.91), 75, 1.3)
-    lamp("Eye", (0, -0.207, 2.229), (0.61, 0.03, 1), 0.055, 0.03, kind="POINT")
     lamp("Portrait", (-0.35, -1.2, 2.48), (0.86, 0.91, 1), 11, 0.58, (0, -0.12, 2.2))
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 5 if draft else 12
