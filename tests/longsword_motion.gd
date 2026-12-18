@@ -12,6 +12,7 @@ func _initialize() -> void:
 func _run() -> void:
 	test_grips_remain_planted_across_armed_transitions()
 	test_cut_direction_and_thrust_reach()
+	test_guard_clearance()
 	quit(1 if _failed else 0)
 
 
@@ -76,3 +77,31 @@ func test_cut_direction_and_thrust_reach() -> void:
 			elif action != &"thrust":
 				assert_true(absf(p.x) > 0.6 and (p.x * offset < 0) == left, "Incorrect cut arc")
 	model.free()
+
+
+## Approximate the clothed torso and sleeves with capsules along the bone axes.
+func test_guard_clearance() -> void:
+	var model := load("res://scenes/player/player_model.tscn").instantiate() as Node3D
+	root.add_child(model)
+	var rig := model.get_node("Skeleton3D") as Skeleton3D
+	var pose := LongswordPose.new(rig)
+	var chest_clearance := INF
+	var sleeve_clearance := INF
+	for action in [&"ready", &"guard", &"block", &"parry", &"guard", &"guard_break"]:
+		for frame in 45:
+			pose.update(action, frame / 60.0, Vector3.ZERO, true, 1.0 / 60.0)
+			var chest := rig.get_bone_global_pose(rig.find_bone("UpperChest")).origin
+			var arms := PackedVector3Array()
+			for side in ["Left", "Right"]:
+				var elbow := rig.get_bone_global_pose(rig.find_bone(side + "LowerArm")).origin
+				var wrist := rig.get_bone_global_pose(rig.find_bone(side + "Hand")).origin
+				arms.append(elbow)
+				arms.append(wrist)
+				var near := Geometry3D.get_closest_points_between_segments(
+					elbow, wrist, chest - Vector3.UP * 0.1, chest + Vector3.UP * 0.09)
+				chest_clearance = minf(chest_clearance, near[0].distance_to(near[1]))
+			var pair := Geometry3D.get_closest_points_between_segments(arms[0], arms[1], arms[2], arms[3])
+			sleeve_clearance = minf(sleeve_clearance, pair[0].distance_to(pair[1]))
+	model.free()
+	assert_true(chest_clearance >= 0.18, "Forearm entered the chest during defence")
+	assert_true(sleeve_clearance >= 0.10, "Forearms crossed during defence")
