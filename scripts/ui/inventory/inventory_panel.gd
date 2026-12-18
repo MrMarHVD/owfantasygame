@@ -101,7 +101,7 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 		elif index >= 0 and event.pressed:
 			# One click already toggles a spell. Ignore the second press of a double-click.
-			if event.double_click and _slots[index].has("default_left"):
+			if _dragging or (event.double_click and _slots[index].has("hand")):
 				return
 			if event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.double_click):
 				_source = -1
@@ -161,8 +161,8 @@ func _panel() -> void:
 	_details()
 	draw_line(Vector2(125, 520), Vector2(1155, 520), RULE)
 	var hint := "Arrows   Navigate        Enter / Right click   Use or equip        Drag   Move        1–0   Assign        Del   Clear shortcut"
-	if _slots[_selected].has("default_left"):
-		hint = "Left click / L   Toggle left hand        Right click / R   Toggle right hand        Drag   Move        1–0   Assign        Del   Clear shortcut"
+	if _slots[_selected].has("hand"):
+		hint = "Left click / J   Toggle left hand        Right click / K   Toggle right hand        Drag   Move        1–0   Assign        Del   Clear shortcut"
 	_text(hint if _message.is_empty() else _message, 116, 556, 1048, BODY, SILVER if _message.is_empty() else GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("QUICK ACCESS", 485, 611, 310, 15, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 

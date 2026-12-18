@@ -80,7 +80,7 @@ func _refresh() -> void:
 				active = index
 				break
 	var slots := bag.snapshot(_weapon, player.spells.spell(true), player.spells.spell(false))
-	if slots[selected].has("default_left"):
+	if bag.is_spell(selected):
 		var spell: SpellDef = player.combatant.sheet.database.get_spell(slots[selected].id)
 		slots[selected].category = "Spell  ·  %d mana" % spell.costs[&"mana"]
 	panel.render(slots, selected, opened, active, _message)
@@ -109,7 +109,7 @@ func _move(source: int, destination: int) -> void:
 
 func _click(index: int) -> void:
 	_focus(index)
-	if ItemCatalog.ITEMS.get(bag.item(index), {}).has("default_left"):
+	if bag.is_spell(index):
 		_use(index, MOUSE_BUTTON_LEFT)
 
 
@@ -121,7 +121,7 @@ func _use(index: int, button := MOUSE_BUTTON_NONE) -> void:
 		_tell("Encounter ended")
 		return
 	var definition: Dictionary = PlayerInventory.ITEMS[id]
-	if definition.has("default_left"):
+	if bag.is_spell(index):
 		var left: bool = definition.default_left if button == MOUSE_BUTTON_NONE else button == MOUSE_BUTTON_LEFT
 		if not player.equip_spell(id, left):
 			_tell("Cannot change spells right now")
@@ -208,6 +208,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_toggle()
 		return
+	# Guard polls Input directly. Keep a held menu click from guarding on resume.
+	if opened and event.is_action_pressed("guard"):
+		Input.action_release("guard")
 	if not opened and event.is_action_pressed("pick_up"):
 		get_viewport().set_input_as_handled()
 		_pick_up()
@@ -234,8 +237,8 @@ func _input(event: InputEvent) -> void:
 			match key:
 				KEY_ENTER, KEY_KP_ENTER:
 					_use(selected)
-				KEY_L, KEY_R:
-					if ItemCatalog.ITEMS.get(bag.item(selected), {}).has("default_left"):
-						_use(selected, MOUSE_BUTTON_LEFT if key == KEY_L else MOUSE_BUTTON_RIGHT)
+				KEY_J, KEY_K:
+					if bag.is_spell(selected):
+						_use(selected, MOUSE_BUTTON_LEFT if key == KEY_J else MOUSE_BUTTON_RIGHT)
 				KEY_DELETE, KEY_BACKSPACE:
 					bag.clear_shortcut(selected)

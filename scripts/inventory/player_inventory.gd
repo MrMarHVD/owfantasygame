@@ -34,6 +34,10 @@ func item(index: int) -> String:
 	return _items[index] if index < BAR else _shortcuts[index - BAR]
 
 
+func is_spell(index: int) -> bool:
+	return ITEMS.get(item(index), {}).has("default_left")
+
+
 func quantity(id: String) -> int:
 	var total := 0
 	for i in BAR:
