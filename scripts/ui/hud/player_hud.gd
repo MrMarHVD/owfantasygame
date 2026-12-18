@@ -16,6 +16,7 @@ var _remaining := 0.0
 var _first_person := false
 var _cooling := false
 var _flying := false
+var _bow_power := -1.0  # Zero is nocking. Negative means the bow is idle.
 
 
 func setup(player: CharacterBody3D) -> void:
@@ -58,6 +59,10 @@ func show_result(kind: StringName, on_player: bool) -> void:
 func _process(delta: float) -> void:
 	if not _player:
 		return
+	var power: float = _player.bow.power() if _player.bow and _player.bow.drawing() else -1.0
+	if power != _bow_power:
+		_bow_power = power
+		queue_redraw()
 	if _flying != _player.flying:
 		_flying = _player.flying
 		queue_redraw()
@@ -127,10 +132,26 @@ func _crosshair(center: Vector2) -> void:
 	var unit := maxf(1.0, 1.0 / _scale_factor())
 	draw_circle(center, unit * 2.4, INK, true, -1, true)
 	draw_circle(center, unit * 1.35, PAPER, true, -1, true)
+	if _bow_power >= 0.0:
+		_draw_bow_sight(center, unit)
+		return
 	for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		var step := axis * unit
 		draw_line(center + step * 4, center + step * 10, INK, unit * 3.4, true)
 		draw_line(center + step * 5, center + step * 9, PAPER, unit * 1.6, true)
+
+
+## Two limbs close around the aim point. A complete gold ring marks full draw.
+func _draw_bow_sight(center: Vector2, unit: float) -> void:
+	var radius := unit * lerpf(16.0, 9.0, _bow_power)
+	if _bow_power >= 1.0:
+		draw_circle(center, radius, INK, false, unit * 3.4, true)
+		draw_circle(center, radius, GOLD, false, unit * 1.6, true)
+		return
+	var half_arc := lerpf(PI * 0.12, PI * 0.42, _bow_power)
+	for side: float in [0.0, PI]:
+		draw_arc(center, radius, side - half_arc, side + half_arc, 24, INK, unit * 3.4, true)
+		draw_arc(center, radius, side - half_arc, side + half_arc, 24, PAPER, unit * 1.6, true)
 
 
 func _creative_controls(card: Rect2) -> void:
