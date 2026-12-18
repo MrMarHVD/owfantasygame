@@ -31,15 +31,16 @@ func prepare(buffer: PackedFloat32Array, fade: Vector4) -> void:
 ## Cast from one wind-animated mesh per plant instead of submitting both
 ## sides of every colour transition to every directional shadow cascade.
 ## The intermediate mesh keeps textured leaf cutouts for dappled light.
-func add_shadow(band: Vector2, reach: float) -> void:
+func add_shadow(band: Vector2, reach: float, caster: Mesh = null) -> void:
 	var fade := Vector4(-2.0, -1.0, band.x, band.y)
 	_shadow = ForestBatch.new()
 	_shadow.name = "Shadow"
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_shadow.multimesh = MultiMesh.new()
 	_shadow.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	_shadow.multimesh.mesh = multimesh.mesh
+	_shadow.multimesh.mesh = caster if caster else multimesh.mesh
 	_shadow.multimesh.instance_count = multimesh.instance_count
+	_shadow.multimesh.buffer = _source
 	_shadow.prepare(_source, fade)
 	_shadow.set_instance_shader_parameter("lod_fade_range", fade)
 	_shadow.visibility_range_end = fade.w + reach
