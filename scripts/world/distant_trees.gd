@@ -9,6 +9,19 @@ const END := 700.0
 const RADIUS := 3
 const FOREST_FADE := Vector2(82.0, 94.0)
 
+## Normalized bounds within each atlas cell, including a 16 texel mip guard.
+## tools/bake_tree_atlas.gd prints these in TreeSpecies.TREE_VARIANTS order.
+const ATLAS_BOUNDS := [
+	Vector4(112, 221, 375, 499) / 512.0,  # oak_a
+	Vector4(106, 187, 435, 499) / 512.0,  # oak_b
+	Vector4(157, 133, 360, 499) / 512.0,  # ash_a
+	Vector4(111, 69, 367, 499) / 512.0,  # ash_b
+	Vector4(131, 114, 367, 499) / 512.0,  # birch_a
+	Vector4(142, 134, 375, 499) / 512.0,  # birch_b
+	Vector4(145, 103, 368, 512) / 512.0,  # spruce_a
+	Vector4(109, 46, 388, 512) / 512.0,  # spruce_b
+]
+
 var _mesh := QuadMesh.new()
 var _material := ShaderMaterial.new()
 var _tiles := {}
@@ -25,6 +38,7 @@ var _result := {}
 func _init() -> void:
 	_material.shader = preload("res://assets/shaders/distant_tree.gdshader")
 	_material.set_shader_parameter("atlas", preload("res://assets/textures/vegetation/tree_atlas.png"))
+	_material.set_shader_parameter("cell_bounds", PackedVector4Array(ATLAS_BOUNDS))
 	_mesh.size = Vector2(24, 24)
 	_mesh.center_offset = Vector3(0, 10, 0)
 	_mesh.material = _material
