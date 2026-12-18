@@ -270,16 +270,11 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 		if transforms.is_empty():
 			continue
 		items.append({"kind": "flower", "name": flower_name, "buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
-	# Split close-up ground cover into 32 m squares for tighter culling.
+	# ForestBatch submits only nearby roots, one draw per species.
 	for plant: String in plants:
-		var quarters := [[], [], [], []]
-		for transform: Transform3D in plants[plant]:
-			var index := int(transform.origin.x >= CHUNK_CENTER.x) + 2 * int(transform.origin.z >= CHUNK_CENTER.z)
-			quarters[index].append(transform)
-		for transforms: Array in quarters:
-			if not transforms.is_empty():
-				items.append({"kind": "forest_plant", "name": plant,
-					"buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
+		var transforms: Array = plants[plant]
+		items.append({"kind": "forest_plant", "name": plant, "forest": true,
+			"buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
 	for rock_name: String in rocks:
 		var transforms: Array = rocks[rock_name]
 		if transforms.is_empty():
@@ -525,7 +520,7 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 	rng.seed = WorldGen.chunk_seed(coord, SALT_FOREST_PLANTS)
 	var result := {}
 	var occupied := _trunk_mask(trees, 0.50)
-	const SPECIES := ["fern", "wood_sorrel", "leaf_litter"]
+	const SPECIES := ["fern", "wood_sorrel", "leaf_litter", "plantain", "bramble"]
 	const STEP := 2.0
 	const CELLS := int(WorldGen.CHUNK_SIZE / STEP)
 	# A single location sample supports several layers. Independent patches
@@ -541,12 +536,16 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 			var fern := smoothstep(-0.15, 0.31, _thicket_noise.get_noise_2d(world.x + 123.0, world.z))
 			var sorrel := smoothstep(-0.13, 0.28, _thicket_noise.get_noise_2d(world.x, world.z + 217.0))
 			var leaf := _thicket_noise.get_noise_2d(world.x - 86.0, world.z)
-			var densities := Vector3(
-				0.06 + fern * (0.26 + 0.72 * moisture),
-				0.05 + sorrel * (0.59 + 0.20 * moisture),
-				0.48 + 0.61 * leaf) * canopy
+			# Bramble and plantain fill drier gaps between fern colonies.
+			var densities := [
+				0.32 + 0.5 * fern + 0.22 * moisture,
+				0.09 + sorrel * 0.66,
+				0.48 + 0.61 * leaf,
+				0.86 - fern * 0.28 + leaf * 0.23,
+				0.71 - sorrel * 0.33 - leaf * 0.4,
+			]
 			for layer in SPECIES.size():
-				if rng.randf() >= densities[layer]:
+				if rng.randf() >= densities[layer] * canopy:
 					continue
 				var local := cell + Vector3(rng.randf() * STEP, 0.0, rng.randf() * STEP)
 				if occupied.has(Vector2i(int(local.x), int(local.z))):
@@ -556,7 +555,7 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 				if plane.normal.y < 0.8:
 					continue
 				local.y = plane.d / plane.normal.y
-				var scale := rng.randf_range(0.69, 1.39)
+				var scale := rng.randf_range(0.86, 1.52)
 				var up := Vector3.UP.lerp(plane.normal, 0.6).normalized() if layer == 0 else plane.normal
 				var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 				result.get_or_add(SPECIES[layer], []).append(Transform3D(basis, local))
@@ -751,9 +750,10 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 			cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"forest_plant":
 			mesh = _library.forest_plants[item["name"]]
-			# The shader fades each plant individually. Include the batch
-			# half diagonal and margin so no visible roots pop out at cull.
-			range_end = ForestFlora.DISTANCES[item["name"]] + 28.0
+			# Per-root culling mirrors the shader range. The outer bound
+			# includes a half chunk diagonal and margin for terrain relief.
+			plant_fade.w = ForestFlora.DISTANCES[item["name"]]
+			range_end = plant_fade.w + WorldGen.CHUNK_SIZE
 			cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"rock":
 			mesh = _library.rocks[item["name"]]["mesh"]
