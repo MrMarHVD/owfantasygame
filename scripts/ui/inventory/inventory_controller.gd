@@ -2,6 +2,9 @@ extends CanvasLayer
 ## Local player's inventory. This layer stays interactive while gameplay is paused.
 
 const Pages := preload("res://scripts/ui/spellbook/spellbook_pages.gd")
+const CreativePanel := preload("res://scripts/ui/creative/creative_panel.gd")
+const Spawner := preload("res://scripts/creative/fighter_spawner.gd")
+const Loadout := preload("res://scripts/equipment/armor_loadout.gd")
 const BAR := PlayerInventory.BAR
 const WEAPONS := {"longsword": &"sword", "axe": &"axe"}
 const DIRECTIONS := {
@@ -13,6 +16,7 @@ const DIRECTIONS := {
 @onready var panel: Control = $Panel
 @onready var book: Control = $Spellbook
 @onready var map: Control = $Map
+var creative: CreativePanel
 var bag := PlayerInventory.new()
 var opened := false
 var selected := 0
@@ -23,6 +27,17 @@ var _remaining := 0.0
 
 
 func _ready() -> void:
+	if player.creative_mode:
+		creative = CreativePanel.new()
+		creative.name = "Creative"
+		creative.visible = false
+		add_child(creative)
+		creative.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		creative.item_requested.connect(_give_item)
+		creative.remove_requested.connect(_remove_item)
+		creative.clear_requested.connect(func(): _tell(Spawner.clear(player)))
+		creative.inventory_requested.connect(_show_menu.bind(panel))
+		creative.close_requested.connect(_show_menu.bind(null))
 	bag.stock()
 	bag.changed.connect(_bag_changed)
 	panel.focused.connect(_focus)
@@ -45,6 +60,7 @@ func _start() -> void:
 		return
 	player.spells.changed.connect(_refresh)
 	player.spells.notice.connect(_tell)
+	Loadout.watch(player.model, bag)
 	$Display.setup(player)
 	if player.opponent:
 		panel.set_bottom_inset(panel.HINT_INSET)
@@ -92,6 +108,9 @@ func _refresh(open_book := false) -> void:
 				active = index
 				break
 	var slots := bag.snapshot(_weapon, player.spells.spell(true), player.spells.spell(false))
+	if creative and creative.visible:
+		creative.render(slots, _message)
+		return
 	if book.visible:
 		var pages := Pages.build(player.combatant.sheet, bag)
 		book.render(pages, slots, _message)
@@ -159,6 +178,50 @@ func _clear_selected_spell() -> void:
 			return
 
 
+## Use the existing copy for binding, even in a full pack. Check access and
+## spell locks first so a refused shortcut never creates an unwanted item.
+func _give_item(id: String, shortcut: int) -> void:
+	if not player.creative_mode or not creative.visible:
+		return
+	var definition: Dictionary = ItemCatalog.ITEMS[id]
+	var owned := bag.quantity(id) > 0
+	if shortcut >= BAR:
+		if bag.is_spell(shortcut) and bag.item(shortcut) != id:
+			_tell("Unequip the spell in the spellbook before assigning an item")
+			return
+		if definition.has("default_left") and not _can_bind(id):
+			return
+	elif owned and not definition.has("max"):
+		_tell("%s already owned. Click a slot to assign it." % definition.name)
+		return
+	if (not owned or shortcut < BAR) and not bag.add(id):
+		_tell("Pack full. Equip armor or remove an item first.")
+		return
+	if shortcut < BAR:
+		_tell("Added %s" % definition.name)
+		return
+	for source in BAR:
+		if bag.item(source) == id:
+			if bag.move(source, shortcut):
+				_tell("%s assigned to %d" % [definition.name, (shortcut - BAR + 1) % 10])
+			return
+
+
+func _remove_item(id: String) -> void:
+	if not player.creative_mode or not creative.visible:
+		return
+	var definition: Dictionary = ItemCatalog.ITEMS[id]
+	if definition.has("default_left") or WEAPONS.has(id):
+		_tell("Starter weapons and spells stay in the pack")
+		return
+	for source in PlayerInventory.PACK:
+		if bag.item(source) == id:
+			bag.remove(source)
+			_tell("Removed %s" % definition.name)
+			return
+	_tell("Unequip the armor first" if bag.quantity(id) else "No copy in your pack")
+
+
 func _click(index: int) -> void:
 	_focus(index)
 	if bag.is_spell(index):
@@ -179,6 +242,9 @@ func _use(index: int, button := MOUSE_BUTTON_NONE) -> void:
 		var left: bool = definition.default_left if button == MOUSE_BUTTON_NONE else button == MOUSE_BUTTON_LEFT
 		if not player.equip_spell(id, left):
 			_tell("Cannot change spells right now")
+	elif definition.has("spawn"):
+		if player.creative_mode:
+			_tell(Spawner.spawn(player, definition.spawn))
 	elif WEAPONS.has(id):
 		if player.opponent and (id != "longsword" or not player.spells.equipped()):
 			_tell("Weapon fixed for this encounter")
@@ -223,7 +289,9 @@ func _show_menu(menu: Control) -> void:
 	opened = menu != null
 	$Display.visible = not opened
 	book.visible = menu == book
-	panel.visible = not book.visible and menu != map
+	if creative:
+		creative.visible = menu == creative
+	panel.visible = not opened or menu == panel
 	map.visible = not opened or menu == map
 	map.set_expanded(menu == map)
 	get_tree().paused = opened
@@ -274,6 +342,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_show_menu(null)
 		return
+	if creative and event.is_action_pressed("creative_menu"):
+		get_viewport().set_input_as_handled()
+		_show_menu(null if creative.visible else creative)
+		return
 	if event.is_action_pressed("map"):
 		get_viewport().set_input_as_handled()
 		_show_menu(null if map.expanded else map)
@@ -298,7 +370,10 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed:
 		return
 	var key: Key = event.keycode if event.keycode else event.physical_keycode
-	if key >= KEY_0 and key <= KEY_9:
+	if creative and creative.visible:
+		get_viewport().set_input_as_handled()
+		creative.handle_key(key, event.echo)
+	elif key >= KEY_0 and key <= KEY_9:
 		get_viewport().set_input_as_handled()
 		if event.echo:
 			return
