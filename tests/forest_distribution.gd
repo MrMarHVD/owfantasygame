@@ -171,7 +171,8 @@ func _check_density() -> void:
 	_check(_seam_samples > 500 and _seam_covered >= 0.97 * _seam_samples, "Gaps at chunk seams")
 	_check(_forest_species.size() >= 5, "Too few deciduous variants")
 	_check(_deep_chunks >= 10, "Not enough mature forest sampled")
-	var minimum := {"tree": 70, "bush": 50, "fern": 80, "wood_sorrel": 80, "leaf_litter": 80}
+	var minimum := {"tree": 70, "bush": 50, "fern": 400, "wood_sorrel": 80, "leaf_litter": 80,
+		"plantain": 450, "bramble": 350}
 	for kind: String in minimum:
 		var mean := float(_deep_counts.get(kind, 0)) / maxi(1, _deep_chunks)
 		print("%s per deep chunk (n=%d): %.1f" % [kind, _deep_chunks, mean])
