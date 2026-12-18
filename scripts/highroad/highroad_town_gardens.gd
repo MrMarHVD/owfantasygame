@@ -15,6 +15,7 @@ static func build(host: Node3D, plan: Dictionary, library: VegetationLibrary) ->
 	var beds := Node3D.new()
 	beds.name = "StreetGardens"
 	host.add_child(beds)
+	garden._forecourt(beds, plan)
 	for i in plan.trees.size():
 		var foot: Vector3 = plan.trees[i]
 		if foot.z <= 47.0:
@@ -131,6 +132,12 @@ func _frontage(host: Node3D, lot: Dictionary, index: int) -> void:
 		]), &"pink" if index == 0 else &"white", 1.12)
 		for i in 7:
 			_ivy(m, Vector3(face * (0.84 + i * 0.56), h, 0.097))
+	elif index == 4:
+		# The end wall faces the approach through the market. Leave space
+		# behind the tree bed and between the espalier and service window.
+		m.frame = frame.translated_local(Vector3(lot.width * 0.5, 0, -1.46))
+		m.frame = m.frame.rotated_local(Vector3.UP, PI * 0.5)
+		_trellis(m, &"rose")
 	elif index <= 8 or lot.seed % 2:
 		m.frame = frame
 		for i in 4:
@@ -140,7 +147,7 @@ func _frontage(host: Node3D, lot: Dictionary, index: int) -> void:
 	_limit_detail(garden, 58.0 if index <= 8 else 32.0)
 
 
-func _window_box(m: CityMesh, width: float, flower: StringName) -> void:
+func _window_box(m: CityMesh, width: float, flower: StringName, flower_spacing := 2) -> void:
 	var rng := _flora._rng
 	m.collider(Vector3.UP * 0.157, Vector3(width, 0.315, 0.43))
 	m.box(Vector3.UP * 0.157, Vector3(width - 0.07, 0.26, 0.349), &"soil")
@@ -158,7 +165,7 @@ func _window_box(m: CityMesh, width: float, flower: StringName) -> void:
 	for i in 12:
 		var p := Vector3(width * (0.5 - (i + 0.5) / 12.0), 0.28, rng.randf_range(-0.12, 0.12))
 		_flora._fan(p, rng.randf_range(0.17, 0.29), 9, &"sorrel" if i % 3 else &"plantain")
-		if i % 2 == 0:
+		if i % flower_spacing == 0:
 			_spray(m, p, flower, rng.randf_range(0.25, 0.4))
 
 
@@ -191,3 +198,97 @@ func _limit_detail(batch: MeshInstance3D, distance: float) -> void:
 	var leaves := batch.get_node("Foliage") as MeshInstance3D
 	leaves.visibility_range_end = distance
 	leaves.visibility_range_end_margin = 3.0
+
+
+func _forecourt(host: Node3D, plan: Dictionary) -> void:
+	var m := CityMesh.new()
+	_flora._m = m
+	_flora._rng.seed = plan.seed ^ 0x46C8
+	# The road looks onto the west house's end wall and the east house's
+	# rear. Dress only the bay nearest the gate, away from the front doors.
+	for lot: Dictionary in plan.houses:
+		var frame: Transform3D = lot.frame
+		if frame.origin.z < 46.0 or absf(frame.origin.x) > 18.0:
+			continue
+		var side := signf(frame.origin.x)
+		var bay: Transform3D
+		if side < 0:
+			bay = frame.translated_local(Vector3(-lot.width * 0.5, 0, -lot.depth * 0.5))
+			bay = bay.rotated_local(Vector3.UP, -PI * 0.5)
+		else:
+			bay = frame.translated_local(Vector3(lot.width * 0.23, 0, -lot.depth))
+			bay = bay.rotated_local(Vector3.UP, PI)
+		m.frame = bay.translated_local(Vector3(-1.64, 0, 0))
+		_trellis(m, &"pink" if side > 0 else &"white")
+		for level in 2:
+			m.frame = bay.translated_local(Vector3(0, 0.54 + level * CityHouse.STOREY, 0.235))
+			for x: float in [-0.4, 0.4]:
+				m.beam(Vector3(x, -0.25, -0.23), Vector3(x, 0.064, 0.14), 0.068, 0.078, &"iron")
+			_window_box(m, 1.24, &"pink" if level == 0 else &"white", 4)
+
+	m.frame = Transform3D(Basis.IDENTITY, Vector3(HighroadPlan.road_x(53), 0, 53))
+	for side: float in [-1.0, 1.0]:
+		_gate_border(m, side)
+	var planting := m.instantiate(host, "GateBorders", _finish)
+	_limit_detail(planting, 56.0)
+
+
+func _trellis(m: CityMesh, flower: StringName) -> void:
+	for x: float in [-0.65, 0.65]:
+		m.box(Vector3(x, 1.66, 0.183), Vector3(0.083, 3.42, 0.085), &"walnut")
+		m.ball(Vector3(x, 3.41, 0.183), Vector3.ONE * 0.073, &"oak")
+		for y: float in [0.37, 2.93]:
+			m.box(Vector3(x, y, 0.127), Vector3(0.096, 0.087, 0.23), &"iron")
+		for i in 5:
+			var y := 0.31 + 0.57 * i
+			var z := 0.163 + 0.021 * signf(x)
+			m.beam(Vector3(x, y, z), Vector3(-x, y + 0.6, z), 0.03, 0.037, &"oak")
+	m.box(Vector3(0, 3.27, 0.181), Vector3(1.56, 0.085, 0.094), &"oak")
+	_flora._trail(PackedVector3Array([
+		Vector3(-0.22, 0.0, 0.30), Vector3(0.31, 0.95, 0.23),
+		Vector3(-0.39, 1.53, 0.215), Vector3(-0.36, 2.33, 0.238),
+		Vector3(0.56, 2.89, 0.226), Vector3(0.25, 3.31, 0.212),
+		Vector3(-0.71, 3.29, 0.235)
+	]), flower, 0.94)
+	_ivy(m, Vector3(0.57, 3.3, 0.23))
+	for i in 5:
+		var p := Vector3(0.24 * (i - 2), -0.05, 0.357)
+		_flora._fan(p, 0.51, 9, &"fern" if i % 2 else &"plantain")
+
+
+func _gate_border(m: CityMesh, side: float) -> void:
+	var rng := _flora._rng
+	var flower: StringName = &"white" if side > 0 else &"pink"
+	# Follow the angle of the forecourt, narrowing the planting at the lane.
+	# Only the raised borders collide. Loose grasses feather into the verge.
+	var start := Vector3(3.65 * side, 0, 3.64)
+	var end := Vector3(8.84 * side, 0, 1.96)
+	var axis := start.direction_to(end)
+	var out := axis.cross(Vector3.UP) * side
+	var basis := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	var center := (start + end) * 0.5
+	var span := start.distance_to(end)
+	m.box(center + Vector3.UP * 0.062, Vector3(span, 0.26, 0.97), &"soil", basis)
+	m.collider(center + Vector3.UP * 0.088, Vector3(span + 0.12, 0.315, 1.11), basis)
+	for s: float in [-1, 1]:
+		var corner := center + out * s * 0.51 - axis * span * 0.5
+		for i in 11:
+			var p := corner + axis * span * (i + 0.5) / 11.0
+			var size := Vector3(span / 11.0 - 0.008, rng.randf_range(0.31, 0.38), 0.19)
+			m.box(p + Vector3.UP * 0.106, size, STONES[rng.randi() % 3], basis)
+		var cap := center + axis * s * (span * 0.5 + 0.082)
+		m.box(cap + Vector3.UP * 0.116, Vector3(0.154, 0.37, 1.21), &"trim", basis)
+	for i in 33:
+		var t := (i + rng.randf()) / 33.0
+		var p := start.lerp(end, t) + out * rng.randf_range(-0.34, 0.35) + Vector3.UP * 0.19
+		var size := rng.randf_range(0.36, 0.75) * (0.74 + t * 0.56)
+		_flora._fan(p, size, 9, &"fern" if i % 3 == 0 else &"bramble")
+		if i % 4 == 0:
+			_spray(m, p, flower, size * 1.24)
+		elif i % 3 == 1:
+			_flora._lavender(p, (Vector3.UP + out * rng.randf_range(-0.36, 0.54)).normalized(), size * 1.11)
+	for i in 54:
+		var p := start.lerp(end, rng.randf())
+		p += out * (0.67 + pow(rng.randf(), 2) * 2.44)
+		_flora._fan(p - Vector3.UP * 0.055, rng.randf_range(0.12, 0.32), 6,
+				&"plantain" if i % 3 else &"fern")
