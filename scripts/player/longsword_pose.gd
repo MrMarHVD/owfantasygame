@@ -14,14 +14,25 @@ var _left_grip: Vector3
 var _sword := Transform3D.IDENTITY
 var _pose := LongswordMotion.new()
 var _previous := LongswordMotion.new()
+var _from_ready := false
 var _action: StringName
+var _last_elapsed := 0.0
 var _transition := 1.0
+var _incline := 0.0
+var _advance := 0.0
+var _step_direction := Vector3.ZERO
+var _link := LongswordMotion.new()
+var _link_time := 0.0
 var _phase := 0.0
 var _speed := 0.0
 var _travel := Vector3.ZERO
 var _air := 0.0
 var _strike_drop := 0.0
 var _time := 0.0
+var _carry_velocity := Vector3.ZERO
+var _momentum := Vector3.ZERO
+var _last_yaw := 0.0
+var _turn_lag := 0.0
 
 
 func _init(rig: Skeleton3D) -> void:
@@ -86,24 +97,121 @@ func _wildlife_drop() -> float:
 	return drop
 
 
-func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float) -> void:
-	if action != _action:
+## Inertia is the difference between two low-pass responses. It changes
+## sign on braking and disappears at constant velocity. Track facing
+## separately because turning in place has no translational velocity.
+func _carry(flat: Vector3, grounded: bool, delta: float, weight: float) -> void:
+	var facing := _rig.global_basis.z
+	var yaw := atan2(facing.x, facing.z)
+	var turn := angle_difference(_last_yaw, yaw) / delta if delta > 0 else 0.0
+	_last_yaw = yaw
+	_turn_lag = lerpf(_turn_lag, clampf(turn / 4.0, -1, 1), 1.0 - exp(-delta * 11.0))
+	var target := flat.limit_length(6.5) if grounded and _action == &"ready" else Vector3.ZERO
+	_carry_velocity = _carry_velocity.lerp(target, 1.0 - exp(-delta * 15.0))
+	_momentum = _momentum.lerp(_carry_velocity, 1.0 - exp(-delta * 6.0))
+	if weight <= 0.0:
+		return
+	var inertia := ((_momentum - _carry_velocity) / 3.2).limit_length(1.0)
+	var speed := _carry_velocity.length()
+	var walk := smoothstep(0.0, 1.5, speed)
+	var run := smoothstep(1.4, 3.8, speed)
+	var sprint := smoothstep(3.8, 6.5, speed)
+	var side := clampf(_carry_velocity.x / 3.8, -1, 1)
+	var back := smoothstep(0.0, 3.0, -_carry_velocity.z)
+	var breath := sin(_time * 2.45)
+	var cycle := TAU * _phase
+	var swing := sin(cycle - 0.38) * walk
+	var rise := sin(2.0 * cycle - 0.72) * walk
+	var trail := inertia.x - _turn_lag
+	# Lower and shorten the carry as the stride opens. Keep the point
+	# clear of the legs while the hands counterbalance the lead foot.
+	var x := 0.01 * breath - 0.027 * run - 0.024 * sprint + 0.031 * swing + 0.038 * trail
+	var y := 0.009 * breath - 0.048 * walk - 0.084 * run - 0.055 * sprint + 0.018 * rise
+	var z := -0.035 * run - 0.03 * sprint + 0.044 * inertia.z + 0.013 * rise
+	_pose.grip += Vector3(x, y, z) * weight
+	_pose.yaw += weight * (2.3 * breath - 8 * walk - 16 * run - 17 * sprint
+			+ 10 * side + 15 * trail + (3 + 3 * run) * swing)
+	_pose.elevation += weight * (1.7 * cos(_time * 2.45) - 6 * walk - 14 * run
+			- 9 * sprint + 8 * back - 8 * inertia.z + (2 + 2 * run) * rise)
+	_pose.twist += weight * (5 * swing + 7 * side - 10 * run - 7 * sprint - 6 * _turn_lag)
+	_pose.dip += weight * (0.014 * walk + 0.026 * run + 0.016 * sprint)
+	_pose.shift += weight * (0.02 * run + 0.024 * sprint - 0.032 * inertia.z)
+
+
+## Hip drive precedes the shoulder release. The pelvis brakes first
+## while the arms and point continue across the centreline.
+func _hip_lead(action: StringName, t: float) -> float:
+	if action == &"thrust":
+		return 14 * smoothstep(0.25, 0.35, t) * (1 - smoothstep(0.35, 0.49, t))
+	if action == &"cut_left" or action == &"cut_right":
+		var side := 1.0 if action == &"cut_left" else -1.0
+		t += 0.02 if side < 0 else 0.0
+		var load := 8 * smoothstep(0, 0.10, t) * (1 - smoothstep(0.10, 0.205, t))
+		var drive := 16 * smoothstep(0.176, 0.304, t) * (1 - smoothstep(0.304, 0.455, t))
+		return side * (load - drive)
+	return 0.0
+
+
+func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float,
+		follow_up: StringName = &"", opponent: Node3D = null) -> void:
+	var attack := action in [&"cut_left", &"cut_right", &"thrust"]
+	if action != _action or elapsed < _last_elapsed:
 		_previous = _pose
 		_pose = LongswordMotion.new()
 		_transition = 1.0 if _action == &"" else 0.0
+		_from_ready = _action == &"ready"
 		_action = action
-		_strike_drop = _wildlife_drop() if action in [&"cut_left", &"cut_right", &"thrust"] else 0.0
-	_transition = minf(1.0, _transition + delta / 0.085)
+		_strike_drop = _wildlife_drop() if attack and (not opponent or opponent is HerdAnimal) else 0.0
+		_link_time = 0.0
+		_advance = 0.0
+		_incline = 0.0
+		_step_direction = Vector3.ZERO
+	_last_elapsed = elapsed
+	var fast := action in [&"parry", &"hit", &"block"]
+	_transition = minf(1.0, _transition + delta / (0.055 if fast else 0.085))
 	_pose.sample(action, elapsed)
+	_time += delta
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	var carry := 1.0 if action == &"ready" else 0.0
+	if _from_ready and (attack or action == &"dodge"):
+		carry = 1.0 - smoothstep(0.0, 0.13, elapsed)
+	_carry(flat, grounded, delta, carry)
+	var settle := 0.70 if action == &"thrust" else 0.615
 	if _strike_drop > 0.0:
-		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, 0.72, elapsed))
+		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, settle, elapsed))
 		_pose.elevation -= 42.0 * low
 		_pose.grip.y -= 0.50 * low
 		_pose.dip += 0.30 * low
-	if _transition < 1:
+	# Attacks start from READY already. A second ease here hid input
+	# during the first few frames and delayed visible anticipation.
+	if _transition < 1 and not (action in [&"cut_left", &"cut_right", &"thrust", &"dodge"] and _from_ready):
 		_pose.blend_from(_previous, smoothstep(0, 1, _transition))
-	_time += delta
-	var flat := Vector3(velocity.x, 0, velocity.z)
+	# Redirect the recovery into the next chamber without advancing
+	# contact or snapping the hilt back to neutral between cuts.
+	if follow_up != &"":
+		_link_time += delta
+		_link.sample(follow_up, Combatant.LINK)
+		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
+	var dodge := 0.0
+	if attack:
+		# Aim across slopes during preparation only. Freeze before impact
+		# so a jump or sidestep still evades the visible weapon.
+		if opponent and not opponent is HerdAnimal and elapsed < 0.24 and (not opponent is CharacterBody3D or opponent.is_on_floor()):
+			var offset := _rig.to_local(opponent.global_position)
+			var range_m := Vector2(offset.x, offset.z).length()
+			if offset.z > 0.6 * range_m and range_m < 2.8:
+				_incline = clampf(atan2(offset.y, range_m), -0.46, 0.40)
+		var aim := smoothstep(0.05, 0.28, elapsed) * (1.0 - smoothstep(0.48, settle, elapsed))
+		_pose.elevation += rad_to_deg(_incline) * aim
+		_pose.grip.y += 0.42 * _incline * aim
+		_pose.dip += maxf(-_incline, 0) * 0.23 * aim
+		_advance = minf(0.48, _advance + maxf(flat.z, 0) * delta)
+	elif action == &"dodge":
+		if _step_direction.is_zero_approx() and flat.length() > 0.01:
+			_step_direction = flat.normalized()
+		dodge = sin(PI * clampf(elapsed / 0.45, 0, 1))
+		_pose.grip += _step_direction * dodge * 0.07
+		_pose.twist += _step_direction.x * dodge * 17.0
 	var walk := grounded and action in [&"ready", &"guard", &"block"]
 	var amount := 1.0 - exp(-delta * 17.0)
 	_air = lerpf(_air, 0.0 if grounded else 1.0, amount)
@@ -121,12 +229,15 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	var displacement := Vector3(0, -0.777 * fall * fall, -0.52 * fall)
 	var root := Transform3D(collapse, pivot + displacement - collapse * pivot)
 	var hips := Vector3(0, 0.926 - _pose.dip + bob, _pose.shift)
+	hips += _step_direction * dodge * 0.065
 	var twist := deg_to_rad(_pose.twist)
-	var lean := 0.09 + running * 0.16 + _pose.shift * 0.7
-	_set_global("Hips", root * Transform3D(Basis(Vector3.UP, twist * 0.32) * PlayerRig.rest_global("Hips").basis, hips))
+	var lean := 0.09 + running * 0.16 + _pose.shift * 0.7 + dodge * _step_direction.z * 0.22
+	var hip_yaw := twist * 0.32 + deg_to_rad(_hip_lead(action, elapsed))
+	_set_global("Hips", root * Transform3D(Basis(Vector3.UP, hip_yaw) * PlayerRig.rest_global("Hips").basis, hips))
 	for name in ["Spine", "Chest", "UpperChest", "Neck", "Head"]:
 		var weight: float = {"Spine":0.55, "Chest":0.80, "UpperChest":1.0, "Neck":0.5, "Head":0.10}[name]
 		var basis := Basis(Vector3.UP, twist * weight) * Basis(Vector3.RIGHT, lean * weight)
+		basis = Basis(Vector3.BACK, -dodge * _step_direction.x * 0.21 * weight) * basis
 		_orient(name, collapse * basis * PlayerRig.rest_global(name).basis)
 
 	var rotation := Basis(Vector3.UP, deg_to_rad(_pose.yaw)) * Basis(Vector3.RIGHT, deg_to_rad(90.0 - _pose.elevation))
@@ -150,11 +261,22 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot += _travel * sweep * minf(stride, 1.65) * moving
 		foot.y += maxf(0, -sin(gait * TAU)) * moving * (0.09 + 0.23 * running)
 		foot += Vector3(0, 0.18 + sign_x * 0.09, -0.16) * _air
+		if attack:
+			# Lead foot lands at contact, rear foot catches up in recovery.
+			# Subtract actual travel to keep the planted foot still in world space.
+			var thrust := action == &"thrust"
+			var start := 0.18 if thrust else (0.15 if action == &"cut_left" else 0.14)
+			var end := start * 2.0 + (0.12 if thrust else 0.16)
+			var progress := smoothstep(start, end, elapsed)
+			var step := progress if left else smoothstep(end - 0.115, end + 0.17, elapsed)
+			var reach := 0.48 if thrust else 0.28
+			foot.z += minf(reach * step, _advance) - _advance
+			foot.y += sin(PI * step) * (0.071 if left else 0.086)
 		if action == &"dodge":
-			var step := sin(PI * clampf(elapsed / 0.45, 0, 1))
-			var lead := sign_x if absf(flat.x) >= absf(flat.z) else 1.0
-			foot += flat.normalized() * step * lead * 0.22
-			foot.y += step * (0.14 + 0.065 * lead)
+			var toward := _step_direction.x if absf(_step_direction.x) > absf(_step_direction.z) else _step_direction.z
+			var lead := sign_x * signf(toward)
+			foot += _step_direction * dodge * lead * 0.23
+			foot.y += dodge * (0.11 + 0.06 * lead)
 		foot = root * foot
 		_solve(side + "UpperLeg", side + "LowerLeg", foot, collapse * Vector3(sign_x * 0.25, 0, 1))
 		_orient(side + "Foot", collapse * PlayerRig.rest_global(side + "Foot").basis)

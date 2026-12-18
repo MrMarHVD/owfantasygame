@@ -13,22 +13,39 @@ const CLIPS := {
 		[0.065, Vector3(-0.045, 1.39, 0.37), -72, 43, -9, 0.095, -0.065],
 		[0.20, GUARD[1], -62, 52, -5, 0.04, -0.02]],
 	&"cut_left": [READY,
-		[0.24, Vector3(0.23, 1.50, 0.28), 108, 30, 43, 0.06, -0.06],
-		[0.30, Vector3(0.18, 1.42, 0.42), 66, 12, 32, 0.05, 0.01],
-		[0.38, Vector3(0, 1.29, 0.54), 0, 1, 5, 0.04, 0.09],
-		[0.46, Vector3(-0.19, 1.18, 0.43), -67, -11, -25, 0.07, 0.08],
-		[0.55, Vector3(-0.24, 1.11, 0.32), -102, -25, -36, 0.08, 0.045],
-		[0.80, READY[1], 5, 47, 10, 0.0, 0.0]],
+		[0.075, Vector3(0.055, 1.36, 0.37), 44, 54, 31, 0.047, -0.035],
+		# The shoulders load first. Let the point settle behind the hands
+		# while the pelvis starts to unwind and the front knee takes weight.
+		[0.174, Vector3(0.205, 1.49, 0.29), 105, 35, 49, 0.086, -0.08],
+		[0.218, Vector3(0.216, 1.50, 0.286), 110, 32, 47, 0.097, -0.078],
+		[0.258, Vector3(0.214, 1.49, 0.306), 109, 30, 40, 0.093, -0.044],
+		[0.30, Vector3(0.184, 1.44, 0.424), 83, 18, 27, 0.062, 0.011],
+		[0.35, Vector3(0.087, 1.355, 0.525), 36, 8, 8, 0.039, 0.079],
+		[0.38, Vector3(0, 1.29, 0.54), 0, 1, -6, 0.044, 0.105],
+		[0.414, Vector3(-0.109, 1.21, 0.502), -41, -8, -24, 0.067, 0.108],
+		[0.46, Vector3(-0.198, 1.155, 0.399), -79, -16, -35, 0.091, 0.08],
+		[0.504, Vector3(-0.225, 1.13, 0.35), -91, -21, -32, 0.083, 0.045],
+		[0.566, Vector3(-0.15, 1.17, 0.39), -43, 13, -9, 0.028, 0.014],
+		[0.63, READY[1], 5, 47, 10, 0.0, 0.0]],
 	&"thrust": [READY,
-		[0.26, Vector3(-0.16, 1.15, 0.31), -6, 8, -23, 0.09, -0.05],
-		[0.36, Vector3(-0.10, 1.21, 0.41), 8, 6, 0, 0.07, 0.025],
-		[0.46, Vector3(0.0, 1.32, 0.68), 0, 1, 27, 0.09, 0.14],
-		[0.55, Vector3(0.0, 1.29, 0.61), 2, 0, 23, 0.07, 0.11],
-		[0.94, READY[1], 5, 47, 10, 0.0, 0.0]],
+		[0.082, Vector3(-0.13, 1.19, 0.36), -9, 24, -10, 0.055, -0.03],
+		[0.208, Vector3(-0.175, 1.14, 0.295), -4, 9, -28, 0.105, -0.075],
+		[0.318, Vector3(-0.171, 1.15, 0.29), -2, 8, -21, 0.115, -0.043],
+		[0.36, Vector3(-0.126, 1.19, 0.345), 3, 5, -1, 0.091, 0.023],
+		[0.39, Vector3(-0.086, 1.235, 0.407), 3, 4, 15, 0.078, 0.084],
+		[0.444, Vector3(-0.01, 1.31, 0.66), 0, 1, 30, 0.087, 0.151],
+		[0.46, Vector3(0, 1.32, 0.68), 0, 1, 31, 0.098, 0.156],
+		[0.525, Vector3(0.0, 1.29, 0.61), 2, 0, 23, 0.07, 0.11],
+		[0.613, Vector3(-0.085, 1.19, 0.38), 9, 17, -4, 0.033, 0.012],
+		[0.71, READY[1], 5, 47, 10, 0.0, 0.0]],
 	&"parry": [GUARD,
 		[0.08, Vector3(-0.045, 1.30, 0.45), -62, 48, -5, 0.055, -0.025],
 		[0.22, Vector3(0.12, 1.46, 0.46), -17, 66, 19, 0.01, 0.055],
 		[0.62, READY[1], 5, 47, 10, 0.0, 0.0]],
+	&"deflected": [READY,
+		[0.105, Vector3(-0.04, 1.43, 0.42), 16, 54, 6, 0.067, -0.015],
+		[0.21, Vector3(-0.09, 1.34, 0.34), 25, 62, 18, 0.032, -0.035],
+		[0.40, READY[1], 5, 47, 10, 0.0, 0.0]],
 	&"recoil": [READY,
 		[0.14, Vector3(-0.24, 1.54, 0.31), -85, 67, -26, 0.035, -0.09],
 		[0.42, Vector3(-0.19, 1.21, 0.33), -68, 10, -14, 0.10, -0.07],
@@ -49,6 +66,7 @@ const CLIPS := {
 		[0.68, Vector3(-0.06, 1.19, 0.31), -81, -12, -9, 0.01, 0.0]],
 }
 
+var _values := PackedFloat64Array([0, 0, 0, 0, 0])
 var grip: Vector3
 var yaw: float
 var elevation: float
@@ -57,34 +75,62 @@ var dip: float
 var shift: float
 
 
+# Shape-preserving Hermite interpolation. Through-keys carry velocity,
+# extrema stop and reverse, and unevenly spaced keys cannot overshoot.
+static func _tangent(a: Array, b: Array, c: Array, axis: int) -> float:
+	var before: float = (b[axis] - a[axis]) / (b[0] - a[0])
+	var after: float = (c[axis] - b[axis]) / (c[0] - b[0])
+	return 2.0 * before * after / (before + after) if before * after > 0 else 0.0
+
+
 func sample(action: StringName, seconds: float) -> void:
 	var mirror := action == &"cut_right"
 	var clip: Array = CLIPS.get(&"cut_left" if mirror else action, [READY])
+	if clip.size() == 1:
+		var rest: Array = clip[0]
+		grip = rest[1]
+		yaw = rest[2]
+		elevation = rest[3]
+		twist = rest[4]
+		dip = rest[5]
+		shift = rest[6]
+		return
 	var t := seconds
 	if mirror:
-		t = seconds * 0.30 / 0.28 if seconds < 0.28 else minf(0.80, seconds + 0.02)
-	var a: Array = clip[0]
-	var b: Array = a
-	for i in range(1, clip.size()):
-		a = clip[i-1]
-		b = clip[i]
-		if t <= b[0]:
-			break
-	var f := 0.0 if a == b else clampf(inverse_lerp(a[0], b[0], t), 0.0, 1.0)
-	# Keep velocity through contact, ease in and out at the extent of the swing.
-	if action not in [&"cut_left", &"cut_right"] or t < 0.24 or t >= 0.55:
-		f = smoothstep(0.0, 1.0, f)
-	grip = a[1].lerp(b[1], f)
-	yaw = lerpf(a[2], b[2], f)
-	elevation = lerpf(a[3], b[3], f)
-	twist = lerpf(a[4], b[4], f)
-	dip = lerpf(a[5], b[5], f)
-	shift = lerpf(a[6], b[6], f)
+		# Right cut has a shorter wind-up and 10 ms more recovery.
+		if seconds < 0.28:
+			t = seconds * 0.30 / 0.28
+		elif seconds <= 0.44:
+			t = seconds + 0.02
+		else:
+			t = 0.46 + (seconds - 0.44) * 0.17 / 0.18
+	var i := 0
+	while i + 2 < clip.size() and t > clip[i + 1][0]:
+		i += 1
+	var a: Array = clip[i]
+	var b: Array = clip[i + 1]
+	var span: float = b[0] - a[0]
+	var f := clampf((t - a[0]) / span, 0, 1)
+	var prev: Array = clip[maxi(i - 1, 0)]
+	var next: Array = clip[mini(i + 2, clip.size() - 1)]
+	grip = a[1].cubic_interpolate_in_time(b[1], prev[1], next[1], f, span,
+			prev[0] - a[0], next[0] - a[0])
+	for axis in range(2, 7):
+		var start := _tangent(prev, a, b, axis) if i > 0 else 0.0
+		var end := _tangent(a, b, next, axis) if i + 2 < clip.size() else 0.0
+		var value := lerpf(a[axis], b[axis], smoothstep(0.0, 1.0, f))
+		_values[axis - 2] = value + span * f * (1.0 - f) * lerpf(start, -end, f)
+	yaw = _values[0]
+	elevation = _values[1]
+	twist = _values[2]
+	dip = _values[3]
+	shift = _values[4]
 	if mirror:
-		var reflect := 1.0 - 2.0 * smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.55, 0.80, t))
-		grip.x *= reflect
-		yaw *= reflect
-		twist *= reflect
+		# Reflect around a moving baseline so the neutral grip is shared.
+		var ready := 1.0 - smoothstep(0.0, 0.216, t) + smoothstep(0.504, 0.63, t)
+		grip.x = 2.0 * READY[1].x * ready - grip.x
+		yaw = 2.0 * READY[2] * ready - yaw
+		twist = 2.0 * READY[4] * ready - twist
 
 
 func blend_from(previous: LongswordMotion, weight: float) -> void:
