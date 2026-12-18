@@ -3,7 +3,6 @@ extends RefCounted
 ## Climbing roses, planted railings and ceramic planters. Everything grows in
 ## house-local space so a lot can rotate or move without changing its planting.
 
-const GREENS: Array[StringName] = [&"leaf_dark", &"leaf", &"leaf", &"leaf_light"]
 const FLOWERS: Array[StringName] = [&"rose", &"pink", &"white"]
 const GOLDEN_ANGLE := 2.399963
 
@@ -76,7 +75,7 @@ func _plant(width: float, style: int) -> void:
 		_pot(Vector3(-entrance + side * 0.46, 0.0, 0.55), 0.4, false, &"white")
 	for i in range(9):
 		var root := Vector3(corner - vine_side * _rng.randf_range(0.0, 1.1), 0, _rng.randf_range(0.15, 0.38))
-		_spray(root, 0.17, 0.05, 9)
+		_fan(root, 0.16, 8, &"sorrel" if i % 2 else &"plantain")
 
 
 ## Woody cane following the masonry, with lateral shoots and a drooping tip.
@@ -85,57 +84,105 @@ func _trail(path: PackedVector3Array, flower: StringName, scale: float) -> void:
 	var phase := _rng.randf_range(0.0, TAU)
 	for i in range(1, path.size()):
 		var start := path[i - 1]
-		var count := ceili(start.distance_to(path[i]) / (0.24 * scale))
+		var count := ceili(start.distance_to(path[i]) / (0.255 * scale))
 		for step in range(1, count + 1):
 			var p := start.lerp(path[i], float(step) / count)
 			phase += _rng.randf_range(0.65, 1.22)
 			p += Vector3(0.09 * sin(phase), 0.05 * cos(phase), 0.055 * cos(phase * 2.0))
 			_m.cylinder(prev, p, 0.024 * scale, 0.022 * scale, &"bark", 3)
 			var spread := _rng.randf_range(0.7, 1.14) * scale
-			_spray(p, 0.30 * spread, 0.17 * spread, 11, true)
-			var offset := Vector3(0.25 * sin(phase * 2.7), 0.22 * cos(phase * 2.1), 0.18)
+			var leaf := &"bramble" if _rng.randf() < 0.74 else &"canopy"
+			_fan(p, 0.405 * spread, 9, leaf, true)
+			var offset := Vector3(0.24 * sin(phase * 2.7), 0.20 * cos(phase * 2.1), 0.22)
 			var tip := p + offset * spread
-			_m.cylinder(p, tip, 0.012 * scale, 0.006 * scale, &"leaf_dark", 3)
-			_spray(tip, 0.23 * spread, 0.13 * spread, 8, true)
-			if _rng.randf() < 0.80:
-				_bloom(tip, 0.135 * spread, flower)
-				if _rng.randf() < 0.66:
-					_bloom(tip + Vector3(0.105, -0.05, 0.025) * spread, 0.097 * spread, flower)
+			_m.cylinder(p, tip, 0.009 * scale, 0.004 * scale, &"leaf_dark", 3)
+			_fan(tip, 0.245 * spread, 5, &"bramble", true)
+			if _rng.randf() < 0.74:
+				_bloom(tip, _rng.randf_range(0.074, 0.119) * spread, flower)
+				if _rng.randf() < 0.52:
+					var side := Vector3(0.105, -0.09, 0.055) * spread
+					var base := tip.lerp(p, 0.35)
+					_m.cylinder(base, tip + side, 0.005, 0.003, &"leaf", 3)
+					_bloom(tip + side, 0.069 * spread, flower)
 			prev = p
 
 
-## Lanceolate leaves in a spiral, tipping outwards as they approach the base.
-func _spray(center: Vector3, length: float, breadth: float, count: int, trailing := false) -> void:
+## Map each spray from its stem to its tip, rolling around the stem so
+## the neighbouring leaf surfaces catch different amounts of light.
+func _fan(center: Vector3, size: float, count: int, kind: StringName, trailing := false) -> void:
+	var aspect := 0.94
+	if kind == &"fern":
+		aspect = 0.27
+	elif kind == &"plantain":
+		aspect = 0.47
 	var angle := _rng.randf_range(0.0, TAU)
-	for i in range(count):
+	for i in count:
 		angle += GOLDEN_ANGLE
-		var y := 1.0 - (1.72 if trailing else 0.8) * float(i) / count
 		var radial := Vector3(cos(angle), 0, sin(angle))
+		var reach := size * _rng.randf_range(0.68, 1.26)
+		var y := 0.96 - (1.78 if trailing else 0.97) * float(i) / count
 		var axis := Vector3.UP * y + radial * sqrt(1.0 - y * y)
-		var tip := center + axis * length * _rng.randf_range(0.65, 1.16)
-		var hip := center.lerp(tip, 0.48) + Vector3.UP * length * 0.14
-		var edge := radial.cross(Vector3.UP) * breadth * 0.5
-		_m.quad(center, hip + edge, tip, hip - edge, GREENS[_rng.randi_range(0, 3)])
+		var tip := center + axis * reach
+		var edge := radial.cross(Vector3.UP) * aspect * reach * 0.5
+		var roll := _rng.randf_range(-0.98, 0.98)
+		var base := edge.rotated(axis, roll - 0.21)
+		var end := edge.rotated(axis, roll + 0.21)
+		_m.card(center - base, center + base, tip + end, tip - end, kind)
 
 
-## Open, cupped flowers with a second layer of inset petals and a pollen disk.
+## Overlapping rows of cupped petals. The outer lips roll away from the
+## flower, while tightly furled inner petals enclose the pollen centre.
 func _bloom(center: Vector3, radius: float, flower: StringName) -> void:
-	var normal := Vector3(_rng.randf_range(-0.65, 0.65), _rng.randf_range(0.05, 0.8), 1).normalized()
+	var normal := Vector3(_rng.randf_range(-0.9, 0.9), _rng.randf_range(0.0, 1.2), 1).normalized()
 	var x := Vector3.UP.cross(normal).normalized() * radius
 	var y := normal.cross(x)
+	var up := normal * radius
 	var angle := _rng.randf_range(0.0, TAU)
-	var heart := center + normal * radius * 0.38
-	for i in range(10):
-		angle += TAU / 10.0
-		var out := cos(angle) * x + sin(angle) * y
-		var tangent := normal.cross(out)
-		var inner := i % 2 == 1
-		var reach := out * (0.62 if inner else 1.0)
-		var lip := center + normal * radius * (0.51 if inner else 0.25)
-		var mat := &"pink" if not inner and flower == &"rose" else flower
-		var edge := tangent * (0.34 if inner else 0.62)
-		_m.quad(center, lip + reach * 0.76 - edge, lip + reach, lip + reach * 0.76 + edge, mat)
-	_m.quad(heart - x * 0.25, heart - y * 0.25, heart + x * 0.25, heart + y * 0.25, &"gold")
+	for layer in 3:
+		var count := 6 - layer
+		var tint := flower
+		if (flower == &"pink" and layer == 2) or (flower == &"rose" and layer > 0):
+			tint = &"rose"
+		elif flower == &"rose":
+			tint = &"pink"
+		var foot := center + up * (layer * 0.18)
+		for i in count:
+			angle += TAU / count + _rng.randf_range(-0.12, 0.12)
+			var out := (cos(angle) * x + sin(angle) * y) * _rng.randf_range(0.91, 1.09)
+			var across := normal.cross(out)
+			var spread := 1.0 - layer * 0.36
+			var edge := across * (0.54 - layer * 0.13)
+			var heart := foot + out * (0.64 * spread) + up * 0.37
+			var lip := center + up * (0.40 + layer * 0.24) + out * spread
+			var left := heart - edge + up * 0.085
+			var right := heart + edge + up * 0.14
+			var a := lip - edge * 0.68 - out * 0.08
+			var b := lip + edge * 0.68 - out * 0.08 + up * 0.06
+			_m.tri(foot, left, heart, tint)
+			_m.tri(foot, heart, right, tint)
+			_m.quad(left, a, lip, heart, tint)
+			_m.quad(heart, lip, b, right, tint)
+	_m.cylinder(center + up * 0.48, center + up * 0.72, radius * 0.15, radius * 0.12, &"gold", 5)
+
+
+## Lavender florets sit in separate whorls, tightly spaced at the tip.
+func _lavender(base: Vector3, axis: Vector3, length: float) -> void:
+	var lateral := axis.cross(Vector3.BACK).normalized()
+	var turn := _rng.randf_range(0.0, TAU)
+	var stalk := axis * length
+	_m.cylinder(base, base + stalk, 0.003, 0.001, &"leaf", 3)
+	for i in 7:
+		var t := float(i) / 7
+		var joint := base + stalk * (t * (1.42 - 0.42 * t))
+		var width := length * (0.112 - 0.045 * t)
+		for petal in 4:
+			turn += PI * 0.5 + _rng.randf_range(-0.18, 0.18)
+			var out := lateral.rotated(axis, turn) * width
+			var side := out.cross(axis) * 0.56
+			var tip := joint + out + axis * width * _rng.randf_range(0.52, 1.38)
+			var top := tip + axis * width * 0.84
+			_m.quad(joint, tip + side, top, tip - side, &"lavender")
+			_m.tri(tip + side, tip + out * 0.48, top, &"lavender")
 
 
 ## Lathed earthenware with a raised foot, rounded belly, contrasting band and rolled rim.
@@ -148,7 +195,7 @@ func _pot(base: Vector3, height: float, glazed: bool, flower: StringName) -> voi
 		Vector2(0.51, 0.48), Vector2(0.51, 0.55), Vector2(neck, 0.84),
 		Vector2(neck + 0.05, 0.87), Vector2(neck + 0.05, 1.0),
 		Vector2(neck - 0.03, 1.0), Vector2(neck - 0.03, 0.92)]
-	var sides := 12 if height > 0.35 else 8
+	var sides := 20 if height > 0.35 else 14
 	var prev := PackedVector3Array()
 	var soil := base + Vector3.UP * height * 0.92
 	for i in range(sides + 1):
@@ -164,14 +211,23 @@ func _pot(base: Vector3, height: float, glazed: bool, flower: StringName) -> voi
 			_m.tri(soil, ring[-1], prev[-1], &"soil")
 		prev = ring
 	var tall := flower == &"lavender"
-	_spray(soil, height * (1.18 if tall else 0.84), height * 0.24, 32)
-	for i in range(9 if tall else 5):
-		var a := GOLDEN_ANGLE * i
-		var offset := Vector3(cos(a), 0, sin(a)) * _rng.randf_range(0.12, 0.66)
-		var length := _rng.randf_range(0.75, 1.18) * (1.53 if tall else 0.79)
-		var tip := soil + (offset + Vector3.UP * length) * height
-		_m.cylinder(soil, tip, 0.009, 0.004, &"leaf_dark", 3)
+	# A low skirt of leaves softens the lip of each pot. Flower stems
+	# emerge among taller central growth and lean away from their neighbours.
+	_fan(soil, height * 0.63, 16, &"plantain")
+	_fan(soil, height * 0.94, 14, &"fern" if tall else &"bramble")
+	var count := _rng.randi_range(12, 16) if tall else _rng.randi_range(6, 10)
+	var phase := _rng.randf_range(0, TAU)
+	for i in count:
+		var a := phase + GOLDEN_ANGLE * i
+		var radial := Vector3(cos(a), 0, sin(a))
+		var spread := sqrt(float(i) / count)
+		var reach := _rng.randf_range(0.85, 1.18) - 0.29 * spread
+		var tip := soil + (radial * spread * 0.68 + Vector3.UP * reach * (1.42 if tall else 0.93)) * height
+		var elbow := soil.lerp(tip, _rng.randf_range(0.32, 0.64)) + radial * height * 0.08
+		_m.cylinder(soil, elbow, 0.005, 0.004, &"leaf_dark", 3)
+		_m.cylinder(elbow, tip, 0.004, 0.002, &"leaf", 3)
+		_fan(elbow, height * 0.66, 4, &"sprig" if tall else &"bramble", tall)
 		if tall:
-			_m.cylinder(tip, tip + Vector3.UP * height * 0.32, 0.029, 0.009, flower, 5)
+			_lavender(tip, elbow.direction_to(tip), _rng.randf_range(0.23, 0.39) * height)
 		else:
-			_bloom(tip, height * 0.24, flower)
+			_bloom(tip, minf(0.095, height * _rng.randf_range(0.17, 0.28)), flower)
