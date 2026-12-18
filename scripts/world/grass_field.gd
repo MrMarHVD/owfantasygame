@@ -329,6 +329,10 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 		for gx in row:
 			heights[gz * row + gx] = WorldGen.get_height(origin_x + (gx - 1) * spacing, origin_z + (gz - 1) * spacing)
 
+	# All roots share this tile's small set of nearby basins. Reuse grid
+	# heights for both shores and reject fully submerged tiles up front.
+	var lakes := WorldGen.lakes_in_rect(Rect2(origin_x, origin_z, size, size))
+	var near_water := not lakes.is_empty()
 	var clearings := WorldGen.ClearingSampler.new()
 	var grid_row := cells + 1
 	var coverage := PackedFloat32Array()
@@ -344,10 +348,16 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 	for z in grid_row:
 		for x in grid_row:
 			var sample := (z + 1) * row + (x + 1)
+			if heights[sample] < WorldGen.SEA_LEVEL + TerrainSurface.OCEAN_SAND.y:
+				near_water = true
 			var normal := Vector3(heights[sample - 1] - heights[sample + 1], 2.0 * spacing, heights[sample - row] - heights[sample + row]).normalized()
 			var slope_degrees := rad_to_deg(acos(clampf(normal.y, -1.0, 1.0)))
 			var world_x := origin_x + x * spacing
 			var world_z := origin_z + z * spacing
+			if near_water:
+				var level := TerrainSurface.water_plane(world_x, world_z, lakes)
+				if heights[sample] <= level:
+					continue
 			var cover := TerrainSurface.get_cover(world_x, world_z, clearings, slope_degrees)
 			var index := z * grid_row + x
 			coverage[index] = cover.a
@@ -364,6 +374,10 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 				moisture[index] += (1.0 - cover.r) * 0.36 * canopy
 			if coverage[index] > 0.0:
 				has_meadow = true
+
+	if not wooded and not has_meadow:
+		sedges.clear()
+		return PackedFloat32Array()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([WorldGen.world_seed, coord.x, coord.y, 7717])
@@ -397,6 +411,15 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 		if keep_random >= sedge_coverage + grass_coverage * 1.15:
 			continue
 		var height := _bilinear(heights, row, (z + 1) * row + x + 1, fx, fz)
+		if near_water:
+			# Test after interpolation so no grass leaks across a wet cell
+			# edge. Match the sediment fade without changing RNG consumption.
+			var level := TerrainSurface.water_plane(origin_x + local_x, origin_z + local_z, lakes)
+			var band := TerrainSurface.LAKE_SAND if level > WorldGen.SEA_LEVEL else TerrainSurface.OCEAN_SAND
+			var coverage_scale := smoothstep(band.x, band.y, height - level)
+			if keep_random >= (sedge_coverage + grass_coverage * 1.15) * coverage_scale:
+				continue
+			sedge_coverage *= coverage_scale
 		var local_moisture := _bilinear(moisture, grid_row, index, fx, fz)
 		if keep_random < sedge_coverage:
 			# Broader tufts, shorter than the meadow grasses. Shear the
