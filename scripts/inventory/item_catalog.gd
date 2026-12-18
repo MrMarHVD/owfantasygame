@@ -4,6 +4,12 @@ extends RefCounted
 
 const ITEMS := {
 	"longsword": {"name": "Longsword", "category": "Weapon", "description": "A two-handed blade for sweeping cuts and thrusts."},
+	"shortsword": {"name": "Shortsword & shield", "category": "Weapon",
+		"description": "Fast cuts and thrusts behind a heater shield. Hold guard to block incoming arrows."},
+	"battleaxe": {"name": "Battleaxe", "category": "Weapon",
+		"description": "A heavy two-handed axe. Commit to broad swings to break through a guard."},
+	"bow": {"name": "Bow & arrows", "category": "Weapon",
+		"description": "Hold attack to draw and release to shoot. Guard cancels the shot. Includes a quiver."},
 	"axe": {"name": "Felling axe", "category": "Tool", "description": "A broad edge for cutting through timber."},
 	"apple": {"name": "Wild apple", "category": "Food", "description": "Eat to restore 100 health.", "max": 10, "pool": &"hp", "amount": 100},
 	"tonic": {"name": "Herbal tonic", "category": "Drink", "description": "Drink to restore 250 stamina.", "max": 5, "pool": &"stamina", "amount": 250},
@@ -33,11 +39,15 @@ const ITEMS := {
 	"second_sight": {"name": "Second Sight", "category": "Spell", "default_left": true,
 		"description": "Reveal nearby creatures and their tracks through the undergrowth."},
 	"spawn_knight": {"name": "Spawn knight", "category": "Command", "spawn": &"knight",
-		"description": "Aim at clear ground and press the shortcut to place a knight. Reusable."},
+		"description": "Summon a knight with a longsword, battleaxe or shortsword and shield."},
 	"spawn_skeleton": {"name": "Spawn skeleton", "category": "Command", "spawn": &"skeleton",
-		"description": "Aim at clear ground and press the shortcut to place a skeleton warrior. Reusable."},
+		"description": "Summon a skeleton with a longsword, battleaxe or shortsword and shield."},
 	"spawn_mage": {"name": "Spawn mage", "category": "Command", "spawn": &"mage",
 		"description": "Summon a skeletal mage to fight alongside skeletons with Fireball. Reusable."},
+	"spawn_knight_archer": {"name": "Knight archer", "category": "Command", "spawn": &"knight_archer",
+		"description": "Summon an archer to support the knights. Give them a clear line of fire."},
+	"spawn_skeleton_archer": {"name": "Skeleton archer", "category": "Command", "spawn": &"skeleton_archer",
+		"description": "Summon an undead archer to support skeleton warriors and mages."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,
@@ -71,5 +81,6 @@ const STARTER := {
 	"longsword": 1, "axe": 1, "apple": 4, "tonic": 2, "hide": 3,
 	"wood": 8, "helm": 1, "cuirass": 1, "greaves": 1, "boots": 1,
 	"oatcake": 2, "bandage": 2, "flower": 1, "fireball": 1, "ice_storm": 1,
+	"shortsword": 1, "battleaxe": 1, "bow": 1,
 }
 const SHORTCUTS := ["longsword", "axe", "apple", "tonic", "fireball", "ice_storm"]

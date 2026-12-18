@@ -4,7 +4,7 @@ extends TestCase
 func test_spawn_commands_bind_without_displacing_spells() -> void:
 	var bag := PlayerInventory.new()
 	bag.stock()
-	for kind in [&"knight", &"skeleton", &"mage"]:
+	for kind in [&"knight", &"skeleton", &"mage", &"knight_archer", &"skeleton_archer"]:
 		var id := "spawn_" + String(kind)
 		assert_eq(bag.quantity(id), 0)
 		assert_true(bag.add(id))
