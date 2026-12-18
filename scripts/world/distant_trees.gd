@@ -7,6 +7,7 @@ const TILE_CHUNKS := 4
 const TILE_SIZE := TILE_CHUNKS * WorldGen.CHUNK_SIZE
 const END := 700.0
 const RADIUS := 3
+const FOREST_FADE := Vector2(82.0, 94.0)
 
 var _mesh := QuadMesh.new()
 var _material := ShaderMaterial.new()
@@ -101,6 +102,16 @@ func _in_range(tile: Vector2i) -> bool:
 	return maxi(delta.x, delta.y) <= RADIUS
 
 
+## Use the same rule for detail meshes, promoted trees and billboards.
+## Sample quadrants so mixed chunks at the treeline also benefit.
+static func forest_chunk(origin: Vector3) -> bool:
+	for z in [0.25, 0.75]:
+		for x in [0.25, 0.75]:
+			if WorldGen.get_biome(origin.x + x * WorldGen.CHUNK_SIZE, origin.z + z * WorldGen.CHUNK_SIZE) == WorldGen.Biome.FOREST:
+				return true
+	return false
+
+
 func _build(tile: Vector2i, place: Callable) -> void:
 	var buffer := PackedFloat32Array()
 	var base := tile * TILE_CHUNKS
@@ -109,6 +120,7 @@ func _build(tile: Vector2i, place: Callable) -> void:
 			var coord := base + Vector2i(x, z)
 			var origin := WorldGen.chunk_origin(coord)
 			var trees: Dictionary = place.call(coord, origin)
+			var fade := FOREST_FADE if forest_chunk(origin) else Vector2.ZERO
 			for i in TreeSpecies.TREE_VARIANTS.size():
 				for tree: Transform3D in trees.get(TreeSpecies.TREE_VARIANTS[i]["name"], []):
 					var p := origin - WorldGen.chunk_origin(base) + tree.origin
@@ -116,7 +128,7 @@ func _build(tile: Vector2i, place: Callable) -> void:
 					# Three transform rows followed by the atlas cell in custom data.
 					buffer.append_array(PackedFloat32Array([
 						s, 0, 0, p.x, 0, s, 0, p.y, 0, 0, s, p.z,
-						i % 4, floori(i / 4.0), 0, 0]))
+						i % 4, floori(i / 4.0), fade.x, fade.y]))
 	_result.buffer = buffer
 
 

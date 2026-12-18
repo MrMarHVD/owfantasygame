@@ -23,7 +23,8 @@ var _pivot: Vector3
 var _direction: Vector3
 
 
-func setup(tree: Dictionary, data: Dictionary, shape: CollisionShape3D, placement: Transform3D) -> void:
+func setup(tree: Dictionary, data: Dictionary, shape: CollisionShape3D, placement: Transform3D,
+		fade := Vector2(164.0, 180.0)) -> void:
 	progress = data
 	_shape = shape
 	_scale = placement.basis.get_scale().x
@@ -43,8 +44,8 @@ func setup(tree: Dictionary, data: Dictionary, shape: CollisionShape3D, placemen
 	_crown.mesh = _trunk.crown
 	for mesh: MeshInstance3D in [_stump, _log, _crown]:
 		mesh.basis = placement.basis
-		mesh.visibility_range_end = 180.0
-		mesh.set_instance_shader_parameter("lod_fade_range", Vector4(-2,-1,164,180))
+		mesh.visibility_range_end = fade.y + _length
+		mesh.set_instance_shader_parameter("lod_fade_range", Vector4(-2, -1, fade.x, fade.y))
 	_shape.set_meta("chop", chop)
 	set_physics_process(false)
 	if data.hits:

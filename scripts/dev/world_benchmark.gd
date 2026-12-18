@@ -146,6 +146,7 @@ func _measure_plants() -> void:
 				cost += mesh.surface_get_array_index_len(i) / 3
 			var bounds := AABB()
 			var live := 0
+			var count := batch.visible_instance_count if batch.visible_instance_count >= 0 else batch.instance_count
 			for i in range(0, buffer.size(), 12):
 				var t := Transform3D(Vector3(buffer[i], buffer[i+4], buffer[i+8]),
 					Vector3(buffer[i+1], buffer[i+5], buffer[i+9]),
@@ -154,14 +155,14 @@ func _measure_plants() -> void:
 				var box := t * mesh.get_aabb()
 				bounds = box if i == 0 else bounds.merge(box)
 				var d := _camera.position.distance_to(node.global_position + t.origin)
-				if d > fade.x and d < fade.w:
+				if i < count * 12 and d > fade.x and d < fade.w:
 					live += cost
 			var distance := _camera.position.distance_to(node.global_position + bounds.get_center())
 			if distance < node.visibility_range_begin or distance > node.visibility_range_end:
 				assert(live == 0, "Culled a contributing plant")
 				continue
 			batches += 1
-			triangles += cost * batch.instance_count
+			triangles += cost * count
 			contributing += live
 	print("trees+bushes x=", _camera.position.x, " batches=", batches,
 		" triangles=", triangles, " contributing=", contributing)
