@@ -1,0 +1,36 @@
+extends TestCase
+
+
+func test_spawn_commands_bind_without_displacing_spells() -> void:
+	var bag := PlayerInventory.new()
+	bag.stock()
+	for faction in [&"knight", &"skeleton"]:
+		var id := "spawn_" + String(faction)
+		assert_eq(bag.quantity(id), 0)
+		assert_true(bag.add(id))
+		var index := bag.snapshot("").find_custom(func(slot: Dictionary) -> bool: return slot.get("id", "") == id)
+		assert_false(bag.move(index, PlayerInventory.BAR + 4))
+		assert_true(bag.move(index, PlayerInventory.SLOTS - 1))
+		var shortcut: Dictionary = bag.snapshot("").back()
+		assert_eq(shortcut.spawn, faction)
+		assert_false(bag.is_spell(PlayerInventory.SLOTS - 1))
+		bag.clear_shortcut(PlayerInventory.SLOTS - 1)
+		assert_eq(bag.quantity(id), 1)
+
+
+func test_fighter_armour_swaps_and_unequips_by_slot() -> void:
+	var bag := PlayerInventory.new()
+	var pieces := ["helm", "cuirass", "greaves", "boots"]
+	for armor_set in ["knight", "rust"]:
+		for piece in pieces:
+			var id: String = armor_set + "_" + piece
+			assert_eq(ItemCatalog.ITEMS[id].armor_set, armor_set)
+			assert_true(bag.add(id))
+		for i in pieces.size():
+			assert_true(bag.toggle_armour(i))
+			assert_eq(bag.item(PlayerInventory.PACK + i), armor_set + "_" + pieces[i])
+	for i in pieces.size():
+		assert_eq(bag.item(i), "knight_" + pieces[i])
+		assert_true(bag.toggle_armour(PlayerInventory.PACK + i))
+		assert_eq(bag.item(PlayerInventory.PACK + i), "")
+		assert_eq(bag.quantity("rust_" + pieces[i]), 1)
