@@ -1,7 +1,7 @@
 class_name PlayerInventory
 extends RefCounted
-## Only the pack and armour slots own items. Shortcuts refer to item IDs
-## so they survive rearrangement, stack merges and equipping armour.
+## A shortcut refers to either a physical item or a learned spell by ID.
+## Both survive rearrangement, stack merges and equipping armour.
 
 signal changed
 
@@ -13,6 +13,7 @@ const ITEMS := ItemCatalog.ITEMS
 var _items: Array[String] = []
 var _counts: Array[int] = []
 var _shortcuts: Array[String] = []
+var _learned: Array[String] = []
 
 
 func _init() -> void:
@@ -22,6 +23,7 @@ func _init() -> void:
 
 
 func stock() -> void:
+	_learned.assign(ItemCatalog.LEARNED)
 	for id: String in ItemCatalog.STARTER:
 		add(id, ItemCatalog.STARTER[id])
 	for i in ItemCatalog.SHORTCUTS.size():
@@ -39,6 +41,8 @@ func is_spell(index: int) -> bool:
 
 
 func quantity(id: String) -> int:
+	if id in _learned:
+		return 1
 	var total := 0
 	for i in BAR:
 		if _items[i] == id:
@@ -48,7 +52,7 @@ func quantity(id: String) -> int:
 
 ## Add the whole pickup or leave it in the world.
 func add(id: String, amount := 1) -> bool:
-	if not ITEMS.has(id) or amount <= 0:
+	if not ITEMS.has(id) or id in ItemCatalog.LEARNED or amount <= 0:
 		return false
 	var limit: int = ITEMS[id].get("max", 1)
 	var space := 0
@@ -71,6 +75,7 @@ func add(id: String, amount := 1) -> bool:
 	return false
 
 
+## Physical slot, or -1 for an empty slot or learned spell.
 func resolve(index: int) -> int:
 	var id := item(index)
 	if id == "":
@@ -92,11 +97,29 @@ func remove(index: int, amount := 1) -> bool:
 	return true
 
 
-## The spellbook binds a spell the player owns. Rebinding only moves the
-## shortcut, leaving the spell in the pack and its hand assignments intact.
+## Rebinding preserves both ownership and hand assignments.
 func bind_spell(id: String, index: int) -> bool:
-	var source := _items.find(id)
-	return index >= BAR and is_spell(source) and move(source, index)
+	if index < BAR or index >= SLOTS or not ITEMS.get(id, {}).has("default_left"):
+		return false
+	return quantity(id) > 0 and _bind(id, index, false)
+
+
+func _bind(id: String, destination: int, from_belt: bool) -> bool:
+	if item(destination) == id:
+		return true
+	var source_spell: bool = ITEMS[id].has("default_left")
+	var destination_spell := is_spell(destination)
+	if destination_spell and not source_spell:
+		return false
+	var old := _shortcuts.find(id)
+	if old >= 0:
+		# Swap like-for-like shortcuts only. Moving a spell over an item
+		# must never put that item into the vacated spell slot.
+		var swap := from_belt and source_spell == destination_spell
+		_shortcuts[old] = item(destination) if swap else ""
+	_shortcuts[destination - BAR] = id
+	changed.emit()
+	return true
 
 
 func clear_shortcut(index: int, notify := true) -> void:
@@ -115,22 +138,10 @@ func move(source: int, destination: int) -> bool:
 	if id == "" or destination < 0 or destination >= SLOTS:
 		return false
 	if destination >= BAR:
-		if item(destination) == id:
-			return true
-		var source_spell := is_spell(source)
-		var destination_spell := is_spell(destination)
-		if destination_spell and not source_spell:
-			return false
-		var old := _shortcuts.find(id)
-		if old >= 0:
-			# Swap like-for-like shortcuts only. Moving a spell over an item
-			# must never put that item into the vacated spell slot.
-			var swap := source >= BAR and source_spell == destination_spell
-			_shortcuts[old] = item(destination) if swap else ""
-		_shortcuts[destination - BAR] = id
-		changed.emit()
-		return true
+		return _bind(id, destination, source >= BAR)
 	source = resolve(source)
+	if source < 0:
+		return false
 	if source == destination:
 		return true
 	var other := item(destination)
