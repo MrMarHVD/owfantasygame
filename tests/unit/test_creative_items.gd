@@ -19,6 +19,14 @@ func test_spawn_commands_bind_without_displacing_spells() -> void:
 		assert_true(bag.remove(index))
 
 
+func test_spawn_faction_labels() -> void:
+	for kind in [&"knight", &"knight_archer", &"soldier"]:
+		assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS[kind]), "Knight")
+	for kind in [&"skeleton", &"skeleton_archer", &"mage", &"aptyne"]:
+		assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS[kind]), "Oreum")
+	assert_eq(ItemCatalog.faction_name(&"harbour_guard"), "Harbour Guard")
+
+
 func test_fighter_armour_swaps_and_unequips_by_slot() -> void:
 	var bag := PlayerInventory.new()
 	var pieces := ["helm", "cuirass", "greaves", "boots"]

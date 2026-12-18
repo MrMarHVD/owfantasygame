@@ -86,6 +86,7 @@ func _place(kind: StringName) -> String:
 	else:
 		actor = _fighter(kind, actor_seed)
 		actor.get_node("Model").rotation.y = yaw
+	actor.faction = ItemCatalog.SPAWN_FACTIONS[kind]
 	actor.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
 	actor.position = to_local(spot + Vector3.UP * 0.08)
 	add_child(actor)
@@ -99,7 +100,6 @@ func _fighter(kind: StringName, actor_seed: int) -> CharacterBody3D:
 	fighter.set_script(FIGHTER)
 	fighter.is_mage = kind == &"mage"
 	fighter.is_soldier = kind == &"soldier"
-	fighter.faction = &"knight" if kind in [&"knight", &"knight_archer", &"soldier"] else &"skeleton"
 	fighter.fighter_seed = actor_seed
 	# The rig and combat controller both read the kit on entry to the tree.
 	if kind in [&"knight_archer", &"skeleton_archer"]:

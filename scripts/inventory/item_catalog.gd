@@ -2,6 +2,14 @@ class_name ItemCatalog
 extends RefCounted
 ## Item IDs also identify shortcut bindings and UI artwork.
 
+## The battle system keeps the original identifiers. Display names can change
+## without changing saved faction relationships or combat targeting.
+const SPAWN_FACTIONS := {
+	&"knight": &"knight", &"knight_archer": &"knight", &"soldier": &"knight",
+	&"skeleton": &"skeleton", &"skeleton_archer": &"skeleton",
+	&"mage": &"skeleton", &"aptyne": &"skeleton",
+}
+
 const ITEMS := {
 	"longsword": {"name": "Longsword", "category": "Weapon", "description": "A two-handed blade for sweeping cuts and thrusts."},
 	"shortsword": {"name": "Shortsword & shield", "category": "Weapon",
@@ -51,7 +59,7 @@ const ITEMS := {
 	"spawn_soldier": {"name": "Spawn soldier", "category": "Command", "spawn": &"soldier",
 		"description": "Summon an armoured soldier with a shortsword and shield to support the knights."},
 	"spawn_aptyne": {"name": "Spawn Aptyne", "category": "Command", "spawn": &"aptyne",
-		"description": "Summon an Aptyne to fight for Oreum with Fireball, Ice Storm and Spark Lance."},
+		"description": "Summon an Aptyne of Oreum to drain life and cast Fireball, Ice Storm and Spark Lance."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,
@@ -96,3 +104,7 @@ const STARTER := {
 	"shortsword": 1, "battleaxe": 1, "bow": 1,
 }
 const SHORTCUTS := ["longsword", "axe", "apple", "tonic", "fireball", "ice_storm"]
+
+
+static func faction_name(faction: StringName) -> String:
+	return "Oreum" if faction == &"skeleton" else String(faction).capitalize()
