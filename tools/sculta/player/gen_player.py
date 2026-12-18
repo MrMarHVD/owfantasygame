@@ -115,7 +115,34 @@ def build_base():
     positions, joints = straighten_arms(positions, joints)
     positions, joints = relax_fingers(positions, joints)
     positions, joints = normalise_scale(mesh, positions, joints)
+    shape_arms(positions, joints)
     return mesh, positions, joints
+
+
+def shape_arms(positions, joints):
+    """Refine the relaxed arm cross-section in its straightened local frame.
+
+    Keep the sagittal volume of the biceps and triceps. Ease the transverse
+    reduction at the elbow and out before the narrower wrist and shoulder.
+    """
+    for side in ("l", "r"):
+        shoulder, elbow, wrist = (joints[side + "-" + k] for k in ("shoulder", "elbow", "hand"))
+        axis = mo.normalize(mo.sub(wrist, shoulder))
+        across = mo.normalize(mo.cross(axis, (0.0, 1.0, 0.0)))
+        upper, lower = math.dist(shoulder, elbow), math.dist(elbow, wrist)
+        for i, p in enumerate(positions):
+            offset = mo.sub(p, elbow)
+            along = mo.dot(offset, axis)
+            t = along / (upper if along < 0 else lower)
+            if not -0.88 < t < 0.80:
+                continue
+            distance = mo.length(mo.sub(offset, mo.mul(axis, along)))
+            mask = 1.0 - mo.smoothstep(0.078, 0.104, distance)
+            if mask == 0:
+                continue
+            taper = mo.smoothstep(-0.88, -0.54, t) * (1.0 - mo.smoothstep(0.3, 0.80, t))
+            reduction = 0.075 + 0.035 * mo.smoothstep(0.0, 0.23, abs(t))
+            positions[i] = mo.sub(p, mo.mul(across, mo.dot(offset, across) * mask * taper * reduction))
 
 
 def straighten_arms(positions, joints):

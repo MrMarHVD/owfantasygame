@@ -27,8 +27,11 @@ void fragment() {
 	float coverage = smoothstep(0.0, 0.06, min(edge.x, edge.y));
 	vec2 dx = dFdx(face_uv);
 	vec2 dy = dFdy(face_uv);
+	float surface = 0.0;
 	if (coverage > 0.0) {
-		photo = mix(photo, textureGrad(face_texture, face_uv, dx, dy).rgb, coverage);
+		vec4 portrait = textureGrad(face_texture, face_uv, dx, dy);
+		photo = mix(photo, portrait.rgb, coverage);
+		surface = (portrait.a - 0.5) * coverage;
 	}
 	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
 	vec3 skin = mix(vec3(luma), photo, saturation * 0.86) * tint * COLOR.rgb;
@@ -38,14 +41,16 @@ void fragment() {
 	skin *= vec3(0.89, 0.92, 0.84) + pigment.x * vec3(0.33, 0.51, 0.57);
 	ALBEDO = skin;
 	float oiliness = 1.0 - COLOR.a;
-	ROUGHNESS = clamp(roughness - 0.15 * oiliness + 0.22 * pigment.y, 0.0, 1.0);
+	ROUGHNESS = clamp(roughness + 0.35 * surface - 0.12 * oiliness + 0.18 * pigment.y, 0.29, 0.76);
 	SPECULAR = specular;
 	vec3 detail = texture(detail_normal, UV * detail_scale).rgb;
 	NORMAL_MAP = detail;
 	// Pores and creases (where the detail normal tilts away) are slightly darker.
 	ALBEDO *= 1.0 - 0.35 * detail_strength * (1.0 - detail.b);
-	NORMAL_MAP_DEPTH = detail_strength;
+	// Soften the relief on the oily T-zone. Fade microstructure at distance
+	// with filtered normals instead of undersampling the pore map.
+	NORMAL_MAP_DEPTH = detail_strength * clamp(0.65 + surface, 0.35, 0.85);
 	SSS_STRENGTH = sss_strength;
 	// Thin parts (ears, nostrils) glow faintly red when back-lit.
-	BACKLIGHT = vec3(0.18, 0.05, 0.03);
+	BACKLIGHT = vec3(0.12, 0.035, 0.018) * (0.45 + 0.55 * oiliness);
 }

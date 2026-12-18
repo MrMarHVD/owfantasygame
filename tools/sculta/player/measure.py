@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Measures the generated skin (build/skin.obj) like a tape measure and compares it
+"""Measures the generated skin (before subdivision) like a tape measure and compares it
 with the ANSUR II male means scaled to our 1.80 m stature (reference/MEASUREMENTS.md).
 
     python3 tools/sculta/player/measure.py
 
 Circumferences are convex-hull perimeters of plane sections (what a tape measures).
 """
-import json
 import math
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import gen_player  # noqa: E402
 import meshops as mo  # noqa: E402
 
 ANSUR_STATURE = 1756.2
@@ -26,17 +26,6 @@ ANSUR = {
     "forearm circumference (relaxed, ANSUR flexed 310)": 285.0, "wrist circumference": 175.9,
     "head breadth": 154.3, "head length": 199.5, "hand length": 193.3, "foot length": 271.2,
 }
-
-
-def load_obj(path):
-    positions, faces = [], []
-    with open(path) as f:
-        for line in f:
-            if line.startswith("v "):
-                positions.append(tuple(float(t) for t in line.split()[1:4]))
-            elif line.startswith("f "):
-                faces.append([int(t.split("/")[0]) - 1 for t in line.split()[1:]])
-    return positions, faces
 
 
 def section_points(positions, faces, origin, normal, keep):
@@ -92,9 +81,8 @@ def extreme_over(fn, lo, hi, steps, pick):
 
 
 def main():
-    positions, faces = load_obj(os.path.join(HERE, "build", "skin.obj"))
-    joints_godot = json.load(open(os.path.join(HERE, "..", "..", "..", "assets", "models", "player", "player_joints.json")))
-    j = {k: (v[0], -v[2], v[1]) for k, v in joints_godot.items()}  # back to Sculta axes
+    mesh, vertices, j = gen_player.build_base()
+    positions, faces = gen_player.group_mesh(mesh, vertices, "body")
     torso = lambda p: abs(p[0]) < 0.21
     left = lambda p: p[0] > 0.02
     m = {}

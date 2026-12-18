@@ -51,8 +51,8 @@ below are scaled by 1.025 to our 1.80 m where compared.
 | thigh circumference | 641 | 571 | -11% |
 | calf circumference | 402 | 402 | -0% |
 | ankle circumference | 235 | 222 | -6% |
-| upper arm circumference (relaxed, ANSUR flexed 358) | 338 | 357 | +6% |
-| forearm circumference (relaxed, ANSUR flexed 310) | 292 | 296 | +1% |
+| upper arm circumference (relaxed, ANSUR flexed 358) | 338 | 341 | +1% |
+| forearm circumference (relaxed, ANSUR flexed 310) | 292 | 281 | -4% |
 | wrist circumference | 180 | 157 | -13% |
 | head breadth | 158 | 151 | -4% |
 | head length | 204 | 208 | +2% |
