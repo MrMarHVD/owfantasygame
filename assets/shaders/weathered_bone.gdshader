@@ -29,9 +29,17 @@ void fragment() {
 	vec3 ivory = mix(vec3(.66, .54, .35), vec3(.22, .14, .067), dirt);
 	ivory = mix(ivory, vec3(.83, .72, .5), enamel * .75);
 	ALBEDO = ivory * (.05 + .95 * exposure * exposure) * (1.08 - .17 * pore - .23 * pits) * (1.0 - spark);
-	AO = exposure;
+	// Local mineral pitting catches light on the lip of a cavity. Derive
+	// low-amplitude relief from the same pore sample as the stains.
+	float relief = -(0.00024 * pits + 0.00012 * pore) * (1.0 - enamel) * (1.0 - spark);
+	vec3 u = cross(dFdy(VERTEX), NORMAL);
+	vec3 v = cross(NORMAL, dFdx(VERTEX));
+	float area = dot(dFdx(VERTEX), u);
+	vec3 gradient = sign(area) * (u * dFdx(relief) + v * dFdy(relief));
+	NORMAL = normalize(max(abs(area), 1e-10) * NORMAL - gradient);
+	AO = exposure * (1.0 - 0.19 * pits);
 	SPECULAR = (.26 + .19 * enamel) * exposure;
-	ROUGHNESS = .72 + .13 * pits - .25 * enamel;
+	ROUGHNESS = .67 + .12 * pits + .13 * dirt - .25 * enamel;
 	float core = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 light = vec3(2.6, .37, .04) * spark * (.34 + core * core);
 	if (violet_eyes) {

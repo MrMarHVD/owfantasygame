@@ -43,7 +43,8 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	float depth;
 	if (color_texture) {
 		brightness = 0.7 + 0.6 * texel.r;
-		strand_id = fract(sin(dot(floor(uv * 512.0), vec2(12.9898, 78.233))) * 43758.5453);
+		// Keep brow and lash glints attached to the filtered hairs.
+		strand_id = texel.r;
 		depth = 0.7;
 	} else {
 		brightness = texel.r / 0.7;
@@ -68,7 +69,8 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	result.occlusion = vertex_color.r * mix(0.7, 1.0, depth);
 	result.albedo = color;
 	result.alpha = alpha;
-	result.shift = (strand_id - 0.5) * 0.38 + (card_random - 0.5) * 0.1;
+	result.shift = (strand_id - 0.5) * 0.38 + (card_random - 0.5) * 0.1
+			+ (along - 0.5) * 0.08;
 	return result;
 }
 
@@ -88,9 +90,9 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 float strand_highlight(vec3 tangent, vec3 normal, float shift, vec3 half_vector, float exponent) {
 	vec3 shifted = normalize(tangent + normal * shift);
 	float t_dot_h = dot(shifted, half_vector);
-	float sin_th = sqrt(max(1.0 - t_dot_h * t_dot_h, 0.0));
+	float sin_squared = max(1.0 - t_dot_h * t_dot_h, 0.0);
 	float direction = smoothstep(-1.0, 0.0, t_dot_h);
-	return direction * pow(sin_th, exponent);
+	return direction * pow(sin_squared, 0.5 * exponent);
 }
 
 void light() {
@@ -98,7 +100,10 @@ void light() {
 	float n_dot_l = dot(n, LIGHT);
 	float wrapped = clamp((n_dot_l + 0.45) / 1.45, 0.0, 1.0);
 	vec3 light_energy = ATTENUATION * LIGHT_COLOR / PI;
-	DIFFUSE_LIGHT += wrapped * light_energy;
+	// Light transmitted through a lock is warmer toward the silhouette.
+	float back = max(-dot(LIGHT, VIEW), 0.0);
+	float transmission = back * back * (1.0 - abs(dot(strand_tangent, LIGHT)));
+	DIFFUSE_LIGHT += (wrapped + vec3(0.50, 0.32, 0.16) * transmission) * light_energy;
 	vec3 half_vector = normalize(LIGHT + VIEW);
 	float primary = strand_highlight(strand_tangent, n, primary_shift + strand_shift, half_vector, primary_exponent);
 	float secondary = strand_highlight(strand_tangent, n, secondary_shift + strand_shift, half_vector, secondary_exponent);

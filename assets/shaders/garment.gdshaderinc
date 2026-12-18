@@ -79,7 +79,8 @@ void vertex() {
 }
 
 vec3 triplanar_weights(vec3 n) {
-	vec3 w = pow(abs(n), vec3(6.0));
+	vec3 n2 = n * n;
+	vec3 w = n2 * n2 * n2;
 	return w / max(w.x + w.y + w.z, 1e-5);
 }
 
@@ -126,10 +127,10 @@ float stitch_row(float distance_to_line, float along, float inset) {
 }
 
 // Height of the stitch row: raised thread, sunken channel between the holes.
-float stitch_height(float distance_to_line, float along, float inset) {
-	float across = abs(distance_to_line - inset);
-	float channel = exp(-pow(across / (stitch_width * 1.2), 2.0));
-	return stitch_row(distance_to_line, along, inset) * 0.6 - channel * 0.35;
+float stitch_height(float distance_to_line, float thread, float inset) {
+	float across = (distance_to_line - inset) / (stitch_width * 1.2);
+	float channel = exp(-across * across);
+	return thread * 0.6 - channel * 0.35;
 }
 
 void fragment() {
@@ -149,10 +150,17 @@ void fragment() {
 
 	float wear = clamp(garment_data.g * wear_strength * (0.5 + grime_noise), 0.0, 1.0);
 	color = mix(color, wear_albedo * detail, wear);
-	float grime = grime_strength * smoothstep(0.45, 0.8, grime_noise) * (1.0 - wear);
-	color = mix(color, grime_albedo, grime);
+	// Dirt collects where panels meet and along low hems. Break up the
+	// splash line with the dye map rather than another triplanar sample.
+	float cavity = 1.0 - garment_data.r;
+	float splash = 1.0 - smoothstep(0.12, 0.58, rest_position.y + (blotch - 0.5) * 0.35);
+	float grime = grime_strength * smoothstep(0.45, 0.80, grime_noise + 0.17 * cavity + 0.16 * splash)
+			* (1.0 - wear);
+	color = mix(color, grime_albedo * detail, grime);
+	color *= 1.0 - (0.15 * cavity + 0.19 * splash) * (1.0 - metallic);
 	float rough = mix(roughness, roughness * (0.5 + tex_roughness), roughness_texture_amount);
 	rough = mix(rough, min(rough + 0.25, 1.0), wear);
+	rough = mix(rough, 0.82, grime);
 
 	// Edge binding (burnished, darker) and a slight rounded roll over the edge.
 	float edge_distance = edge_data.x;
@@ -170,15 +178,17 @@ void fragment() {
 	float thread = 0.0;
 	if (stitch_length > 0.0) {
 		if (edge_stitches > 0.0) {
-			thread = max(thread, stitch_row(edge_distance, edge_data.y, stitch_inset) * edge_stitches);
-			height += stitch_height(edge_distance, edge_data.y, stitch_inset) * edge_stitches;
+			float row = stitch_row(edge_distance, edge_data.y, stitch_inset);
+			thread = row * edge_stitches;
+			height += stitch_height(edge_distance, row, stitch_inset) * edge_stitches;
 		}
 		if (seam_stitches > 0.0) {
 			// Cuffs carry a signed coordinate so the stitched join can cross
 			// a triangle without depending on the spacing of its vertices.
 			float seam_distance = abs(seam_data.x);
-			thread = max(thread, stitch_row(seam_distance, seam_data.y, seam_stitch_offset) * seam_stitches);
-			height += stitch_height(seam_distance, seam_data.y, seam_stitch_offset) * seam_stitches;
+			float row = stitch_row(seam_distance, seam_data.y, seam_stitch_offset);
+			thread = max(thread, row * seam_stitches);
+			height += stitch_height(seam_distance, row, seam_stitch_offset) * seam_stitches;
 			// The seam itself: a tight crease where the panels meet.
 			float crease = exp(-pow(seam_distance / 0.002, 2.0));
 			// Preserve the recessed stitch channel when individual threads
@@ -201,8 +211,9 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.35;
 	SSS_STRENGTH = sss_strength;
 	if (sheen > 0.0) {
-		RIM = sheen;
-		RIM_TINT = 0.6;
+		// Nap catches the grazing light on raised fibres and worn folds.
+		RIM = sheen * ao * clamp(0.7 + 0.28 * detail + 0.48 * wear - grime, 0.35, 1.4);
+		RIM_TINT = 0.68;
 	}
 
 	// Normal: triplanar map in rest space, its deviation applied to the current normal.
