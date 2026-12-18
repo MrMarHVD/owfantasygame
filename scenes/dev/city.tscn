@@ -1,33 +1,36 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/dev/city_demo.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/world/render_scale.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/shaders/daylight_noise.tres" id="clouds"]
 
-[sub_resource type="ProceduralSkyMaterial" id="daylight"]
-sky_top_color = Color(0.14, 0.4, 0.79, 1)
-sky_horizon_color = Color(0.78, 0.88, 1, 1)
-sky_curve = 0.38
-ground_bottom_color = Color(0.4, 0.32, 0.24, 1)
-ground_horizon_color = Color(0.78, 0.88, 1, 1)
-ground_curve = 0.15
-sun_angle_max = 12.0
-sun_curve = 0.08
+[sub_resource type="Shader" id="sky_shader"]
+code = "shader_type sky;
+#include \"res://assets/shaders/daylight.gdshaderinc\"
+"
+
+[sub_resource type="ShaderMaterial" id="daylight"]
+shader = SubResource("sky_shader")
+shader_parameter/sun_disk_degrees = 0.5
+shader_parameter/cloud_noise = ExtResource("clouds")
+shader_parameter/cloud_threshold = 0.556
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("daylight")
+radiance_size = 2
 
 [sub_resource type="Environment" id="environment"]
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
-ambient_light_energy = 0.84
+ambient_light_energy = 0.87
 reflected_light_source = 2
 tonemap_mode = 4
 ssao_enabled = true
-ssao_radius = 0.78
-ssao_intensity = 2.0
+ssao_radius = 0.69
+ssao_intensity = 1.82
 ssao_power = 1.5
-ssao_detail = 0.65
+ssao_detail = 0.85
 ssao_light_affect = 0.12
 glow_enabled = true
 glow_intensity = 0.23
@@ -35,11 +38,11 @@ glow_hdr_threshold = 1.5
 fog_enabled = true
 fog_light_color = Color(0.68, 0.79, 0.92, 1)
 fog_sun_scatter = 0.26
-fog_density = 0.0018
-fog_aerial_perspective = 0.84
+fog_density = 0.0026
+fog_aerial_perspective = 0.75
 fog_sky_affect = 0.0
 adjustment_enabled = true
-adjustment_saturation = 1.08
+adjustment_saturation = 1.05
 
 [node name="CityDemo" type="Node3D"]
 script = ExtResource("1")
