@@ -9,7 +9,7 @@
 
 ## First-person view
 
-Press **V** during gameplay to switch cameras. The eye camera sits inside the player capsule and looks down to 89 degrees. It excludes render layer 20 for the head, hair, helmet and cloak. The body, hands, weapons and shadows share the third-person model. In orbit mode the previous zoom is restored. Death returns the camera to orbit.
+Press **V** during gameplay to switch cameras. The eye camera sits inside the player capsule and looks down to 89 degrees. It excludes render layer 20 for the head, hair, helmet and cloak. The torso, legs and idle hands fade into view from 70 to 82 degrees down. Active grips and casting hands remain visible with matching sleeves drawn from the same skinned garment. Render layers 19, 18 and 17 separate the body, hands and eye-only sleeves. The original model casts shadows. In orbit mode the previous zoom is restored. Death returns the camera to orbit.
 
 Turning steers the body while strafing. Pitch controls the view, while existing contextual targeting still selects attack height. The physical grip moves to the right of the sight line at rest and returns to the shared attack path before contact. A committed swing limits free look.
 
