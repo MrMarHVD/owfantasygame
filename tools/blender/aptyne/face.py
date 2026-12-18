@@ -93,34 +93,56 @@ def _features(x, z):
     h += 3*_oval((u-79)/13)*_oval((z-1843)/35)
     h += 4*_oval((u-24)/30)*_oval((z-1799)/24)
 
-    # Annular eye sockets and nested supraorbital folds.
-    d = sqrt((u-39)**2 + ((z-1914)*.94)**2)
-    h -= 13*_oval(d/21)
-    h += 4.6*_oval((d-30)/9)
-    h += 2.4*_crease(d-37, 1.7) + 1.4*_crease(d-42, 1.3)
-    brow = 1955 - .014*(u-48)**2
-    h += 4.7*_oval((z-brow)/11)*_oval((u-47)/45)
-    for i, weight in enumerate([4.5, 3.5, 2.6, 1.5]):
-        brow = 1954 + 6*i - (.016-i*.002)*(u-46-2*i)**2
-        h += weight*_crease(z-brow, 1.65)*_oval((u-42)/39)
-    h += 2.6*_fold(u, z, [(5,1932), (10,1949), (19,1960), (38,1973), (64,1978)], 3.5)
+    # Annular eye sockets. Pull the bony rim up and away from the nose
+    # and hollow out the orbit almost to the underside of the heavy lid.
+    rise = z - 1914 - .072*(u-39)
+    # Broaden the bridge near the inner sepal and bring the lower lid up
+    # beneath the flower. Keep most of the socket depth at the outer rim.
+    width = .91 + .19*_oval((u-9)/21)
+    orbit = sqrt(((u-39)*width)**2 + (rise*(1.0 + .18*_oval((rise+31)/23)))**2)
+    h -= 23/(1 + exp(np.clip((orbit-32)/2.9, -40, 40)))
+    h -= 6.5*_oval((u-39)/22)*_oval((rise-30)/6)
+    h += 5.3*_oval((orbit-39)/7)
+    h += 5.3*_oval((u-8)/5.1)*_oval((z-1911)/27)
 
-    # Seat the two upper sepals beneath the overhanging brow.
-    h -= 3.1*_oval((u-47)/18)*_oval((z-1951)/14)
-    h -= 2.3*_oval((u-19)/11)*_oval((z-1948)/12)
+    # The upper roll curves over the corolla. A channel breaks its upper
+    # surface, then tapers into a thinner series of furrows at the temple.
+    arch = 1957.5 - .020*(u-40)**2 + .065*(u-40)
+    bank = z-arch
+    span = exp(-((u-41)/33)**4)
+    h += span*(12*_oval((bank+1.6)/8) + 3.1*_oval((bank+5.3)/3.7)
+               - 6*_oval((bank-5.8)/1.6) + 4.7*_oval((bank-8.9)/5.1))
+    for i, weight in enumerate((2.4, 3.4, 1.8)):
+        fold = 1953 + 6.6*i - (.013-i*.002)*(u-47-2*i)**2 + .56*sin(.21*u+i)
+        h += weight*_crease(z-fold, 1.45)*_oval((u-57)/29)
+    h += 5.6*_fold(u, z, [(5,1932), (10,1949), (19,1961), (38,1973), (64,1978)], 4)
+    h -= 3.6*_fold(u, z, [(5,1940), (9,1953), (17,1964), (38,1976)], 1.8)
+    h += 1.8*_fold(u, z, [(2,1944), (7,1954), (15,1966), (33,1976)], 1.8)
+    # Leave a seat for the inner petal in the high point of the brow.
+    h -= 7.4*_oval((u-18)/9)*_oval((z-1952)/12)
+    h -= 4.5*_oval((u-60)/9)*_oval((z-1963)/12)
 
-    # A shallow third lid, with a sharper upper edge. Keep its central
-    # groove nearly level while the banks rise and dip away on either side.
-    lip = z-1982+.00043*u*u-.46*_oval((u-19)/10)
-    fade = exp(-(u/30)**4)
-    lid = .95+6.8*_oval(u/19)
-    h += 5.8*_oval(lip/10)*_oval(u/31)
-    h += fade*(3.0*_oval((lip-.5*lid)/3.9) + 1.15*_oval((lip+.4*lid)/2.5) - 5.2*_oval(lip/1.22)
-               + 1.35*_crease(lip-lid, 1.4) + 1.3*_crease(lip+.92*lid, 1.3))
+    # Low, folded cushion over the cheekbone, tapering into the inner
+    # canthus. The trough beneath separates the cheek from the jowl.
+    malar = z - (1874.0 + .012*(u-38)**2 + .06*(u-38))
+    cheek = exp(-((u-48)/29)**4)
+    h += cheek * (8.2*_oval(malar/8.7) - 6.6*_oval((malar+8.6)/4.1))
+    for offset, amount in [(-6,2.2), (-1.5,3.2), (3.6,3.5), (8.1,2.7)]:
+        h += amount*_crease(malar-offset+.61*sin(.22*u+offset), 1.45)*cheek
+
+    # The third lid forms an almond with a thin shaded cleft, interrupted
+    # by two little ripples in the raised upper lip.
+    lip = z-1983-.48*cos(.09*u) - .28*sin(.23*x + .08*z)
+    fade = exp(-(u/31)**4)
+    lid = .67+7.2*_oval(u/15)
+    h += 7.2*_oval(lip/13)*_oval(u/27)
+    h += fade*(4.3*_oval((lip-.5*lid)/4.3) + 2.4*_oval((lip+.4*lid)/2.9) - 5.1*_oval(lip/1.36)
+               + 1.42*_crease(lip-lid, 1.4) + 1.4*_crease(lip+.92*lid, 1.48))
     for s in [1995, 2004, 2013]:
         h += 1.15*_crease(z-s+.002*x*x+.8*sin(.17*x+s), 1.25)*_oval(x/56)
-    h += 1.7*_crease(z-1970-.012*u*u, 1.4)*_oval(u/21)
-    h += 1.4*_crease(z-1966-.014*u*u, 1.4)*_oval(u/18)
+    h += 2.0*_crease(z-1970-.012*u*u, 1.4)*_oval(u/21)
+    h += 1.9*_crease(z-1966-.014*u*u, 1.4)*_oval(u/18)
+    h += 1.7*_crease(z-1962-.014*u*u, 1.4)*_oval(u/16)
 
     # Hollow between two long ridges rising from the brows and descending
     # to meet the upper median barb at the very lip of the feeding slit.
