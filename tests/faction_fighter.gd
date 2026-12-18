@@ -93,6 +93,11 @@ func _run() -> void:
 	await _shore()
 	arena.queue_free()
 	await process_frame
+	arena = Node3D.new()
+	root.add_child(arena)
+	await _alcove()
+	arena.queue_free()
+	await process_frame
 	print("Faction actors ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
 
@@ -111,3 +116,23 @@ func _shore() -> void:
 		await physics_frame
 	_check(diver.position.x < bank.x + 0.6, "Actor never approached the bank")
 	_check(WorldGen.get_water_depth(diver.position.x, diver.position.z) == 0, "Actor dodged into a lake")
+
+
+## Looking over the closed end of a shallow U, back out before flanking.
+func _alcove() -> void:
+	_box(Vector3.DOWN, Vector3(36, 2, 36), 1)
+	_box(Vector3(0, 0.75, 0), Vector3(4.6, 1.50, 0.4), 2)
+	for side in [-1, 1]:
+		_box(Vector3(side * 2.1, 0.75, -1.2), Vector3(0.4, 1.50, 2.4), 2)
+	var knight := _fighter(&"knight", Vector3(0, 0, -1), 12)
+	var skeleton := _fighter(&"skeleton", Vector3(0, 0, 2.25), 13)
+	skeleton.set_physics_process(false)
+	var escaped := false
+	for frame in 600:
+		await physics_frame
+		if knight.position.z < -2.69:
+			escaped = true
+		if skeleton.combatant.sheet.get_stat(&"hp") < 1000.0:
+			break
+	_check(escaped, "Fighter must back out of shallow enclosure")
+	_check(skeleton.combatant.sheet.get_stat(&"hp") < 1000.0, "Fighter failed to reach the opponent")
