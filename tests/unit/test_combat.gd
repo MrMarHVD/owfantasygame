@@ -178,3 +178,176 @@ func test_queue_opens_at_contact_and_does_not_redirect_live_blade() -> void:
 	assert_eq(fighter.action, &"cut_right")
 	assert_near(fighter.elapsed, 0.08)
 	assert_near(fighter.sheet.get_stat(&"stamina"), 640)
+
+
+func test_idle_restart_only_for_contextual_lights() -> void:
+	for variant in [&"light", &""]:
+		var fighter := _fighter()
+		assert_true(fighter.request_attack(variant))
+		fighter.advance(0.63)
+		fighter.advance(1.0)
+		assert_true(fighter.request_attack(variant))
+		assert_eq(fighter.action, &"cut_left" if variant == &"light" else &"cut_right")
+
+
+func test_spin_requires_a_link_and_spends_only_on_commitment() -> void:
+	for opener in [&"light", &"thrust", &"running_cut"]:
+		var fighter := _fighter()
+		assert_false(fighter.request_attack(&"spin"))
+		assert_true(fighter.request_attack(opener))
+		var move := fighter.active_move()
+		assert_false(fighter.request_attack(&"heavy"))
+		fighter.advance(move.wind_up)
+		assert_true(fighter.request_attack(&"heavy"))
+		assert_false(fighter.request_attack(&"light"))
+		assert_eq(fighter.follow_up(), &"")
+		fighter.advance(move.active)
+		assert_eq(fighter.follow_up(), &"spin")
+		assert_near(fighter.sheet.get_stat(&"stamina"), 1000 - move.stamina_cost)
+		fighter.advance(move.recovery)
+		assert_eq(fighter.action, &"spin")
+		assert_near(fighter.elapsed, Combatant.LINK)
+		assert_near(fighter.sheet.get_stat(&"stamina"), 730 - move.stamina_cost)
+		fighter.advance(1.0)
+		assert_true(fighter.request_attack(&"light"))
+		assert_eq(fighter.action, &"cut_left")
+
+
+func test_dodge_exit_commits_captured_move_after_travel() -> void:
+	for variant in [&"heavy", &"thrust"]:
+		var fighter := _fighter()
+		assert_true(fighter.request_dodge(Vector3.LEFT))
+		fighter.advance(0.224)
+		assert_false(fighter.request_attack(variant))
+		fighter.advance(0.001)
+		assert_true(fighter.request_attack(variant))
+		assert_eq(fighter.follow_up(), &"")
+		fighter.advance(0.09)
+		var clip := &"spin" if variant == &"heavy" else &"thrust"
+		assert_eq(fighter.follow_up(), clip)
+		assert_eq(fighter.action, &"dodge")
+		assert_near(fighter.sheet.get_stat(&"stamina"), 750)
+		fighter.advance(0.135)
+		assert_eq(fighter.action, clip)
+		assert_near(fighter.elapsed, Combatant.LINK)
+		assert_near(fighter.sheet.get_stat(&"stamina"), 480 if variant == &"heavy" else 530)
+
+
+func test_plunge_pauses_until_landing_and_cannot_repeat_in_air() -> void:
+	var fighter := _fighter()
+	var swings: Array[StringName] = []
+	fighter.swing.connect(func(clip): swings.append(clip))
+	assert_true(fighter.request_attack(&"plunge"))
+	for i in 12:
+		fighter.advance(0.1, false)
+		assert_true(fighter.winding_up())
+		assert_false(fighter.request_attack(&"plunge"))
+		assert_false(fighter.request_attack(&"light"))
+	assert_eq(swings.size(), 0)
+	assert_near(fighter.elapsed, 0.20)
+	assert_near(fighter.sheet.get_stat(&"stamina"), 720)
+	fighter.advance(0.1)
+	assert_false(fighter.winding_up())
+	assert_eq(swings, [&"plunge"])
+	assert_false(fighter.request_attack(&"plunge"))
+	assert_false(fighter.request_attack(&"running_cut"))
+	fighter.advance(0.54)
+	assert_eq(fighter.action, &"ready")
+
+
+func test_spin_interruption_and_stamina_recheck() -> void:
+	for interrupted in [true, false]:
+		var fighter := _fighter()
+		fighter.request_attack(&"light")
+		fighter.advance(0.35)
+		assert_true(fighter.request_attack(&"heavy"))
+		if interrupted:
+			_strike(fighter, _fighter())
+		else:
+			fighter.sheet.stats.set_base_value(&"stamina", 269.9)
+		fighter.advance(0.40)
+		assert_eq(fighter.action, &"ready")
+		assert_near(fighter.sheet.get_stat(&"stamina"), 820 if interrupted else 269.9)
+		assert_eq(fighter.follow_up(), &"")
+
+
+func test_advanced_moves_reject_axe_and_insufficient_stamina() -> void:
+	var fighter := _fighter()
+	fighter.using_axe = true
+	for variant in [&"light", &"heavy", &"thrust", &"running_cut", &"plunge"]:
+		assert_false(fighter.request_attack(variant))
+	assert_near(fighter.sheet.get_stat(&"stamina"), 1000)
+	fighter.using_axe = false
+	fighter.sheet.stats.set_base_value(&"stamina", 309.9)
+	assert_false(fighter.request_attack(&"heavy"))
+	assert_eq(fighter.action, &"ready")
+	assert_near(fighter.sheet.get_stat(&"stamina"), 309.9)
+
+
+func test_heavy_guard_cost_break_and_damage_cue() -> void:
+	for stamina: float in [500.0, 499.9]:
+		var fighter := _fighter()
+		var target := _fighter()
+		target.sheet.stats.set_base_value(&"stamina", stamina)
+		target.set_guard(true)
+		var hits: Array[StringName] = []
+		fighter.landed.connect(func(clip): hits.append(clip))
+		assert_true(fighter.request_attack(&"heavy"))
+		fighter.advance(0.60)
+		target.receive_strike(fighter, fighter.active_move(), Vector3.BACK, Vector3.ZERO)
+		assert_near(target.sheet.get_stat(&"stamina"), 0)
+		if stamina == 500.0:
+			assert_eq(target.action, &"block")
+			assert_eq(fighter.action, &"deflected")
+			assert_true(hits.is_empty())
+			assert_near(target.sheet.get_stat(&"hp"), 1000)
+		else:
+			assert_eq(target.action, &"guard_break")
+			assert_near(target.sheet.get_stat(&"hp"), 565)
+			assert_eq(hits, [&"heavy"])
+			fighter.advance(0.065)
+			assert_near(fighter.elapsed, 0.60)
+
+
+func test_new_lunges_integrate_once_including_hit_stop() -> void:
+	for rate in [30, 60, 120]:
+		for clip in [&"running_cut", &"heavy", &"spin", &"plunge"]:
+			var fighter := _fighter()
+			var target := _fighter()
+			if clip == &"spin":
+				fighter.request_dodge(Vector3.LEFT)
+				fighter.advance(0.3)
+				fighter.request_attack(&"heavy")
+				fighter.advance(0.15)
+			else:
+				fighter.request_attack(clip)
+			var move := fighter.active_move()
+			var delta := 1.0 / float(rate)
+			var distance := 0.0
+			for i in range(2 * rate):
+				fighter.advance(delta)
+				var speed := fighter.movement_velocity(Vector3.BACK).z
+				if clip == &"running_cut" and i == 0:
+					assert_true(speed > 6.0 and speed < 6.6)
+				distance += speed * delta
+				if fighter.elapsed >= move.wind_up and target.action == &"ready":
+					target.receive_strike(fighter, move, Vector3.BACK, Vector3.ZERO)
+			assert_near(distance, move.lunge, clip)
+			assert_eq(fighter.action, &"ready")
+
+
+func test_heavy_can_buffer_a_dodge_after_contact_but_must_recover() -> void:
+	var fighter := _fighter()
+	fighter.request_attack(&"heavy")
+	fighter.advance(0.69)
+	assert_false(fighter.request_dodge(Vector3.LEFT))
+	fighter.advance(0.01)
+	assert_true(fighter.request_dodge(Vector3.RIGHT))
+	assert_false(fighter.request_attack(&"light"))
+	fighter.advance(0.37)
+	assert_eq(fighter.action, &"heavy")
+	assert_near(fighter.sheet.get_stat(&"stamina"), 690)
+	fighter.advance(0.01)
+	assert_eq(fighter.action, &"dodge")
+	assert_eq(fighter.dodge_direction, Vector3.RIGHT)
+	assert_near(fighter.sheet.get_stat(&"stamina"), 440)
