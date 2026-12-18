@@ -7,6 +7,9 @@ class Viewer extends CharacterBody3D:
 class Fighter extends CharacterBody3D:
 	var faction := &"knight"
 
+class Mage extends Fighter:
+	var is_mage := true
+
 var _failed := false
 var _closed := false
 
@@ -40,14 +43,13 @@ func _run() -> void:
 	panel.visible = false
 	root.add_child(panel)
 	panel.close_requested.connect(func(): _closed = true)
-	for faction in [&"knight", &"skeleton"]:
-		var fighter := Fighter.new()
-		fighter.faction = faction
+	for armor_set in ["knight", "rust", "mage"]:
+		var fighter := Mage.new() if armor_set == "mage" else Fighter.new()
+		fighter.faction = &"knight" if armor_set == "knight" else &"skeleton"
 		_place(fighter, 8, 6.0)
 		fighter.add_to_group(&"faction_fighters")
 		var bag := PlayerInventory.new()
-		bag.add("longsword")
-		var armor_set := "knight" if faction == &"knight" else "rust"
+		bag.add("fireball" if armor_set == "mage" else "longsword")
 		for id: String in ItemCatalog.ITEMS:
 			if ItemCatalog.ITEMS[id].get("armor_set") == armor_set:
 				bag.add(id)
@@ -66,6 +68,8 @@ func _run() -> void:
 		tree.free()
 		await physics_frame
 		_check(panel.inspect(viewer), "Unobstructed fighter")
+		if armor_set == "mage":
+			_check(panel._title == "Skeletal mage", "Mages share a faction with warriors but have a distinct title")
 		panel.visible = true
 		for i in 4:
 			panel.activate()

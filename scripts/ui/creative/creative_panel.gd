@@ -14,6 +14,9 @@ const ADD := Rect2(811, 459, 176, 42)
 const REMOVE := Rect2(996, 459, 159, 42)
 const AZURE := Color("9ccff5")
 const RUST := Color("eda784")
+const VIOLET := Color("d3afff")
+const GEAR_LABELS := ["KNIGHT ARMOR", "RUSTED ARMOR", "MAGE ROBES"]
+const COMMAND_PITCH := 216
 
 var _rows: Array = [[], [], [], []]
 var _row := 0
@@ -85,9 +88,10 @@ func handle_key(key: Key, echo: bool) -> void:
 		_select(_row, posmod(_column + step, _rows[_row].size()))
 	elif key == KEY_UP or key == KEY_DOWN:
 		var next := posmod(_row + (-1 if key == KEY_UP else 1), _rows.size())
-		# Each command occupies the width of four armour pieces.
-		var col := _column * 4 if _row == 0 else _column
-		_select(next, mini(col >> 2 if next == 0 else col, _rows[next].size() - 1))
+		# Down from a command starts at its headgear. Across the supply
+		# rows follow screen position, since they have fewer columns.
+		var col := _column * ARMOR.size() if _row == 0 and next == 1 else _closest_column(next)
+		_select(next, col)
 	elif not echo:
 		if key >= KEY_0 and key <= KEY_9:
 			_take(BAR + (key - KEY_0 + 9) % 10)
@@ -99,10 +103,25 @@ func handle_key(key: Key, echo: bool) -> void:
 			_clear()
 
 
+func _closest_column(row: int) -> int:
+	var center := _item_rect(_row, _column).get_center().x
+	var distance := INF
+	var closest := 0
+	for col in _rows[row].size():
+		var gap := absf(_item_rect(row, col).get_center().x - center)
+		if gap < distance:
+			distance = gap
+			closest = col
+	return closest
+
+
 func _item_rect(row: int, column: int) -> Rect2:
 	if row == 0:
-		return Rect2(125 + column * 324, 145, 312, 76)
-	return Rect2(125 + column * 81, [0, 259, 363, 437][row], 69, 66)
+		return Rect2(125 + column * COMMAND_PITCH, 145, COMMAND_PITCH - 12, 76)
+	if row == 1:
+		var group := floori(float(column) / ARMOR.size())
+		return Rect2(125 + group * COMMAND_PITCH + (column % ARMOR.size()) * 53, 259, 45, 64)
+	return Rect2(125 + column * 81, 363 if row == 2 else 437, 69, 66)
 
 
 func _slot_rect(index: int) -> Rect2:
@@ -160,8 +179,9 @@ func _draw() -> void:
 	_button(INVENTORY, "I    Inventory")
 	_button(CLOSE, "P / Esc    Close")
 	_text("SPAWN COMMANDS", 125, 132, 300, CAPTION, GOLD)
-	_text("KNIGHT ARMOR", 125, 249, 300, CAPTION, AZURE)
-	_text("RUSTED ARMOR", 449, 249, 300, CAPTION, RUST)
+	for col in _rows[0].size():
+		var command := _item_rect(0, col)
+		_text(GEAR_LABELS[col], command.position.x, 249, command.size.x, CAPTION, _tint(_rows[0][col]))
 	_text("SUPPLIES", 125, 353, 300, CAPTION, GOLD)
 	for row in _rows.size():
 		for col in _rows[row].size():
@@ -188,11 +208,11 @@ func _button(rect: Rect2, label: String, tint := PAPER) -> void:
 
 func _tint(id: String) -> Color:
 	var definition: Dictionary = ItemCatalog.ITEMS[id]
-	if definition.has("spawn"):
-		return AZURE if definition.spawn == &"knight" else RUST
-	if definition.has("armor_set"):
-		return AZURE if definition.armor_set == "knight" else RUST
-	return GOLD
+	match String(definition.get("spawn", definition.get("armor_set", ""))):
+		"knight": return AZURE
+		"skeleton", "rust": return RUST
+		"mage": return VIOLET
+		_: return GOLD
 
 
 func _entry(row: int, col: int) -> void:
@@ -204,15 +224,16 @@ func _entry(row: int, col: int) -> void:
 	if selected:
 		_diamond(Vector2(rect.get_center().x, rect.end.y), 5, tint)
 	if row == 0:
-		_icon(ICONS.find(id), Rect2(rect.position + Vector2(8, 6), Vector2(64, 64)))
-		_text(ItemCatalog.ITEMS[id].name, rect.position.x + 85, 178, 218, 19, PAPER)
+		_icon(ICONS.find(id), Rect2(rect.position + Vector2(6, 10), Vector2(56, 56)))
+		_text(ItemCatalog.ITEMS[id].name, rect.position.x + 68, 178, 130, BODY, PAPER)
 		var status := "Reusable"
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:
 				status = "Slot %d" % ((i - BAR + 1) % 10)
-		_text(status, rect.position.x + 85, 201, 218, CAPTION, tint)
+		_text(status, rect.position.x + 68, 201, 130, CAPTION, tint)
 	else:
-		_icon(ICONS.find(id), Rect2(rect.get_center() - Vector2(26, 26), Vector2(52, 52)))
+		var icon := Vector2(40, 40) if row == 1 else Vector2(52, 52)
+		_icon(ICONS.find(id), Rect2(rect.get_center() - icon * 0.5, icon))
 	for i in BAR:
 		if _slots[i].get("id") == id:
 			_diamond(rect.end - Vector2(9, 9), 4, MINT)

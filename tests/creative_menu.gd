@@ -44,9 +44,15 @@ func _layout(menu: Control) -> void:
 		root.size = viewport
 		await process_frame
 		var seen := []
+		var grid := Rect2(125, 145, 636, 358)
+		var tiles: Array[Rect2] = []
 		for row in menu._rows.size():
 			for col in menu._rows[row].size():
 				var rect: Rect2 = menu._item_rect(row, col)
+				_check(grid.encloses(rect), "Item stays within the catalogue")
+				for tile in tiles:
+					_check(not tile.intersects(rect), "Item tiles must not overlap")
+				tiles.append(rect)
 				_click(menu, rect)
 				var id: String = menu.selected_item()
 				_check(id == menu._rows[row][col] and id not in seen, "Select %s in %s" % [id, viewport])
@@ -89,6 +95,21 @@ func _run() -> void:
 	_check(bag.item(BAR + 7) == "" and bag.quantity("spawn_skeleton") == 0, "Removing command clears shortcut")
 	_key(KEY_DOWN)
 	_check(menu.selected_item() == "rust_helm", "Keyboard jumps to matching armor")
+	_key(KEY_UP)
+	_key(KEY_RIGHT)
+	_key(KEY_9)
+	_check(bag.item(BAR + 8) == "spawn_mage" and bag.quantity("spawn_mage") == 1, "Bind mage command")
+	_key(KEY_DELETE)
+	_key(KEY_DOWN)
+	for id in ["mage_hood", "mage_robes", "mage_skirt", "mage_boots"]:
+		_check(menu.selected_item() == id, "Navigate to " + id)
+		_key(KEY_ENTER)
+		_check(bag.quantity(id) == 1, "Add " + id)
+		_key(KEY_DELETE)
+		_key(KEY_RIGHT)
+	_key(KEY_LEFT)
+	_key(KEY_UP)
+	_check(menu.selected_item() == "spawn_mage", "Mage boots align with mage command")
 	await _layout(menu)
 	_click(menu, menu.REMOVE)
 	_check(bag.is_spell(BAR + 5) and bag.quantity("ice_storm") == 1, "Removal preserves spell slots")
