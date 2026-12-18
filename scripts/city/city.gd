@@ -9,10 +9,15 @@ var _material: Material
 
 
 func generate(seed_value: int) -> void:
+	generate_plan(CityPlan.generate(seed_value))
+
+
+## A story district can reserve space in its plan before constructing the city.
+func generate_plan(layout: Dictionary) -> void:
 	for child in get_children():
 		child.free()
 	_material = CityPaint.material()
-	plan = CityPlan.generate(seed_value)
+	plan = layout
 	build(plan, _add_batch, true)
 	for i in plan.houses.size():
 		var lot: Dictionary = plan.houses[i]

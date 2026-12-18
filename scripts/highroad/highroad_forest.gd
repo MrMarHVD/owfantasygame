@@ -1,0 +1,260 @@
+class_name HighroadForest
+extends Node3D
+## The road bends under old oaks, past a birch glade and over an open saddle.
+## Set the oldest trees first, then fill in younger stands around them.
+
+# Signed distance from the lane, station, oak variant, scale. Oak A has an
+# ivy-clad trunk and a low +X limb. Oak B has a wide fork reaching to -X/+Z.
+const VETERANS := [
+	Vector4(6.15, 282, 1, 1.60), Vector4(-6.30, 273, 0, 1.72),
+	Vector4(6.40, 264, 0, 1.34), Vector4(-6.75, 252, 1, 1.55),
+	Vector4(6.10, 242, 0, 1.61), Vector4(7.20, 218, 1, 1.47),
+	Vector4(-6.60, 203, 1, 1.61), Vector4(6.30, 199, 0, 1.55),
+	Vector4(-6.15, 181, 0, 1.56), Vector4(-7.25, 162, 1, 1.70),
+	Vector4(-6.25, 90, 0, 1.50)
+]
+const NEAR := Vector4(-2, -1, 20, 30)
+const FAR := Vector4(NEAR.z, NEAR.w, DistantTrees.FOREST_FADE.x, DistantTrees.FOREST_FADE.y)
+const CUSTOM_OAK := 8
+const CELL := 5.0
+const TILE := WorldGen.CHUNK_SIZE
+
+var library := VegetationLibrary.new()
+var tree_count := 0
+var _rng := RandomNumberGenerator.new()
+var _root_samples := {}
+var _sites := {}
+var _groves := {}
+var _batches: Array[ForestBatch] = []
+var _focus := Vector3.INF
+
+
+func build() -> void:
+	library.generate_now()
+	_rng.seed = HighroadPlan.SEED ^ 0x628f
+	for oak: Vector4 in VETERANS:
+		var yaw := -0.57 if oak.z == 1 else PI
+		if oak.x < 0:
+			yaw += PI
+		yaw += _rng.randf_range(-0.30, 0.30)
+		_plant(HighroadPlan.road_x(oak.y) + oak.x, oak.y, int(oak.z), oak.w, yaw, true)
+	_scatter()
+	_build_groves()
+	_groves.clear()
+	_sites.clear()
+	_root_samples.clear()
+	var floor_cover := HighroadForestFloor.new()
+	add_child(floor_cover)
+	floor_cover.build(library)
+
+
+func _scatter() -> void:
+	var stands := FastNoiseLite.new()
+	stands.seed = HighroadPlan.SEED
+	stands.frequency = 0.032
+	stands.fractal_octaves = 2
+	for j in range(13, 72):
+		for i in range(-21, 21):
+			# Editing an individual outcrop should only disturb nearby trees.
+			_rng.seed = hash([HighroadPlan.SEED, i, j, 0x628f])
+			var x := (i + _rng.randf()) * CELL
+			var z := (j + _rng.randf()) * CELL
+			var cover := HighroadPlan.canopy(x, z)
+			if _rng.randf() >= cover:
+				continue
+			# Strong local species bias, with scattered outliers. Silver trunks
+			# pick up the light along the edges of the meadow and at the pass.
+			var patch := stands.get_noise_2d(x, z) + _rng.randf_range(-0.21, 0.21)
+			patch += (1.0 - cover) * 0.55
+			var kind := 0 if patch < -0.09 else (2 if patch < 0.21 else 4)
+			var size := _rng.randf_range(0.86, 1.43)
+			if not _plant(x, z, kind + _rng.randi_range(0, 1), size, _rng.randf() * TAU):
+				continue
+			# Natural regeneration is clumped. Let some young trees lean
+			# away from their parent where the forest meets the light.
+			if _rng.randf() < 0.18 and absf(x - HighroadPlan.road_x(z)) < 42:
+				for child in _rng.randi_range(1, 3):
+					var offset := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(1.8, 4.2)
+					_plant(x + offset.x, z + offset.y, kind + _rng.randi_range(0, 1),
+							_rng.randf_range(0.24, 0.48), -offset.angle())
+
+
+func _plant(x: float, z: float, kind: int, size: float, yaw: float, veteran := false) -> bool:
+	var dx := x - HighroadPlan.road_x(z)
+	# Project across the road normal so tighter bends stay clear, too.
+	if absf(dx) < 8 and absf(dx * HighroadPlan.heading(z).z) < 5.65:
+		return false
+	if HighroadRocks.occupied(x, z) or HighroadPlan.canopy(x, z) < 0.08:
+		return false
+	var point := Vector2(x, z)
+	var cell := Vector2i((point / CELL).floor())
+	var radius := 1.60 * size
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			for other: Vector3 in _sites.get(cell + Vector2i(i, j), []):
+				if point.distance_squared_to(Vector2(other.x, other.y)) < (radius + other.z) ** 2:
+					return false
+	var soil := HighroadTerrain.visual_ground(x, z)
+	if soil.y < 0.77 or soil.w > HighroadPlan.grade(z) + 24.0:
+		return false
+	_sites.get_or_add(cell, []).append(Vector3(x, z, radius))
+	# Large buttresses only suit shallow ground. Birch has narrow feet.
+	if soil.y < 0.885 and not veteran:
+		kind = 4 + kind % 2
+	var origin := Vector3(x, soil.w, z)
+	var axes := Basis(Vector3.UP, yaw)
+	if veteran:
+		axes = Basis(Vector3.BACK, signf(dx) * 0.085) * axes
+	else:
+		var normal := Vector3(soil.x, soil.y, soil.z)
+		origin.y -= size * (0.05 + (1.0 - soil.y) * (0.50 if kind >= 4 else 1.80))
+		var lean := 0.09 if kind >= 4 else 0.27
+		axes = Basis(Quaternion(Vector3.UP, Vector3.UP.slerp(normal, lean))) * axes
+	var pose := Transform3D(axes.scaled(Vector3.ONE * size), origin)
+	if veteran:
+		_veteran(pose, kind)
+	elif kind < 4:
+		var lift := _exposure(kind, pose)
+		if lift > 0.24 * size:
+			# A ledge too narrow for buttresses can support a light birch.
+			kind = 4 + kind % 2
+		else:
+			pose.origin.y -= lift
+	var tile := Vector2i((point / TILE).round())
+	var grove: Dictionary = _groves.get_or_add(tile, {})
+	# Keep the large trees together, their close meshes are custom fitted.
+	grove.get_or_add(kind + (CUSTOM_OAK if veteran else 0), []).append(pose)
+	tree_count += 1
+	return true
+
+
+## Check the underside of each buttress against the triangles below it.
+## A single slope sample misses sharp changes at the edge of a bank.
+func _exposure(kind: int, pose: Transform3D) -> float:
+	if not _root_samples.has(kind):
+		var source: ArrayMesh = library.trees[TreeSpecies.TREE_VARIANTS[kind].name].woods_near
+		var span: Vector4i = source.get_meta("root_span")
+		var vertices: PackedVector3Array = source.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var samples := PackedVector3Array()
+		for i in range(span.x, span.z):
+			if vertices[i].y < -0.11:
+				samples.append(vertices[i])
+		_root_samples[kind] = samples
+	var lift := 0.0
+	for point: Vector3 in _root_samples[kind]:
+		var p := pose * point
+		lift = maxf(lift, p.y - HighroadTerrain.visual_height(p.x, p.z))
+	return lift
+
+
+## Fit the actual forked roots to the bank. Deform only the root span of
+## the close mesh, preserving the trunk, climbing ivy and wind channels.
+func _veteran(pose: Transform3D, kind: int) -> void:
+	var source: ArrayMesh = library.trees[TreeSpecies.TREE_VARIANTS[kind].name].near
+	var roots: Vector4i = source.get_meta("root_span")
+	var bark := source.surface_get_arrays(0)
+	var points: PackedVector3Array = bark[Mesh.ARRAY_VERTEX]
+	var inverse := pose.affine_inverse()
+	for i in range(roots.x, roots.z):
+		var local := points[i]
+		var ground := pose * Vector3(local.x, 0, local.z)
+		ground.y = HighroadTerrain.visual_height(ground.x, ground.z)
+		points[i] = inverse * ground + Vector3.UP * local.y
+	bark[Mesh.ARRAY_VERTEX] = points
+	var tree := MeshInstance3D.new()
+	tree.mesh = TreeGenerator.build_mesh({"bark": bark, "leaves": source.surface_get_arrays(1)},
+			source.surface_get_material(0), source.surface_get_material(1))
+	tree.transform = pose
+	tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tree.set_instance_shader_parameter("lod_fade_range", NEAR)
+	tree.visibility_range_end = NEAR.w + 24
+	add_child(tree)
+
+
+func _build_groves() -> void:
+	var atlas := MultiMesh.new()
+	atlas.transform_format = MultiMesh.TRANSFORM_3D
+	atlas.use_custom_data = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(24, 24)
+	quad.center_offset = Vector3(0, 10, 0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/shaders/distant_tree.gdshader")
+	material.set_shader_parameter("atlas", preload("res://assets/textures/vegetation/tree_atlas.png"))
+	material.set_shader_parameter("cell_bounds", PackedVector4Array(DistantTrees.ATLAS_BOUNDS))
+	quad.material = material
+	atlas.mesh = quad
+	atlas.instance_count = tree_count
+	var index := 0
+	for tile: Vector2i in _groves:
+		var body := StaticBody3D.new()
+		body.collision_layer = 2
+		body.collision_mask = 0
+		body.position = Vector3(tile.x * TILE, 0, tile.y * TILE)
+		add_child(body)
+		for variant: int in _groves[tile]:
+			var kind := variant % CUSTOM_OAK
+			var tree: Dictionary = library.trees[TreeSpecies.TREE_VARIANTS[kind].name]
+			var buffer := PackedFloat32Array()
+			for pose: Transform3D in _groves[tile][variant]:
+				atlas.set_instance_transform(index, pose)
+				atlas.set_instance_custom_data(index, Color(kind % 4, floori(kind / 4.0), FAR.z, FAR.w))
+				index += 1
+				var p := pose.origin - body.position
+				var b := pose.basis
+				buffer.append_array(PackedFloat32Array([
+						b.x.x, b.y.x, b.z.x, p.x,
+						b.x.y, b.y.y, b.z.y, p.y,
+						b.x.z, b.y.z, b.z.z, p.z]))
+				_trunk(body, tree, p, b)
+			if variant < CUSTOM_OAK:
+				_batch(body.position, tree.woods_near, buffer, NEAR)
+			_batch(body.position, tree.woods_far, buffer, FAR, tree.shadow)
+	var horizon := MultiMeshInstance3D.new()
+	horizon.multimesh = atlas
+	horizon.extra_cull_margin = 16.0
+	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	horizon.set_instance_shader_parameter("lod_fade_range", Vector4(FAR.z, FAR.w, 355, 410))
+	add_child(horizon)
+
+
+func _trunk(body: StaticBody3D, tree: Dictionary, p: Vector3, axes: Basis) -> void:
+	var size := axes.y.length()
+	var radius: float = tree.trunk_radius * size
+	if radius < 0.11:
+		return
+	var shape := CylinderShape3D.new()
+	shape.radius = radius * 0.90
+	shape.height = tree.height * size * 0.46 + 0.40
+	var trunk := CollisionShape3D.new()
+	trunk.shape = shape
+	trunk.basis = axes.orthonormalized()
+	trunk.position = p + trunk.basis.y * (shape.height * 0.5 - 0.40)
+	body.add_child(trunk)
+
+
+func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, fade: Vector4, shadow: Mesh = null) -> void:
+	var batch := ForestBatch.new()
+	batch.position = center
+	batch.multimesh = MultiMesh.new()
+	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	batch.multimesh.mesh = mesh
+	batch.multimesh.instance_count = buffer.size() / ForestBatch.STRIDE
+	batch.multimesh.buffer = buffer
+	batch.prepare(buffer, fade)
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	batch.set_instance_shader_parameter("lod_fade_range", fade)
+	batch.visibility_range_end = fade.w + 75
+	if shadow:
+		batch.add_shadow(Vector2(46, 64), 75, shadow)
+	_batches.append(batch)
+	add_child(batch)
+
+
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera or _focus.distance_squared_to(camera.global_position) < ForestBatch.STEP ** 2:
+		return
+	_focus = camera.global_position
+	for batch in _batches:
+		batch.update_focus(_focus)
