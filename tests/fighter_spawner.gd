@@ -142,8 +142,8 @@ func _run() -> void:
 		_check(first and second and first.appearance_seed != second.appearance_seed,
 				"Repeated Aptyne summons receive distinct appearance seeds")
 		for actor: AptyneCaster in host.get_children():
-			_check(actor.is_in_group(&"faction_fighters") and actor.faction == &"aptyne",
-					"Aptynes fight for their own faction")
+			_check(actor.is_in_group(&"faction_fighters") and actor.faction == &"skeleton",
+					"Aptynes join the skeletons in Oreum")
 			var toward_player := (player.position - actor.position).slide(Vector3.UP).normalized()
 			_check(actor.basis.z.dot(toward_player) > 0.999, "Aptyne faces the summoner")
 		_check(first.position.distance_to(second.position) > 1.5, "Aptynes do not overlap")
