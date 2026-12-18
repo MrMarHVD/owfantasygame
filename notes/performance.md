@@ -31,3 +31,22 @@ godot --headless --path . -s res://tests/world_streaming.gd
 ```
 
 Manual render check only, opens a window. Run `godot --path . --resolution 1920x1080 --delta-smoothing disable res://scenes/dev/world_benchmark.tscn` on both revisions. Check the printed viewport and scale, compare frame percentiles, GPU and viewport CPU times, draw calls and primitives. Review wind, shadows and the tree transitions at 92–108 and 164–180 m. Leaf overdraw, shadow cascades and grass vertex cost remain candidates for GPU profiling.
+
+## Forest route · 2026-12-18
+
+Seed 1337, Godot 4.8. The camera travels at 8 m/s from the glade into the forest. The stream settles for each checkpoint. This first comparison uses the same benchmark script on the original woodland at `01f3df4` and the denser ground cover at `0957592`.
+
+| Distance along route | Colour triangles before → after | Shadow triangles before → after | Eligible surfaces before → after |
+|---|---:|---:|---:|
+| 0 m | 5,389,413 → 3,328,294 | 3,901,302 → 1,247,644 | 537 → 635 |
+| 64 m | 5,038,255 → 2,597,138 | 4,258,986 → 926,279 | 608 → 716 |
+| 160 m | 5,288,157 → 3,373,414 | 3,808,120 → 1,303,419 | 533 → 646 |
+
+These headless counts include trees, shrubs, distant trees, grass and forest floor plants. They exclude rocks and flowers with renderer-selected index LODs. They precede frustum culling and shader discard. Each potential shadow caster counts once regardless of cascade overlap. Actual draw calls, GPU time and FPS require a rendered run.
+
+The first pass kept tree positions and collision shapes. It trimmed transparent parts of foliage, simplified hidden branches and used one wind-animated mesh to cast a plant's shadow through colour transitions. Projected deciduous billboard area fell to 34% of the original. Shaded ground gained low sedges, plantain, brambles and more ferns. World startup memory rose from 239.5 to 263.0 MiB. The added layers and separate shadow batches increased surface counts. The designer still experienced a significant slowdown in woodland.
+
+```sh
+godot --headless --path . --fixed-fps 60 res://scenes/dev/world_benchmark.tscn -- --forest
+godot --headless --path . --fixed-fps 60 -s res://scripts/dev/game_benchmark.gd -- --forest
+```
