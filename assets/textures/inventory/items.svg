@@ -7,6 +7,9 @@
 <linearGradient id="fruit" x1="0%" x2="65%" y1="0%" y2="100%"><stop offset="0.0" stop-color="#ffbf61"/><stop offset="0.3333333333333333" stop-color="#f76738"/><stop offset="0.6666666666666666" stop-color="#d13229"/><stop offset="1.0" stop-color="#7a1224"/></linearGradient>
 <linearGradient id="tonic" x1="0%" x2="65%" y1="0%" y2="100%"><stop offset="0.0" stop-color="#a8fff7"/><stop offset="0.3333333333333333" stop-color="#21c1b4"/><stop offset="0.6666666666666666" stop-color="#197e91"/><stop offset="1.0" stop-color="#20345b"/></linearGradient>
 <linearGradient id="petal" x2="0%" y2="100%"><stop stop-color="#fff5ff"/><stop offset="1" stop-color="#bb6bb5"/></linearGradient>
+<linearGradient id="flame" x1="0%" y1="100%" x2="90%" y2="0%"><stop stop-color="#ffbf35"/><stop offset=".35" stop-color="#e63619"/><stop offset=".72" stop-color="#f95423"/><stop offset="1" stop-color="#ffcf4e"/></linearGradient>
+<radialGradient id="ember" cx=".7" cy=".33" r=".62"><stop stop-color="#ff9e1a"/><stop offset=".51" stop-color="#ffcc43"/><stop offset="1" stop-color="#ff7c15"/></radialGradient>
+<linearGradient id="glacier" x1="40%" x2="70%" y1="0%" y2="100%"><stop stop-color="#e4ffff"/><stop offset=".42" stop-color="#81edff"/><stop offset="1" stop-color="#3774c9"/></linearGradient>
 </defs>
 <g transform="translate(0 0)">
 <path fill="url(#steel)" d="M24 64 L68 12 89 6 82 25 32 71Z" stroke="#211f20" stroke-width="1.6"/><path fill="#698095" d="M89 6 82 25 32 71 28 67Z" stroke="none" stroke-width="0"/><path fill="none" d="M33 59 82 12 66 27" stroke="#f3fcff" stroke-width="1.8"/><path fill="url(#leather)" d="M7 82 25 63 32 70 13 89Z" stroke="#211f20" stroke-width="1.6"/><path fill="none" d="M12 78 21 80 M17 73 26 75 M21 68 29 70" stroke="#cd9664" stroke-width="2"/><path fill="url(#gold)" d="M10 55 15 50 23 58 31 60 36 66 38 73 46 81 41 86 31 72 24 65Z M6 80 17 89 8 92 3 87Z" stroke="#211f20" stroke-width="1.6"/><path fill="#4fbfaa" d="M24 63 31 61 34 68 27 70Z" stroke="#211f20" stroke-width="1.6"/>
@@ -70,5 +73,22 @@
 <ellipse cx="29" cy="58" rx="21" ry="24" transform="rotate(-32 29 58)" fill="#fff1ce"/>
 <path fill="none" stroke="#a78b63" d="M42 71 C17 91 -5 36 26 40 C47 41 52 75 29 73 C15 72 8 44 26 45 Q46 50 36 66"/>
 <ellipse cx="28" cy="57" rx="6" ry="8" fill="#5c4331"/>
+</g>
+<g transform="translate(288 192)">
+<path d="M56 11 C27 18 44 31 16 40 Q23 44 29 42 C16 52 28 71 4 88 Q18 88 34 78 L27 89 Q44 84 54 68 Q54 74 52 78 Q68 72 69 60 Q89 51 86 31 Q81 6 56 11Z" fill="url(#flame)" stroke="#421f1a" stroke-width="2"/>
+<path d="M38 31 Q51 4 74 17 C57 13 54 34 28 50 L34 49 Q26 67 15 79 C38 70 46 53 48 52 L42 66 Q52 55 65 54 C88 53 90 23 69 17Z" fill="url(#ember)"/>
+<path d="M41 39 C51 10 82 14 78 36 Q75 48 58 47 C73 39 64 28 55 38 Q46 49 37 51 Q42 47 45 39Z" fill="#fff6bb"/>
+<path d="M78 20 Q86 33 81 42 M57 58 Q56 64 48 69" fill="none" stroke="#ffe28e" stroke-width="2.8"/>
+<path d="M21 21 Q20 31 11 33 Q12 24 21 21 M10 51 L15 47 13 55 7 60Z M81 60 Q82 68 71 75 Q74 63 81 60" fill="#ffb331"/>
+<path d="M35 6 L37 14 44 16 37 18 35 25 33 18 26 16 33 14Z M82 5 L84 9 89 11 84 12 82 17 81 12 76 11 81 9Z" fill="#fff0b0"/>
+</g>
+<g transform="translate(384 192)">
+<path d="M15 47 Q-4 36 28 30 L75 24 Q91 22 86 17 C114 44 11 31 15 47 M84 58 C94 74 47 83 21 73 Q55 78 84 58" fill="#5297e6" stroke="#173762" stroke-width="1.5"/>
+<path d="M46 81 L29 37 47 4 66 36Z M36 71 L14 56 11 29 32 44Z M55 73 L62 46 83 34 78 55Z" fill="url(#glacier)" stroke="#15305a" stroke-width="2"/>
+<path d="M47 4 L48 45 29 37Z M12 31 L29 54 15 56Z M63 47 L68 54 82 35Z" fill="#eaffff"/>
+<path d="M48 45 L65 36 46 81Z M29 54 L35 69 15 56Z M68 54 L78 55 56 71Z" fill="#437cd2"/>
+<path d="M30 37 L48 45 65 36 M47 6 L48 45 46 75" stroke="#cfffff" stroke-width="2.2" fill="none"/>
+<path d="M6 38 C2 59 95 43 90 65 C80 51 23 68 7 51 Q2 46 6 38Z M15 63 Q26 72 71 63 Q28 82 15 63Z" fill="#defaff" stroke="#3973b8" stroke-width="1.4"/>
+<path d="M19 6 L22 16 30 18 22 21 19 29 16 21 8 18 16 16Z M70 9 L73 16 79 18 73 20 70 27 68 20 61 18 68 16Z M69 73 L72 80 78 82 72 84 69 91 67 84 60 82 67 80Z" fill="#ecffff"/>
 </g>
 </svg>

@@ -7,7 +7,7 @@ const COLUMNS := 6
 const CELL := 192
 const ATLAS_COLUMNS := 5
 const ART := preload("res://assets/textures/inventory/items.svg")
-const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots", "flower", "oatcake", "bandage"]
+const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots", "flower", "oatcake", "bandage", "fireball", "ice_storm"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
 
 
