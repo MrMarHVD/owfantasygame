@@ -2,6 +2,8 @@ extends CharacterBody3D
 ## Alternates pressure and retreat using distance, facing, visible wind-ups
 ## and its own resources. Both fighters use the same action clock.
 
+const SPRINT_SPEED := 6.5
+
 @onready var model: Node3D = $Model
 @onready var animator: PlayerAnimator = $Model/AnimationTree
 @onready var combatant: Combatant = $Combatant
@@ -46,6 +48,12 @@ func _physics_process(delta: float) -> void:
 		motion = direction * pace
 		if _pause > 0 and _strikes > 0 and distance < 3.0:
 			motion += tangent * (0.78 if first_person else 1.15)
+		# Scale the target only. The previous frame's speed already accounts
+		# for chill or haste. Committed steps below use their authored travel.
+		motion *= maxf(0.0, combatant.sheet.get_stat(&"move_speed"))
+		if pace == SPRINT_SPEED:
+			var speed := maxf(0.0, velocity.dot(direction))
+			motion = direction * move_toward(speed, motion.length(), delta * 14.0)
 	combatant.advance(delta, is_on_floor())
 	if combatant.action not in [&"ready", &"guard"] and not duel_over:
 		motion = combatant.movement_velocity(model.global_basis.z)
@@ -118,11 +126,10 @@ func _orbit_speed(delta: float, distance: float, facing: float, stamina: float, 
 		return 0.0
 
 	var opener := &"light"
-	var speed := get_real_velocity().dot(model.global_basis.z)
 	var guarded := threat.action == &"guard" and threat.elapsed > 0.2
 	if distance > 2.8 and stamina > 450.0 and combatant.spend_sprint(delta):
-		return move_toward(speed, 6.5, delta * 14.0)
-	if distance > 2.1 and distance <= 2.8 and speed > 4.0:
+		return SPRINT_SPEED
+	if distance > 2.1 and distance <= 2.8 and get_real_velocity().dot(model.global_basis.z) > 4.0:
 		opener = &"running_cut"
 	elif _last_opener == &"cut_left" or (guarded and _last_opener != &"heavy"):
 		if distance > 1.82:
