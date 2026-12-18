@@ -74,7 +74,10 @@ void fragment() {
 	NORMAL_MAP = texture(leaf_normal, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_strength;
 	ROUGHNESS = leaf_roughness;
-	SPECULAR = leaf_specular;
+	// Bent normals often point away from the camera. Godot's sky reflection
+	// Fresnel then goes to 1 and those cards turned mirror-white, so the
+	// specular fades out as the normal turns away from the view.
+	SPECULAR = leaf_specular * smoothstep(-0.05, 0.35, dot(NORMAL, VIEW));
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.3;
 	v_ao = ao;
@@ -91,10 +94,16 @@ void light() {
 	float shadow = mix(shadowed_translucency, 1.0, ATTENUATION);
 	DIFFUSE_LIGHT += transmission * translucency * shadow * mix(0.5, 1.0, v_ao) * translucency_tint * LIGHT_COLOR / PI;
 
-	// Waxy sheen: normalised Blinn-Phong.
+	// Waxy sheen: normalised Blinn-Phong at leaf-like reflectance. The bent
+	// canopy normals are smooth, so a whole cluster can sit in the highlight
+	// at once; a strong boost turned such clusters paper-white (specular is
+	// not tinted by albedo). Fresnel is capped and the sheen fades where the
+	// card is seen edge-on or from behind.
 	vec3 half_vector = normalize(VIEW + LIGHT);
 	float shininess = exp2(10.0 * (1.0 - leaf_roughness) + 1.0);
 	float highlight = pow(clamp(dot(NORMAL, half_vector), 0.0, 1.0), shininess) * (shininess + 8.0) / (8.0 * PI);
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(VIEW, half_vector), 0.0, 1.0), 5.0);
-	SPECULAR_LIGHT += highlight * fresnel * leaf_specular * 4.0 * clamp(n_dot_l, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR;
+	fresnel = min(fresnel, 0.15);
+	float facing_view = smoothstep(0.05, 0.4, dot(NORMAL, VIEW));
+	SPECULAR_LIGHT += highlight * fresnel * facing_view * leaf_specular * clamp(n_dot_l, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR;
 }

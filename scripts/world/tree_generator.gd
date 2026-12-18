@@ -364,7 +364,14 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 		var color := Color(vertex_sway, 1.0 if is_top else 0.25, fposmod(phase + brightness * 0.05, 1.0), ao)
 		# Per-card brightness is read from COLOR.b in the shader; keep phase coherent per limb.
 		color.b = fposmod(phase, 1.0) * 0.9 + brightness * 0.1
-		surface.add_vertex(corner, bent, tangent_side, uv, Vector2(_bend_weight(corner), card_random), color)
+		# The tangent must stay perpendicular to the bent normal, or the normal
+		# map's TBN basis collapses and the card lights up white.
+		var vertex_tangent := tangent_side - bent * bent.dot(tangent_side)
+		if vertex_tangent.length_squared() < 0.01:
+			var card_up := -up if flip_u else up
+			vertex_tangent = card_up.cross(bent)
+		vertex_tangent = vertex_tangent.normalized()
+		surface.add_vertex(corner, bent, vertex_tangent, uv, Vector2(_bend_weight(corner), card_random), color)
 	# Two folded halves; clockwise winding = front face in Godot.
 	for half in 2:
 		var bottom_left := first + half
