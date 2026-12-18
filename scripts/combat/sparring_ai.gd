@@ -13,6 +13,8 @@ var _strikes := 0
 var _observed := 0.0
 var _side := 1.0
 var _guard_cooldown := 0.0
+var _can_link := false
+var _last_opener: StringName
 
 
 func _ready() -> void:
@@ -26,14 +28,24 @@ func _physics_process(delta: float) -> void:
 	var offset := target.global_position - global_position
 	offset.y = 0.0
 	var direction := offset.normalized()
-	if combatant.action in [&"ready", &"guard"] or combatant.winding_up():
+	var first_person: bool = target.first_person
+	var tracking := combatant.winding_up()
+	# Commit to the line early enough to let a sidestep beat the overhead.
+	if not first_person and tracking:
+		tracking = combatant.elapsed < 0.22 and combatant.action != &"spin"
+	if combatant.action in [&"ready", &"guard"] or tracking:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(direction.x, direction.z), 1.0 - exp(-10.0 * delta))
 	var motion := Vector3.ZERO
 	if not duel_over and is_on_floor():
-		var pace := _choose_speed(delta, offset.length())
+		var tangent := Vector3(direction.z, 0, -direction.x) * _side
+		var distance := offset.length()
+		var facing := model.global_basis.z.dot(direction)
+		if first_person:
+			facing = model.global_basis.z.dot(global_position.direction_to(target.global_position))
+		var pace := _choose_speed(delta, distance, facing, tangent, first_person)
 		motion = direction * pace
-		if _pause > 0 and _strikes > 0 and offset.length() < 3.0:
-			motion += Vector3(direction.z, 0, -direction.x) * _side * 0.78
+		if _pause > 0 and _strikes > 0 and distance < 3.0:
+			motion += tangent * (0.78 if first_person else 1.15)
 	combatant.advance(delta, is_on_floor())
 	if combatant.action not in [&"ready", &"guard"] and not duel_over:
 		motion = combatant.movement_velocity(model.global_basis.z)
@@ -45,31 +57,49 @@ func _physics_process(delta: float) -> void:
 			model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), target)
 
 
-func _choose_speed(delta: float, distance: float) -> float:
+func _choose_speed(delta: float, distance: float, facing: float, tangent: Vector3, first_person: bool) -> float:
 	if combatant.action not in [&"ready", &"guard"]:
+		if not first_person:
+			_observed = 0.0
+			_try_return(distance)
 		return 0.0
+	_can_link = false
 	_pause = maxf(_pause - delta, 0.0)
 	_guard_time = maxf(_guard_time - delta, 0.0)
-	var tired := combatant.sheet.get_stat(&"stamina") < 220.0
+	var stamina := combatant.sheet.get_stat(&"stamina")
+	var tired := stamina < (220.0 if first_person else 320.0)
 	_guard_cooldown = maxf(0.0, _guard_cooldown - delta)
 	# React only to sustained, visible wind-up in striking distance.
 	# Committed attacks cannot be cancelled. A feint in spacing can
 	# draw the guard early and leave the next exchange open.
 	var threat := target.get_node("Combatant") as Combatant
-	var facing := model.global_basis.z.dot(global_position.direction_to(target.global_position))
-	if threat.winding_up() and distance <= 2.3 and facing > 0.5:
+	var reach := 2.3
+	if not first_person and threat.action in [&"thrust", &"heavy", &"running_cut", &"plunge"]:
+		reach = 2.85
+	if threat.winding_up() and distance <= reach and facing > 0.5:
 		_observed += delta
 	else:
 		_observed = 0.0
 	if _observed >= 0.18 and _guard_cooldown <= 0 and not tired:
-		_guard_time = 0.36
+		# Step off line on a visible high wind-up. A quick cut can draw
+		# out a block first, leaving the following heavy unanswered.
+		if not first_person and threat.action in [&"heavy", &"plunge"] and stamina >= 500:
+			if combatant.request_dodge(tangent):
+				_guard_cooldown = 2.4
+				_pause = 0.24
+				return 0.0
+		_guard_time = 0.52 if threat.action in [&"heavy", &"spin"] else 0.36
 		_guard_cooldown = 2.4
 		_pause = 0.39
 	combatant.set_guard(_guard_time > 0.0 and not tired)
 	if _guard_time > 0.0 and not tired:
 		return -0.5 if distance < 1.1 else 0.0
 	if tired or _pause > 0.0:
-		return -1.5 if distance < 2.15 else 0.0
+		if first_person:
+			return -1.5 if distance < 2.15 else 0.0
+		return clampf((distance - 2.45) * 2.5, -1.7, 1.1)
+	if not first_person:
+		return _orbit_speed(delta, distance, facing, stamina, threat)
 	if distance > 1.72:
 		return 2.6
 	if combatant.request_attack():
@@ -79,3 +109,50 @@ func _choose_speed(delta: float, distance: float) -> float:
 		if _strikes % 2 == 0:
 			_guard_time = 0.55
 	return 0.0
+
+
+## Close on a passive opponent, pressure a sustained guard, or rush a retreat.
+## Spend the same stamina as the player. Keep a reserve before engaging again.
+func _orbit_speed(delta: float, distance: float, facing: float, stamina: float, threat: Combatant) -> float:
+	if facing < 0.85:
+		return 0.0
+
+	var opener := &"light"
+	var speed := get_real_velocity().dot(model.global_basis.z)
+	var guarded := threat.action == &"guard" and threat.elapsed > 0.2
+	if distance > 2.8 and stamina > 450.0 and combatant.spend_sprint(delta):
+		return move_toward(speed, 6.5, delta * 14.0)
+	if distance > 2.1 and distance <= 2.8 and speed > 4.0:
+		opener = &"running_cut"
+	elif _last_opener == &"cut_left" or (guarded and _last_opener != &"heavy"):
+		if distance > 1.82:
+			return 2.6
+		opener = &"heavy"
+	elif distance > 1.72:
+		return 2.6
+
+	if combatant.request_attack(opener):
+		_last_opener = combatant.action
+		_strikes += 1
+		_side *= -1.0
+		_can_link = opener == &"light"
+		_pause = 0.94 if opener == &"heavy" else 0.47
+		_guard_cooldown = maxf(_guard_cooldown, 0.37)
+	return 0.0
+
+
+## Make this choice once when the first blade goes live. Retreating before
+## then can shorten the string. Blocking or parrying cancels a queued return.
+func _try_return(distance: float) -> void:
+	if not _can_link or combatant.winding_up():
+		return
+	_can_link = false
+	if combatant.action not in [&"cut_left", &"cut_right", &"thrust"] or distance > 2.1:
+		return
+	var stamina := combatant.sheet.get_stat(&"stamina")
+	if stamina < 390.0:
+		return
+	var turn := stamina >= 500.0 and _strikes % 3 == 1
+	if combatant.request_attack(&"heavy" if turn else &"light"):
+		_pause = 1.05
+		_guard_cooldown = maxf(_guard_cooldown, 0.5)
