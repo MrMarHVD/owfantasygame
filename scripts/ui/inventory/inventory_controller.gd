@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Local player's inventory. This layer stays interactive while gameplay is paused.
 
 const Pages := preload("res://scripts/ui/spellbook/spellbook_pages.gd")
+const FighterPanel := preload("res://scripts/ui/creative/fighter_panel.gd")
 const CreativePanel := preload("res://scripts/ui/creative/creative_panel.gd")
 const Spawner := preload("res://scripts/creative/fighter_spawner.gd")
 const Loadout := preload("res://scripts/equipment/armor_loadout.gd")
@@ -16,6 +17,7 @@ const DIRECTIONS := {
 @onready var panel: Control = $Panel
 @onready var book: Control = $Spellbook
 @onready var map: Control = $Map
+var inspector: FighterPanel
 var creative: CreativePanel
 var bag := PlayerInventory.new()
 var opened := false
@@ -38,6 +40,12 @@ func _ready() -> void:
 		creative.clear_requested.connect(func(): _tell(Spawner.clear(player)))
 		creative.inventory_requested.connect(_show_menu.bind(panel))
 		creative.close_requested.connect(_show_menu.bind(null))
+		inspector = FighterPanel.new()
+		inspector.name = "FighterPanel"
+		inspector.visible = false
+		add_child(inspector)
+		inspector.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inspector.close_requested.connect(_show_menu.bind(null))
 	bag.stock()
 	bag.changed.connect(_bag_changed)
 	panel.focused.connect(_focus)
@@ -99,7 +107,7 @@ func _bag_changed() -> void:
 
 func _refresh(open_book := false) -> void:
 	_weapon = _weapon_id()
-	if map.expanded:
+	if map.expanded or (inspector and inspector.visible):
 		return
 	var active := -1
 	if _weapon != "":
@@ -290,6 +298,7 @@ func _show_menu(menu: Control) -> void:
 	$Display.visible = not opened
 	book.visible = menu == book
 	if creative:
+		inspector.visible = menu == inspector
 		creative.visible = menu == creative
 	panel.visible = not opened or menu == panel
 	map.visible = not opened or menu == map
@@ -342,6 +351,16 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_show_menu(null)
 		return
+	if inspector and event.is_action_pressed("inspect_fighter"):
+		get_viewport().set_input_as_handled()
+		if inspector.visible:
+			_show_menu(null)
+		elif not opened:
+			if inspector.inspect(player):
+				_show_menu(inspector)
+			else:
+				_tell("Aim at a fighter within 30 m")
+		return
 	if creative and event.is_action_pressed("creative_menu"):
 		get_viewport().set_input_as_handled()
 		_show_menu(null if creative.visible else creative)
@@ -370,6 +389,13 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed:
 		return
 	var key: Key = event.keycode if event.keycode else event.physical_keycode
+	if inspector and inspector.visible:
+		get_viewport().set_input_as_handled()
+		if DIRECTIONS.has(key):
+			inspector.navigate(DIRECTIONS[key])
+		elif not event.echo and key in [KEY_ENTER, KEY_KP_ENTER]:
+			inspector.activate()
+		return
 	if creative and creative.visible:
 		get_viewport().set_input_as_handled()
 		creative.handle_key(key, event.echo)
