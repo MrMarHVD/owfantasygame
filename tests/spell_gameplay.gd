@@ -146,15 +146,18 @@ func _wolf_pack() -> void:
 	await _frames(2)
 	Input.action_release("lock_target")
 	_click(&"attack")
-	var fastest := 0.0
+	var fastest_ratio := 0.0
 	for i in 200:
 		var before := first.position
 		var slowed := first.combatant.sheet.tags.has_tag(&"chilled")
 		await physics_frame
 		if slowed and first.state == &"walk":
 			var step := first.position - before
-			fastest = maxf(fastest, Vector2(step.x, step.z).length() * 60.0)
-	_check(fastest > 0.0 and fastest <= first.walk_speed * 0.51, "Chilled wolf must actually walk slower")
+			# Pursuit and patrol share the walk animation but have different base speeds.
+			var base: float = first.CHASE_SPEED if first._hunting else first.walk_speed
+			var speed := Vector2(step.x, step.z).length() * Engine.physics_ticks_per_second
+			fastest_ratio = maxf(fastest_ratio, speed / base)
+	_check(absf(fastest_ratio - 0.5) < 0.01, "Chill halves the wolf’s movement speed")
 	for wolf: HerdAnimal in [first, second]:
 		var sheet := wolf.combatant.sheet
 		_check(sheet.get_stat(&"hp") == 675.0, "Exactly five storm hits on " + wolf.name)
