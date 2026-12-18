@@ -43,13 +43,16 @@ func _run() -> void:
 	_tap(KEY_P)
 	_check(paused == creative, "Only creative mode opens the selector")
 	if creative and paused:
-		for code in [KEY_7, KEY_RIGHT, KEY_8, KEY_P]:
+		for code in [KEY_7, KEY_RIGHT, KEY_8, KEY_RIGHT, KEY_9, KEY_P]:
 			_tap(code)
 		_check(not paused, "Return to gameplay")
 		_check(bag.item(PlayerInventory.BAR + 6) == "spawn_knight", "Bind knight")
 		_check(bag.item(PlayerInventory.BAR + 7) == "spawn_skeleton", "Bind skeleton")
+		_check(bag.item(PlayerInventory.BAR + 8) == "spawn_mage", "Bind skeletal mage")
 		if not _failed:
 			await _spawn_pair(player, bag)
+		if not _failed:
+			await _spawn_mage(player)
 	if not paused:
 		var start := player.position.y
 		_tap(KEY_SPACE)
@@ -74,7 +77,7 @@ func _spawn_pair(player: CharacterBody3D, bag: PlayerInventory) -> void:
 	_check(knight and knight.faction == &"knight", "Spawn knight from shortcut")
 	if not knight:
 		return
-	await _inspect(player, knight)
+	await _inspect(player, knight, "knight_helm")
 	if paused:
 		return
 	_tap(KEY_8)
@@ -104,12 +107,26 @@ func _spawn_pair(player: CharacterBody3D, bag: PlayerInventory) -> void:
 	_check(false, "Opposing fighters must engage and inflict damage")
 
 
-func _inspect(player: CharacterBody3D, knight: CharacterBody3D) -> void:
-	var inventory: PlayerInventory = knight.get_meta("inventory")
-	var model: PlayerAppearance = knight.get_node("Model")
+func _spawn_mage(player: CharacterBody3D) -> void:
+	for code in [KEY_P, KEY_X, KEY_X, KEY_P]:
+		_tap(code)
+	await process_frame
+	_tap(KEY_9)
+	for i in 12:
+		await physics_frame
+	var mage := get_first_node_in_group(&"faction_fighters") as CharacterBody3D
+	_check(mage and mage.is_mage and mage.faction == &"skeleton", "Spawn an undead mage from the belt")
+	if mage and mage.is_mage:
+		await _inspect(player, mage, "mage_hood")
+		_check(mage.spells.spell(true) == &"fireball", "Changing the hood preserves Fireball")
+
+
+func _inspect(player: CharacterBody3D, fighter: CharacterBody3D, item_id: String) -> void:
+	var inventory: PlayerInventory = fighter.get_meta("inventory")
+	var model: PlayerAppearance = fighter.get_node("Model")
 	var helmet := model.get_equipped(PlayerAppearance.Slot.HELMET)
 	var pivot: Vector3 = player.shoulder.global_position
-	var pitch: float = asin(pivot.direction_to(knight.global_position + Vector3.UP).y) - player.camera_pitch.rotation.x
+	var pitch: float = asin(pivot.direction_to(fighter.global_position + Vector3.UP).y) - player.camera_pitch.rotation.x
 	player.rotate_camera(0.0, pitch)
 	for i in 3:
 		await physics_frame
@@ -117,11 +134,13 @@ func _inspect(player: CharacterBody3D, knight: CharacterBody3D) -> void:
 	_check(paused, "Inspect fighter under crosshair")
 	if paused:
 		_tap(KEY_ENTER)
-		_check(inventory and inventory.item(PlayerInventory.PACK) == "" and inventory.quantity("knight_helm") == 1
-				and helmet and not helmet.is_visible_in_tree(), "Inspector moves helm to knight's pack")
+		_check(inventory and inventory.item(PlayerInventory.PACK) == "" and inventory.quantity(item_id) == 1
+				and helmet and not helmet.is_visible_in_tree(), "Inspector moves headgear to the fighter’s pack")
 		_tap(KEY_ENTER)
+		_check(inventory.item(PlayerInventory.PACK) == item_id and helmet.is_visible_in_tree(),
+				"Inspector restores " + item_id)
 		_tap(KEY_ESCAPE)
-		_check(not paused, "Resume after re-equipping helm")
+		_check(not paused, "Resume after re-equipping headgear")
 	player.rotate_camera(0.0, -pitch)
 	for i in 3:
 		await physics_frame
