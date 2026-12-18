@@ -30,9 +30,17 @@ const CLUSTERS := [
 		"leaf_length": 82.0, "leaf_count": 140, "twig_color": Color(0.28, 0.24, 0.16), "seed": 41},
 	{"name": "leaf_cluster_hazel", "source": "LeafSet026", "tip_dir": Vector2(1, 0),
 		"leaf_length": 105.0, "leaf_count": 95, "twig_color": Color(0.30, 0.22, 0.15), "seed": 53},
-	{"name": "leaf_cluster_conifer", "source": "LeafSet019", "tip_dir": Vector2(-1, 0),
-		"leaf_length": 300.0, "leaf_count": 30, "twig_color": Color(0.27, 0.19, 0.13), "seed": 67},
+	# Spruce sprays are drawn procedurally needle by needle (no scan has a
+	# convincing spruce shoot; the old LeafSet019 card read as broad leaves).
+	{"name": "leaf_cluster_conifer", "procedural": "spruce", "twig_color": Color(0.36, 0.22, 0.12), "seed": 67},
 ]
+
+## Spruce spray: the card (about 0.8 m) holds a main shoot with a comb of
+## side shoots narrowing toward the tip. Needles are ~1.5-2 cm (12-16 px).
+const NEEDLE_COLOR_DARK := Color(0.17, 0.27, 0.16)
+const NEEDLE_COLOR_LIGHT := Color(0.25, 0.36, 0.2)
+const NEEDLE_COLOR_FRESH := Color(0.42, 0.55, 0.24)
+const NEEDLE_SPACING := 2.4
 
 ## Offset (pixels) and strength of the drop shadow each leaf casts on the
 ## leaves and twigs already drawn beneath it.
@@ -62,9 +70,148 @@ class LeafStamp:
 
 
 func _init() -> void:
+	var only := ""
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--only="):
+			only = argument.trim_prefix("--only=")
 	for cluster: Dictionary in CLUSTERS:
-		_bake_cluster(cluster)
+		if only != "" and cluster["name"] != only:
+			continue
+		if cluster.has("procedural"):
+			_bake_spruce_spray(cluster)
+		else:
+			_bake_cluster(cluster)
 	quit()
+
+
+## Draws a spruce shoot system needle by needle (colour + alpha and a
+## per-needle cylindrical normal), base at the bottom centre of the card.
+func _bake_spruce_spray(cluster: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = cluster["seed"]
+	var canvas := Image.create(CANVAS_SIZE, CANVAS_SIZE, false, Image.FORMAT_RGBA8)
+	var fill := NEEDLE_COLOR_DARK.lerp(NEEDLE_COLOR_LIGHT, 0.5)
+	canvas.fill(Color(fill.r, fill.g, fill.b, 0.0))
+	var normal_canvas := Image.create(CANVAS_SIZE, CANVAS_SIZE, false, Image.FORMAT_RGB8)
+	normal_canvas.fill(Color(0.5, 0.5, 1.0))
+	var twig_color: Color = cluster["twig_color"]
+
+	# Main shoot, gently curved.
+	var start := Vector2(CANVAS_SIZE * 0.5, CANVAS_SIZE - 6.0)
+	var end := Vector2(CANVAS_SIZE * 0.5 + rng.randf_range(-40, 40), 40.0)
+	var bend := Vector2(rng.randf_range(-50, 50), 0)
+	var main_points := _curve_points(start, end, bend, 48)
+	var shoots: Array[Dictionary] = []
+	# Side shoots alternate left/right, long near the base, short at the tip.
+	var side_count := 22
+	for side_index in side_count:
+		var t := lerpf(0.06, 0.93, (side_index + rng.randf_range(-0.2, 0.2)) / (side_count - 1))
+		var point_index := int(t * (main_points.size() - 1))
+		var origin := main_points[point_index]
+		var tangent := _polyline_tangent(main_points, point_index)
+		var side_sign := -1.0 if side_index % 2 == 0 else 1.0
+		var direction := tangent.rotated(side_sign * rng.randf_range(0.75, 1.0))
+		var length := lerpf(470.0, 110.0, t) * rng.randf_range(0.85, 1.1)
+		var side_points := _curve_points(origin, origin + direction * length, direction.orthogonal() * side_sign * length * 0.08, 16)
+		shoots.append({"points": side_points, "width": 4.0, "needle_scale": lerpf(1.0, 0.85, t)})
+		# Short third-order shoots along the longer side shoots.
+		if length > 180.0:
+			var tertiary_count := int(length / 55.0)
+			for tertiary_index in tertiary_count:
+				var s := lerpf(0.25, 0.8, (tertiary_index + 0.5) / tertiary_count)
+				var tertiary_origin := side_points[int(s * (side_points.size() - 1))]
+				var tertiary_sign := -1.0 if tertiary_index % 2 == 0 else 1.0
+				var tertiary_direction := direction.rotated(tertiary_sign * rng.randf_range(0.6, 0.9))
+				var tertiary_length := length * (1.0 - s) * rng.randf_range(0.45, 0.65)
+				shoots.append({"points": _curve_points(tertiary_origin, tertiary_origin + tertiary_direction * tertiary_length, Vector2.ZERO, 6),
+					"width": 2.4, "needle_scale": 0.85})
+	shoots.append({"points": main_points, "width": 7.0, "needle_scale": 1.1})
+
+	for shoot: Dictionary in shoots:
+		_draw_polyline(canvas, shoot["points"], shoot["width"], shoot["width"] * 0.5, twig_color)
+	for shoot: Dictionary in shoots:
+		_draw_needles(canvas, normal_canvas, rng, shoot["points"], shoot["needle_scale"])
+
+	var output_path := ProjectSettings.globalize_path(OUTPUT_DIR + cluster["name"] + ".png")
+	var error := canvas.save_png(output_path)
+	var normal_path := ProjectSettings.globalize_path(OUTPUT_DIR + cluster["name"] + "_normal.png")
+	var normal_error := normal_canvas.save_png(normal_path)
+	print("baked ", output_path, " (procedural spruce, error ", error, "/", normal_error, ")")
+
+
+func _curve_points(from: Vector2, to: Vector2, bend: Vector2, steps: int) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	for step in steps + 1:
+		var t := float(step) / steps
+		points.append(from.lerp(to, t) + bend * sin(t * PI))
+	return points
+
+
+func _polyline_tangent(points: Array[Vector2], index: int) -> Vector2:
+	var last := points.size() - 1
+	return (points[mini(index + 1, last)] - points[maxi(index - 1, 0)]).normalized()
+
+
+## Needles on both flanks of a shoot, angled forward, plus short ones lying
+## over the shoot so the twig mostly hides. The last part of each shoot is
+## this year's lighter growth.
+func _draw_needles(canvas: Image, normal_canvas: Image, rng: RandomNumberGenerator, points: Array[Vector2], needle_scale: float) -> void:
+	var total_length := 0.0
+	for index in points.size() - 1:
+		total_length += points[index].distance_to(points[index + 1])
+	var needle_count := int(total_length / NEEDLE_SPACING)
+	for needle_index in needle_count:
+		var t := (needle_index + rng.randf()) / needle_count
+		var point_index := mini(int(t * (points.size() - 1)), points.size() - 2)
+		var local := t * (points.size() - 1) - point_index
+		var base := points[point_index].lerp(points[point_index + 1], local)
+		var tangent := _polyline_tangent(points, point_index)
+		var freshness := smoothstep(0.84, 0.98, t) * 0.6
+		var tip_shrink := lerpf(1.0, 0.6, smoothstep(0.85, 1.0, t))
+		for side_sign: float in [-1.0, 1.0]:
+			# Two ranks per flank (needles stand all round the shoot).
+			for rank in 2:
+				var angle := side_sign * rng.randf_range(0.55, 1.3)
+				var direction := tangent.rotated(angle)
+				var length := rng.randf_range(14.0, 21.0) * needle_scale * tip_shrink
+				_draw_needle(canvas, normal_canvas, rng, base, direction, length, freshness)
+		if rng.randf() < 0.6:
+			var over_direction := tangent.rotated(rng.randf_range(-0.35, 0.35))
+			_draw_needle(canvas, normal_canvas, rng, base, over_direction, rng.randf_range(8.0, 12.0) * needle_scale * tip_shrink, freshness)
+
+
+## One needle: a tapered line, darker at the base, with a cylindrical normal.
+func _draw_needle(canvas: Image, normal_canvas: Image, rng: RandomNumberGenerator, base: Vector2, direction: Vector2,
+		length: float, freshness: float) -> void:
+	var color := NEEDLE_COLOR_DARK.lerp(NEEDLE_COLOR_LIGHT, rng.randf())
+	color = color.lerp(NEEDLE_COLOR_FRESH, freshness * rng.randf_range(0.6, 1.0))
+	var side := direction.orthogonal()
+	var tilt := rng.randf_range(-0.35, 0.35)
+	var samples := int(ceil(length * 2.0))
+	for sample in samples + 1:
+		var s := float(sample) / samples
+		var center := base + direction * length * s
+		var radius := lerpf(1.15, 0.55, s)
+		var shade := lerpf(0.72, 1.08, s)
+		var reach := 2
+		for y in range(int(center.y) - reach, int(center.y) + reach + 1):
+			for x in range(int(center.x) - reach, int(center.x) + reach + 1):
+				if x < 0 or y < 0 or x >= CANVAS_SIZE or y >= CANVAS_SIZE:
+					continue
+				var offset := Vector2(x + 0.5, y + 0.5) - center
+				var distance := offset.length()
+				var coverage := clampf(radius + 0.5 - distance, 0.0, 1.0)
+				if coverage <= 0.0:
+					continue
+				var existing := canvas.get_pixel(x, y)
+				var blended := existing.lerp(Color(color.r * shade, color.g * shade, color.b * shade), coverage)
+				blended.a = maxf(existing.a, coverage)
+				canvas.set_pixel(x, y, blended)
+				var across := clampf(offset.dot(side) / maxf(radius, 0.5), -1.0, 1.0)
+				var slope := side * across * 0.8 + direction * tilt
+				var normal := Vector3(slope.x, slope.y, 1.0).normalized()
+				var encoded := Color(normal.x * 0.5 + 0.5, -normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5)
+				normal_canvas.set_pixel(x, y, normal_canvas.get_pixel(x, y).lerp(encoded, coverage))
 
 
 func _bake_cluster(cluster: Dictionary) -> void:

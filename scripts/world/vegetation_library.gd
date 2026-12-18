@@ -29,7 +29,7 @@ const LEAF_TINTS := {
 	"birch": Color(0.78, 0.82, 0.58),
 	"shrub": Color(0.76, 0.78, 0.62),
 	"hazel": Color(0.74, 0.78, 0.6),
-	"conifer": Color(0.85, 0.9, 0.78),
+	"conifer": Color(0.9, 0.95, 0.92),
 }
 const ROCK_MODELS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round", "rock_stone_a", "rock_stone_b"]
 

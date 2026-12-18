@@ -149,6 +149,8 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 	var wobble := _level_value("wobble", depth)
 	var up_attraction := _level_value("up_attraction", depth)
 	var gravity := _level_value("gravity", depth) * clampf(length / (_height * 0.4), 0.2, 1.5)
+	# Optional upturn of the outer part (spruce limbs dip, then rise at the tip).
+	var tip_lift := _level_value("tip_lift", depth) if _params.has("tip_lift") else 0.0
 	var taper: float = _params.get("trunk_taper", 1.0) if depth == 0 else 1.0
 	var position := start
 	var current_direction := direction
@@ -162,7 +164,8 @@ func _grow_branch(start: Vector3, direction: Vector3, length: float, base_radius
 		branch.sway.append(clampf(sway_start + (t * length) / (_height * 0.55), 0.0, 1.0) if depth > 0 else 0.0)
 		var kink := _random_unit_vector() * wobble
 		var curve := bend_axis.cross(current_direction) * wobble * 0.6
-		current_direction = (current_direction + kink + curve + Vector3.UP * up_attraction * step - Vector3.UP * gravity * t * step).normalized()
+		var lift := Vector3.UP * tip_lift * smoothstep(0.5, 1.0, t) * step
+		current_direction = (current_direction + kink + curve + Vector3.UP * up_attraction * step - Vector3.UP * gravity * t * step + lift).normalized()
 		position += current_direction * step
 	return branch
 
@@ -186,7 +189,7 @@ func _spawn_children(parent: Branch) -> void:
 	var start_t: float = _params["branch_start"] if depth == 1 else _level_value("child_start", depth)
 	var whorled: bool = _params.get("whorled", false) and depth == 1
 	var azimuth := _rng.randf() * TAU
-	var whorl_size := 4
+	var whorl_size: int = _params.get("whorl_size", 4)
 	for child_index in count:
 		var t: float
 		if whorled:
@@ -203,9 +206,16 @@ func _spawn_children(parent: Branch) -> void:
 		var tangent: Vector3 = sample["tangent"]
 		var parent_radius: float = sample["radius"]
 		var side := _perpendicular(tangent).rotated(tangent, azimuth)
-		var angle := deg_to_rad(_level_value("down_angle", depth) + _rng.randf_range(-12.0, 12.0))
+		var down_angle := _level_value("down_angle", depth)
+		if depth == 1 and _params.has("down_angle_top"):
+			# Limbs angle differently near the top (e.g. conifers: drooping
+			# low limbs, rising ones toward the leader).
+			down_angle = lerpf(down_angle, _params["down_angle_top"], smoothstep(start_t, 1.0, t))
+		var angle := deg_to_rad(down_angle + _rng.randf_range(-12.0, 12.0) * _params.get("angle_jitter", 1.0))
 		var direction := (tangent * cos(angle) + side * sin(angle)).normalized()
 		var length := _child_length(parent, depth, t)
+		if depth == 1:
+			length = maxf(length, _params.get("min_limb_length", 0.0))
 		if length < 0.25:
 			continue
 		var base_radius := minf(parent_radius * _level_value("radius_ratio", depth), parent_radius * 0.85)
@@ -271,13 +281,35 @@ func _collect_leaf_attachments() -> Array[Dictionary]:
 			if leaf_index == count - 1:
 				t = 1.0
 			var sample := _sample_branch(branch, minf(t, 0.999))
+			# Cards should not overshoot short branches by much.
+			var card_size := minf(size * _rng.randf_range(0.8, 1.2), maxf(branch.length * 0.9, size * 0.45))
 			attachments.append({
 				"position": sample["position"],
 				"tangent": sample["tangent"],
 				"sway": branch.sway[branch.sway.size() - 1] * t + branch.sway[0] * (1.0 - t),
 				"phase": branch.phase,
-				"size": size * _rng.randf_range(0.8, 1.2),
+				"size": card_size,
 			})
+	# Conifers: foliage along the top of the leader so it does not end bare.
+	var leader_fraction: float = _params.get("leader_foliage", 0.0)
+	if leader_fraction > 0.0:
+		for branch in _branches:
+			if branch.depth != 0:
+				continue
+			var leader_length := branch.length * leader_fraction
+			var count := maxi(2, int(round(leader_length * density * 1.5)))
+			for leaf_index in count:
+				var t := lerpf(1.0 - leader_fraction, 0.995, (leaf_index + _rng.randf()) / count)
+				var sample := _sample_branch(branch, t)
+				var top_closeness := inverse_lerp(1.0 - leader_fraction, 1.0, t)
+				attachments.append({
+					"position": sample["position"],
+					"tangent": sample["tangent"],
+					"sway": 0.3,
+					"phase": branch.phase,
+					"size": size * lerpf(0.8, 0.4, top_closeness),
+					"upright": true,
+				})
 	return attachments
 
 
@@ -318,7 +350,7 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary) -> void:
 	var up: Vector3
 	var side: Vector3
 	var card_normal: Vector3
-	if _params.get("flat_leaves", false):
+	if _params.get("flat_leaves", false) and not attachment.get("upright", false):
 		# Conifer sprays lie roughly flat along their branch, giving tiers.
 		up = (tangent + _random_unit_vector() * 0.2 + Vector3.DOWN * 0.1).normalized()
 		side = up.cross(Vector3.UP).normalized().rotated(up, _rng.randf_range(-0.35, 0.35))
