@@ -62,6 +62,11 @@ fov = 65.0
 near = 0.08
 far = 2000.0
 
+[node name="Eyes" type="Camera3D" parent="CameraRig/Pitch"]
+fov = 84.0
+near = 0.035
+far = 2000.0
+
 [node name="CharacterSheet" type="Node" parent="."]
 script = ExtResource("4")
 

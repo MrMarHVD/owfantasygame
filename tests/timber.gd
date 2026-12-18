@@ -6,6 +6,7 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/dev/axe_test.tscn")
 	await scene_changed
 	player = current_scene.get_node("Player")
+	player.set_first_person("--first-person" in OS.get_cmdline_user_args())
 	world = current_scene.get_node("World")
 	forest = current_scene.get_node("Vegetation")
 	var chunk := await _grove()
@@ -20,7 +21,7 @@ func _run() -> void:
 	if not tree:
 		quit(1)
 		return
-	player.rotate_camera(PI*.5, 0)
+	player.rotate_camera(PI*.5, -.72 if player.first_person else 0.0)
 	player.position = Vector3(-27.05, WorldGen.get_height(-27.05,43.6)+.05,43.6)
 	await _frames(35)
 	var total := 0

@@ -3,6 +3,9 @@ extends Node3D
 ## Root of the baked player model (scenes/player/player_model.tscn).
 ## Owns per-slot visibility of the body and equipment meshes; see README.md.
 
+# The eye camera excludes this layer. The orbit camera and sunlight retain it.
+const HEAD_LAYER := 1 << 19
+
 enum Slot { HELMET, CHEST, LEGS, FEET, CLOAK }
 
 ## Body region meshes that an occupied slot hides (they would poke through).
@@ -34,6 +37,8 @@ var _equipped := {}
 
 
 func _ready() -> void:
+	for part in [$Skeleton3D/Head, $Skeleton3D/Hair]:
+		part.layers = HEAD_LAYER
 	for slot in DEFAULT_ITEMS:
 		var item := skeleton.get_node_or_null(DEFAULT_ITEMS[slot]) as MeshInstance3D
 		if item != null:
@@ -65,6 +70,8 @@ func equip(slot: Slot, item: MeshInstance3D) -> void:
 	if item.skin == null:
 		item.skin = (skeleton.get_node("Torso") as MeshInstance3D).skin
 	item.skeleton = NodePath("..")
+	if slot == Slot.HELMET or slot == Slot.CLOAK:
+		item.layers = HEAD_LAYER
 	item.visible = true
 	_equipped[slot] = item
 	_refresh_visibility()

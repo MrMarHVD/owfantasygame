@@ -55,6 +55,7 @@ func _process(_delta: float) -> void:
 		_material.shader = SHADER
 	material_override = _material
 	mesh = patch
+	layers = source.layers
 	skin = source.skin
 	# Parent to the garment so unequipping it also hides its stain.
 	skeleton = NodePath("../..")
