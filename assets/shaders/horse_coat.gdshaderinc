@@ -1,27 +1,15 @@
+#include "res://assets/shaders/coat_surface.gdshaderinc"
+
 uniform vec3 coat_tint = vec3(1.);
 uniform float patch_seed = 0.;
 uniform float paint_amount = 0.;
 
-float hash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * vec3(0.1031,0.1030,0.0973));
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y)*q.z);
-}
-
-float spots(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = smoothstep(vec2(0.), vec2(1.), fract(p));
-    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-               mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y);
-}
-
 vec3 pigment(vec2 coords, vec3 color) {
-    vec2 p = coords * vec2(4.,2.5);
-    float markings = smoothstep(.34,.48,color.g);
-    vec3 base = color * mix(coat_tint, vec3(1.), markings);
-    vec2 patch = p * 2.8 + patch_seed;
-    float grain = spots(p*vec2(60.,150.));
-    float pattern = spots(patch) + .20*(spots(patch*4.)-.5) + .08*(grain-.5);
-    float white = smoothstep(.62,.67,pattern)*paint_amount;
-    return mix(base,vec3(.69,.64,.56),white)*(.94+.12*grain);
+	float markings = smoothstep(.34, .48, color.g);
+	vec3 base = color * mix(coat_tint, vec3(1.), markings);
+	if (paint_amount <= 0.) { return base; }
+	vec2 patch = coords * vec2(4., 2.5) * 2.8 + patch_seed;
+	float pattern = spots(patch) + .20 * (spots(patch * 4.) - .5);
+	float white = smoothstep(.61, .68, pattern) * paint_amount;
+	return mix(base, vec3(.69, .64, .56), white);
 }
