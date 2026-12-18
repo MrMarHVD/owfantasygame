@@ -158,19 +158,53 @@ for kind, settings in [('SMOOTH',dict(factor=.8,iterations=14)),('DECIMATE',dict
 parts=[body]
 
 # Muzzle pad, chin and lip line.
+def nose_surface(x, z):
+    # Front intersection of the tilted muzzle ellipsoid.
+    a = math.radians(15)
+    dz = z-1.017
+    c, s = cos(a), sin(a)
+    A = (c/.116)**2 + (s/.085)**2
+    B = dz*c*s*(1/.085**2 - 1/.116**2)
+    C = (x/.142)**2 + (s*dz/.116)**2 + (c*dz/.085)**2 - 1
+    return 1.443 + (math.sqrt(B*B-A*C)-B)/A
+
+
 oval((0,1.443,1.017),(.142,.116,.085),-15,'Nose')
 oval((0,1.421,.953),(.116,.096,.04),-7,'Chin')
 for s in (-1,1):
-    nostril = oval((0,0,0),(.035,.013,.021),0,'Dark')
-    nostril.rotation_euler = (0.25, s*.24, s*.57)
-    nostril.location = point(s*.078,1.533,1.031)
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    nostril = oval((0,0,0),(.031,.004,.015),0,'Dark')
+    for v in nostril.data.vertices:
+        x = .078 + v.co.x
+        z = 1.032 + v.co.z + v.co.x*.25
+        v.co = point(s*x,nose_surface(x,z)+.0001-v.co.y,z)
+    if s < 0:
+        nostril.data.flip_normals()
+    # The upper alar fold catches light over a dark, tapered nostril.
+    fold = []
+    thickness = []
+    for i in range(19):
+        t = pi * (i / 12 - .16)
+        x = .078 + .031*cos(t)
+        z = 1.032+.018*sin(t)+.008*cos(t)
+        fold.append((s*x,nose_surface(x,z)-.001,z))
+        thickness.append(.001+.006*sin(pi*i/18))
+    strand(fold, thickness,'Nose',8)
     strand([(s*x,y,z) for x,y,z in [(0,1.54,.966),(.05,1.531,.97),(.101,1.486,.966),
             (.123,1.425,.971),(.122,1.376,.987)]],[.003,.005,.006,.005,.001],'Dark')
     oval((s*.189,1.277,1.382),(.031,.057,.034),-12,'Lid')
     oval((s*.202,1.281,1.381),(.026,.043,.024),-12,'Eye')
     oval((s*.222,1.293,1.384),(.008,.025,.011),-12,'Dark')
     oval((s*.229,1.304,1.393),(.003,.005,.003),0,'Ivory')
+    for j in range(16):
+        f=1.248+j*.004
+        z=1.398+.008*sin(j*.21)
+        strand([(s*.209,f,z),(s*.227,f,z+.005),(s*.236,f,z+.018)],
+               [.0016,.0009,.0001],'Dark',3)
+        f=1.472+j*.003
+        x=.126-.041*(j/15)**2
+        z=.996+.012*sin(j*2.7)
+        strand([(s*x,f,z),(s*(x+.016),f+.008,z-.002),(s*(x+.036+.009*cos(j)),f+.018+.013*sin(j),z-.01+.012*sin(j*2.2))],
+               [.00065,.00036,.00008],'Ivory',3)
     # Elliptical leaf ears, dark inner surface, pale curved horns.
     for inner in (False,True):
         verts,faces=[],[]
@@ -198,15 +232,17 @@ for s in (-1,1):
 
 strand([(0,-1.014,1.311),(0,-1.095,1.24),(0,-1.126,.987),(.019,-1.127,.701),
         (.052,-1.128,.48)],[.045,.038,.028,.022,.023],'Chestnut',10)
-for _ in range(55):
+for _ in range(90):
     x=random.uniform(-.041,.041)
     y=random.uniform(-.027,.027)
     strand([(.032,-1.121,.593),(.045+x,-1.13+y,.483),(.063+x,-1.14+y,.376),
             (.084+x,-1.147+y,random.uniform(.235,.344))],[.008,.012,.011,.0005],'Lid',4)
-for _ in range(80):
+for _ in range(140):
     x=random.uniform(-.128,.128)
-    strand([(x,1.126,1.543),(x,1.155,1.602-abs(x)*.20),(x+.009,1.206,1.609-abs(x)*.27),
-            (x+.024,1.25,1.535+random.uniform(-.02,.03))],[.011,.012,.012,.001],'Ivory',4)
+    h = random.uniform(-.024,.018)
+    width = random.uniform(.002,.008)
+    strand([(x,1.126,1.543),(x,1.155,1.587-abs(x)*.20+h),(x+.009,1.206,1.601-abs(x)*.27+h),
+            (x+.024+h,1.25+h,1.535+random.uniform(-.03,.03))],[.008,width,width*.8,.0003],'Ivory',4)
 
 def paint(v):
     x,y,z=v.x,-v.y,v.z
@@ -325,6 +361,9 @@ for face, idx in zip(cow.data.polygons, indices):
     face.material_index = idx
 activate(cow)
 rig.select_set(True)
+sys.path.insert(0, str(root/'tools/blender'))
+import groom
+nap = groom.grow(cow, 'cattle')
 if 'preview-only' not in sys.argv:
     bpy.ops.export_scene.gltf(filepath=str(root/'assets/models/cattle/cattle.glb'),
                           use_selection=True, export_animations=False,
@@ -389,7 +428,7 @@ def meadow():
         proto.data.materials.append(c)
     for poly in proto.data.polygons:
         poly.material_index=random.randrange(4)
-    for _ in range(80):
+    for _ in range(140):
         pos=Vector((.841,.541,0))*random.uniform(7,11)+Vector((-.541,.841,0))*random.uniform(-12,12)
         h=random.uniform(.35,2.9)
         if -5 < pos.x-pos.y*1.55 < 6:
@@ -408,6 +447,7 @@ def meadow():
     bpy.data.objects.remove(proto,do_unlink=True)
 
 def portrait():
+    groom.preview(nap, root)
     meadow()
     # Relaxed staggered stance at rest.
     for name,pitch in [('FrontL',-.092),('FrontR',.14),('HindL',-.012),('HindR',.12)]:
@@ -439,7 +479,7 @@ def portrait():
     camera.data.lens=54
     camera.data.dof.use_dof=True
     camera.data.dof.focus_distance=5.62
-    camera.data.dof.aperture_fstop=.83
+    camera.data.dof.aperture_fstop=4.8
     scene.view_settings.look='AgX - Medium High Contrast'
     bpy.ops.object.light_add(type='AREA',location=(1,3,4))
     rim=bpy.context.object
@@ -462,6 +502,8 @@ def portrait():
     scene.render.resolution_percentage=100
     scene.render.filepath=str(root/'screenshots/characters/cattle.png')
     bpy.ops.render.render(write_still=True)
+    if 'closeup' in sys.argv:
+        groom.closeup(scene, 'cattle', root)
 
 if "portrait" in sys.argv:
     portrait()

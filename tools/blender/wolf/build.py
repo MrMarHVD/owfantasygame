@@ -183,6 +183,11 @@ oval((0,.846,.835),(.044,.029,.026),-9,'Leather')
 oval((0,.743,.788),(.064,.101,.012),0,'Lip')
 for s in [-1,1]:
     oval((s*.022,.871,.837),(.01,.004,.006),16,'Black')
+    for j in range(8):
+        f=.677+j*.003
+        z=.899+.004*sin(j*.46)
+        strand([(s*.076,f,z),(s*.089,f,z+.004),(s*.101,f-.009,z+.02)],
+               [.001,.0006,.0001],'Lip',3)
     oval((s*.073,.696,.887),(.022,.017,.013),-15,'Lip')
     oval((s*.074,.699,.887),(.016,.016,.012),0,'Black')
     oval((s*.08,.711,.887),(.01,.006,.009),0,'Amber')
@@ -367,6 +372,9 @@ for loop in wolf.data.loops:
     uv.data[loop.index].uv=(.5-.5*y+.31*x,1-z*.8)
 activate(wolf)
 rig.select_set(True)
+sys.path.insert(0, str(root/'tools/blender'))
+import groom
+nap = groom.grow(wolf, 'wolf')
 if 'preview-only' not in sys.argv:
     bpy.ops.export_scene.gltf(filepath=str(root/'assets/models/wolf/wolf.glb'),
         use_selection=True,export_animations=False,export_vertex_color='ACTIVE',
@@ -450,6 +458,7 @@ def meadow():
     bpy.data.objects.remove(proto,do_unlink=True)
 
 def portrait():
+    groom.preview(nap, root)
     meadow()
     # Relaxed staggered stance at rest.
     for name,pitch in [('FrontL',-.092),('FrontR',.14),('HindL',-.012),('HindR',.12)]:
@@ -504,6 +513,8 @@ def portrait():
     scene.render.resolution_percentage=100
     scene.render.filepath=str(root/'screenshots/characters/wolf.png')
     bpy.ops.render.render(write_still=True)
+    if 'closeup' in sys.argv:
+        groom.closeup(scene, 'wolf', root)
 
 if "portrait" in sys.argv:
     portrait()
