@@ -188,10 +188,8 @@ func _draw_weapon() -> void:
 	if combatant.weapon_kind == &"bow":
 		animator.finish_swim()
 		bow = BowHands.new(self)
-	elif combatant.using_axe:
-		animator.equip_longsword(true)
 	else:
-		animator.equip_weapon(combatant.weapon_kind)
+		animator.equip_weapon(combatant.weapon_kind, combatant.using_axe)
 
 
 func _unhandled_input(event: InputEvent) -> void:
