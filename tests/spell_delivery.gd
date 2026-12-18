@@ -241,6 +241,24 @@ func _cliff() -> void:
 	_expect_hp(below, 1000, "Storm cannot project down a distant cliff")
 
 
+func _faction_fireball() -> void:
+	_setup()
+	_player.get_node("Combatant").faction = &"skeleton"
+	var knight := _body(Vector3(0, 0, 6))
+	knight.get_node("Combatant").faction = &"knight"
+	var ally := _body(Vector3(-1.2, 0, 6))
+	ally.get_node("Combatant").faction = &"skeleton"
+	var spectator := _body(Vector3(1.2, 0, 6), 4)
+	await _frames(2)
+	_cast(FIRE, Vector3(0, 1.25, 6))
+	await _frames(26)
+	_expect_hp(knight, 800, "Mage fire hits the opposing faction")
+	await _frames(72)
+	_check(knight.get_node("CharacterSheet").get_stat(&"hp") < 800, "Knight continues burning")
+	_expect_hp(ally, 1000, "Mage fire spares allied skeletons")
+	_expect_hp(spectator, 1000, "Mage fire spares neutral observers")
+
+
 func _caster_removed() -> void:
 	_setup()
 	var target := _body(Vector3(0, 0, 6))
@@ -265,6 +283,7 @@ func _run() -> void:
 	await _range_on_slope(0.5)
 	await _range_on_slope(-0.5)
 	await _cliff()
+	await _faction_fireball()
 	await _caster_removed()
 	_world.free()
 	print("Spell delivery ", "FAILED" if _failed else "passed")

@@ -175,6 +175,7 @@ func _damage(center: Vector3, radius: float) -> void:
 	query.transform.origin = center
 	query.collision_mask = CHARACTERS
 	query.exclude = [_caster.get_parent().get_rid()]
+	var attacker := _caster.get_parent().get_node_or_null("Combatant") as Combatant
 	var seen := {}
 	for hit in get_world_3d().direct_space_state.intersect_shape(query, 64):
 		# Wildlife can have separate head and body colliders.
@@ -184,6 +185,8 @@ func _damage(center: Vector3, radius: float) -> void:
 		seen[body] = true
 		var target := body.get_node_or_null("Combatant") as Combatant
 		if not target or not target.sheet or target.action == &"death":
+			continue
+		if attacker and not attacker.can_harm(target):
 			continue
 		var height: float = body.strike_height if body is HerdAnimal else 1.0
 		if not _ray(center, body.global_position + Vector3.UP * height).is_empty():

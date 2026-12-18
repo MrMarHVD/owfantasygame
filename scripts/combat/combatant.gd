@@ -39,8 +39,6 @@ const EPSILON := 0.000001
 @export var has_blood := true
 @export var armored := false
 
-## Spawned fighters may only strike an opposing faction. The unassigned
-## player, animals and scripted encounters retain their usual free targeting.
 var faction: StringName
 var sheet: CharacterSheet
 var action: StringName = &"ready"
@@ -317,6 +315,12 @@ func sample_blade(segment: PackedVector3Array) -> void:
 			_resolve_contact(contact, segment[1] - previous[1])
 
 
+## Faction strikes and blasts only harm opposing fighters. Unaffiliated
+## players, animals and scripted encounters retain their usual targeting.
+func can_harm(target: Combatant) -> bool:
+	return faction == &"" or (target.faction != &"" and target.faction != faction)
+
+
 func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 	if using_axe:
 		if not _targets.is_empty():
@@ -330,9 +334,7 @@ func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 				shape.get_meta("chop").call(contact.position, get_parent().global_position)
 			return
 	var target := contact.collider.get_node_or_null("Combatant") as Combatant
-	if target and target.sheet:
-		if faction != &"" and (target.faction == &"" or target.faction == faction):
-			return
+	if target and target.sheet and can_harm(target):
 		_targets[contact.collider] = true
 		var offset: Vector3 = get_parent().global_position - contact.collider.global_position
 		target.receive_strike(self, _move, offset, contact.position, sweep)
