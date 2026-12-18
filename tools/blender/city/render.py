@@ -1,7 +1,8 @@
 """Render the city exported by Godot, from the project root.
 
 blender -b --factory-startup --python-exit-code 1 --python tools/blender/city/render.py
-Append -- draft for smaller proofs, or -- street or -- aerial for one view.
+Append -- draft for smaller proofs, -- street or -- aerial for one exterior,
+or -- interior to photograph the furnished ground floor.
 """
 
 import json
@@ -15,6 +16,13 @@ from mathutils import Vector
 
 OUT = Path.cwd() / 'screenshots/city'
 TERRAIN = Path.cwd() / 'assets/textures/terrain'
+VEGETATION = Path.cwd() / 'assets/textures/vegetation'
+CLUSTERS = {'canopy': 'hazel', 'cypress': 'conifer', 'sprig': 'ash'}
+# Pixel regions in forest_flora.png, measured from its upper left in Godot.
+HERBS = {
+    'fern': (2, 0, 252, 1024), 'sorrel': (258, 0, 252, 256),
+    'plantain': (514, 0, 252, 512), 'bramble': (514, 512, 508, 512),
+}
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 DRAFT = 'draft' in ARGS
 
@@ -45,6 +53,12 @@ def chunk(record, materials):
     for mat in materials:
         mesh.materials.append(mat)
     mesh.polygons.foreach_set('material_index', rgba[faces[:, 0], 3].astype(np.int32))
+    if record.get('cards'):
+        # Each four-vertex card starts at lower left. Repeat the exact loop
+        # permutation used above so a cutout stays attached to both triangles.
+        uv = np.array(((0, 0), (1, 0), (1, 1), (0, 1)), dtype=np.float32)
+        layer = mesh.uv_layers.new()
+        layer.uv.foreach_set('vector', uv[faces[:, ::-1] % 4].ravel())
     mesh.update(calc_edges=True)
     bpy.context.collection.objects.link(bpy.data.objects.new(mesh.name, mesh))
 
@@ -73,12 +87,43 @@ def ramp(tree, value, *knots):
     return n.outputs[0]
 
 
+def foliage(t, bsdf, name):
+    uv = node(t, 'TexCoord')['UV']
+    if name in HERBS:
+        x, y, w, h = HERBS[name]
+        uv = node(t, 'VectorMath', {0: uv, 1: (w / 1024, h / 1024, 1),
+                                    2: (x / 1024, 1 - (y + h) / 1024, 0)},
+                  operation='MULTIPLY_ADD')[0]
+        image = 'forest_flora.png'
+    else:
+        stem = 'leaf_cluster_' + CLUSTERS[name]
+        image = stem + '.png'
+        grain = bpy.data.images.load(str(VEGETATION / (stem + '_normal.png')), check_existing=True)
+        grain.colorspace_settings.name = 'Non-Color'
+        normals = node(t, 'TexImage', {0: uv}, image=grain, extension='EXTEND')
+        normal = node(t, 'NormalMap', {'Color': normals['Color'], 'Strength': .56})[0]
+        t.links.new(normal, bsdf.inputs['Normal'])
+    texture = bpy.data.images.load(str(VEGETATION / image), check_existing=True)
+    leaf = node(t, 'TexImage', {0: uv}, image=texture, extension='EXTEND')
+    mask = node(t, 'Math', {0: leaf['Alpha'], 1: .43}, operation='GREATER_THAN')[0]
+    # Thin leaves pass sunlight through to their shaded side.
+    bsdf.inputs['Roughness'].default_value = .66
+    t.links.new(leaf['Color'], bsdf.inputs['Base Color'])
+    transmitted = node(t, 'BsdfTranslucent', {'Color': leaf['Color']})[0]
+    surface = node(t, 'MixShader', {0: .27, 1: bsdf.outputs[0], 2: transmitted})[0]
+    cutout = node(t, 'MixShader', {0: mask, 1: node(t, 'BsdfTransparent')[0], 2: surface})[0]
+    t.links.new(cutout, t.nodes['Material Output'].inputs['Surface'])
+
+
 def material(name, swatch):
     """Match CityPaint's world-space texture scale and finishes in Cycles."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     t = mat.node_tree
     bsdf = t.nodes['Principled BSDF']
+    if name in CLUSTERS or name in HERBS:
+        foliage(t, bsdf, name)
+        return mat
     rgb = np.array(list(bytes.fromhex(swatch[:6]))) / 255.0
     color = np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4)
     bsdf.inputs['Base Color'].default_value = (*color, 1)
@@ -104,7 +149,14 @@ def material(name, swatch):
             # Round highlights only. Do not alter the exported geometry.
             bevel = node(t, 'Bevel', {'Radius': .008 if paving else .005}, samples=3)[0]
             t.links.new(bevel, bsdf.inputs['Normal'])
-    elif name in ('oak', 'cedar', 'wood', 'walnut', 'blue', 'bark') or name.startswith('slate'):
+    elif name == 'bark':
+        coords = node(t, 'VectorMath', {0: p, 1: (1.75, 1.75, 1.3)}, operation='MULTIPLY')[0]
+        image = bpy.data.images.load(str(VEGETATION / 'Bark001_1K-JPG_Color.jpg'), check_existing=True)
+        height = node(t, 'TexImage', {0: coords}, image=image, projection='BOX', projection_blend=.1)[0]
+        tone = node(t, 'VectorMath', {0: height, 1: (.79, .63, .47)}, operation='MULTIPLY')[0]
+        t.links.new(tone, bsdf.inputs['Base Color'])
+        rough, depth = .84, .028
+    elif name in ('oak', 'cedar', 'wood', 'walnut', 'blue') or name.startswith('slate'):
         roof = name.startswith('slate')
         coords = node(t, 'VectorMath', {0: p, 1: (1, 1, .9 if roof else .07)}, operation='MULTIPLY')[0]
         height = node(t, 'TexNoise', {0: coords, 'Scale': 7 if roof else 48, 'Detail': 4, 'Distortion': .25})[0]
@@ -166,12 +218,38 @@ def shot(scene, name, eye, target, lens, shift=0):
     bpy.ops.render.render(write_still=True)
 
 
+def interior(scene, room):
+    eye, target = position(room['eye']), position(room['target'])
+    # Put each pool of light just below the suspended lantern. The daylight
+    # bounce at the entrance keeps the joinery visible against the warm walls.
+    for point in room['lights']:
+        bulb = bpy.data.lights.new('Lantern', 'POINT')
+        bulb.color = (1, .62, .32)
+        bulb.energy = 190
+        bulb.shadow_soft_size = .24
+        lamp = bpy.data.objects.new(bulb.name, bulb)
+        lamp.location = position(point) - Vector((0, 0, .29))
+        scene.collection.objects.link(lamp)
+    fill = bpy.data.lights.new('Reflected daylight', 'AREA')
+    fill.color = (.67, .8, 1)
+    fill.energy = 95
+    fill.size = 1.6
+    window = bpy.data.objects.new(fill.name, fill)
+    window.location = eye + Vector((0, 0, .59))
+    window.rotation_euler = (target - window.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.collection.objects.link(window)
+    scene.cycles.samples = 4 if DRAFT else 24
+    scene.cycles.max_bounces = 5
+    shot(scene, 'interior', eye, target, 17)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 2 if DRAFT else 12
     scene.cycles.max_bounces = 3
+    scene.cycles.transparent_max_bounces = 28
     scene.cycles.use_denoising = True
     scene.cycles.sample_clamp_indirect = 4
     scene.render.resolution_x, scene.render.resolution_y = 1800, 1200
@@ -186,6 +264,9 @@ def main():
     bpy.ops.object.camera_add()
     scene.camera = bpy.context.object
     scene.camera.data.clip_end = 800
+    if 'interior' in ARGS:
+        interior(scene, data['interior'])
+        return
     plaza, spawn, look = (position(data[key]) for key in ('plaza', 'spawn', 'look'))
     up = Vector((0, 0, 1))
     if 'aerial' not in ARGS:
