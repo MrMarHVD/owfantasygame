@@ -7,6 +7,8 @@ const SWORD_SCENE := preload("res://scenes/weapons/longsword.tscn")
 const CLOSED_HANDS := preload("res://assets/models/weapons/grip_hands.res")
 var _rig: Skeleton3D
 var _weapon: Node3D
+var _axe: FellingAxe
+var _using_axe := false
 var _open_hands: Mesh
 var _blade_base: Vector3
 var _blade_tip: Vector3
@@ -49,8 +51,21 @@ func set_drawn(drawn: bool) -> void:
 		_rig.reset_bone_poses()
 
 
+func select_axe(enabled: bool) -> void:
+	_using_axe = enabled
+	if enabled and not _axe:
+		_axe = FellingAxe.new()
+		_weapon.add_child(_axe)
+	if _axe:
+		_axe.visible = enabled
+	_weapon.get_node("Steel").visible = not enabled
+
+
 func stain_blade() -> void:
-	_weapon.stain()
+	if _using_axe:
+		_axe.stain()
+	else:
+		_weapon.stain()
 
 
 ## Closed fingers curl around the palm axis with an oblique wrist angle.
@@ -66,6 +81,8 @@ func wrist_in_sword(left: bool) -> Transform3D:
 
 func blade_segment() -> PackedVector3Array:
 	var world := _rig.global_transform * _sword
+	if _using_axe:
+		return PackedVector3Array([world * FellingAxe.HEEL, world * FellingAxe.TOE])
 	return PackedVector3Array([world * _blade_base, world * _blade_tip])
 
 

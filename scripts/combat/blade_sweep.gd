@@ -9,7 +9,7 @@ const CHARACTERS := 4 | 8
 
 
 static func trace(wielder: CharacterBody3D, previous: PackedVector3Array,
-		current: PackedVector3Array, start: float, end: float) -> Dictionary:
+		current: PackedVector3Array, start: float, end: float, include_props := false) -> Dictionary:
 	var space := wielder.get_world_3d().direct_space_state
 	var base_delta := current[0] - previous[0]
 	var old_blade := previous[1] - previous[0]
@@ -28,7 +28,7 @@ static func trace(wielder: CharacterBody3D, previous: PackedVector3Array,
 		if contact.is_empty():
 			continue
 		if not contact.collider is CharacterBody3D:
-			return {} # A strike against scenery stops the sweep.
+			return contact if include_props else {}
 		# A hilt can end up beyond a thin wall. Also check the line from
 		# the wielder's chest to the contact point.
 		ray.collision_mask = WORLD
