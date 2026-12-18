@@ -203,9 +203,9 @@ static func _wash_lines(m: CityMesh, plan: Dictionary) -> void:
 		mid.y = 0.0
 		# Keep the first stretch open. Favour a line farther down the approach.
 		var distance_from_gate := mid.distance_to(plan.spawn)
-		if distance_from_gate < 11.0:
+		if distance_from_gate < 14.5:
 			continue
-		var on_approach := distance_from_gate < 22 and view.dot(plan.spawn.direction_to(mid)) > 0.82
+		var on_approach := distance_from_gate < 24 and view.dot(plan.spawn.direction_to(mid)) > 0.82
 		if not on_approach and rng.randf() > 0.42:
 			continue
 		var clear := true

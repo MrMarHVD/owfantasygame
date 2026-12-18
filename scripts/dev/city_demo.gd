@@ -3,7 +3,7 @@ extends Node3D
 
 const PLAYER := preload("res://scenes/player/player.tscn")
 const CityMap := preload("res://scripts/dev/city_map.gd")
-const DEFAULT_SEED := 7301
+const DEFAULT_SEED := City.DEFAULT_SEED
 const WALK_RADIUS := 65.0
 
 var city := City.new()

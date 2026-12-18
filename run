@@ -2,8 +2,8 @@
 set -eu
 
 usage() {
-    echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --duel] [Godot options]'
-    echo '--city starts a walkable district with creative flight. Example: ./run --city -- --city-seed 42'
+    echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --duel] [Godot options]'
+    echo '--city or --town starts a walkable district with creative flight. Try ./run --city -- --city-seed 42'
     echo 'With no scene flag, start normal exploration. --creative enables the item selector and double-Space flight. --wolves starts wolf combat. --axe opens the felling grove. --forest opens a woodland clearing. --lake and --sea start on the shore facing water. --duel starts longsword sparring.'
 }
 
@@ -26,7 +26,7 @@ case ${1-} in
     --forest) scene=forest ;;
     --lake)   scene=lake ;;
     --sea)    scene=sea ;;
-    --city)   scene=city ;;
+    --city|--town) scene=city ;;
     --duel)   scene=longsword_duel ;;
     -h|--help) usage; exit 0 ;;
     '') exec godot --path . ;;

@@ -46,7 +46,7 @@ func _layout(seed_value: int) -> Dictionary:
 
 	_blocks.append(_footprint(Transform3D(Basis.IDENTITY, tower), 5.5, 5.5))
 	# A break in the eastern terrace reserves space for an overhanging tree.
-	_trees.append(_sample(approach, 14.6) + Vector3.RIGHT * 4.35)
+	_trees.append(_sample(approach, 14.6) + Vector3.RIGHT * 4.83)
 	for i in 3:
 		_lot(approach, 11.0 + i * 9.5, -1, i, 2)
 	_lot(approach, 7.9, 1, 2, 2, 7.6)
@@ -68,8 +68,8 @@ func _layout(seed_value: int) -> Dictionary:
 	_row(front, 1, 1.0)
 	_gardens()
 
-	var spawn := _sample(approach, 7.5) + Vector3.RIGHT * 1.4
-	var look := _sample(approach, 16.5) + Vector3.LEFT * 1.8
+	var spawn := _sample(approach, 5.7) + Vector3.LEFT * 0.26
+	var look := _sample(approach, 14.7) + Vector3.LEFT * 3.74
 	return {
 		"seed": seed_value, "spawn": spawn, "look": look,
 		"plaza": Vector3.ZERO, "plaza_radius": PLAZA_RADIUS, "tower": tower,

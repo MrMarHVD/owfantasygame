@@ -48,6 +48,14 @@ func _plant(width: float, style: int) -> void:
 	if _rng.randf() < 0.78:
 		_pot(urn + Vector3(side * 0.49, 0.0, 0.15), 0.29, false, flower)
 	if style == 0:
+		# Give the far end of the loggia a second cascade above the plinth.
+		var edge := width * 0.5 - 0.13
+		_trail(PackedVector3Array([
+			Vector3(edge, 0.06, 0.22), Vector3(edge - 0.1, 2.5, 0.16),
+			Vector3(edge, 3.41, 1.29), Vector3(edge - 0.12, 4.96, 1.35),
+			Vector3(edge - 0.55, 6.20, 1.48), Vector3(edge - 2.8, 6.38, 1.45)
+		]), &"pink", 1.1)
+		_pot(Vector3(edge - 0.49, 0.02, 0.66), 0.58, true, &"white")
 		# Centre the pot within the outer bay to clear the two pillars.
 		var span := width - 0.96
 		var pitch := span / maxi(3, roundi(span / 1.95))
@@ -90,9 +98,9 @@ func _trail(path: PackedVector3Array, flower: StringName, scale: float) -> void:
 			_m.cylinder(p, tip, 0.012 * scale, 0.006 * scale, &"leaf_dark", 3)
 			_spray(tip, 0.23 * spread, 0.13 * spread, 8, true)
 			if _rng.randf() < 0.80:
-				_bloom(tip, 0.103 * spread, flower)
-				if _rng.randf() < 0.45:
-					_bloom(tip + Vector3(0.105, -0.05, 0.025) * spread, 0.078 * spread, flower)
+				_bloom(tip, 0.135 * spread, flower)
+				if _rng.randf() < 0.66:
+					_bloom(tip + Vector3(0.105, -0.05, 0.025) * spread, 0.097 * spread, flower)
 			prev = p
 
 

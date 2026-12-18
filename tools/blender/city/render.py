@@ -189,7 +189,7 @@ def main():
     plaza, spawn, look = (position(data[key]) for key in ('plaza', 'spawn', 'look'))
     up = Vector((0, 0, 1))
     if 'aerial' not in ARGS:
-        shot(scene, 'street', spawn + up * 1.69, look + up * 2.19, 21, .094)
+        shot(scene, 'street', spawn + up * 1.63, look + up * 2.25, 20, .112)
     if 'street' not in ARGS:
         shot(scene, 'aerial', plaza + Vector((16, -122, 132)), plaza + Vector((0, -16, 2)), 36)
 
