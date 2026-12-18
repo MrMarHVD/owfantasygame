@@ -6,7 +6,7 @@ extends Node3D
 const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
 const FIGHTER := preload("res://scripts/characters/faction_fighter.gd")
 const LOADOUT := preload("res://scripts/equipment/armor_loadout.gd")
-const TITLES := {&"knight": "Knight", &"skeleton": "Skeleton warrior"}
+const TITLES := {&"knight": "Knight", &"skeleton": "Skeleton warrior", &"mage": "Skeletal mage"}
 const REACH := 48.0
 const TERRAIN := 1
 const PROPS := 2
@@ -18,8 +18,8 @@ var _serial := 0
 var _next_check := 0.0
 
 
-static func spawn(player: CharacterBody3D, faction: StringName) -> String:
-	if not player.creative_mode or not TITLES.has(faction):
+static func spawn(player: CharacterBody3D, kind: StringName) -> String:
+	if not player.creative_mode or not TITLES.has(kind):
 		return "Spawn command unavailable"
 	var host := player.get_parent().get_node_or_null("CreativeFighters") as FighterSpawner
 	if not host:
@@ -28,7 +28,7 @@ static func spawn(player: CharacterBody3D, faction: StringName) -> String:
 		host._player = player
 		player.tree_exiting.connect(host.queue_free)
 		player.get_parent().add_child(host)
-	return host._place(faction)
+	return host._place(kind)
 
 
 static func clear(player: CharacterBody3D) -> String:
@@ -37,12 +37,13 @@ static func clear(player: CharacterBody3D) -> String:
 	var host := player.get_parent().get_node_or_null("CreativeFighters")
 	if not host or not host.get_child_count():
 		return "No fighters to clear"
-	for fighter in host.get_children():
-		fighter.queue_free()
+	# The same host owns in-flight spells and their fading effects.
+	for child in host.get_children():
+		child.queue_free()
 	return "Fighters cleared"
 
 
-func _place(faction: StringName) -> String:
+func _place(kind: StringName) -> String:
 	var camera := _player.get_viewport().get_camera_3d()
 	if not camera:
 		return "No active camera"
@@ -62,15 +63,16 @@ func _place(faction: StringName) -> String:
 	_serial += 1
 	var fighter := PARTNER.instantiate() as CharacterBody3D
 	fighter.set_script(FIGHTER)
-	fighter.faction = faction
+	fighter.is_mage = kind == &"mage"
+	fighter.faction = &"skeleton" if fighter.is_mage else kind
 	fighter.fighter_seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
-	fighter.name = "%s%d" % [TITLES[faction].replace(" ", ""), _serial]
+	fighter.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
 	fighter.position = to_local(spot + Vector3.UP * 0.08)
 	var facing := _player.global_position - spot
 	fighter.get_node("Model").rotation.y = atan2(facing.x, facing.z)
 	add_child(fighter)
 	LOADOUT.outfit(fighter)
-	return "%s spawned" % TITLES[faction]
+	return "%s spawned" % TITLES[kind]
 
 
 ## Use the centre ray even with the offset shoulder camera. A level view over
@@ -147,5 +149,5 @@ func _physics_process(delta: float) -> void:
 		return
 	_next_check = 0.25
 	for fighter in get_children():
-		if _distance_squared(fighter.global_position) > WorldGen.CHUNK_SIZE * WorldGen.CHUNK_SIZE:
+		if fighter is CharacterBody3D and _distance_squared(fighter.global_position) > WorldGen.CHUNK_SIZE * WorldGen.CHUNK_SIZE:
 			fighter.queue_free()

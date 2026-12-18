@@ -13,25 +13,31 @@ var _pieces := {}
 var _worn := {}
 
 
-## Called after the fighter has taken its sword grip. Load the relevant visual
+## Called after the fighter has equipped its weapon or spell. Load the relevant visual
 ## assets on demand so normal exploration doesn't pay for both armies at startup.
 static func outfit(fighter: CharacterBody3D) -> PlayerInventory:
 	var model: PlayerAppearance = fighter.get_node("Model")
 	var armor_set := "knight"
 	if fighter.faction == &"skeleton":
-		load("res://scripts/characters/skeleton_body.gd").apply(model)
-		armor_set = "rust"
+		var mage: bool = fighter.get("is_mage") == true
+		load("res://scripts/characters/skeleton_body.gd").apply(model, mage)
+		armor_set = "mage" if mage else "rust"
 	else:
 		load("res://scripts/characters/human_features.gd").apply(model, fighter.fighter_seed)
 
-	var bag := PlayerInventory.new()
-	bag.add("longsword")
+	# The caster already owns the pack its spell hands check at release.
+	var bag: PlayerInventory
+	if armor_set == "mage":
+		bag = fighter.get_meta("inventory")
+	else:
+		bag = PlayerInventory.new()
+		bag.add("longsword")
+		fighter.set_meta("inventory", bag)
 	for id: String in ItemCatalog.ITEMS:
 		if ItemCatalog.ITEMS[id].get("armor_set") == armor_set:
 			bag.add(id)
-			# The sword stays in slot zero. Each piece frees the next slot.
+			# The sword or spell stays in slot zero. Each piece frees the next slot.
 			bag.toggle_armour(1)
-	fighter.set_meta("inventory", bag)
 	watch(model, bag)
 	return bag
 
