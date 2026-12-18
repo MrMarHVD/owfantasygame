@@ -43,7 +43,8 @@ func _impact(kind: StringName, on_player: bool) -> void:
 		# Reserve steel clashes for two armed combatants.
 		var defender := player if on_player else partner
 		var source := defender.get_node("BladeAudio") as BladeAudio
-		source.clash(kind)
+		var attacker := partner if on_player else player
+		source.clash(kind, attacker.animator)
 	hud.show_result(kind, on_player)
 	if kind == &"death":
 		finished = true

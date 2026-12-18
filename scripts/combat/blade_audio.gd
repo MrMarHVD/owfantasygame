@@ -8,6 +8,7 @@ static var _point: AudioStreamWAV
 static var _rushes := {}
 static var _contacts := {}
 
+var _trace := preload("res://scripts/combat/blade_trace.gd").new()
 var _fighter: Combatant
 var _contact: AudioStreamPlayer3D
 
@@ -42,6 +43,7 @@ static func equip(fighter: Combatant) -> void:
 	source._contact.volume_db = -3.0
 	source._contact.max_distance = source.max_distance
 	source.add_child(source._contact)
+	source.add_child(source._trace)
 	fighter.get_parent().add_child(source)
 	fighter.swing.connect(source._play_swing)
 	fighter.landed.connect(source._play_hit)
@@ -56,6 +58,8 @@ func _play_swing(clip: StringName) -> void:
 	pitch_scale = 1.045 if clip == &"cut_right" else 1.0
 	if _orbit_sword():
 		volume_db = -5.0
+		if clip != &"thrust":
+			_trace.start(_fighter)
 		match clip:
 			&"heavy", &"plunge":
 				stream = _rushes[&"heavy"]
@@ -69,7 +73,7 @@ func _play_swing(clip: StringName) -> void:
 	else:
 		volume_db = 0.0
 		stream = _point if clip == &"thrust" else _cut
-	play()
+	_play_voice(self)
 
 
 func _play_hit(clip: StringName) -> void:
@@ -82,13 +86,21 @@ func _play_hit(clip: StringName) -> void:
 		kind = &"thrust"
 	_contact.pitch_scale = 0.94 if clip in [&"plunge", &"cut_right"] else 1.0
 	_contact.stream = _contacts[kind]
-	_contact.play()
+	_play_voice(_contact)
 
 
-func clash(kind: StringName) -> void:
+func clash(kind: StringName, attacker: PlayerAnimator) -> void:
+	_trace.clash(get_parent().get_node("Model/AnimationTree"), attacker, kind == &"parry")
 	_contact.pitch_scale = 1.0
 	_contact.stream = _contacts[kind]
-	_contact.play()
+	_play_voice(_contact)
+
+
+## The dummy mixer has no listener and drains on wall time, so playback
+## can outlive a whole scene in fixed-rate headless runs.
+static func _play_voice(source: AudioStreamPlayer3D) -> void:
+	if AudioServer.get_driver_name() != "Dummy":
+		source.play()
 
 
 ## A moving band of wind over a broader, lower pulse from the flat of the blade.
