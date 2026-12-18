@@ -58,9 +58,11 @@ static func _awning(m: CityMesh, rng: RandomNumberGenerator, lot: Dictionary, ma
 	var enclosed: bool = lot.style == 1
 	var span: float = 1.58 if enclosed else lot.width * 0.5 - 0.22
 	var edge := 1.33 if enclosed else 1.44
-	var run := edge + 0.56
+	# Upper rooms have a solid facade above the balcony. Keep the rafters
+	# and their collision inside the wall where there is no roof to join.
+	var run := edge + (0.56 if lot.floors == 2 else 0.06)
 	var rise := 0.65
-	m.frame = original.translated_local(Vector3.UP * (6.54 - EAVE))
+	m.frame = original.translated_local(Vector3.UP * (6.57 - EAVE))
 	_slope(m, rng, span, run, 0.0, rise, edge, main)
 	for side: float in [-1.0, 1.0]:
 		var toe := Vector3(side * span, EAVE, edge)

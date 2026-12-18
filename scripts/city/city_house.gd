@@ -5,6 +5,9 @@ extends RefCounted
 
 const STOREY := 3.35
 const COURSES := 8
+const WALL := 0.25
+const DOOR_HALF := 0.65
+const LINTEL := 2.24
 
 
 static func build(m: CityMesh, lot: Dictionary) -> void:
@@ -16,10 +19,6 @@ static func build(m: CityMesh, lot: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = lot.seed
 	var centre := Vector3(0, 0, -depth * 0.5)
-	var size := Vector3(width, height, depth)
-	m.box(centre + Vector3.UP * height * 0.5, size, &"mortar")
-	m.collider(centre + Vector3.UP * height * 0.5, size)
-
 	var courses := _courses(floors, rng)
 	var door_x := width * (-0.31 if style % 2 == 0 else 0.31)
 	var cream_share := rng.randf_range(0.1, 0.58)
@@ -29,13 +28,16 @@ static func build(m: CityMesh, lot: Dictionary) -> void:
 		var span := width if side % 2 == 0 else depth
 		var offset := depth if side % 2 == 0 else width
 		m.frame = street * Transform3D(rotation, centre + rotation.z * offset * 0.5)
-		_wall(m, span, courses, side == 0, cream_share, rng)
 		if side == 0:
+			_entrance(m, span, height, door_x)
 			_plinth(m, -span * 0.5 - 0.12, door_x - 0.95)
 			_plinth(m, door_x + 0.95, span * 0.5 + 0.12)
 		else:
+			var reach := span * 0.5 if side == 2 else span * 0.5 - WALL
+			_panel(m, -reach, reach, 0.0, height)
 			var extra := 0.12 if side == 2 else 0.0
 			_plinth(m, -span * 0.5 - extra, span * 0.5 + extra)
+		_wall(m, span, courses, side == 0, cream_share, rng, door_x)
 		_dentils(m, span, height, side == 0)
 		_openings(m, span, side, floors, style, door_x)
 	m.frame = street
@@ -44,6 +46,34 @@ static func build(m: CityMesh, lot: Dictionary) -> void:
 	if floors > 1 and style < 2:
 		CityBalcony.build(m, lot)
 	CityRoof.build(m, lot)
+
+
+## Split the facade into two jambs and a lintel. Both the collision and the
+## masonry leave the same clear opening for the swinging timber door.
+static func _entrance(m: CityMesh, width: float, height: float, door_x: float) -> void:
+	var left := door_x - DOOR_HALF
+	var right := door_x + DOOR_HALF
+	_panel(m, -width * 0.5, left, 0.0, height)
+	_panel(m, right, width * 0.5, 0.0, height)
+	_panel(m, left, right, LINTEL, height)
+	for side: float in [-1.0, 1.0]:
+		var x := door_x + side * (DOOR_HALF + 0.065)
+		m.box(Vector3(x, LINTEL * 0.5, -WALL - 0.028),
+				Vector3(0.13, LINTEL, 0.06), &"oak")
+		m.box(Vector3(x, 0.15, -WALL - 0.042), Vector3(0.13, 0.30, 0.09), &"walnut")
+	m.box(Vector3(door_x, LINTEL + 0.075, -WALL - 0.034), Vector3(1.66, 0.15, 0.076), &"oak")
+	m.box(Vector3(door_x, LINTEL + 0.17, -WALL - 0.047), Vector3(1.76, 0.04, 0.098), &"walnut")
+
+
+## The plastered interior is the back of the wall. Mortar faces the street
+## through the joints between the exterior stones.
+static func _panel(m: CityMesh, left: float, right: float, low: float, high: float) -> void:
+	var center := Vector3((left + right) * 0.5, (low + high) * 0.5, -WALL * 0.5)
+	var size := Vector3(right - left, high - low, WALL)
+	m.box(center, size, &"cream")
+	m.collider(center, size)
+	m.quad(Vector3(left, low, 0.001), Vector3(right, low, 0.001),
+			Vector3(right, high, 0.001), Vector3(left, high, 0.001), &"mortar")
 
 
 static func _courses(floors: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
@@ -57,7 +87,7 @@ static func _courses(floors: int, rng: RandomNumberGenerator) -> PackedFloat32Ar
 
 
 static func _wall(m: CityMesh, span: float, lines: PackedFloat32Array, front: bool,
-		cream_share: float, rng: RandomNumberGenerator) -> void:
+		cream_share: float, rng: RandomNumberGenerator, door_x: float) -> void:
 	var length := 0.81 if front else 1.06
 	for row in lines.size() - 1:
 		var x := -span * 0.5 + 0.09
@@ -77,11 +107,16 @@ static func _wall(m: CityMesh, span: float, lines: PackedFloat32Array, front: bo
 				stone = &"sand"
 			elif tint > 1.0 - cream_share:
 				stone = &"cream"
-			if front:
-				_block(m, x, next, low, high, stone, rng)
-			else:
+			if not front:
 				m.quad(Vector3(x + 0.007, low, 0.009), Vector3(next - 0.007, low, 0.009),
 						Vector3(next - 0.007, high, 0.009), Vector3(x + 0.007, high, 0.009), stone)
+			elif low < LINTEL and next > door_x - DOOR_HALF and x < door_x + DOOR_HALF:
+				# Only draw the parts of a cut block outside the opening.
+				_block(m, x, next, LINTEL, high, stone, rng)
+				_block(m, x, door_x - DOOR_HALF, low, minf(high, LINTEL), stone, rng)
+				_block(m, door_x + DOOR_HALF, next, low, minf(high, LINTEL), stone, rng)
+			else:
+				_block(m, x, next, low, high, stone, rng)
 			x = next
 
 
@@ -89,6 +124,8 @@ static func _wall(m: CityMesh, span: float, lines: PackedFloat32Array, front: bo
 ## long highlight along the joint without introducing cracks through the wall.
 static func _block(m: CityMesh, x0: float, x1: float, y0: float, y1: float,
 		stone: StringName, rng: RandomNumberGenerator) -> void:
+	if x1 - x0 < 0.065 or y1 - y0 < 0.035:
+		return
 	var z := rng.randf_range(0.012, 0.025)
 	var bottom := rng.randf_range(0.005, 0.014)
 	var top := rng.randf_range(0.005, 0.014)
@@ -115,12 +152,16 @@ static func _quoins(m: CityMesh, width: float, depth: float,
 		var long := row % 2 == 0
 		var w := corner * (1.0 if long else 0.72) + 0.048
 		var d := (0.34 if long else 0.54) + 0.048
-		var size := Vector3(w, lines[row + 1] - lines[row] - 0.013, d)
+		var height := lines[row + 1] - lines[row] - 0.013
 		var y := (lines[row + 1] + lines[row]) * 0.5
-		for dir in [-1.0, 1.0]:
-			var x: float = dir * ((width - w) * 0.5 + 0.048)
-			m.box(Vector3(x, y, 0.048 - d * 0.5), size, &"cream")
-			m.box(Vector3(x, y, -depth - 0.048 + d * 0.5), size, &"cream")
+		# Wrap the outside corners without projecting stone into the rooms.
+		for dir: float in [-1.0, 1.0]:
+			var x := dir * ((width - w) * 0.5 + 0.048)
+			for end: float in [-1.0, 1.0]:
+				var z := -depth * 0.5 + end * (depth * 0.5 + 0.048)
+				m.box(Vector3(x, y, z - end * 0.05), Vector3(w, height, 0.10), &"cream")
+				m.box(Vector3(dir * (width * 0.5 - 0.002), y, z - end * (d + 0.10) * 0.5),
+						Vector3(0.10, height, d - 0.10), &"cream")
 
 
 static func _plinth(m: CityMesh, left: float, right: float) -> void:
@@ -139,11 +180,17 @@ static func _dentils(m: CityMesh, span: float, height: float, front: bool) -> vo
 static func _mouldings(m: CityMesh, width: float, depth: float, floors: int) -> void:
 	for level in range(1, floors):
 		var y := STOREY * level
-		m.box(Vector3(0, y - 0.068, -depth * 0.5), Vector3(width + 0.122, 0.07, depth + 0.122), &"cream")
-		m.box(Vector3(0, y, -depth * 0.5), Vector3(width + 0.18, 0.085, depth + 0.18), &"trim")
+		for side: float in [-1.0, 1.0]:
+			var z := -depth * 0.5 + side * depth * 0.5
+			var x := side * width * 0.5
+			m.box(Vector3(0, y - 0.068, z), Vector3(width + 0.122, 0.07, 0.122), &"cream")
+			m.box(Vector3(x, y - 0.068, -depth * 0.5), Vector3(0.122, 0.07, depth - 0.122), &"cream")
+			m.box(Vector3(0, y, z), Vector3(width + 0.18, 0.085, 0.18), &"trim")
+			m.box(Vector3(x, y, -depth * 0.5), Vector3(0.18, 0.085, depth - 0.18), &"trim")
 	var top := STOREY * floors
-	m.box(Vector3(0, top - 0.158, -depth * 0.5), Vector3(width + 0.18, 0.105, depth + 0.18), &"cream")
-	m.box(Vector3(0, top - 0.053, -depth * 0.5), Vector3(width + 0.26, 0.106, depth + 0.26), &"trim")
+	m.collider(Vector3(0, top - 0.07, -depth * 0.5), Vector3(width, 0.14, depth))
+	m.box(Vector3(0, top - 0.105, -depth * 0.5), Vector3(width + 0.18, 0.07, depth + 0.18), &"cream")
+	m.box(Vector3(0, top - 0.035, -depth * 0.5), Vector3(width + 0.26, 0.07, depth + 0.26), &"trim")
 
 
 static func _openings(m: CityMesh, span: float, side: int, floors: int, style: int, door_x: float) -> void:
