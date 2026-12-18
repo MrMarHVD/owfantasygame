@@ -94,9 +94,11 @@ func _tab_rect(index: int) -> Rect2:
 
 func _spell_rect(tier: int, entry: int) -> Rect2:
 	var column: int = entry - _first[tier]
-	if column < 0 or column >= PER_ROW:
+	var columns := clampi(_pages[_page].tiers[tier].spells.size() - _first[tier], 1, PER_ROW)
+	if column < 0 or column >= columns:
 		return Rect2()
-	return Rect2(125 + column * 210, 208 + tier * 108, 200, 64)
+	var pitch := 630.0 / columns
+	return Rect2(125 + column * pitch, 208 + tier * 108, pitch - 10.0, 64)
 
 
 func _slot_rect(index: int) -> Rect2:
@@ -223,23 +225,34 @@ func _tier(index: int, tier: Dictionary) -> void:
 		status += "   ·   %d / %d" % [1 + int(_first[index] / PER_ROW), ceili(float(tier.spells.size()) / PER_ROW)]
 	_text(status, 253, y, 492, CAPTION, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
 	if tier.spells.is_empty():
-		row.size.x = 620
 		_box(row, EMPTY, RULE)
 		_crest(row.position + Vector2(32, 32), 8, RULE)
 		_text("No spells", 185, y + 48, 200, BODY, SILVER)
 		return
 	for j in range(_first[index], mini(_first[index] + PER_ROW, tier.spells.size())):
-		var spell: Dictionary = tier.spells[j]
-		var rect := _spell_rect(index, j)
-		var chosen: bool = _selected == spell.id
-		_box(rect, Color("382855") if chosen else TILE, SPELL_RIM if chosen else (GOLD if rect == _hover else RULE))
-		_icon(ICONS.find(spell.id), Rect2(rect.position + Vector2(6, 6), Vector2(52, 52)))
-		_text(spell.name, rect.position.x + 62, y + 38, 132, 17, PAPER)
-		var detail := "%d mana" % spell.mana if spell.available else "Locked"
-		for slot in range(BAR, SLOTS):
-			if _slots[slot].get("id") == spell.id:
-				detail += "   ·   Slot %d" % ((slot - BAR + 1) % 10)
-		_text(detail, rect.position.x + 62, y + 59, 132, CAPTION, SPELL_LIGHT if chosen else SILVER)
+		_card(_spell_rect(index, j), tier.spells[j])
+
+
+func _card(rect: Rect2, spell: Dictionary) -> void:
+	var chosen: bool = _selected == spell.id
+	_box(rect, Color("382855") if chosen else TILE, SPELL_RIM if chosen else (GOLD if rect == _hover else RULE))
+	_icon(ICONS.find(spell.id), Rect2(rect.position + Vector2(6, 6), Vector2(52, 52)))
+	var detail := "%d mana" % spell.mana if spell.available else "Locked"
+	var binding := ""
+	for slot in range(BAR, SLOTS):
+		if _slots[slot].get("id") == spell.id:
+			binding = "Slot %d" % ((slot - BAR + 1) % 10)
+			break
+	var width := rect.size.x - 68
+	if rect.size.x >= 300:
+		width -= 112
+		var marker := rect.end - Vector2(102, 32)
+		_crest(marker, 6, SPELL_RIM if binding.is_empty() else GOLD)
+		_text("Unbound" if binding.is_empty() else binding, marker.x + 14, marker.y + 5, 82, CAPTION, SILVER)
+	elif not binding.is_empty():
+		detail += "  ·  " + binding
+	_text(spell.name, rect.position.x + 62, rect.position.y + 28, width, 17, PAPER)
+	_text(detail, rect.position.x + 62, rect.position.y + 49, width, CAPTION, SPELL_LIGHT if chosen else SILVER)
 
 
 func _details(page: Dictionary) -> void:
