@@ -3,7 +3,14 @@ extends RefCounted
 ## Pure, thread-safe terrain mesh/collision data generation from WorldGen.
 ## Every node mesh is a (cells + 1)^2 vertex grid plus a skirt ring hanging
 ## below its border, which hides cracks between neighbours of different LOD.
-## All nodes share one index buffer (see build_indices).
+## Only cave entrances require a cut in the shared index buffer.
+
+
+## A lowered heightfield alone would fold up across the tunnel at its
+## far end. Leave an opening under the overhang instead. All cuts are
+## internal to one leaf and leave the shared edge and skirt untouched.
+const HALF_WIDTH := 3
+const DEPTH := 13
 
 
 ## Vertex arrays for a square terrain node with its local origin at
@@ -22,6 +29,17 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 		for gx in row:
 			var world_x := origin_x + (gx - 1) * cell_size
 			heights[gz * row + gx] = sampler.get_height(world_x, world_z)
+
+	# Detailed leaves match the physical terrain metre for metre. Keep the
+	# shared coarse grids intact beyond the streamed landmark distance.
+	if size == WorldGen.CHUNK_SIZE and cell_size == 1.0:
+		var coord := WorldGen.chunk_coord_for(Vector3(origin_x, 0, origin_z))
+		var cave := CaveSites.site(coord)
+		if not cave.is_empty():
+			var mouth := Vector2i(cave.center - Vector2(origin_x, origin_z))
+			if _fits(mouth, cells):
+				_lower_threshold(heights, row, mouth + Vector2i.ONE)
+				indices = _open_entrance(indices, cells, mouth)
 
 	var clearings := WorldGen.ClearingSampler.new()
 	var grid_row := cells + 1
@@ -145,6 +163,30 @@ static func build_indices(cells: int) -> PackedInt32Array:
 	return indices
 
 
+static func _fits(mouth: Vector2i, cells: int) -> bool:
+	return mouth.x > HALF_WIDTH and mouth.x < cells - HALF_WIDTH \
+			and mouth.y > DEPTH and mouth.y < cells - 1
+
+
+static func _lower_threshold(heights: PackedFloat32Array, row: int, mouth: Vector2i) -> void:
+	var index := mouth.x + row * mouth.y
+	var level := heights[index]
+	for x in range(-HALF_WIDTH, HALF_WIDTH + 1):
+		heights[index + x] = minf(heights[index + x], level - 0.35)
+		heights[index + row + x] = minf(heights[index + row + x], level)
+
+
+static func _open_entrance(indices: PackedInt32Array, cells: int, mouth: Vector2i) -> PackedInt32Array:
+	var cut := PackedInt32Array()
+	var cursor := 0
+	for z in range(mouth.y - DEPTH, mouth.y):
+		var start := (z * cells + mouth.x - HALF_WIDTH) * 6
+		cut.append_array(indices.slice(cursor, start))
+		cursor = start + HALF_WIDTH * 2 * 6
+	cut.append_array(indices.slice(cursor))
+	return cut
+
+
 ## Heights for a HeightMapShape3D covering one chunk at 1 sample per metre.
 ## Row-major, (samples_per_side)^2 values starting at the chunk origin.
 static func build_collision_heights(coord: Vector2i, samples_per_side: int) -> PackedFloat32Array:
@@ -156,4 +198,14 @@ static func build_collision_heights(coord: Vector2i, samples_per_side: int) -> P
 	for z in samples_per_side:
 		for x in samples_per_side:
 			heights[z * samples_per_side + x] = sampler.get_height(origin.x + x * spacing, origin.z + z * spacing)
+	if spacing == 1.0:
+		var cave := CaveSites.site(coord)
+		if not cave.is_empty():
+			var mouth := Vector2i(cave.center - Vector2(origin.x, origin.z))
+			_lower_threshold(heights, samples_per_side, mouth)
+			# NaN removes all adjoining faces, so inset the samples one
+			# metre from the desired rim. No NaNs reach render vertices.
+			for z in range(mouth.y - DEPTH + 1, mouth.y):
+				for x in range(mouth.x - HALF_WIDTH + 1, mouth.x + HALF_WIDTH):
+					heights[z * samples_per_side + x] = NAN
 	return heights
