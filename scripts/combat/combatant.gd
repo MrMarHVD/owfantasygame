@@ -67,6 +67,14 @@ func _on_stat_changed(id: StringName, _old: float, value: float) -> void:
 	if id == &"hp" and value <= 0.0 and action != &"death":
 		_guard_held = false
 		_change(&"death")
+		# Fatal damage may come from a strike or a periodic effect.
+		impact.emit(action)
+
+
+func react_to_blast() -> void:
+	if action != &"death":
+		_change(&"hit")
+		impact.emit(action)
 
 
 func _change(next: StringName) -> void:
@@ -344,4 +352,5 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 	if move.damage > 0.0:
 		attacker.landed.emit(move.clip)
 	struck.emit(attacker, point, -direction, move.damage_type, move.damage)
-	impact.emit(action)
+	if action != &"death":
+		impact.emit(action)

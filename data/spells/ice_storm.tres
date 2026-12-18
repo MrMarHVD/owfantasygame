@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="SpellDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/spell_def.gd" id="1_spell"]
+[ext_resource type="Script" path="res://scripts/systems/effects/effect_def.gd" id="2_effect"]
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_modifier.gd" id="3_modifier"]
+[ext_resource type="Resource" path="res://data/effects/chilled.tres" id="4_chilled"]
+
+[sub_resource type="Resource" id="damage"]
+script = ExtResource("3_modifier")
+stat_id = &"hp"
+value = -65.0
+
+[sub_resource type="Resource" id="pulse"]
+script = ExtResource("2_effect")
+duration_policy = 0
+base_changes = Array[ExtResource("3_modifier")]([SubResource("damage")])
+
+[resource]
+script = ExtResource("1_spell")
+id = &"ice_storm"
+display_name = "Ice Storm"
+description = "Repeatedly damages enemies in the storm, slowing movement and stamina recovery."
+chakra_id = &"solar"
+element_ids = Array[StringName]([&"ice"])
+targeting = 2
+costs = Dictionary[StringName, float]({&"mana": 35.0})
+target_effects = Array[ExtResource("2_effect")]([SubResource("pulse"), ExtResource("4_chilled")])
+blocked_by_tags = Array[StringName]([&"state.silenced"])
+cast_time = 0.55
+cooldown = 2.5
+cast_range = 26.0
