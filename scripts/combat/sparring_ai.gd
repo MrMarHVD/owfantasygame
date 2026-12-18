@@ -24,11 +24,15 @@ var _open_hands: Mesh
 
 func _ready() -> void:
 	combatant.setup($CharacterSheet)
-	BladeAudio.equip(combatant)
 	animator.setup($Model/AnimationPlayer)
 	_open_hands = $Model/Skeleton3D/Hands.mesh
-	animator.equip_longsword()
+	_equip()
 	combatant.struck.connect(_on_struck)
+
+
+func _equip() -> void:
+	BladeAudio.equip(combatant)
+	animator.equip_longsword()
 
 
 func _on_struck(_attacker: Combatant, point: Vector3, direction: Vector3, _kind: StringName, damage: float) -> void:

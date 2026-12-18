@@ -125,7 +125,9 @@ func _hinge(parent: RigidBody3D, child: RigidBody3D, a: Vector3, b: Vector3, c: 
 
 
 func _drop_sword() -> void:
-	var sword := _rig.get_node("SwordHand/Longsword") as Node3D
+	var sword := _rig.get_node_or_null("SwordHand/Longsword") as Node3D
+	if not sword:
+		return
 	var pose := _pose("RightHand") * sword.transform
 	var start_point := pose * Vector3(0, -0.18, 0)
 	var end_point: Vector3 = pose * sword.get_node("BladeTip").position
