@@ -7,6 +7,7 @@ extends RefCounted
 ## `is_ready()` before using them. Everything is deterministic.
 
 const TEXTURE_DIR := "res://assets/textures/vegetation/"
+const RockStrata := preload("res://scripts/world/rock_strata.gd")
 const MODEL_DIR := "res://assets/models/vegetation/"
 
 const BARK_TEXTURES := {
@@ -212,9 +213,12 @@ func _load_rocks() -> void:
 			instance.free()
 			continue
 		var mesh: Mesh = mesh_instance.mesh.duplicate()
+		# Keep scatter and clearance measurements tied to the source sculpt.
+		var aabb := mesh.get_aabb()
+		if rock_name == "rock_stone_b":
+			mesh = RockStrata.build(mesh)
 		for surface in mesh.get_surface_count():
 			mesh.surface_set_material(surface, rock_material)
-		var aabb := mesh.get_aabb()
 		rocks[rock_name] = {"mesh": mesh, "radius": maxf(aabb.size.x, aabb.size.z) * 0.5, "height": aabb.end.y}
 		instance.free()
 

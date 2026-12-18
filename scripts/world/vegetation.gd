@@ -740,6 +740,8 @@ func _place_outcrop(result: Dictionary, origin: Vector3, centre: Vector2) -> voi
 	var primary: String = ["rock_boulder_a", "rock_boulder_b", "rock_round"][rng.randi_range(0, 2)]
 	var radius := rng.randf_range(1.35, 2.15)
 	_add_rock(result, primary, origin, base - origin, radius / _rock_info.get(primary, {"radius": 1.0})["radius"], rng, sampler, true)
+	# Work in world space so both sides of a seam sample identical normals.
+	_fractures(result, origin, base, radius, rng.state, sampler)
 	var axis := rng.randf() * TAU
 	for index in rng.randi_range(0, 2):
 		var shoulder: String = LARGE_ROCKS[rng.randi_range(0, LARGE_ROCKS.size() - 1)]
@@ -766,6 +768,7 @@ func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Ve
 	var tilt := Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25))
 	var yaw := rng.randf() * TAU
 	var sink: float = info["height"] * scale * rng.randf_range(0.05, 0.3)
+	var radius: float = info["radius"] * scale
 	if outcrop:
 		if local.x < 0.0 or local.z < 0.0 or local.x >= WorldGen.CHUNK_SIZE or local.z >= WorldGen.CHUNK_SIZE:
 			return
@@ -776,7 +779,7 @@ func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Ve
 	var normal := sampler.get_normal(world_x, world_z)
 	var up := (normal + tilt).normalized()
 	var basis := _basis_with_up(up, yaw).scaled(Vector3.ONE * scale)
-	var footprint: float = info["radius"] * scale * 0.7
+	var footprint := radius * 0.7
 	# Meadow rocks sit on the lowest ground under the footprint. Outcrops
 	# tilt into the hillside and stay exposed even on steeper slopes.
 	var ground := sampler.get_height(world_x, world_z)
@@ -788,6 +791,49 @@ func _add_rock(result: Dictionary, rock_name: String, origin: Vector3, local: Ve
 	if not result.has(rock_name):
 		result[rock_name] = []
 	result[rock_name].append(Transform3D(basis, position))
+	if not outcrop and rock_name in LARGE_ROCKS and radius > 0.8:
+		_fractures(result, origin, local + origin, radius, rng.state, sampler)
+
+
+## Short runs of tilted ledges peel away from a boulder into fans of scree.
+## Draw only from a local stream so adding chips cannot move later rocks.
+func _fractures(result: Dictionary, origin: Vector3, base: Vector3, radius: float,
+		rock_seed: int, sampler: ScatterGround) -> void:
+	const FLAKE := "rock_stone_b"
+	if not _rock_info.has(FLAKE):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rock_seed
+	var angle := rng.randf() * TAU
+	for fan in rng.randi_range(2, 3):
+		angle += rng.randf_range(1.45, 2.65)
+		var outward := Vector3(sin(angle), 0.0, cos(angle))
+		var along := Vector3(outward.z, 0.0, -outward.x)
+		var dip := rng.randf_range(0.09, 0.33)
+		var depth := minf(radius * 0.26, 0.48)
+		var edge := base + outward * radius * rng.randf_range(0.71, 0.97)
+		for i in rng.randi_range(5, 8):
+			var ledge := i < 3
+			var distance := i * depth * 0.61 if ledge else rng.randf_range(0.52, 1.6)
+			var offset := rng.randf_range(-0.16, 0.16) if ledge else rng.randf_range(-0.55, 0.55)
+			var point := edge + outward * distance + along * offset
+			var local := point - origin
+			# Keep raised lips below the step height and width below the
+			# collision threshold. The parent keeps its original convex hull.
+			var size := depth * (1.0 - i * 0.16) if ledge else rng.randf_range(0.05, 0.19)
+			var yaw := angle + (rng.randf_range(-0.22, 0.22) if ledge else rng.randf() * TAU)
+			var width := rng.randf_range(0.63, 0.98)
+			if local.x < 0 or local.z < 0 or local.x >= WorldGen.CHUNK_SIZE or local.z >= WorldGen.CHUNK_SIZE:
+				continue
+			var x := point.x
+			var z := point.z
+			local.y = sampler.get_height(x, z) - size * 0.07
+			if local.y < sampler.shore(x, z):
+				continue
+			var up := (sampler.get_normal(x, z) + outward * dip).normalized()
+			var scale: float = size / _rock_info[FLAKE].radius
+			var basis := _basis_with_up(up, yaw).scaled_local(Vector3(1, 1.2, width) * scale)
+			result.get_or_add(FLAKE, []).append(Transform3D(basis, local))
 
 
 # --- Main thread: node creation -----------------------------------------------
