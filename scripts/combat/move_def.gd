@@ -1,6 +1,6 @@
 class_name MoveDef
 extends Resource
-## Longsword timing in seconds, displacement in metres, costs in pool units.
+## Melee timing in seconds, displacement in metres, costs in pool units.
 
 @export var clip: StringName
 @export var damage_type: StringName

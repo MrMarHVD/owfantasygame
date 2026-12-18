@@ -1,6 +1,6 @@
 class_name Combatant
 extends Node
-## Shared longsword rules. The controller supplies requests, advances time,
+## Shared melee rules. The controller supplies requests, advances time,
 ## moves the body, poses the sword and finally samples its blade each tick.
 
 signal weapons_clashed(attacker: Combatant, kind: StringName)
@@ -26,6 +26,31 @@ const HEAVY := preload("res://data/combat/longsword/heavy.tres")
 const SPIN := preload("res://data/combat/longsword/spin.tres")
 const RUNNING_CUT := preload("res://data/combat/longsword/running_cut.tres")
 const PLUNGE := preload("res://data/combat/longsword/plunge.tres")
+const LIGHT_CHAIN := [&"cut_left", &"cut_right", &"thrust"]
+const WEAPONS := {
+	&"longsword": {
+		&"cut_left": MOVES[0], &"cut_right": MOVES[1], &"thrust": MOVES[2],
+		&"heavy": HEAVY, &"spin": SPIN, &"running_cut": RUNNING_CUT, &"plunge": PLUNGE,
+	},
+	&"shortsword": {
+		&"cut_left": preload("res://data/combat/shortsword/cut_left.tres"),
+		&"cut_right": preload("res://data/combat/shortsword/cut_right.tres"),
+		&"thrust": preload("res://data/combat/shortsword/thrust.tres"),
+		&"heavy": preload("res://data/combat/shortsword/heavy.tres"),
+		&"spin": preload("res://data/combat/shortsword/spin.tres"),
+		&"running_cut": preload("res://data/combat/shortsword/running_cut.tres"),
+		&"plunge": preload("res://data/combat/shortsword/plunge.tres"),
+	},
+	&"battleaxe": {
+		&"cut_left": preload("res://data/combat/battleaxe/cut_left.tres"),
+		&"cut_right": preload("res://data/combat/battleaxe/cut_right.tres"),
+		&"thrust": preload("res://data/combat/battleaxe/thrust.tres"),
+		&"heavy": preload("res://data/combat/battleaxe/heavy.tres"),
+		&"spin": preload("res://data/combat/battleaxe/spin.tres"),
+		&"running_cut": preload("res://data/combat/battleaxe/running_cut.tres"),
+		&"plunge": preload("res://data/combat/battleaxe/plunge.tres"),
+	},
+}
 const PLUNGE_HOLD := 0.20
 const DURATION := {
 	&"parry": 0.62, &"recoil": 0.65, &"guard_break": 0.70, &"block": 0.20,
@@ -39,6 +64,13 @@ const EPSILON := 0.000001
 
 @export var has_blood := true
 @export var armored := false
+
+var weapon_kind: StringName = &"longsword":
+	set(value):
+		if weapon_kind != value:
+			weapon_kind = value
+			_next_move = 0
+			_blade.clear()
 
 var faction: StringName
 var sheet: CharacterSheet
@@ -61,6 +93,13 @@ var _step := 0.0
 var _previous_time := 0.0
 var _blade := PackedVector3Array()
 var _targets := {}
+
+
+## Animation and combat share the same window, recovery and travel data.
+static func weapon_move(kind: StringName, clip: StringName) -> MoveDef:
+	if not WEAPONS.has(kind):
+		return null
+	return WEAPONS[kind].get(clip)
 
 
 func setup(character_sheet: CharacterSheet) -> void:
@@ -129,8 +168,12 @@ func spend_sprint(delta: float) -> bool:
 	return action == &"ready" and delta > 0.0 and _pay(100.0 * delta)
 
 
+func spend_draw(delta: float) -> bool:
+	return action == &"ready" and delta > 0.0 and _pay(120.0 * delta)
+
+
 func set_guard(held: bool) -> void:
-	if action == &"death":
+	if action == &"death" or (held and weapon_kind == &"bow"):
 		return
 	_guard_held = held
 	if held and action == &"ready":
@@ -144,12 +187,14 @@ func set_guard(held: bool) -> void:
 func _buffer(command: StringName, cost: float, direction := Vector3.ZERO, dodge_link := false) -> bool:
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
 	var open := duration - BUFFER
-	if _move and command == &"attack":
+	if action == &"block" and command == &"attack" and _has_shield():
+		open = 0.0
+	elif _move and command == &"attack":
 		open = _move.wind_up
 	elif dodge_link:
 		# Commit the follow-up from the dodge midpoint, after direction locks.
 		open = duration * 0.5
-	elif command == &"dodge" and _move in [HEAVY, PLUNGE, SPIN, RUNNING_CUT]:
+	elif command == &"dodge" and action in [&"heavy", &"plunge", &"spin", &"running_cut"]:
 		open = _move.wind_up + _move.active
 	if _queued != &"" or elapsed + EPSILON < open or sheet.get_stat(&"stamina") < cost:
 		return false
@@ -181,15 +226,25 @@ func request_attack(variant: StringName = &"") -> bool:
 			return false
 		next = CHOP
 	else:
+		var clip: StringName
 		match variant:
-			&"": next = MOVES[_next_move]
-			&"light": next = MOVES[0] if available and elapsed >= CHAIN_RESET else MOVES[_next_move]
+			&"", &"light":
+				if _has_shield() and action == &"block":
+					# Counter straight out from behind the shield.
+					clip = &"thrust"
+				elif variant == &"light" and available and elapsed >= CHAIN_RESET:
+					clip = LIGHT_CHAIN[0]
+				else:
+					clip = LIGHT_CHAIN[_next_move]
 			&"heavy":
-				next = SPIN if action == &"dodge" or _move in MOVES or _move == RUNNING_CUT else HEAVY
-			&"thrust": next = MOVES[2]
-			&"running_cut" when available: next = RUNNING_CUT
-			&"plunge" when action == &"ready": next = PLUNGE
+				clip = &"spin" if action in LIGHT_CHAIN or action in [&"dodge", &"running_cut"] else &"heavy"
+			&"thrust": clip = &"thrust"
+			&"running_cut" when available: clip = &"running_cut"
+			&"plunge" when action == &"ready": clip = &"plunge"
 			_: return false
+		next = weapon_move(weapon_kind, clip)
+		if not next:
+			return false
 	if available:
 		return _commit_attack(next)
 	var dodge_link := action == &"dodge" and variant in [&"heavy", &"thrust"]
@@ -206,11 +261,13 @@ func _commit_attack(next: MoveDef) -> bool:
 	_move = next
 	if not using_axe:
 		# Special moves are outside the light chain and reset to its opener.
-		_next_move = (MOVES.find(next) + 1) % MOVES.size()
+		_next_move = (LIGHT_CHAIN.find(next.clip) + 1) % LIGHT_CHAIN.size()
 	return true
 
 
 func request_parry() -> bool:
+	if weapon_kind == &"bow":
+		return false
 	if action not in [&"ready", &"guard"]:
 		return _buffer(&"parry", 100.0)
 	if not _pay(100.0):
@@ -239,7 +296,7 @@ func advance(delta: float, grounded := true) -> void:
 	var paused := minf(delta, _hit_stop)
 	_hit_stop -= paused
 	elapsed += delta - paused
-	if _move == PLUNGE and not grounded and _previous_time <= PLUNGE_HOLD:
+	if action == &"plunge" and not grounded and _previous_time <= PLUNGE_HOLD:
 		elapsed = minf(elapsed, PLUNGE_HOLD)
 	if _move and _previous_time < _move.wind_up - 0.06 and elapsed >= _move.wind_up - 0.06:
 		swing.emit(action)
@@ -276,12 +333,12 @@ func movement_velocity(forward: Vector3) -> Vector3:
 
 
 func _lunge_progress(time: float) -> float:
-	if _move == RUNNING_CUT:
+	if action == &"running_cut":
 		# Cubic Hermite with sprint speed at takeoff and zero at the end.
 		var t := clampf(time / (_move.wind_up + _move.active), 0.0, 1.0)
-		return smoothstep(0.0, 1.0, t) + 1.66 * t * (1.0 - t) * (1.0 - t)
-	if _move == SPIN:
-		return smoothstep(0.16, 0.68, time)
+		return smoothstep(0.0, 1.0, t) + (6.5 * (_move.wind_up + _move.active) / _move.lunge) * t * (1.0 - t) * (1.0 - t)
+	if action == &"spin":
+		return smoothstep(_move.wind_up * 0.42, _move.wind_up + _move.active - 0.02, time)
 	return smoothstep(_move.wind_up * 0.5, _move.wind_up + _move.active, time)
 
 
@@ -308,7 +365,7 @@ func sample_blade(segment: PackedVector3Array) -> void:
 	var start_weight := maxf(0.0, inverse_lerp(_previous_time, elapsed, _move.wind_up))
 	var end_weight := minf(1.0, inverse_lerp(_previous_time, elapsed, end))
 	var contacts := BladeSweep.trace(get_parent(), previous, segment, start_weight, end_weight,
-			using_axe, _move == SPIN)
+			using_axe, action == &"spin")
 	for contact in contacts:
 		if not _move: # A prior block or parry stopped this swing.
 			break
@@ -341,15 +398,60 @@ func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 		target.receive_strike(self, _move, offset, contact.position, sweep)
 
 
+func _has_shield() -> bool:
+	return weapon_kind == &"shortsword" and not using_axe
+
+
+func guard_cost(move: MoveDef) -> float:
+	if _has_shield():
+		return move.block_cost * 0.5
+	if weapon_kind == &"battleaxe" and not using_axe:
+		return move.block_cost * 1.2
+	return move.block_cost
+
+
+func _covers(direction: Vector3) -> bool:
+	# 150° of coverage with the shield raised, 120° for blades.
+	var threshold := cos(deg_to_rad(75.0)) if _has_shield() else 0.5
+	return _forward().dot(direction) >= threshold - EPSILON
+
+
+func _evading() -> bool:
+	return action == &"dodge" and elapsed + EPSILON >= 0.08 and elapsed <= 0.25 + EPSILON
+
+
+func _parrying() -> bool:
+	return action == &"parry" and elapsed + EPSILON >= 0.05 and elapsed <= 0.22 + EPSILON
+
+
+## True means the arrow can lodge in the victim or the raised shield.
+## Use its arrival direction even if the archer has moved since release.
+func receive_arrow(attacker: Combatant, point: Vector3, direction: Vector3, damage: float) -> bool:
+	if not is_instance_valid(attacker) or attacker == self or not attacker.can_harm(self):
+		return false
+	if not sheet or action == &"death" or _evading() or damage <= 0:
+		return false
+	direction = direction.normalized()
+	projectile_hit.emit(attacker.get_parent(), direction)
+	var reaction := &"hit"
+	if _has_shield() and (action in [&"guard", &"block"] or _parrying()) \
+			and _covers(-direction.slide(Vector3.UP).normalized()):
+		if _pay(80.0):
+			_change(&"block")
+			impact.emit(&"block")
+			return true
+		_pay(sheet.get_stat(&"stamina"))
+		reaction = &"guard_break"
+	return _take_hit(attacker, point, direction, direction, reaction, damage)
+
+
 ## Offset points from the defender to the attacker, independent of blade angle.
 func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: Vector3, sweep := Vector3.ZERO) -> void:
-	if action == &"death":
-		return
-	if action == &"dodge" and elapsed + EPSILON >= 0.08 and elapsed <= 0.25 + EPSILON:
+	if action == &"death" or _evading():
 		return
 	var direction := Vector3(offset.x, 0, offset.z).normalized()
-	var frontal := _forward().dot(direction) >= 0.5 - EPSILON
-	if frontal and action == &"parry" and elapsed + EPSILON >= 0.05 and elapsed <= 0.22 + EPSILON:
+	var frontal := _covers(direction)
+	if frontal and _parrying():
 		attacker._change(&"recoil")
 		_change(&"guard" if _guard_held else &"ready")
 		weapons_clashed.emit(attacker, &"parry")
@@ -357,7 +459,7 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		return
 	var reaction := &"hit"
 	if frontal and action in [&"guard", &"block"]:
-		if _pay(move.block_cost):
+		if _pay(guard_cost(move)):
 			attacker._change(&"deflected")
 			_change(&"block")
 			weapons_clashed.emit(attacker, &"block")
@@ -366,33 +468,42 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		_pay(sheet.get_stat(&"stamina"))
 		reaction = &"guard_break"
 		weapons_clashed.emit(attacker, reaction)
+	_take_hit(attacker, point, -direction, sweep, reaction, move.damage, move)
+
+
+func _take_hit(attacker: Combatant, point: Vector3, direction: Vector3, sweep: Vector3,
+		reaction: StringName, damage: float, move: MoveDef = null) -> bool:
 	# A dodge, parry or successful physical block preserves the ward.
 	# Consume it before applying damage so even a lethal hit can shatter it.
-	var damage := move.damage
+	var damage_type := move.damage_type if move else &"piercing"
 	var ward := sheet.effects.find_effect(BRACE) if damage > 0.0 else null
 	if ward:
 		var perfect := BRACE.duration - ward.remaining_time <= BRACE_WINDOW + EPSILON
 		sheet.effects.remove_effect(ward)
 		ward_struck.emit(point, perfect)
 		if perfect:
-			attacker._change(&"recoil")
-			return
+			if move:
+				attacker._change(&"recoil")
+			return false
 		damage *= 0.3
-	# Rally protects the current action against light strikes and bites.
-	# Spend stamina and resolve HP (including death) even when holding firm.
-	var poised := reaction == &"hit" and sheet.tags.has_tag(&"state.rallied") \
-			and move not in [HEAVY, SPIN, PLUNGE, CHOP]
-	if attacker._move:
+	# A committed two-handed cleave can trade through light attacks.
+	# The windup is still vulnerable, and damage always applies.
+	var committed := weapon_kind == &"battleaxe" and action in [&"heavy", &"spin"] \
+			and elapsed >= _move.wind_up - 0.14 and elapsed <= _move.wind_up + _move.active
+	var light_hit := not move or move.clip not in [&"heavy", &"spin", &"plunge", &"chop"]
+	var poised := reaction == &"hit" and light_hit and (committed or sheet.tags.has_tag(&"state.rallied"))
+	if move and attacker._move:
 		attacker._hit_stop = move.hit_stop
 	sheet.stats.add_to_base_value(&"hp", -damage)
 	if action != &"death" and not ward and not poised:
 		_change(reaction)
-		if reaction == &"hit" and not attacker.using_axe:
+		if reaction == &"hit" and (not move or not attacker.using_axe):
 			hit_sweep = sweep.normalized()
 	if has_blood and not armored and damage > 0.0 and is_inside_tree():
-		Wound.apply(get_parent().get_node("Model"), point, sweep, move.damage_type != &"slashing")
-	if damage > 0.0:
+		Wound.apply(get_parent().get_node("Model"), point, sweep, damage_type != &"slashing")
+	if move and damage > 0.0:
 		attacker.landed.emit(move.clip)
-	struck.emit(attacker, point, -direction, move.damage_type, damage)
+	struck.emit(attacker, point, direction, damage_type, damage)
 	if action != &"death":
 		impact.emit(&"hit" if ward else reaction)
+	return true
