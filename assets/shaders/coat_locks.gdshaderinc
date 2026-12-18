@@ -1,30 +1,36 @@
-// Vertex UVs sample the coat at the root. UV2 spans a tapered bundle of hairs.
-// Draw over the opaque body before wound overlays, without writing depth.
+// The same root UV and coarse markings as the skin. UV2 spans the lock,
+// with the root at y=1. Use the existing atlas for all fine strand detail.
 uniform sampler2D locks : filter_linear_mipmap, repeat_disable;
 
 void fragment() {
 #ifdef SHORT_COAT
-	// A lock covers only a few pixels in the herd preview. Avoid losing
-	// its tips to the transparent gutters of adjacent atlas columns.
 	vec4 fiber = texture(locks, UV2, -.75);
-	if (fiber.a < .035) { discard; }
-	float fade = 1.0 - smoothstep(13., 17., length(VERTEX));
-	float sheen = 1.0 - UV2.y;
-	ALBEDO = pigment(UV, COLOR.rgb) * (.44 + .71 * fiber.r);
-	ROUGHNESS = .73 - .22 * sheen;
-	SPECULAR = .27;
-	RIM = .32 + .24 * sheen;
-	RIM_TINT = .91;
-	ALPHA = smoothstep(.035, .47, fiber.a) * fade;
+	float fade = 1. - smoothstep(13., 17., length(VERTEX));
+	float coverage = smoothstep(.035, .47, fiber.a);
 #else
 	vec4 fiber = texture(locks, UV2);
-	if (fiber.a < .12) { discard; }
-	ALBEDO = pigment(UV, COLOR.rgb) * (.56 + .56 * fiber.r);
-	ROUGHNESS = .78;
-	SPECULAR = .22;
-	RIM = .22;
-	RIM_TINT = .88;
-	float distance_fade = 1.0 - smoothstep(7., 13., length(VERTEX));
-	ALPHA = smoothstep(.12, .72, fiber.a) * distance_fade;
+	float fade = 1. - smoothstep(7., 13., length(VERTEX));
+	float coverage = smoothstep(.12, .72, fiber.a);
 #endif
+	if (coverage * fade <= 0.) { discard; }
+
+	// Soften the straight edge where the triangle meets the hide. Shaft
+	// colour already brightens towards the tips in the mesh vertex colours.
+	float tip = 1. - UV2.y;
+	float root = smoothstep(0., .14, tip);
+	float light = fiber.r - .78;
+	vec3 dye = pigment(UV, COLOR.rgb);
+	ALBEDO = dye * (.93 + .08 * root + .62 * light);
+#ifdef SHORT_COAT
+	ROUGHNESS = .72 - .20 * tip - .10 * light;
+	SPECULAR = .27;
+	RIM = .21 + .31 * tip;
+#else
+	ROUGHNESS = .86 - .15 * tip - .08 * light;
+	SPECULAR = .21;
+	RIM = .19 + .21 * tip;
+#endif
+	RIM_TINT = .9;
+	BACKLIGHT = ALBEDO * (.18 * tip);
+	ALPHA = coverage * fade;
 }

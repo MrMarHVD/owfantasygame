@@ -1,13 +1,12 @@
-// Short winter coats have compact directional clumps under the finer guard
-// hairs. Keep clumps visible at herd distance while filtering individual shafts.
-float short_hair(vec2 hide) {
-	float across = smoothstep(.5, .82, hide.y);
-	vec2 flow = mix(vec2(-.84, .54), vec2(-.13, .99), across);
-	vec2 strand = vec2(dot(hide,flow), dot(hide, vec2(-flow.y,flow.x)));
+// Integrating the slope across the leg/barrel transition avoids pinching
+// the hairs at a hard change of direction. The hide UV is scaled to metres.
+vec4 short_hair(vec2 hide, vec3 position, vec3 normal) {
+	float offset = hide.y - .55;
+	float blend = clamp(offset, 0., .34);
+	float sweep = .14 * hide.y + 2. * blend * blend + 1.36 * max(offset - .34, 0.);
+	vec2 strand = vec2(hide.y, hide.x - sweep);
 	strand.y += .011*sin(hide.x*13. + hide.y*17.) + .003*sin(hide.x*39. + hide.y*23.);
-	vec2 detail = strand * vec2(94., 620.);
-	float weight = 1. - smoothstep(.6, 2.4, length(fwidth(detail)));
-	vec2 clumps = strand * vec2(18., 72.);
-	float visible = 1. - smoothstep(.9, 3.5, length(fwidth(clumps)));
-	return (spots(detail) - .5) * weight + (spots(clumps) - .5) * visible;
+	vec4 nap = coat_clumps(strand * vec2(23., 52.), .0026, position, normal);
+	nap.w += .82 * nap_detail(strand, vec2(110., 430.));
+	return nap;
 }
