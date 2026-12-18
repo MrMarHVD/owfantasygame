@@ -40,7 +40,7 @@ func _click(menu: Control, rect: Rect2) -> void:
 
 
 func _layout(menu: Control) -> void:
-	for viewport in [Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+	for viewport in [Vector2i(800, 600), Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(2560, 1080)]:
 		root.size = viewport
 		await process_frame
 		var seen := []
@@ -110,16 +110,33 @@ func _run() -> void:
 	_key(KEY_LEFT)
 	_key(KEY_UP)
 	_check(menu.selected_item() == "spawn_mage", "Mage boots align with mage command")
+	for id in ["spawn_knight_archer", "spawn_skeleton_archer"]:
+		_key(KEY_RIGHT)
+		_check(menu.selected_item() == id, "Find " + id)
+		_key(KEY_0)
+		_check(bag.item(BAR + 9) == id and bag.quantity(id) == 1, "Bind " + id)
+		_key(KEY_DELETE)
+		_key(KEY_DOWN)
+		var helm := "knight_helm" if id == "spawn_knight_archer" else "rust_helm"
+		_check(menu.selected_item() == helm, "Archers share faction armour")
+		_key(KEY_UP)
+		_check(menu.selected_item() == id, "Return to archer")
+	for id in ["shortsword", "battleaxe", "bow"]:
+		_click(menu, menu._item_rect(2, menu._rows[2].find(id)))
+		_key(KEY_8)
+		_check(bag.item(BAR + 7) == id and bag.quantity(id) == 1, "Bind " + id)
 	await _layout(menu)
+	_click(menu, menu._item_rect(3, menu._rows[3].find("ice_storm")))
 	_click(menu, menu.REMOVE)
 	_check(bag.is_spell(BAR + 5) and bag.quantity("ice_storm") == 1, "Removal preserves spell slots")
-	for i in 8:
+	# Only the knight command has been added to the initial pack.
+	for i in PlayerInventory.PACK - ItemCatalog.STARTER.size() - 1:
 		_click(menu, menu._item_rect(1, i))
 		_key(KEY_ENTER)
 		_check(bag.quantity(menu.selected_item()) == 1, "Each armor item can be added separately")
 	_click(menu, menu._item_rect(0, 1))
 	_key(KEY_8)
-	_check(bag.item(BAR + 7) == "" and ui._message.contains("full"), "Reject new command in a full bag")
+	_check(bag.item(BAR + 7) == "bow" and ui._message.contains("full"), "Reject new command in a full bag")
 	_key(KEY_LEFT)
 	_key(KEY_0)
 	_check(bag.item(BAR + 9) == "spawn_knight", "Reassign owned command while full")

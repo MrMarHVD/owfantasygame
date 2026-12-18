@@ -5,11 +5,12 @@ signal close_requested
 
 const REACH := 30.0
 const WIDTH := 330
-const HEIGHT := 442
+const HEIGHT := 484
 const TITLES := {"knight": "Knight", "rust": "Skeleton warrior", "mage": "Skeletal mage"}
 
 var _fighter: CharacterBody3D
 var _title := ""
+var _weapon := ""
 var _bag: PlayerInventory
 var _pieces: Array[String] = []
 var _selected := 0
@@ -56,6 +57,9 @@ func inspect(player: CharacterBody3D) -> bool:
 		return false
 
 	_title = TITLES[armor_set]
+	_weapon = "fireball" if armor_set == "mage" else fighter.weapon_kind
+	if _weapon == "bow":
+		_title = "Knight archer" if armor_set == "knight" else "Skeleton archer"
 	_fighter = fighter
 	_bag = bag
 	_fighter.tree_exiting.connect(_fighter_left)
@@ -110,7 +114,7 @@ func _panel_rect() -> Rect2:
 
 
 func _row(index: int) -> Rect2:
-	return Rect2(_panel_rect().position + Vector2(16, 86 + 78 * index), Vector2(WIDTH - 32, 70))
+	return Rect2(_panel_rect().position + Vector2(16, 128 + 78 * index), Vector2(WIDTH - 32, 70))
 
 
 func _close_button() -> Rect2:
@@ -148,8 +152,10 @@ func _draw() -> void:
 	var y := card.position.y
 	_box(card, INK, RULE, 16)
 	_crest(Vector2(x + 7, y + 23), 7)
-	_text("ARMOUR", x + 23, y + 28, 195, CAPTION, GOLD)
+	_text("EQUIPMENT", x + 23, y + 28, 195, CAPTION, GOLD)
 	_text(_title, x, y + 63, 250, 25, PAPER)
+	_icon(ICONS.find(_weapon), Rect2(x, y + 75, 36, 36))
+	_text(ItemCatalog.ITEMS[_weapon].name, x + 44, y + 99, WIDTH - 84, BODY, MINT)
 	_banner(_close_button(), "×", PAPER, 24)
 	for i in _pieces.size():
 		_draw_piece(i)
