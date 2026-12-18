@@ -2,7 +2,7 @@ class_name HumanoidRagdoll
 extends Node3D
 ## Build a Jolt puppet only on death. Bodies start in the last animated pose,
 ## with joints centred on the live skeleton. The skin, garments and wounds
-## stay on the original bones and only the sword leaves its attachment.
+## stay on the original bones while held equipment falls independently.
 
 const LIMB_LAYER := 1 << 4
 const WORLD_MASK := 1 | 2
@@ -60,7 +60,7 @@ func start(rig: Skeleton3D, velocity: Vector3, impact: Vector3, point: Vector3) 
 	else:
 		var offset := (point - chest.position).limit_length(0.08)
 		chest.apply_impulse(impact, offset)
-	_drop_sword()
+	_drop_weapons()
 
 
 func _pose(bone: String) -> Transform3D:
@@ -124,37 +124,81 @@ func _hinge(parent: RigidBody3D, child: RigidBody3D, a: Vector3, b: Vector3, c: 
 	_joint(joint, parent, child, b, Basis(Quaternion(Vector3.BACK, axis)))
 
 
-func _drop_sword() -> void:
-	var sword := _rig.get_node_or_null("SwordHand/Longsword") as Node3D
-	if not sword:
-		return
-	var pose := _pose("RightHand") * sword.transform
-	var start_point := pose * Vector3(0, -0.18, 0)
-	var end_point: Vector3 = pose * sword.get_node("BladeTip").position
-	# A flat blade can come to rest even on an incline.
-	var body := RigidBody3D.new()
-	body.transform = Transform3D(pose.basis, start_point.lerp(end_point, 0.5))
+func _drop_weapons() -> void:
+	for path in [^"SwordHand/Longsword", ^"SwordHand/Shortsword", ^"SwordHand/Battleaxe",
+			^"ShieldHand/Shield", ^"Bow"]:
+		var item := _rig.get_node_or_null(path) as Node3D
+		if not item or not item.is_visible_in_tree():
+			continue
+		# Attachments can lag behind a pose written in this physics tick.
+		var attachment := item.get_parent() as BoneAttachment3D
+		var pose := _pose(attachment.bone_name) * item.transform if attachment else item.global_transform
+		var body := RigidBody3D.new()
+		body.transform = pose
+		if item.name == &"Bow":
+			item.set_draw(Vector3(0, 0, -0.16))
+			var arrow := _rig.get_node_or_null("Arrow") as Node3D
+			if arrow:
+				arrow.hide()
+		_shape_weapon(body, item)
+		var left := item.name in [&"Shield", &"Bow"]
+		var outward := 1.0 if left else -1.0
+		body.angular_damp = 2.0
+		body.collision_layer = 0
+		body.collision_mask = WORLD_MASK
+		body.continuous_cd = true
+		body.linear_velocity = _velocity + _rig.global_basis * Vector3(outward * 1.1, 0, 0.2)
+		body.angular_velocity = _rig.global_basis * Vector3(1.0, 0, -outward * 2.8)
+		add_child(body)
+		item.reparent(body, false)
+		item.transform = Transform3D.IDENTITY
+
+
+## Compound shapes in grip space let Jolt derive the centre of mass.
+func _shape_weapon(body: RigidBody3D, item: Node3D) -> void:
+	match item.name:
+		&"Bow":
+			body.mass = 0.85
+			_box(body, Vector3.ZERO, Vector3(0.04, 0.62, 0.04))
+			for side in [-1.0, 1.0]:
+				_box(body, Vector3(0, side * 0.54, -0.09), Vector3(0.035, 0.49, 0.032), -side * 0.37)
+		&"Shield":
+			# Broad curved rim, raised boss and rear grip.
+			body.mass = 3.4
+			_box(body, Vector3(0, -0.04, 0.074), Vector3(0.58, 0.76, 0.043))
+			_box(body, Vector3(0, 0, 0.12), Vector3(0.17, 0.17, 0.074))
+			_box(body, Vector3(0, 0, 0.024), Vector3(0.035, 0.21, 0.08))
+		&"Battleaxe":
+			# Separate head and haft put the balance towards the cutting end.
+			body.mass = 2.35
+			_box(body, Vector3(0, 0.24, 0), Vector3(0.046, 1.28, 0.042))
+			_box(body, Vector3(-0.044, 0.762, 0), Vector3(0.34, 0.30, 0.064))
+		_:
+			if not item.get_node("Steel").visible: # Felling axe on the longsword grip.
+				body.mass = 1.8
+				_box(body, Vector3(0, 0.27, 0), Vector3(0.05, 1.02, 0.04))
+				_box(body, Vector3(-0.045, 0.70, 0), Vector3(0.26, 0.196, 0.07))
+			else:
+				var tip: float = item.get_node("BladeTip").position.y
+				var pommel := -0.12 if item.name == &"Shortsword" else -0.18
+				body.mass = 0.92 if item.name == &"Shortsword" else 1.5
+				_box(body, Vector3.UP * (tip + pommel) * 0.5, Vector3(0.065, tip - pommel, 0.038))
+
+
+func _box(body: RigidBody3D, center: Vector3, size: Vector3, tilt := 0.0) -> void:
 	var collider := CollisionShape3D.new()
-	var blade := BoxShape3D.new()
-	blade.size = Vector3(0.065, start_point.distance_to(end_point), 0.038)
-	collider.shape = blade
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	collider.position = center
+	collider.rotation.x = tilt
 	body.add_child(collider)
-	body.mass = 1.5
-	body.angular_damp = 2.0
-	body.collision_layer = 0
-	body.collision_mask = WORLD_MASK
-	body.continuous_cd = true
-	body.linear_velocity = _velocity + _rig.global_basis * Vector3(-1.1, 0, 0.2)
-	body.angular_velocity = _rig.global_basis * Vector3(1.0, 0, 2.8)
-	add_child(body)
-	sword.reparent(body, false)
-	sword.global_transform = pose
 
 
 func _physics_process(delta: float) -> void:
 	var still := true
 	var local := _rig.global_basis.inverse()
-	# Relax the two-handed grip as the blade drops.
+	# Relax the grip as the blade drops.
 	for wrist in _wrists:
 		var rest := _rig.get_bone_rest(wrist).basis.get_rotation_quaternion()
 		var angle := _rig.get_bone_pose_rotation(wrist).slerp(rest, 1.0 - exp(-13.0 * delta))
