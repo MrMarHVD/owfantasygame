@@ -1,6 +1,6 @@
 """Splayed flight digits and scalloped sails, one shared elbow seam per wing."""
 
-from math import pi, sin, cos
+from math import pi, sin
 from random import Random
 
 from kit import Batch, V, sample
@@ -22,6 +22,10 @@ ROOT = (ELBOW, (1.42, .64, 4.43), SHOULDER, (.53, .9, 3.15), (.51, 1.73, 2.77),
         (.51, 2.85, 2.35), (.40, 4.30, 2.12), (.33, 5.0, 1.90))
 
 
+# Procedural bind coordinates for each mesh patch, retained for skinning.
+SECTIONS = {}
+
+
 def _sail(batch, rng, index, side, first, last):
     """Two spars constrain each membrane. Bow it back between the long bones."""
     height = (.31, .48, .64, .65, .44)[index]
@@ -36,7 +40,9 @@ def _sail(batch, rng, index, side, first, last):
         for step in range(-2, 3):
             torn[cut + step] += depth * (.13, .48, 1., .26, .15)[step + 2]
 
-    def point(u, v):
+    coords = []
+
+    def point(u, v, copies=1):
         # Concentrate tears along the trailing edge, keeping the radial
         # coordinates of veins and colour texture aligned with the digits.
         n = min(int(v * width), width - 1)
@@ -44,6 +50,7 @@ def _sail(batch, rng, index, side, first, last):
         arch = max(0., sin(pi * v))
         scoop = (.095, .119, .105, .128, .094)[index] * arch ** .78
         u = max(.003, u - scoop * u**3 - min(.129, bite) * arch**.53 * u**4)
+        coords.extend([(u, v)] * copies)
         start = .5 if index == 4 else 0.
         a = sample(first, (start + u * (1 - start)) * (len(first) - 1))
         b = sample(last, u * (len(last) - 1))
@@ -62,7 +69,7 @@ def _sail(batch, rng, index, side, first, last):
     gaps = []
     for row in rng.sample(range(7, width - 6, 5), rng.randint(3, 6)):
         col = length - rng.choice((2, 3, 4))
-        center = point((col+.5)/length, (row+.5)/width)
+        center = point((col+.5)/length, (row+.5)/width, 0)
         for i in (row, row + 1):
             for j in (col, col + 1):
                 rows[i][j] = rows[i][j].lerp(center, rng.uniform(-.20, .45))
@@ -77,7 +84,7 @@ def _sail(batch, rng, index, side, first, last):
     def vessel(t, source, stop, offset, r, count):
         def path(q):
             v = source + q * offset + .009 * sin(9 * q) * sin(pi * q)
-            return point(t + (stop - t)*q, v)
+            return point(t + (stop - t)*q, v, 6)  # Five sides plus the UV seam.
 
         points = [path(j/count) for j in range(count+1)]
         radii = [r * (1.0 - .94 * j/count) for j in range(count + 1)]
@@ -92,11 +99,17 @@ def _sail(batch, rng, index, side, first, last):
         fork = .44
         vessel(start + (end-start)*fork, v + bend*fork - .0067,
                end + .02, bend*.10, .011, 7)
+    return coords
 
 
 def _wing(side):
     rng = Random(887 + side)
     b = Batch()
+    spans = SECTIONS[side] = []
+
+    def mark(group, coords=None):
+        start = spans[-1][1] if spans else 0
+        spans.append((start, len(b.points), group, coords))
 
     def mirror(path):
         return [V((side*x, y, z)) for x, y, z in path]
@@ -113,9 +126,10 @@ def _wing(side):
         p.z -= .095
     bone("skin", ROOT[2:], [.20, .14, .117, .107, .073, .018], sides=11, steps=4)
 
+    mark("root")
     for i in range(4):
-        _sail(b, rng, i, side, digits[i], digits[i+1])
-    _sail(b, rng, 4, side, digits[-1], root)
+        mark(i, _sail(b, rng, i, side, digits[i], digits[i+1]))
+    mark(4, _sail(b, rng, 4, side, digits[-1], root))
 
     # Humerus, flexor insertion and long forearm. Individual tendons
     # converge beneath the wrist and fan back out as the flight fingers.
@@ -129,7 +143,9 @@ def _wing(side):
     bone("plate", [(.57, -.054, 3.94), (1.03, .095, 4.27), (1.61, .488, 4.84),
                    (2.15, .777, 5.60), (3.07, .407, 6.82), (3.943, -.119, 8.04)],
          [.04, .072, .061, .041, .025, .032], sides=9, steps=5)
+    mark("arm")
     bone("skin", DIGITS[-1][2:], [.188, .118, .037], sides=10, steps=6)
+    mark("web")
     b.ball("skin", digits[0][0], (.292, .26, .279))
     b.ball("skin", root[0], (.274, .243, .248))
 
@@ -144,6 +160,7 @@ def _wing(side):
                       spur(-.146, -.453, .541), spur(-.044, -.403, .824)],
              [.145*k, .104*k, .058*k, .001], sides=11, steps=4)
 
+    mark("arm")
     for i in range(4):
         r = (.188, .153, .148, .136)[i]
         b.tube("skin", digits[i], [r, .74*r, .55*r, .058], sides=10, steps=6)
@@ -158,6 +175,8 @@ def _wing(side):
                         p + .813*d + .625*drop, p + .793*d + 1.16*drop],
                [.083, .068, .054, .029, .001], sides=11, steps=4)
 
+        mark(i)
+
     # The free thumb folds up and curls inward into a long keratin hook.
     bone("skin", [WRIST, (3.94, -.128, 8.272), (3.86, -.164, 8.51)],
          [.161, .117, .088], sides=13, steps=5)
@@ -169,16 +188,7 @@ def _wing(side):
         p.x *= side
         b.ball("plate", p, (.081, .065, .075), sides=9, rings=6)
 
-    # Sweep the left wing forward at the shoulder, banking slightly.
-    # Blend to zero along the membrane where it joins the rib cage.
-    if side < 0:
-        for p in b.points:
-            x, y = p.x + .54, p.y - .18
-            k = min(1., max(0., (-p.x-.61) / 2.45))
-            angle = .69 * k * k * (3 - 2 * k)
-            p.x = -.54 + x*cos(angle) - y*sin(angle)
-            p.y = .18 + x*sin(angle) + y*cos(angle)
-            p.z += .055 * max(0., -x)
+    mark("thumb")
     b.finish("Dragon | Wing " + ("R" if side > 0 else "L"))
 
 
