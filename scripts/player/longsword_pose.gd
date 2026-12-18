@@ -217,6 +217,50 @@ func _hip_lead(action: StringName, t: float) -> float:
 	return 0.0
 
 
+func _aim_weight(move: MoveDef, t: float) -> float:
+	var end := move.wind_up + move.active
+	return smoothstep(.05, move.wind_up, t) * (1.0 - smoothstep(end, move.duration(), t))
+
+
+func _lower_strike(move: MoveDef, t: float) -> void:
+	var low := _strike_drop * _aim_weight(move, t)
+	if move in Combatant.MOVES and not _rising_cut:
+		var settle := .70 if _action == &"thrust" else .615
+		low = _strike_drop * smoothstep(.10, .32, t) * (1.0 - smoothstep(.48, settle, t))
+	elif move == Combatant.RUNNING_CUT or _rising_cut:
+		# Delay lowering a rising cut to keep its low chamber off the ground.
+		low *= smoothstep(move.wind_up - .02, move.wind_up + .07, t)
+	_pose.elevation -= 42.0 * low
+	_pose.grip.y -= 0.50 * low
+	_pose.dip += 0.30 * low
+
+
+## Aim during preparation. Freeze before impact so a sidestep or jump
+## still evades the visible weapon. Preserve the standard cuts' timing.
+func _aim_on_slope(move: MoveDef, t: float, opponent: Node3D, grounded: bool) -> void:
+	var standard := move in Combatant.MOVES and not _rising_cut
+	var track_until := .24 if standard else move.wind_up
+	if opponent and not opponent is HerdAnimal and t < track_until and (grounded or standard):
+		if not opponent is CharacterBody3D or opponent.is_on_floor():
+			var offset := _rig.to_local(opponent.global_position)
+			var range_m := Vector2(offset.x, offset.z).length()
+			if offset.z > 0.6 * range_m and range_m < 2.8:
+				_incline = clampf(atan2(offset.y, range_m), -0.46, 0.40)
+	if is_zero_approx(_incline):
+		return
+	var aim := _aim_weight(move, t)
+	if standard:
+		var settle := .70 if _action == &"thrust" else .615
+		aim = smoothstep(.05, .28, t) * (1.0 - smoothstep(.48, settle, t))
+	elif move == Combatant.PLUNGE or move == Combatant.HEAVY:
+		# Preserve the high chamber and leave room for the elbows at the bottom.
+		var drive := t - move.wind_up
+		aim *= smoothstep(0, .08, drive) * (1.0 - smoothstep(.10, .17, drive))
+	_pose.elevation += rad_to_deg(_incline) * aim
+	_pose.grip.y += 0.42 * _incline * aim
+	_pose.dip += maxf(-_incline, 0) * 0.23 * aim
+
+
 func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float,
 		follow_up: StringName = &"", opponent: Node3D = null) -> void:
 	var attack: MoveDef = STRIKES.get(action)
@@ -271,19 +315,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	if _from_ready and (attack or action == &"dodge"):
 		carry = 1.0 - smoothstep(0.0, 0.13, elapsed)
 	_carry(flat, grounded, delta, carry)
-	var aim := 0.0
-	if attack:
-		var end := attack.wind_up + attack.active
-		aim = smoothstep(.05, attack.wind_up, elapsed) * (1.0 - smoothstep(end, attack.duration(), elapsed))
 	if _strike_drop > 0.0:
-		var low := _strike_drop * aim
-		if attack == Combatant.RUNNING_CUT or _rising_cut:
-			# Lower the rising cut as it crosses the animal. Avoid
-			# sweeping through the ground during the low chamber.
-			low *= smoothstep(attack.wind_up - .02, attack.wind_up + .07, elapsed)
-		_pose.elevation -= 42.0 * low
-		_pose.grip.y -= 0.50 * low
-		_pose.dip += 0.30 * low
+		_lower_strike(attack, elapsed)
 	# Attacks start from READY already. A second ease here hid input
 	# during the first few frames and delayed visible anticipation.
 	if _transition < 1 and not ((attack or action == &"dodge") and _from_ready):
@@ -297,21 +330,7 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
 	var dodge := 0.0
 	if attack:
-		# Aim across slopes during preparation only. Freeze before impact
-		# so a jump or sidestep still evades the visible weapon.
-		if opponent and not opponent is HerdAnimal and grounded and elapsed < attack.wind_up and (not opponent is CharacterBody3D or opponent.is_on_floor()):
-			var offset := _rig.to_local(opponent.global_position)
-			var range_m := Vector2(offset.x, offset.z).length()
-			if offset.z > 0.6 * range_m and range_m < 2.8:
-				_incline = clampf(atan2(offset.y, range_m), -0.46, 0.40)
-		if action == &"plunge" or action == &"heavy":
-			# The descending blade covers the full target height. Preserve
-			# its high chamber and leave room for the elbows at the bottom.
-			var drive := smoothstep(attack.wind_up, attack.wind_up + .08, elapsed)
-			aim *= drive * (1.0 - smoothstep(attack.wind_up + .10, attack.wind_up + .17, elapsed))
-		_pose.elevation += rad_to_deg(_incline) * aim
-		_pose.grip.y += 0.42 * _incline * aim
-		_pose.dip += maxf(-_incline, 0) * 0.23 * aim
+		_aim_on_slope(attack, elapsed, opponent, grounded)
 		_advance = minf(attack.lunge, _advance + maxf(flat.z, 0) * delta)
 	elif action == &"dodge":
 		if _step_direction.is_zero_approx() and flat.length() > 0.01:
@@ -368,13 +387,13 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 			var arm := "LeftUpperArm" if left else "RightUpperArm"
 			var offset := (_sword * wrist_in_sword(left)).origin - _global(arm).origin
 			_sword.origin += offset.limit_length(0.534) - offset
+	var spread := .72
+	if _rising_cut or attack == Combatant.SPIN or attack == Combatant.RUNNING_CUT or attack == Combatant.HEAVY:
+		spread += .55 * smoothstep(.05, .2, elapsed) * (1 - smoothstep(attack.duration() - .2, attack.duration(), elapsed))
 	for side in ["Left", "Right"]:
 		var left: bool = side == "Left"
 		var sign_x := 1.0 if left else -1.0
 		var wrist := _sword * wrist_in_sword(left)
-		var spread := .72
-		if _rising_cut or attack == Combatant.SPIN or attack == Combatant.RUNNING_CUT or attack == Combatant.HEAVY:
-			spread += .55 * smoothstep(.05, .2, elapsed) * (1 - smoothstep(attack.duration() - .2, attack.duration(), elapsed))
 		_solve(side + "UpperArm", side + "LowerArm", wrist.origin, collapse * Vector3(sign_x * spread, -1, -0.38))
 		_set_global(side + "Hand", wrist)
 		var foot := Vector3(sign_x * 0.195, 0.075, 0.014 + sign_x * 0.13)
@@ -384,35 +403,8 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot += _travel * sweep * minf(stride, 1.65) * moving
 		foot.y += maxf(0, -sin(gait * TAU)) * moving * (0.09 + 0.23 * running)
 		foot += Vector3(0, 0.18 + sign_x * 0.09, -0.16) * _air
-		if attack == Combatant.RUNNING_CUT:
-			# Carry the stride into a long braking step.
-			var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.16, .49, elapsed)
-			var target := Vector3(sign_x * .195, .075 + .17 * sin(PI * step), .014 + sign_x * .13)
-			var reach := .46 * (1.0 - smoothstep(.26, .46, elapsed))
-			target.z += minf(reach, attack.lunge - _advance) * step - .31 * (1.0 - step)
-			foot = foot.lerp(target, smoothstep(.12, .23, elapsed))
-		elif attack == Combatant.PLUNGE:
-			# Land in a wide split stance and push up off the front leg.
-			var land := smoothstep(.08, .27, elapsed)
-			var recover := smoothstep(.52, .78, elapsed) if left else smoothstep(.44, .68, elapsed)
-			foot.z += sign_x * .21 * land * (1.0 - recover)
-			foot.x += sign_x * .055 * land * (1.0 - recover)
-			foot.y += .079 * sin(PI * recover)
-		elif attack == Combatant.SPIN:
-			foot = _pivot_step(foot, left, elapsed)
-		elif attack and attack.lunge > 0:
-			# Lead foot lands at contact, rear foot catches up in recovery.
-			# Subtract actual travel to keep the planted foot still in world space.
-			var start := attack.wind_up * .5
-			var end := attack.wind_up + attack.active
-			var step := smoothstep(start, end, elapsed) if left else smoothstep(end - .115, end + .17, elapsed)
-			if action == &"heavy":
-				step = smoothstep(.24, .56, elapsed) if left else smoothstep(.44, .77, elapsed)
-				var reach := .22 * (1.0 - smoothstep(.56, .78, elapsed))
-				foot.z += minf(attack.lunge * step, _advance + reach) - _advance
-			else:
-				foot.z += minf(attack.lunge * step, _advance) - _advance
-			foot.y += sin(PI * step) * (.071 if left else .086)
+		if attack:
+			foot = _strike_step(foot, attack, left, elapsed)
 		if action == &"dodge":
 			var toward := _step_direction.x if absf(_step_direction.x) > absf(_step_direction.z) else _step_direction.z
 			var lead := sign_x * signf(toward)
@@ -421,6 +413,40 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 		foot = root * foot
 		_solve(side + "UpperLeg", side + "LowerLeg", foot, collapse * Vector3(sign_x * 0.25, 0, 1))
 		_orient(side + "Foot", collapse * PlayerRig.rest_global(side + "Foot").basis)
+
+
+func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) -> Vector3:
+	var sign_x := 1.0 if left else -1.0
+	if attack == Combatant.RUNNING_CUT:
+		# Carry the stride into a long braking step.
+		var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.16, .49, elapsed)
+		var target := Vector3(sign_x * .195, .075 + .17 * sin(PI * step), .014 + sign_x * .13)
+		var reach := .46 * (1.0 - smoothstep(.26, .46, elapsed))
+		target.z += minf(reach, attack.lunge - _advance) * step - .31 * (1.0 - step)
+		foot = foot.lerp(target, smoothstep(.12, .23, elapsed))
+	elif attack == Combatant.PLUNGE:
+		# Land in a wide split stance and push up off the front leg.
+		var land := smoothstep(.08, .27, elapsed)
+		var recover := smoothstep(.52, .78, elapsed) if left else smoothstep(.44, .68, elapsed)
+		foot.z += sign_x * .21 * land * (1.0 - recover)
+		foot.x += sign_x * .055 * land * (1.0 - recover)
+		foot.y += .079 * sin(PI * recover)
+	elif attack == Combatant.SPIN:
+		foot = _pivot_step(foot, left, elapsed)
+	elif attack.lunge > 0:
+		# Lead foot lands at contact, rear foot catches up in recovery.
+		# Subtract actual travel to keep the planted foot still in world space.
+		var start := attack.wind_up * .5
+		var end := attack.wind_up + attack.active
+		var step := smoothstep(start, end, elapsed) if left else smoothstep(end - .115, end + .17, elapsed)
+		if attack == Combatant.HEAVY:
+			step = smoothstep(.24, .56, elapsed) if left else smoothstep(.44, .77, elapsed)
+			var reach := .22 * (1.0 - smoothstep(.56, .78, elapsed))
+			foot.z += minf(attack.lunge * step, _advance + reach) - _advance
+		else:
+			foot.z += minf(attack.lunge * step, _advance) - _advance
+		foot.y += sin(PI * step) * (.071 if left else .086)
+	return foot
 
 
 ## Alternate pivots under the spin. Keep each support ankle planted in
