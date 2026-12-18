@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, shadows_disabled;
 
-// The back faces of a capped cone cover only the pixels we need, including
-// when the camera flies inside. Integrate in metres, up local +Y from the jaw.
+// The back faces of a capped frustum bound the ray march, even inside the
+// plume. Coordinates are in metres, up local +Y from the dragon's jaw.
 uniform sampler3D eddies : repeat_enable, filter_linear;
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float reach = 0.0;
@@ -10,11 +10,16 @@ uniform float power = 0.0;
 uniform float age = 0.0;
 uniform float opening = 0.14;
 uniform float nozzle = 0.22;
+uniform float tail = 0.0;
+uniform float contact = 0.0;
+uniform vec2 drift = vec2(0.0);
 varying vec3 exit_point;
 varying flat vec3 eye;
 
+const float SHELL = 1.76;
+
 float envelope(float along) {
-	return (nozzle + opening * along) * 1.42;
+	return (nozzle + opening * along) * SHELL;
 }
 
 void vertex() {
@@ -28,19 +33,28 @@ void vertex() {
 // wall. Starting the quadratic near the exit avoids far-camera cancellation.
 float thickness(vec3 p, vec3 ray) {
 	float cap = ray.y < 0.0 ? reach : 0.0;
-	float interval = abs(ray.y) < 0.0001 ? reach + 10.0 : (p.y - cap) / ray.y;
-	interval = clamp(interval, 0.0, reach + 10.0);
+	float interval = abs(ray.y) < 0.0001 ? reach + 16.0 : (p.y - cap) / ray.y;
+	interval = clamp(interval, 0.0, reach + 16.0);
 	vec3 q = p - ray * interval;
 	float r = envelope(q.y);
 	float c = dot(q.xz, q.xz) - r * r;
 	if (c <= 0.0) {
 		return interval;
 	}
-	float slope = opening * 1.42 * ray.y;
+	float slope = opening * SHELL * ray.y;
 	float a = dot(ray.xz, ray.xz) - slope * slope;
 	float b = dot(q.xz, ray.xz) - r * slope;
 	float entry = c / max(0.00001, sqrt(max(0.0, b*b - a*c)) - b);
 	return max(0.0, interval - entry);
+}
+
+vec3 radiance(float temperature, float reaction) {
+	// Hot gas behind a ragged orange combustion front, then incandescent
+	// soot and ash. Low-temperature smoke absorbs light from behind it.
+	vec3 light = mix(vec3(.050, .032, .026), vec3(2.9, .125, .005), smoothstep(-.12, .23, temperature));
+	light += vec3(4.1, 1.64, .075) * smoothstep(.18, .52, temperature);
+	light += vec3(3.2, 5.6, 3.7) * smoothstep(.41, .88, temperature);
+	return light + vec3(1.38, .46, .03) * reaction;
 }
 
 void fragment() {
@@ -54,29 +68,46 @@ void fragment() {
 		discard;
 	}
 
-	// Interleaved jitter hides strata in the rolling edge of the flame.
-	float jitter = fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(0.06711,0.005837))));
-	float step_size = (limit - near_t) / 18.0;
+	// Slow down and roll outwards as the jet entrains air. The broad
+	// eddies advect more slowly than the narrow stream of hot filaments.
+	float jitter = fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(.06711, .005837))));
+	int samples = int(clamp(10.0 + (limit - near_t) * 1.7, 11.0, 24.0));
+	float step_size = (limit - near_t) / float(samples);
 	vec3 p = eye + ray * (near_t + step_size * jitter);
 	vec4 plume = vec4(0.0);
-	for (int i = 0; i < 18; ++i) {
-		float s = p.y / reach;
-		float width = (nozzle + opening * p.y) * mix(0.53, 1.0, power);
-		// Slow rolling folds carry a faster, stretched lattice of hot filaments.
-		vec3 flow = vec3(p.x, p.y * 0.62 - age * 5.8, p.z);
-		float roll = textureLod(eddies, flow * 0.064, 0.0).r - 0.5;
-		float fleck = textureLod(eddies, flow * vec3(0.28,0.11,0.28) + vec3(roll * 0.22, -age * 0.51, 0.0), 0.0).r - 0.5;
-		float fringe = length(p.xz) / width;
-		float heat = 1.13 - fringe - s * 0.38 + (roll + 0.52 * fleck) * (0.78 + s);
-		float density = smoothstep(-0.23, 0.22, heat) * (1.0 - smoothstep(1.06, 1.39, fringe));
-		density *= 1.0 - smoothstep(0.78, 1.0, s);
-		float opacity = 1.0 - exp(-density * step_size * 2.6 * power / max(0.28, width));
-		vec3 tint = mix(vec3(0.085,0.025,0.018), vec3(3.4,0.17,0.012), smoothstep(-0.07,0.34,heat));
-		tint += vec3(3.0,1.96,0.095) * smoothstep(0.25,0.68,heat);
-		tint += vec3(2.5,4.0,2.6) * smoothstep(0.60,1.03,heat);
-		plume += (1.0 - plume.a) * opacity * vec4(tint, 1.0);
+	for (int i = 0; i < samples; ++i) {
+		float s = clamp(p.y / reach, 0.0, 1.0);
+		float hot_front = smoothstep(.76, 1.0, s) * contact;
+		float width = (nozzle + opening * p.y) * (mix(.53, 1.0, power) + .19 * hot_front);
+		vec2 lateral = p.xz - drift * s * s;
+		float fringe = length(lateral) / width;
+		if (fringe < 1.48) {
+			float stream = p.y * (.51 + .014 * p.y);
+			vec3 flow = vec3(lateral.x, stream - age * 9.4, lateral.y);
+			float roll = textureLod(eddies, flow * .061, 0.0).r - .5;
+			vec3 fold = vec3(lateral.x, stream - age * 12.6, lateral.y) * vec3(.19, .096, .19);
+			fold += vec3(roll * .36, -roll * .28, -roll * .23);
+			float curl = textureLod(eddies, fold, 0.0).r - .5;
+			float streak = textureLod(eddies, fold * vec3(2.65, 1.33, 2.65)
+					+ vec3(curl * .28, -.45 * age, roll * .48), 0.0).r - .5;
+			float churn = (roll + curl * .61 + streak * .29) * (.80 + .75 * smoothstep(0., 9., p.y));
+			// Round the advancing front in free air, but stay alight all the
+			// way to a solid surface. The last parcel cools and detaches.
+			float tip = (1.0 - contact) * smoothstep(.70, 1., s);
+			float fuel = 1.0 - fringe + churn - tip * .52;
+			float trailing = smoothstep(-.8, .15, s - tail);
+			float heat = fuel + .105 - p.y * .023 - (1.0 - trailing) * .55;
+			float seam = 1.0 - smoothstep(.0, .11, abs(heat - .20 + .36 * streak));
+			float density = smoothstep(-.31, .32, fuel) * (1.0 - smoothstep(1.05, 1.48, fringe));
+			density *= (1.0 - tip) * trailing;
+			float opacity = 1.0 - exp(-density * step_size * 2.25 * power / max(.24, width));
+			plume += (1.0 - plume.a) * opacity * vec4(radiance(heat, seam), 1.0);
+			if (plume.a > .983) {
+				break;
+			}
+		}
 		p += ray * step_size;
 	}
-	ALBEDO = plume.rgb / max(plume.a, 0.001);
+	ALBEDO = .69 * plume.rgb / max(plume.a, .001);
 	ALPHA = plume.a;
 }
