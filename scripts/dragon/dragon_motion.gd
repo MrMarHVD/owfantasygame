@@ -20,6 +20,7 @@ var walk_speed := 2.79
 var pitch := 0.0
 var bank := 0.0
 var blocked := false
+var pass_target := Vector3.INF
 
 var _body: CharacterBody3D
 var _home: Vector3
@@ -31,6 +32,7 @@ var _slope := Vector3.ZERO
 var _site := Vector3.INF
 var _route := Curve3D.new()
 var _turn := 1.0
+var _mid_offset := 0.0
 var _high := 0.0
 var _low := 0.0
 var _end_height := 0.0
@@ -198,6 +200,11 @@ func _plan_flight() -> void:
 	var approach := _site - _forward * (0.5 * CRUISE * TOUCH) if can_land() else _start
 	_end_height = _site.y + 12.0 if can_land() else _start.y
 	approach.y = _start.y
+	_mid_offset = 0.0
+	if pass_target.is_finite():
+		_attack_run(approach)
+		_sample_altitudes(space)
+		return
 	_turn = -_turn
 	# Two rounded returns joined by a straight run across the far side.
 	var middle := (_start + approach) * 0.5 + side * (2.0 * RADIUS * _turn)
@@ -214,6 +221,83 @@ func _plan_flight() -> void:
 	_sample_altitudes(space)
 
 
+## Each half of a strike has eight seconds of flight. Connect two headings
+## with circular turns and a common tangent, choosing the turn directions
+## that keep the speed close to cruise. This avoids reversing at the prey.
+class Leg:
+	const BEND := 16.0
+	var first := 0.0
+	var straight := 0.0
+	var last := 0.0
+	var length := INF
+
+	func _init(a: Vector3, heading: Vector3, b: Vector3, finish: Vector3) -> void:
+		for u: float in SIDES:
+			for v: float in SIDES:
+				var start := a + Vector3.UP.cross(heading) * BEND * u
+				var end := b + Vector3.UP.cross(finish) * BEND * v
+				var gap := (v - u) * BEND
+				var chord := start.distance_to(end)
+				if chord <= absf(gap) + 0.01:
+					continue
+				var line := start.direction_to(end).rotated(Vector3.UP, -asin(gap / chord))
+				var turn_in := fposmod(heading.signed_angle_to(line, Vector3.UP) * u, TAU)
+				var turn_out := fposmod(line.signed_angle_to(finish, Vector3.UP) * v, TAU)
+				var span := sqrt(chord * chord - gap * gap)
+				var travel := span + BEND * (turn_in + turn_out)
+				if absf(travel - 8 * CRUISE) < absf(length - 8 * CRUISE):
+					first = turn_in * u
+					straight = span
+					last = turn_out * v
+					length = travel
+
+	func add_to(path: Curve3D, heading: Vector3) -> void:
+		_arc(path, heading, first)
+		var line := heading.rotated(Vector3.UP, first)
+		path.add_point(path.get_point_position(path.point_count - 1) + line * straight)
+		_arc(path, line, last)
+
+	func _arc(path: Curve3D, heading: Vector3, angle: float) -> void:
+		var count := ceili(absf(angle) / (PI / 2.0))
+		if not count:
+			return
+		var step := angle / count
+		var handle := BEND * (4.0 / 3.0) * tan(absf(step) / 4.0)
+		for i in count:
+			var index := path.point_count - 1
+			var radial := Vector3.UP.cross(heading) * BEND * signf(angle)
+			var center := path.get_point_position(index) + radial
+			path.set_point_out(index, heading * handle)
+			heading = heading.rotated(Vector3.UP, step)
+			path.add_point(center - radial.rotated(Vector3.UP, step), -heading * handle)
+
+
+func _attack_run(approach: Vector3) -> void:
+	var cost := INF
+	var inbound: Leg
+	var outbound: Leg
+	var axis: Vector3
+	for i in 24:
+		var heading := _forward.rotated(Vector3.UP, TAU * i / 24.0)
+		# At mid-beat the muzzle is eleven metres ahead and directs fire
+		# down at 45 degrees from twelve metres above the victim's chest.
+		var strike := pass_target - heading * 23.0
+		strike.y = _start.y
+		var entry := Leg.new(_start, _forward, strike, heading)
+		var exit := Leg.new(strike, heading, approach, _forward)
+		var error := absf(entry.length - exit.length) + absf(entry.length - 8 * CRUISE) + absf(exit.length - 8 * CRUISE)
+		if error < cost:
+			cost = error
+			inbound = entry
+			outbound = exit
+			axis = heading
+	_route.clear_points()
+	_route.add_point(_start)
+	inbound.add_to(_route, _forward)
+	outbound.add_to(_route, axis)
+	_mid_offset = (inbound.length - outbound.length) * 0.5
+
+
 ## Sample the corridor once per circuit. Only lower into a fire pass if
 ## the wing path clears surrounding crowns and the surface underneath.
 func _sample_altitudes(space: PhysicsDirectSpaceState3D) -> void:
@@ -221,7 +305,7 @@ func _sample_altitudes(space: PhysicsDirectSpaceState3D) -> void:
 	_low = -INF
 	for i in 33:
 		var t := i / 32.0
-		var point := _route.sample_baked(_route.get_baked_length() * t)
+		var point := _route.sample_baked(_route.get_baked_length() * t + _mid_offset * sin(PI * t))
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 				point + Vector3.UP * 50, point - Vector3.UP * 110, 1))
 		var height: float = hit.position.y if hit else WorldGen.get_height(point.x, point.z)
@@ -238,13 +322,16 @@ func _sample_altitudes(space: PhysicsDirectSpaceState3D) -> void:
 
 func _fly(delta: float, phase: float, duration: float) -> void:
 	var length := _route.get_baked_length()
-	var distance := length * phase
+	var distance := length * phase + _mid_offset * sin(PI * phase)
 	var point := _route.sample_baked(distance, true)
 	var back := _route.sample_baked(maxf(0.0, distance - 1.4), true)
 	var next := _route.sample_baked(minf(length, distance + 1.4), true)
 	var direction := (next - back).normalized()
-	if phase >= 1.0:
-		direction = _forward
+	# The chord becomes one-sided at either end. Ease it into the exact
+	# launch and landing heading to avoid a small yaw jump on tight turns.
+	var edge := minf(distance, length - distance)
+	if edge < 1.4:
+		direction = _forward.slerp(direction, clampf(edge / 1.4, 0.0, 1.0))
 	var climb := smoothstep(0.0, 0.25, phase)
 	var descent := smoothstep(0.75, 1.0, phase)
 	var dive := smoothstep(0.25, 0.375, phase) * (1.0 - smoothstep(0.625, 0.75, phase))
