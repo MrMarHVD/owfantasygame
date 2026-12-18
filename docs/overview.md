@@ -1,6 +1,6 @@
 # Project overview — handoff for orchestrators
 
-**2026-12-18 · Local `dev`.** Third-person sword branches, starter spells, forest and articulated NPC falls are integrated. Start from this checkout. The latest changes have not been pushed. See [tooling and contracts](../CLAUDE.md), [design decisions](../notes/README.md) and the system guides linked below. Where design notes disagree, use the newer dated entry.
+**2026-12-18 · Local `dev`.** The six-tab spellbook, eight playable spells, water, swimming and maps are integrated alongside third-person combat, woodland and articulated NPC falls. Start from this checkout. The latest changes have not been pushed. See [tooling and contracts](../CLAUDE.md), [design decisions](../notes/README.md) and the system guides linked below. Where design notes disagree, use the newer dated entry.
 
 ## Quick playtest
 
@@ -9,6 +9,7 @@ These commands open the game for the designer. Agents use headless checks only.
 | From project root | What to try |
 |---|---|
 | `./run` | Explore. Press **G** to pick the pink flowers just ahead of spawn and **I** to inspect the pack. |
+| `./run --lake`, `./run --sea` | Walk forward from the bank into deep water. Use Shift to swim faster. Turn back to recover equipment. R resets the preview. |
 | `./run --forest` | Start in a rocky forest clearing. Walk forward into dense oak, ash and birch. Press **R** to return. |
 | `./run --duel` | Fight an armed sparring partner. Try a running cut, a turning sweep and a parry. Cast at the partner with **5** and **6** equipped. |
 | `./run --wolves` | Start armed against two hostile wolves. Wolves in exploration stay passive. |
@@ -19,6 +20,8 @@ These commands open the game for the designer. Agents use headless checks only.
 - **Frame rate.** Read FPS at the top right. **F8** switches between balanced and native 3D resolution. The HUD stays at window resolution. At 1920 × 1080, balanced renders the world at 1632 × 918. Below 2,073,600 output pixels both modes use native resolution. Start at native resolution with `./run --forest -- --native`.
 - **Combat.** E toggles the sword and Q the axe in exploration. Left click attacks, right click guards, F parries and Alt dodges. Middle click locks on in encounters. R restarts test scenes.
 - **Third-person sword.** Press **X** for an overhead. Press **X** during contact or recovery from a light or running cut for a turning sweep. Attack while sprinting forward for the running cut or in the air for a plunge. Queue a left click or **X** in the second half of a dodge for a thrust or sweep.
+- **Map.** Press M or click the minimap with the cursor released. Drag, WASD or arrows pan. Wheel or +/− zooms. Home recentres. M or Esc closes.
+- **Spellbook.** B opens six tabs. Select a spell and click a belt slot or press 1–9 or 0. Right-click a purple slot in the book or press Delete on the selected spell to clear its binding. Only then can an item take that slot. Crown is reserved for special cases.
 - **Magic.** **5** equips Fireball on the left and **6** equips Ice Storm on the right. In the pack, left click or **J** and right click or **K** assign or clear either hand. During play the same mouse buttons cast. Ice Storm lands within 12 m. **E** or **1** returns to the sword.
 - **Inventory.** I pauses and opens the pack. Drag to move, equip or bind items. Press 1–9 or 0 to assign the selected item while open or activate that shortcut during play. Right click or Enter uses an item. I or Esc closes the pack. G collects within 2.5 m.
 
@@ -59,14 +62,14 @@ Full details are in `CLAUDE.md`.
 | Sculta (`~/git/clones/sculta/.../sculta`) | Our modelling tool for hard-surface parts and props, plus assembling garments and characters. Sources live in `tools/sculta/`. |
 | Blender 5.3 (headless, Python) | Detail work: baking, UVs, cloth draping, texture generation. Scripts live in `tools/blender/`. |
 | MakeHuman data (CC0) | Base mesh, morphs, expressions, hair/eye/skin assets for humans. |
-| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (81 tests). |
+| Tests | `godot --headless --path . -s res://tests/run_tests.gd` (91 tests). |
 | Godot MCP server | Configured in `.mcp.json` (optional). |
 
 Options to weigh for future models are listed in `notes/modeling-tools.md`. BoneDry (rigging) was blocked by auto mode and would need approval to install. `blender-mcp` is deliberately not used, because it opens windows.
 
 ### Verification at handoff
 
-The integrated feature runs passed 81 unit tests and 56 standalone checks, including timber in both camera modes. A fresh checkout of `de200de` also passed a clean headless import, the unit suite, forest preview, bark and shadow checks, HUD layout, both resolution modes, animal falls, spell gameplay and sword branches. Run individual checks with `godot --headless --path . --fixed-fps 60 -s res://tests/first_person.gd`, substituting the script name.
+The integrated feature runs passed 91 unit tests and 76 standalone checks, including timber in both camera modes. A clean checkout of `bde4da7` passed a headless import, the unit suite, swimming, water, map and spellbook checks. The final hydrology pass also ran on three seeds. Run individual checks with `godot --headless --path . --fixed-fps 60 -s res://tests/first_person.gd`, substituting the script name.
 
 **Known warning.** The axe and timber tests each reported one leaked object at shutdown in otherwise passing runs. A verbose timber run identified a detached `Node3D`. Investigate cleanup in the grove scene and tests. The cause remains unconfirmed.
 
@@ -75,6 +78,7 @@ The integrated feature runs passed 81 unit tests and 56 standalone checks, inclu
 | System | State | Key files / docs |
 |---|---|---|
 | **Terrain** | Infinite deterministic heightmap (`WorldGen`) with hills and rocky ridges. Quadtree LOD meshes to about 1.4 km, built on threads. Collision near the player. Splat shader blending grass, dirt and triplanar rock from Poly Haven CC0 textures. Approved by the designer. | `scripts/world/world_gen.gd`, `terrain_*.gd`, `world.gd` |
+| **Water and travel** | Ocean shelves, lake basins, wet banks, wakes, wading and surface swimming. Both minimap and world map use seeded terrain. | [Environment](../notes/environment.md), `scripts/world/water_surface.gd`, `scripts/player/swim_motion.gd`, `scripts/ui/map/` |
 | **Sky and lighting** | Custom cloud sky shader, sun with 4 shadow cascades, AgX tonemapping, SSAO, glow and fog. | `scenes/world/world.tscn` |
 | **Grass** | Clumped thin-blade patches modelled on Ghost of Tsushima, with mixed grass types, a natural palette, dry tips, wind and a push-away around the player. Drawn to about 60 m. | `grass_*.gd`, `notes/research-foliage-grass.md` |
 | **Vegetation** | Procedural trees (oak, ash, birch, 2 spruce variants), 3 bushes, 6 flower species and 6 Sculta rocks. Scattered per 64 m chunk deterministically using MultiMeshes. Per-tree LOD cross-fade and distant billboards out to 700 m. Shared wind. The inside-out bark bug is fixed and covered by a test. | `tree_generator.gd`, `vegetation*.gd`, `assets/shaders/foliage*`/`bark*` |
@@ -88,7 +92,7 @@ The integrated feature runs passed 81 unit tests and 56 standalone checks, inclu
 | **Inventory and foraging** | 24 stack slots, four armour slots and ten shortcuts. Consumables restore HP or stamina. All six flower species stack as Wildflower. Full packs leave pickups in place. Armour assignments track equipment only and do not yet change the outfit or damage rules. | [Inventory](../notes/inventory.md), [Foraging](../notes/foraging.md) |
 | **Shared UI** | One player HUD owns the inventory and encounter displays. Reuse the surface, slot and vitals components for palette, layout, icons and fractional bars. Keep drawing out of gameplay scripts. | [UI conventions](../scripts/ui/README.md) |
 | **Clothing visuals** | Separate appearance slots HELMET/CHEST/LEGS/FEET. A filled slot hides the body region beneath it. `GarmentDef` pipeline: garments generated around the base body, weights transferred, LODs built. Wind-driven spring cape and kinematic tunic panels with collision deflection. The default outfit is a leather tunic plus a wool cape. | `docs/clothing-pipeline.md`, `scripts/player/player_appearance.gd` |
-| **Magic / class / stat / level framework** | Fireball and Ice Storm use the inventory, hand poses, physical aiming and timed effects. See [starter spells](../notes/magic-system.md).<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Framework save/load.<br>The player and sparring partner each have a `CharacterSheet`. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
+| **Magic / class / stat / level framework** | Six learned spells and two reusable starter items share the belt, hands, mana and cast rules. See [spellbook and Tier I](../notes/magic-system.md).<br>• Stats and modifiers that can be removed by source.<br>• Effects (instant, duration, infinite; stacking; tags).<br>• Seven chakra definitions.<br>• Elements, spell tiers, spells and classes.<br>• XP levelling with a chakra slot every 10 levels and player-chosen opening that costs XP.<br>• Access rules that return reasons.<br>• Framework save/load.<br>The player and sparring partner each have a `CharacterSheet`. | `docs/magic-and-classes.md`, `scripts/systems/`, `data/` |
 | **Wildlife** | Horses, sheep and cattle graze in herds of 3–5. Passive wolves roam and sniff in packs of 2–3. Use E to draw or sheathe the longsword and left click to strike. Ground stains last until area unload, sword stains last ten gameplay minutes after the last damaging hit. | `notes/horses.md`, `scripts/world/wildlife.gd` |
 | **NPC falls** | Terrain-based articulated animal falls and a jointed Jolt sparring partner with a dropped sword. | [Combat](../notes/combat.md), `tools/animal_fall_sheet.gd` |
 | **Fur and wounds** | Seeded coats and skinned hair on all four species. Horse and cattle fur now fades at 13–17 m. Each damaging hit on a blood-bearing, unarmoured target projects a cut or puncture onto the nearest posed surface. Wounds move with the skin until unload and can end at material seams. | [Coats](../notes/animal_groom.md), [Wounds](../notes/wounds.md) |
@@ -110,7 +114,7 @@ The integrated feature runs passed 81 unit tests and 56 standalone checks, inclu
   | Heart | Buffs, allies and summons |
   | Throat | Control and debuffs |
   | Brow | Perception, illusion and divination |
-  | Crown | Endgame |
+  | Crown | Reserved for special cases |
 
 - Elements are a separate aspect of magic, not tied to chakras. Their combination rules are undecided.
 - Spells come in tiers. A class caps which tiers it can ever use. A tier also requires a character level.
@@ -126,7 +130,7 @@ The integrated feature runs passed 81 unit tests and 56 standalone checks, inclu
 ### Combat — `notes/combat.md`
 
 - The current melee alpha has a longsword and felling axe. The light sequence links two cuts and a thrust. Third person adds the branches above. Physical attacks and blocks use stamina.
-- The first two attack spells are playable. Ranged weapons are planned. Damage types exist, but armour interactions are undecided. The design target remains mobile Elden Ring-style combat.
+- Fireball, Ice Storm and Spark Lance are playable alongside five other Tier I spells. Ranged weapons are planned. Damage types exist, but armour interactions are undecided. The design target remains mobile Elden Ring-style combat.
 - Weapon classes (shortsword, greataxe, …) come later, each working differently.
 - A poise/posture hybrid has been proposed but not decided. The playable duel is in `scenes/dev/longsword_duel.tscn`.
 
@@ -156,8 +160,9 @@ The clothing, facial shading and vegetation branches are merged locally. See `no
    - Review independent eye bindings and new 1536 px face detail in motion.
 3. **Mocap animation pass:** retarget CMU or CC0 mocap onto the humanoid skeleton.
 4. **Graphical playtest by the designer.** Check first-person comfort and clipping, combat feel and audio, UI readability at different resolutions, falling trees, fur transparency and wound visibility. Headless checks cover logic and projections only.
-5. Review the first two attack spells in motion, especially storm reach, frost on slopes, hand glow in first person and sound levels. Movement now uses the sheet’s `move_speed` stat.
+5. Review the eight spells in motion, especially hand glow in first person, channel interruption, Second Sight tracks in grass and sound levels. Movement now uses the sheet’s `move_speed` stat.
 6. **World:**
+   - Inspect translucent shorelines, swimmer wakes, hand and head clearance in both swim cameras, lake rims in hill country and the map on ultrawide displays.
    - Review tree billboard transitions at 82–94 m in woodland and 164–180 m in meadows.
    - Dirt patches look blotchy.
    - Rock faces read as slabs.

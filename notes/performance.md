@@ -70,3 +70,9 @@ Comparing `d9b728f` with `de200de` on the same route gave identical geometry cou
 One paired full player run including physics and animation measured 1.315 → 1.302 ms median during the sprint and 1.434 → 1.423 ms standing in deep woodland. Sprint p95 went from 2.959 to 2.685 ms. Both runs finished at the same coordinates. Median differences are small enough to treat as noise.
 
 For manual review, launch `./run --forest`, read the top-right FPS counter and press F8 to compare resolution modes from a stationary camera. For uncapped measurements with repeatable camera movement, run `godot --path . --resolution 1920x1080 --delta-smoothing disable res://scenes/dev/world_benchmark.tscn -- --forest` and repeat with `--native` after `--forest`. Compare window size, scale, GPU time, frame percentiles, draw calls and primitives. Check for shimmer and transitions in motion.
+
+### Water and map integration · 2026-12-18
+
+A headless forest run on `4e34c5e` measured 269.5 MiB world startup memory and 2.69 s to settle. Player loop p50 was 1.50 ms in the glade, 1.35 ms while sprinting and 1.50 ms under the canopy. Sprint p95 was 3.31 ms. A single run is sensitive to background activity. Water and map GPU costs remain unmeasured.
+
+Sampling 490,000 nearby terrain heights took about 0.33 s with the new worker cache versus 0.22 s before water. Use a separate `WorldGen.HeightSampler` per worker scanning a region. The minimap uses one worker, the expanded map uses up to four while the game is paused. Map texture storage is bounded. The ocean mesh falls back to a two-triangle horizon inland. Each lake shares its mesh with other lakes of the same detail level.

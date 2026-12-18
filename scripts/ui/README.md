@@ -2,8 +2,8 @@
 
 Mount `scenes/ui/player_hud.tscn` once under Player. Its node name stays
 `Inventory` for existing pickup and inventory integrations. The layer owns
-the gameplay display and the inventory panel, including the quickbar.
-Opening the inventory hides the display and pauses its feedback timers.
+the gameplay display, inventory, spellbook, map and frame counter. Opening a
+menu pauses gameplay. Switching menus retains the original mouse mode.
 
 ## Components
 
@@ -31,5 +31,16 @@ The shared controls banner reserves HINT_INSET below the quickbar.
 Inventory rules and item definitions stay under `scripts/inventory`.
 Keep drawing code out of game and development scenes.
 
+`spellbook/spellbook_pages.gd` groups spells by chakra and tier and checks
+access. Crown remains outside the six standard tabs. The spellbook uses
+the shared belt renderer. A spell binding keeps its purple frame even
+when neither hand holds that spell. Enforce shortcut locks in PlayerInventory.
+
+`map/world_map.gd` draws the minimap and full map. Both share the north-up
+`map_atlas.gd` texture cache. Workers paint images and the main thread handles
+texture creation. The map continues loading tiles while gameplay is paused.
+
 Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
-and `tests/inventory.gd` when changing presentation or interaction.
+and `tests/inventory.gd` when changing presentation or interaction. Check
+`tests/spellbook.gd`, `tests/tier_one.gd`, `tests/map_ui.gd` and
+`tests/map_atlas.gd` for the associated menus.
