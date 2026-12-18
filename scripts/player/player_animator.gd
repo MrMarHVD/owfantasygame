@@ -21,6 +21,7 @@ const SNEAK_WALK_SPEED := 1.4
 
 var first_person := false
 var _longsword: LongswordPose
+var _spells: SpellPose
 var _strides := {}
 var _sneak_stride := 1.4
 var _move_amount := 0.0
@@ -181,3 +182,29 @@ func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, 
 
 func blade_segment() -> PackedVector3Array:
 	return _longsword.blade_segment()
+
+
+func _spell_pose() -> SpellPose:
+	if not _spells:
+		_spells = SpellPose.new(get_parent().get_node("Skeleton3D"))
+	return _spells
+
+
+## The same socket drives the hand effect and the projectile's release point.
+func spell_socket(left: bool) -> Node3D:
+	return _spell_pose().socket(left)
+
+
+## Charge occupies phase 0..1, follow-through 1..2, idle is -1.
+func update_spells(delta: float, local_velocity: Vector3, grounded: bool,
+		left_id: StringName, right_id: StringName, cast_left: bool, phase: float,
+		action: StringName = &"ready", elapsed: float = 0.0) -> void:
+	active = false
+	_spell_pose().update(delta, local_velocity, grounded, left_id, right_id,
+			cast_left, phase, action, elapsed, first_person)
+
+
+func sheathe_spells() -> void:
+	if _spells:
+		_spells.reset()
+	active = true
