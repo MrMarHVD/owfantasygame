@@ -475,7 +475,8 @@ func _forest_ground(x: float, z: float) -> Plane:
 	var h := WorldGen.get_height(gx, gz)
 	var slope_x := (WorldGen.get_height(gx + dx, gz) - h) * dx
 	var slope_z := (WorldGen.get_height(gx, gz + dz) - h) * dz
-	return Plane(Vector3(-slope_x, 1.0, -slope_z).normalized(), Vector3(gx, h, gz))
+	# Express the plane relative to this plant to retain precision far from spawn.
+	return Plane(Vector3(-slope_x, 1.0, -slope_z).normalized(), Vector3(gx - x, h, gz - z))
 
 
 func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dictionary:
@@ -483,12 +484,15 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 	rng.seed = WorldGen.chunk_seed(coord, SALT_FOREST_PLANTS)
 	var result := {}
 	var occupied := _trunk_mask(trees, 0.50)
+	const SPECIES := ["fern", "wood_sorrel", "leaf_litter"]
+	const STEP := 2.0
+	const CELLS := int(WorldGen.CHUNK_SIZE / STEP)
 	# A single location sample supports several layers. Independent patches
 	# prevent straight borders between banks of ferns, sorrel and fallen leaves.
-	for z in 32:
-		for x in 32:
-			var cell := Vector3(x * 2.0, 0.0, z * 2.0)
-			var world := origin + cell + Vector3(1, 0, 1)
+	for z in CELLS:
+		for x in CELLS:
+			var cell := Vector3(x * STEP, 0.0, z * STEP)
+			var world := origin + cell + Vector3(STEP * 0.5, 0, STEP * 0.5)
 			var canopy := WorldGen.get_canopy(world.x, world.z)
 			if canopy <= 0.0:
 				continue
@@ -496,24 +500,25 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 			var fern := smoothstep(-0.15, 0.31, _thicket_noise.get_noise_2d(world.x + 123.0, world.z))
 			var sorrel := smoothstep(-0.13, 0.28, _thicket_noise.get_noise_2d(world.x, world.z + 217.0))
 			var leaf := _thicket_noise.get_noise_2d(world.x - 86.0, world.z)
-			var densities := [canopy * (0.06 + fern * (0.26 + 0.72 * moisture)),
-				canopy * (0.05 + sorrel * (0.59 + 0.20 * moisture)), canopy * (0.48 + 0.61 * leaf)]
-			for layer in 3:
+			var densities := Vector3(
+				0.06 + fern * (0.26 + 0.72 * moisture),
+				0.05 + sorrel * (0.59 + 0.20 * moisture),
+				0.48 + 0.61 * leaf) * canopy
+			for layer in SPECIES.size():
 				if rng.randf() >= densities[layer]:
 					continue
-				var local := cell + Vector3(rng.randf() * 2.0, 0.0, rng.randf() * 2.0)
+				var local := cell + Vector3(rng.randf() * STEP, 0.0, rng.randf() * STEP)
 				if occupied.has(Vector2i(int(local.x), int(local.z))):
 					continue
 				var point := origin + local
 				var plane := _forest_ground(point.x, point.z)
 				if plane.normal.y < 0.8:
 					continue
-				local.y = plane.distance_to(point) / -plane.normal.y
+				local.y = plane.d / plane.normal.y
 				var scale := rng.randf_range(0.69, 1.39)
 				var up := Vector3.UP.lerp(plane.normal, 0.6).normalized() if layer == 0 else plane.normal
 				var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
-				var species: String = ["fern", "wood_sorrel", "leaf_litter"][layer]
-				result.get_or_add(species, []).append(Transform3D(basis, local))
+				result.get_or_add(SPECIES[layer], []).append(Transform3D(basis, local))
 	return result
 
 
@@ -652,7 +657,7 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 			mesh = _library.forest_plants[item["name"]]
 			# The shader fades each plant individually. Include the batch
 			# half diagonal and margin so no visible roots pop out at cull.
-			range_end = {"fern": 47.0, "wood_sorrel": 29.0, "leaf_litter": 18.0}[item["name"]] + 40.0
+			range_end = ForestFlora.DISTANCES[item["name"]] + 28.0
 			cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"rock":
 			mesh = _library.rocks[item["name"]]["mesh"]
@@ -677,6 +682,8 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		instance.set_instance_shader_parameter("lod_fade_range", plant_fade)
 		instance.visibility_range_begin = maxf(0.0, plant_fade.x - reach)
 		instance.visibility_range_end = plant_fade.w + reach
+	elif kind == "forest_plant":
+		instance.visibility_range_end = range_end
 	else:
 		# Flowers and rocks only fade out at the end of their range.
 		instance.visibility_range_end = range_end
