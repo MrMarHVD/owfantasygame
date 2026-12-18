@@ -81,6 +81,13 @@ func react_to_blast() -> void:
 		impact.emit(action)
 
 
+## Release a held guard and any pending swing when leaving ground combat.
+func cancel_action() -> void:
+	_guard_held = false
+	if action != &"death":
+		_change(&"ready")
+
+
 func _change(next: StringName) -> void:
 	action = next
 	hit_sweep = Vector3.ZERO
