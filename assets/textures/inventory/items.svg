@@ -749,4 +749,22 @@
   </g>
   <path d="M23 10L29 19 23 28 17 19Z" fill="#ae7dff" stroke="#ffdf8f" stroke-width="2"/>
 </g>
+<!-- Red dragon. Swept horns above the folded cheek frill. -->
+<g transform="translate(288 864)">
+  <circle cx="48" cy="48" r="42" fill="#34101b"/>
+  <use xlink:href="#seal"/>
+  <g stroke="#32121c" stroke-width="1.7">
+    <path d="M66 46Q87 29 80 16L63 31 64 19 43 34 68 70 83 76 76 62 89 66 79 49 91 43Z" fill="url(#oxblood)"/>
+    <path d="M33 44Q60 40 61 53L38 75 28 71Q40 68 36 52Z" fill="#2c0c18"/>
+    <path d="M46 39Q69 32 72 10Q52 26 39 23L32 32Z" fill="url(#gold)"/>
+    <path d="M56 47Q76 46 74 72L66 67 69 79 57 74 52 83 42 77 33 81 28 69Q41 73 48 56L39 51Z" fill="url(#oxblood)"/>
+    <path d="M26 49Q18 68 34 69L41 65 38 56 33 62Z" fill="url(#flame)" stroke="#ffbb42"/>
+    <path d="M17 55Q11 47 21 41L34 34 31 26 44 30 62 21 58 30 74 26 64 37 81 38 58 48 51 57 44 47 29 53Z" fill="url(#fruit)"/>
+    <path d="M16 52L10 37 23 44Z M22 53L27 62 30 51 35 55 37 49 42 52 43 46 48 48 45 42Z" fill="url(#bone)" stroke-width="1"/>
+    <path d="M34 38L51 32Q43 47 34 38Z" fill="#fff785"/>
+    <path d="M48 31Q79 23 85 11Q75 33 53 36Z" fill="url(#bone)"/>
+    <path d="M25 46L29 44M42 36V39" fill="none" stroke-width="3"/>
+  </g>
+  <path d="M29 40L45 32 M43 71Q52 64 51 58 M51 67L57 64 54 72 M61 53L65 59 M56 49L70 44" fill="none" stroke="#ffb05f" stroke-width="1.9"/>
+</g>
 </svg>

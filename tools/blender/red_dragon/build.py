@@ -1,13 +1,13 @@
-"""Rebuild a standalone red dragon in flight. Run in Blender background mode."""
+"""Rebuild the rigged red dragon and all seven in-place clips. Run in Blender background mode."""
 
 from pathlib import Path
 import sys
 import bpy
-from mathutils import Matrix, Euler
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+import rig
 import kit
 import hides
 import body
@@ -43,12 +43,8 @@ kit.MATS.update(
 for part in [body, wings, limbs]:
     part.build()
 skull = head.build()
-# Pitch the snout down towards the target and turn towards the leading talon.
-pivot = Matrix.Translation((1.14, -5.86, 5.13))
-incline = Euler((.314, -.095, .413)).to_matrix().to_4x4()
-skull.data.transform(pivot @ incline @ Matrix.Translation((0, 1.65, -5.55)))
-for obj in bpy.context.scene.objects:
-    obj.data.transform(Matrix.Scale(1.55, 4))
+skull.data.transform(head.MOUNT)
+rig.animate()
 model = ROOT / "assets/models/characters/red_dragon.glb"
 if "draft" not in args:
     bpy.ops.export_scene.gltf(
@@ -56,6 +52,9 @@ if "draft" not in args:
         export_format="GLB",
         export_yup=True,
         export_tangents=True,
+        export_animation_mode='ACTIONS',
+        export_animations=True,
+        export_force_sampling=True,
     )
 if "render" in args:
     # Verify the exported material graph and mesh normals in the actual asset.
