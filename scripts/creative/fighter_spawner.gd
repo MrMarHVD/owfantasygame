@@ -13,6 +13,7 @@ const TITLES := {
 	&"knight_archer": "Knight archer",
 	&"skeleton_archer": "Skeleton archer",
 	&"soldier": "Soldier",
+	&"aptyne": "Aptyne",
 }
 const MELEE_WEAPONS: Array[StringName] = [&"longsword", &"shortsword", &"battleaxe"]
 const REACH := 48.0
@@ -67,17 +68,39 @@ func _place(kind: StringName) -> String:
 		return "Aim at dry ground"
 	if hit.normal.y < cos(MAX_SLOPE):
 		return "Ground too steep"
-	var spot := _free_spot(space, camera, target)
+	var height := 2.15 if kind == &"aptyne" else 2.0
+	var spot := _free_spot(space, camera, target, height)
 	if not spot.is_finite():
 		return "Find more open ground"
 
 	_serial += 1
+	var actor_seed := WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
+	var facing := _player.global_position - spot
+	var yaw := atan2(facing.x, facing.z)
+	var actor: CharacterBody3D
+	if kind == &"aptyne":
+		var aptyne := AptyneCaster.new()
+		aptyne.appearance_seed = actor_seed
+		aptyne.rotation.y = yaw
+		actor = aptyne
+	else:
+		actor = _fighter(kind, actor_seed)
+		actor.get_node("Model").rotation.y = yaw
+	actor.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
+	actor.position = to_local(spot + Vector3.UP * 0.08)
+	add_child(actor)
+	if actor is FactionFighter:
+		LOADOUT.outfit(actor)
+	return "%s spawned" % TITLES[kind]
+
+
+func _fighter(kind: StringName, actor_seed: int) -> CharacterBody3D:
 	var fighter := PARTNER.instantiate() as CharacterBody3D
 	fighter.set_script(FIGHTER)
 	fighter.is_mage = kind == &"mage"
 	fighter.is_soldier = kind == &"soldier"
 	fighter.faction = &"knight" if kind in [&"knight", &"knight_archer", &"soldier"] else &"skeleton"
-	fighter.fighter_seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
+	fighter.fighter_seed = actor_seed
 	# The rig and combat controller both read the kit on entry to the tree.
 	if kind in [&"knight_archer", &"skeleton_archer"]:
 		fighter.weapon_kind = &"bow"
@@ -86,13 +109,7 @@ func _place(kind: StringName) -> String:
 	elif not fighter.is_mage:
 		var roll := hash([_kit_salt, fighter.fighter_seed])
 		fighter.weapon_kind = MELEE_WEAPONS[roll % MELEE_WEAPONS.size()]
-	fighter.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
-	fighter.position = to_local(spot + Vector3.UP * 0.08)
-	var facing := _player.global_position - spot
-	fighter.get_node("Model").rotation.y = atan2(facing.x, facing.z)
-	add_child(fighter)
-	LOADOUT.outfit(fighter)
-	return "%s spawned" % TITLES[kind]
+	return fighter
 
 
 ## Use the centre ray even with the offset shoulder camera. A level view over
@@ -130,9 +147,9 @@ func _dry(spot: Vector3) -> bool:
 
 ## Repeated commands on an occupied spot can form a small group. Only allow
 ## nearby alternatives on the same side of cover and at a similar elevation.
-func _free_spot(space: PhysicsDirectSpaceState3D, camera: Camera3D, target: Vector3) -> Vector3:
+func _free_spot(space: PhysicsDirectSpaceState3D, camera: Camera3D, target: Vector3, height: float) -> Vector3:
 	var clearance := CylinderShape3D.new()
-	clearance.height = 2.0
+	clearance.height = height
 	clearance.radius = 0.55
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = clearance
@@ -151,7 +168,7 @@ func _free_spot(space: PhysicsDirectSpaceState3D, camera: Camera3D, target: Vect
 				continue
 			if not _visible(space, camera.global_position, point):
 				continue
-		query.transform = Transform3D(Basis.IDENTITY, point + Vector3.UP)
+		query.transform = Transform3D(Basis.IDENTITY, point + Vector3.UP * (height * 0.5))
 		if space.intersect_shape(query, 1).is_empty():
 			return point
 	return Vector3.INF

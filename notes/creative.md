@@ -11,6 +11,10 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 
 Placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
 
+## Aptyne
+
+Select **Spawn Aptyne** at the end of the command row and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes form a separate faction and fight both knights and skeletons using Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
+
 ## Weapons and archers
 
 Select **Spawn soldier** in the sixth position of the command row for a knight ally with a fixed shortsword and shield. The soldier wears a crested helm, layered cuirass, embroidered sash with greaves and laced boots. Removing the cuirass also takes off the gloves.

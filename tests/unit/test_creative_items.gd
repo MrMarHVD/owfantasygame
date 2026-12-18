@@ -4,7 +4,7 @@ extends TestCase
 func test_spawn_commands_bind_without_displacing_spells() -> void:
 	var bag := PlayerInventory.new()
 	bag.stock()
-	for kind in [&"knight", &"skeleton", &"mage", &"knight_archer", &"skeleton_archer", &"soldier"]:
+	for kind in [&"knight", &"skeleton", &"mage", &"knight_archer", &"skeleton_archer", &"soldier", &"aptyne"]:
 		var id := "spawn_" + String(kind)
 		assert_eq(bag.quantity(id), 0)
 		assert_true(bag.add(id))
@@ -16,6 +16,7 @@ func test_spawn_commands_bind_without_displacing_spells() -> void:
 		assert_false(bag.is_spell(PlayerInventory.SLOTS - 1))
 		bag.clear_shortcut(PlayerInventory.SLOTS - 1)
 		assert_eq(bag.quantity(id), 1)
+		assert_true(bag.remove(index))
 
 
 func test_fighter_armour_swaps_and_unequips_by_slot() -> void:

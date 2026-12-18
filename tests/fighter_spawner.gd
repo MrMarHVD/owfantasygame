@@ -44,7 +44,7 @@ func _run() -> void:
 	FighterSpawner.spawn(player, &"knight")
 	player.creative_mode = true
 	FighterSpawner.spawn(player, &"wolf")
-	_check(not stage.has_node("CreativeFighters"), "Only creative mode and known factions can spawn")
+	_check(not stage.has_node("CreativeFighters"), "Only creative mode and known commands can spawn")
 
 	paused = true
 	var result := FighterSpawner.spawn(player, &"knight")
@@ -132,6 +132,24 @@ func _run() -> void:
 		_check(rig.get_node("Hands").material_override == gloves, "Restore gloves")
 	FighterSpawner.clear(player)
 	await process_frame
+	for i in 2:
+		result = FighterSpawner.spawn(player, ItemCatalog.ITEMS.spawn_aptyne.spawn)
+		_check(result == "Aptyne spawned", "Aptyne placement " + result)
+	_check(host.get_child_count() == 2, "Two Aptynes can share a scene")
+	if host.get_child_count() == 2:
+		var first := host.get_child(0) as AptyneCaster
+		var second := host.get_child(1) as AptyneCaster
+		_check(first and second and first.appearance_seed != second.appearance_seed,
+				"Repeated Aptyne summons receive distinct appearance seeds")
+		for actor: AptyneCaster in host.get_children():
+			_check(actor.is_in_group(&"faction_fighters") and actor.faction == &"aptyne",
+					"Aptynes fight for their own faction")
+			var toward_player := (player.position - actor.position).slide(Vector3.UP).normalized()
+			_check(actor.basis.z.dot(toward_player) > 0.999, "Aptyne faces the summoner")
+		_check(first.position.distance_to(second.position) > 1.5, "Aptynes do not overlap")
+	FighterSpawner.clear(player)
+	await process_frame
+	_check(host.get_child_count() == 0, "Clear removes Aptynes while paused")
 	paused = false
 
 	var wall := _box(stage, Vector3(0, 1.5, -3), Vector3(8, 3, 1), 2)

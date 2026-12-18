@@ -697,4 +697,39 @@
   <use xlink:href="#soldier_boot" transform="translate(28 4) scale(.9 1.08)"/>
   <use xlink:href="#soldier_boot" transform="translate(1 22) scale(1 1.06)"/>
 </g>
+<!-- Aptyne. Six fleshy lobes around each blue eye and a vertical feeding slit. -->
+<defs>
+  <linearGradient id="aptyne_hide" x2="32%" y2="100%">
+    <stop stop-color="#ffd596"/><stop offset=".29" stop-color="#b5805f"/>
+    <stop offset=".6" stop-color="#865343"/><stop offset="1" stop-color="#432c32"/>
+  </linearGradient>
+  <radialGradient id="aptyne_socket">
+    <stop stop-color="#080d33"/><stop offset=".55" stop-color="#43264a"/><stop offset="1" stop-color="#d48580"/>
+  </radialGradient>
+  <g id="aptyne_half">
+    <path d="M30 39 9 34Q15 54 28 57Z" fill="url(#aptyne_hide)" stroke="#201820" stroke-width="2"/>
+    <path d="M23 43 14 39 23 50Z" fill="#481f2b"/>
+    <path d="M48 13Q25 11 22 34L15 76 27 72 23 85 34 76 28 50Q30 23 48 22Z" fill="#191929" stroke="#908789" stroke-width="1.5"/>
+    <path d="M44 16Q26 18 24 39L20 69 M32 26 28 38 28 66" fill="none" stroke="#837476" stroke-width="2"/>
+    <path d="M47 30Q38 31 35 35 M31 52Q32 61 38 66 M44 48Q42 61 40 66" fill="none" stroke="#df9e73" stroke-width="2"/>
+    <path d="M43 48Q43 53 47 50Q45 46 50 41Q48 38 44 39L44 30Q40 32 38 35L29 27Q27 33 29 37L20 38Q23 44 28 45L24 54Q31 54 34 50L37 58Q43 54 43 48Z" fill="url(#aptyne_socket)" stroke="#21172b" stroke-width="1.6"/>
+    <path d="M30 30 35 36 M23 39 30 41 M27 52 32 47 M38 55 38 50 M45 48 42 46 M43 33 41 37" fill="none" stroke="#f5be9e" stroke-width="1.5"/>
+    <circle cx="36" cy="43" r="8" fill="#15123c"/>
+    <circle cx="36" cy="43" r="6.3" fill="#1561ff" stroke="#578cff" stroke-width="1.4"/>
+    <circle cx="36" cy="43" r="3.6" fill="#0b122a" stroke="#aefaff" stroke-width="2"/>
+    <circle cx="34" cy="41" r="1.8" fill="#fff"/>
+  </g>
+</defs>
+<g transform="translate(96 864)">
+  <circle cx="48" cy="48" r="43" fill="#213856"/>
+  <use xlink:href="#seal"/>
+  <path d="M18 71Q48 46 78 71L65 82 48 87 32 82Z" fill="#221d2c" stroke="#12122a" stroke-width="2"/>
+  <path d="M24 71Q50 93 70 70 M27 68Q50 85 67 67" stroke="#86695a" stroke-width="2" fill="none"/>
+  <path d="M48 18Q21 19 26 52Q32 73 48 75Q64 73 70 52Q75 19 48 18Z" fill="url(#aptyne_hide)" stroke="#27202e" stroke-width="2"/>
+  <path d="M37 28Q48 23 59 28 M35 31Q48 26 61 31" fill="none" stroke="#623a36" stroke-width="2"/>
+  <path d="M48 47Q45 54 41 68L48 72 55 68Q51 54 48 47Z" fill="#211222" stroke="#df9e73" stroke-width="1.8"/>
+  <path d="M48 46V54 M46 69 48 64 50 69" fill="none" stroke="#965744" stroke-width="2"/>
+  <use xlink:href="#aptyne_half"/>
+  <use xlink:href="#aptyne_half" transform="translate(96 0) scale(-1 1)"/>
+</g>
 </svg>

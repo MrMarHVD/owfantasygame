@@ -50,6 +50,8 @@ const ITEMS := {
 		"description": "Summon an undead archer to support skeleton warriors and mages."},
 	"spawn_soldier": {"name": "Spawn soldier", "category": "Command", "spawn": &"soldier",
 		"description": "Summon an armoured soldier with a shortsword and shield to support the knights."},
+	"spawn_aptyne": {"name": "Spawn Aptyne", "category": "Command", "spawn": &"aptyne",
+		"description": "Summon an Aptyne to fight knights and skeletons with Fireball, Ice Storm and Spark Lance."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,
