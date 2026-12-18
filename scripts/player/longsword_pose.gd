@@ -416,11 +416,14 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 
 func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) -> Vector3:
 	var sign_x := 1.0 if left else -1.0
+	# A wall or another fighter can stop the body short. Allow the foot
+	# to lead a moving lunge, but never reach ahead of a stationary one.
+	var stride := smoothstep(0, attack.lunge * .7, _advance) if attack.lunge > 0 else 0.0
 	if attack == Combatant.RUNNING_CUT:
 		# Carry the stride into a long braking step.
 		var step := smoothstep(.11, .26, elapsed) if left else smoothstep(.16, .49, elapsed)
 		var target := Vector3(sign_x * .195, .075 + .17 * sin(PI * step), .014 + sign_x * .13)
-		var reach := .46 * (1.0 - smoothstep(.26, .46, elapsed))
+		var reach := .46 * stride * (1.0 - smoothstep(.26, .46, elapsed))
 		target.z += minf(reach, attack.lunge - _advance) * step - .31 * (1.0 - step)
 		foot = foot.lerp(target, smoothstep(.12, .23, elapsed))
 	elif attack == Combatant.PLUNGE:
@@ -431,7 +434,7 @@ func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) ->
 		foot.x += sign_x * .055 * land * (1.0 - recover)
 		foot.y += .079 * sin(PI * recover)
 	elif attack == Combatant.SPIN:
-		foot = _pivot_step(foot, left, elapsed)
+		foot = _pivot_step(foot, left, elapsed, stride)
 	elif attack.lunge > 0:
 		# Lead foot lands at contact, rear foot catches up in recovery.
 		# Subtract actual travel to keep the planted foot still in world space.
@@ -440,7 +443,7 @@ func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) ->
 		var step := smoothstep(start, end, elapsed) if left else smoothstep(end - .115, end + .17, elapsed)
 		if attack == Combatant.HEAVY:
 			step = smoothstep(.24, .56, elapsed) if left else smoothstep(.44, .77, elapsed)
-			var reach := .22 * (1.0 - smoothstep(.56, .78, elapsed))
+			var reach := .22 * stride * (1.0 - smoothstep(.56, .78, elapsed))
 			foot.z += minf(attack.lunge * step, _advance + reach) - _advance
 		else:
 			foot.z += minf(attack.lunge * step, _advance) - _advance
@@ -450,7 +453,7 @@ func _strike_step(foot: Vector3, attack: MoveDef, left: bool, elapsed: float) ->
 
 ## Alternate pivots under the spin. Keep each support ankle planted in
 ## world space, lifting the free leg to step through the turn.
-func _pivot_step(foot: Vector3, left: bool, t: float) -> Vector3:
+func _pivot_step(foot: Vector3, left: bool, t: float, stride: float) -> Vector3:
 	var plant := smoothstep(.11, .22, t) if left else smoothstep(.25, .37, t)
 	var release := smoothstep(.31, .56, t) if left else smoothstep(.52, .78, t)
 	var pivot := Vector3(.10, .075, .23) if left else Vector3(-.04, .075, .60)
@@ -459,7 +462,7 @@ func _pivot_step(foot: Vector3, left: bool, t: float) -> Vector3:
 	if left:
 		foot.z += .14 * sin(PI * release)
 		var land := smoothstep(.44, .57, t)
-		var reach := .14 * (1.0 - smoothstep(.57, .72, t))
+		var reach := .14 * stride * (1.0 - smoothstep(.57, .72, t))
 		var final := Vector3(.195, .075, .144 + minf(reach, Combatant.SPIN.lunge - _advance))
 		var goal := Basis(Vector3.UP, -_turn) * final
 		foot.x = lerpf(foot.x, goal.x, land)
