@@ -3,7 +3,7 @@ extends Node3D
 ## A watch shared by one den. Routes are local floor positions. The combat
 ## controllers own gravity, turning, collisions and any interruption for battle.
 
-enum Duty { GUARD, INSPECT, WORK, SCOUT, LEAD, ESCORT }
+enum Duty { GUARD, INSPECT, WORK, SCOUT, LEAD, ESCORT, VISIT }
 
 const HUB := Vector3(0, -10, -36)
 const ASSEMBLY := Vector3(0, -10, -32)
@@ -33,6 +33,7 @@ class Resident:
 
 
 var night := false
+var jail_index := -1
 var _on_watch := false
 var _showcase := false
 var _residents: Dictionary[CharacterBody3D, Resident] = {}
@@ -160,8 +161,14 @@ func _guard(member: Resident) -> void:
 		member.watch = Vector3.BACK
 	else:
 		var room := _rooms[index - count]
-		member.path.append(room * Vector3(-1.05, 0, 1.6))
-		member.watch = room.basis.z
+		if index - count == jail_index:
+			# Clear the doorway before turning toward the jailer's post.
+			member.path.append(room * Vector3(0, 0, 2.1))
+			member.path.append(room * Vector3(3.45, 0, 2.0))
+			member.watch = -room.basis.x
+		else:
+			member.path.append(room * Vector3(-1.05, 0, 1.6))
+			member.watch = room.basis.z
 	member.speed = _rng.randf_range(1.27, 1.66)
 	member.wait = _rng.randf_range(9.0, 18.0) if index < count else _rng.randf_range(1.0, 6.0)
 
@@ -211,7 +218,59 @@ func _to_hub(member: Resident) -> void:
 		member.path.append(CLEARING)
 	if here.z > 0.0:
 		member.path.append(Vector3.ZERO)
+	if jail_index >= 0:
+		var jail := _rooms[jail_index]
+		var aisle := jail.affine_inverse() * here
+		if absf(aisle.x) < 5.0 and absf(aisle.z) < 5.0 and absf(aisle.x) > 1.0:
+			member.path.append(jail * Vector3(0, 0, 2.1))
 	member.path.append(HUB)
+
+
+## Finish the current task before leaving the desk, especially after dawn.
+func can_visit(caster: CharacterBody3D) -> bool:
+	return activity(caster) != &"" and _residents[caster].wait < 2.0
+
+
+## Both wings connect to the hub. Respect the narrow cell gate and face
+## the captive only after rounding the corner at the end of the aisle.
+func visit_cell(caster: CharacterBody3D, lane: float) -> void:
+	var member := _residents[caster]
+	var jail := _rooms[jail_index]
+	_leave_chair(member)
+	member.duty = Duty.VISIT
+	member.path.append(_rooms[0].origin)
+	member.path.append(HUB)
+	member.path.append(jail * Vector3(0, 0, 2.1))
+	member.path.append(jail * Vector3(lane, 0, 1.65))
+	member.watch = -jail.basis.z
+	member.speed = 2.05
+	member.wait = INF
+
+
+func at_cell(caster: CharacterBody3D) -> bool:
+	var member := _residents[caster]
+	return member.duty == Duty.VISIT and member.path.is_empty() and caster.global_basis.z.dot(member.watch) > 0.98
+
+
+func leave_cell(caster: CharacterBody3D) -> void:
+	var member := _residents[caster]
+	if member.duty != Duty.VISIT:
+		return
+	member.path.clear()
+	_to_hall(member)
+	member.path.append(_rooms[0].origin)
+	_change_station(member)
+
+
+## A time skip or combat can interrupt a visit in any wing. Clear the
+## doorway of the current room before heading for the assembly point.
+func _to_hall(member: Resident) -> void:
+	var here := to_local(member.body.global_position)
+	var lab_point := _rooms[0].affine_inverse() * here
+	if absf(lab_point.x) < 5.0 and absf(lab_point.z) < 5.0:
+		_leave_chair(member)
+		member.path.append(_rooms[0].origin)
+	_to_hub(member)
 
 
 func _dusk() -> void:
@@ -219,7 +278,7 @@ func _dusk() -> void:
 	var casters: Array[Resident] = []
 	for member in _residents.values():
 		if member.alive():
-			if member.duty == Duty.WORK:
+			if member.duty in [Duty.WORK, Duty.VISIT]:
 				casters.append(member)
 			else:
 				guards.append(member)
@@ -232,10 +291,8 @@ func _dusk() -> void:
 	if guards.size() >= 4 and not casters.is_empty() and (_showcase or _rng.randf() < EXCURSION_CHANCE):
 		_leader = casters[_rng.randi_range(0, casters.size() - 1)]
 		_leader.path.clear()
-		_leave_chair(_leader)
+		_to_hall(_leader)
 		_leader.duty = Duty.LEAD
-		_leader.path.append(_rooms[0].origin)
-		_leader.path.append(HUB)
 		_leader.path.append(ASSEMBLY)
 		_leader.speed = 2.1
 		_leader.wait = 0.4

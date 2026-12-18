@@ -21,7 +21,7 @@ var _rng := RandomNumberGenerator.new()
 
 func build(site_seed: int) -> void:
 	_rng.seed = site_seed ^ 0x9BE7
-	var material := CityPaint.material()
+	var material := OreicFurnishings.material()
 	var m := CityMesh.new()
 	# Floor-to-vault partition. Keep the front central post clear of the
 	# moving leaves, which run in a plane just ahead of the fixed grillage.

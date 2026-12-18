@@ -12,9 +12,11 @@ var kinds: Array[StringName] = []
 var doors: Array[bool] = []
 var skeleton_count := 0
 var aptyne_count := 0
+var jail_index := -1
+var prisoner_count := 0
 
 
-func _init(site_seed: int, den: bool) -> void:
+func _init(site_seed: int, den: bool, showcase := false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = site_seed
 	if not den:
@@ -57,6 +59,12 @@ func _init(site_seed: int, den: bool) -> void:
 			footprint.append(Rect2(minf(0, side * elbow), -36 - elbow - 1.5, elbow, width))
 			if rng.randf() < 0.5:
 				footprint.append(Rect2(side * 11 - 2.5, -49, 5, 5))
+
+	# Roll after the excavation so the same den keeps its floor plan.
+	if showcase or posmod(site_seed, 5) < 2:
+		jail_index = rng.randi_range(1, 2)
+		kinds[jail_index] = &"jail"
+		prisoner_count = 2 if showcase else rng.randi_range(1, 2)
 
 
 ## Carve overlapping pockets around an offset gallery. Every new pocket

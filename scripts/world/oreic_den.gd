@@ -7,6 +7,8 @@ extends Node3D
 var plan: CavePlan
 var routine: DenRoutine
 var residents: Node3D
+var jail: OreicJail
+var visit: PrisonVisit
 var _interior: Node3D
 var _seed: int
 var _den: bool
@@ -17,7 +19,7 @@ func build(site: Dictionary, showcase: bool) -> void:
 	_seed = site.seed
 	_den = site.den
 	_showcase = showcase
-	plan = CavePlan.new(_seed, _den)
+	plan = CavePlan.new(_seed, _den, _showcase)
 	CaveMouth.build(self, _seed, _den)
 
 
@@ -59,16 +61,28 @@ func _excavate() -> void:
 	for i in plan.rooms.size():
 		_furnish(plan.rooms[i], plan.kinds[i], plan.doors[i], _seed + 37 * (i + 1))
 	_garrison()
+	if jail:
+		var keys := OreicKeys.new()
+		keys.name = "StudyKeys"
+		_interior.add_child(keys)
+		keys.setup(_interior.get_node("Lab"), jail, _seed)
+		visit = PrisonVisit.new()
+		visit.name = "PrisonVisit"
+		routine.add_child(visit)
+		visit.setup(self, _seed, _showcase)
 
 
 func _furnish(frame: Transform3D, kind: StringName, door: bool, room_seed: int) -> void:
-	var room := Node3D.new()
+	var room := OreicJail.new() if kind == &"jail" else Node3D.new()
 	room.name = String(kind).capitalize()
 	room.transform = frame
 	_interior.add_child(room)
 	OreicFurnishings.build(room, room_seed, kind, door)
 	if kind == &"lab":
 		OreicLab.build(room, room_seed)
+	elif room is OreicJail:
+		jail = room
+		jail.build(room_seed)
 
 
 func _garrison() -> void:
@@ -83,6 +97,7 @@ func _garrison() -> void:
 		residents.add_to_group(&"oreic_defenders")
 	routine = DenRoutine.new()
 	routine.name = "Watch"
+	routine.jail_index = plan.jail_index
 	add_child(routine)
 	var skeletons: Array[CharacterBody3D] = []
 	var aptynes: Array[CharacterBody3D] = []
