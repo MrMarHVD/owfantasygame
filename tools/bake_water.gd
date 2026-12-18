@@ -4,7 +4,7 @@ extends SceneTree
 ## No generation work is done when entering the world.
 
 const SIZE := 512
-const CELLS := 32
+const CELLS := 56
 const OUTPUT := "res://assets/textures/water/wind.png"
 
 
@@ -39,7 +39,7 @@ func _initialize() -> void:
 			var dx := heights[y * SIZE + (x + 1) % SIZE] - heights[y * SIZE + (x - 1) % SIZE]
 			var dz := heights[((y + 1) % SIZE) * SIZE + x] - heights[((y - 1) % SIZE) * SIZE + x]
 			var point := Vector2(x, y) * (float(CELLS) / SIZE)
-			point += Vector2(height, heights[x * SIZE + y]) * 0.5
+			point += Vector2(height, heights[x * SIZE + y]) * 0.93
 			result.set_pixel(x, y, Color(0.5 + dx * 0.95, 0.5 + dz * 1.6,
 				0.5 + height * 0.36, _edge(point, cell_points)))
 	quit(result.save_png(OUTPUT))
@@ -56,4 +56,4 @@ func _edge(p: Vector2, points: PackedVector2Array) -> float:
 			var distance := p.distance_squared_to(Vector2(x, z) + feature)
 			second = minf(second, maxf(distance, first))
 			first = minf(first, distance)
-	return 1.0 - smoothstep(0.0, 0.24, sqrt(second) - sqrt(first))
+	return 1.0 - smoothstep(0.0, 0.34, sqrt(second) - sqrt(first))
