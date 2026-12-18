@@ -2,11 +2,13 @@ class_name GarmentEquipper
 extends RefCounted
 ## Instantiates a GarmentDef on a skeleton: adds the garment's extra bones,
 ## creates the skinned MeshInstance3D and, if the garment has chains, its
-## GarmentPhysics. Used by PlayerAppearance.equip_garment().
+## GarmentPhysics (spring chains) and GarmentDeflector (collision pass, kinematic
+## chains). Used by PlayerAppearance.equip_garment().
 
 
-## Returns the garment's MeshInstance3D (a child of `skeleton`). Its physics node,
-## if any, is stored in the "garment_physics" meta and follows the mesh's visibility.
+## Returns the garment's MeshInstance3D (a child of `skeleton`). Its physics and
+## deflector nodes, if any, are stored in the "garment_physics" / "garment_deflector"
+## metas and follow the mesh's visibility.
 static func instantiate(skeleton: Skeleton3D, garment: GarmentDef) -> MeshInstance3D:
 	add_bones(skeleton, garment)
 	var mesh_instance := MeshInstance3D.new()
@@ -17,7 +19,12 @@ static func instantiate(skeleton: Skeleton3D, garment: GarmentDef) -> MeshInstan
 	mesh_instance.skeleton = NodePath("..")
 	mesh_instance.set_meta("hidden_regions", garment.hidden_regions)
 	mesh_instance.set_meta("garment_def", garment)
-	if not garment.chains.is_empty():
+	var has_springs := false
+	var has_samples := false
+	for chain in garment.chains:
+		has_springs = has_springs or chain.mode == GarmentChain.Mode.SPRING
+		has_samples = has_samples or not chain.bone_samples.is_empty()
+	if has_springs:
 		var physics := GarmentPhysics.new()
 		physics.setup(garment)
 		skeleton.add_child(physics)
@@ -27,6 +34,17 @@ static func instantiate(skeleton: Skeleton3D, garment: GarmentDef) -> MeshInstan
 				physics.active = mesh_instance.visible
 				if mesh_instance.visible:
 					physics.reset_motion())
+	if has_samples:
+		# Added after the physics node: modifiers run in child order.
+		var deflector := GarmentDeflector.new()
+		deflector.setup(garment)
+		skeleton.add_child(deflector)
+		mesh_instance.set_meta("garment_deflector", deflector)
+		mesh_instance.visibility_changed.connect(
+			func() -> void:
+				deflector.active = mesh_instance.visible
+				if mesh_instance.visible:
+					deflector.reset_motion())
 	return mesh_instance
 
 
@@ -38,14 +56,18 @@ static func refresh_layer_colliders(skeleton: Skeleton3D) -> void:
 		if child is MeshInstance3D and child.visible and child.has_meta("garment_def"):
 			worn.append(child.get_meta("garment_def"))
 	for child in skeleton.get_children():
-		if not child is GarmentPhysics:
+		var owner_garment: GarmentDef = null
+		if child is GarmentPhysics:
+			owner_garment = (child as GarmentPhysics).garment
+		elif child is GarmentDeflector:
+			owner_garment = (child as GarmentDeflector).garment
+		else:
 			continue
-		var physics := child as GarmentPhysics
 		var colliders: Array[GarmentCollider] = []
 		for other in worn:
-			if other != physics.garment and other.layer < physics.garment.layer:
+			if other != owner_garment and other.layer < owner_garment.layer:
 				colliders.append_array(other.layer_colliders)
-		physics.set_layer_colliders(colliders)
+		child.call("set_layer_colliders", colliders)
 
 
 ## Adds the garment's bones that the skeleton doesn't have yet (shared bones, e.g.
