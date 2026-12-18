@@ -13,6 +13,9 @@ const BIRCH := Rect2(258, 768, 252, 256)
 
 const PLANTAIN := Rect2(514, 0, 252, 512)
 const BRAMBLE := Rect2(514, 512, 508, 512)
+# UV2.x integer bands for forest_flora.gdshader. The fractional part carries wind phase.
+const DETAIL := 2.0
+const PETAL := 3.0
 
 var _surface := TreeGenerator.SurfaceArrays.new()
 var _rng := RandomNumberGenerator.new()
@@ -26,9 +29,9 @@ func build_clumps() -> Dictionary:
 	var sorrel := _finish(DISTANCES["wood_sorrel"])
 	_litter()
 	var litter := _finish(DISTANCES["leaf_litter"], true)
-	_rosette(false)
+	_plantain()
 	var plantain := _finish(DISTANCES["plantain"])
-	_rosette(true)
+	_bramble()
 	return {"fern": fern, "wood_sorrel": sorrel, "leaf_litter": litter,
 		"plantain": plantain, "bramble": _finish(DISTANCES["bramble"])}
 
@@ -75,32 +78,88 @@ func _fern() -> void:
 			_strip(point, axis, cross_axis, 0.175 * length, FERN, t, color, Vector2(phase, t * 0.54))
 
 
-## Taller, branching bramble shoots arch over the shorter, spreading
-## ribbed leaves of plantain. Older blades unfurl outward, shading the soil.
-func _rosette(bramble: bool) -> void:
-	var count := 5 if bramble else 11
-	for i in count:
-		var age := float(i) / count
-		var tile := BRAMBLE if bramble else PLANTAIN
-		if not bramble and i % 2:
+## Four larger, folding leaves and seven flatter blades leave room for a
+## pair of narrow seed spikes. Their tips catch light above the broad leaves.
+func _plantain() -> void:
+	for i in 11:
+		var age := i / 11.0
+		var tile := PLANTAIN
+		if i % 2:
 			tile.position.x += 256
 		var forward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i + _rng.randf_range(-0.25, 0.25))
 		var side := forward.cross(Vector3.UP)
-		var length := _rng.randf_range(0.61, 0.87) if bramble else _rng.randf_range(0.33, 0.56)
+		var length := _rng.randf_range(0.33, 0.56)
 		var base := forward * age * 0.09 + Vector3.DOWN * 0.034
 		var lift := 0.13 + age * 0.91
-		var curve := 0.95 if bramble else 0.87
 		var twist := _rng.randf_range(-0.46, 0.46)
-		var width := length * (0.36 if bramble else 0.21)
 		var phase := _rng.randf()
-		for j in 3:
-			var t := j * 0.5
-			var axis := forward * sin(lift + t * curve) + Vector3.UP * cos(lift + t * curve)
-			var mid := lift + 0.5 * t * curve
+		var sections := 2 if i >= 7 else 1
+		for j in sections + 1:
+			var t := float(j) / sections
+			var axis := forward * sin(lift + t * 0.87) + Vector3.UP * cos(lift + t * 0.87)
+			var mid := lift + 0.435 * t
 			var point := base + (forward * sin(mid) + Vector3.UP * cos(mid)) * length * t
 			var tint := Color(1.0, 1.0, 0.76).lerp(Color(0.61, 0.76, 0.65), age)
 			var color := Color(tint * lerpf(0.58, 1.0, t), lerpf(0.45, 1.0, t))
-			_strip(point, axis, side.rotated(axis, twist * t), width, tile, t, color, Vector2(phase, t * 0.4))
+			_strip(point, axis, side.rotated(axis, twist * t), length * 0.21, tile, t, color, Vector2(phase, t * 0.4))
+	for i in 2:
+		var base := Vector3(0, -0.03, 0)
+		var tip := Vector3(0.092, 0.51, -0.02) if i else Vector3(-0.054, 0.405, 0.097)
+		var joint := base.lerp(tip, 0.79)
+		var phase := DETAIL + 0.2 + i * 0.46
+		var axis := Vector3.RIGHT if i else Vector3.BACK
+		_stem(base, joint, axis, 0.003, 0.002, phase, Color(0.83, 0.8, 0.47))
+		for cross_axis: Vector3 in [axis, axis.cross(Vector3.UP)]:
+			_stem(joint, tip, cross_axis, 0.009, 0.005, phase, Color(1.0, 0.69, 0.4))
+
+
+## Young canes break from several nodes along a tapering triangular woody
+## stem. Each spray has its own angle and length. The lowest shoots sprawl
+## over the ground while the growing tips stand above the fern layer.
+func _bramble() -> void:
+	var base := Vector3(0, -0.045, 0)
+	var fork := Vector3(0.056, 0.275, -0.061)
+	var direction := base.direction_to(fork)
+	var phase := _rng.randf()
+	for i in 3:
+		var outward := direction.cross(Vector3.RIGHT).normalized().rotated(direction, i * TAU / 3.0)
+		var width := direction.cross(outward)
+		_stem(base + outward * 0.009, fork + outward * 0.004, width,
+				sqrt(3.0) * 0.009, sqrt(3.0) * 0.004, phase, Color(0.62, 0.57, 0.48))
+	for i in 7:
+		var t := float(i) / 6.0
+		var branch := base.lerp(fork, 1.0 - t * t * 0.88)
+		var forward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i + _rng.randf_range(-0.23, 0.23))
+		var lift := 0.24 + t * 1.15
+		var axis := forward * sin(lift) + Vector3.UP * cos(lift)
+		var side := forward.cross(Vector3.UP).rotated(axis, _rng.randf_range(-0.55, 0.55))
+		var length := _rng.randf_range(0.42, 0.59) + 0.135 * t
+		var tint := Color(0.98, 1.0, 0.74).lerp(Color(0.58, 0.78, 0.64), t)
+		_strip(branch, axis, side, length * 0.39, BRAMBLE, 0.0, Color(tint * 0.53, 0.55), _wind(branch, phase))
+		_strip(branch + axis * length, axis, side, length * 0.39, BRAMBLE, 1.0,
+				Color(tint, 1.0), Vector2(_rng.randf(), 0.37))
+
+
+## Match wind at the junction between each fork and its leaves.
+func _wind(point: Vector3, phase: float) -> Vector2:
+	return Vector2(phase, clampf(point.y * 0.4, 0.0, 0.4))
+
+
+## Use the oak blade's opaque, mottled centre as wood grain. Crossed strips
+## on the taller spikes keep them visible when viewed edge-on.
+func _stem(base: Vector3, end: Vector3, across: Vector3, width: float, tip: float,
+		phase: float, tint: Color) -> void:
+	var side := across.slide(base.direction_to(end)).normalized()
+	var normal := side.cross(end - base).normalized()
+	var first := _surface.vertices.size()
+	for point: Vector3 in [base, end]:
+		var radius := width if point == base else tip
+		var wind := Vector2(phase, 0.0) if phase == DETAIL else _wind(point, phase)
+		var color := Color(tint, 0.62 if point == base else 0.88)
+		for sign_x: int in [-1, 1]:
+			var uv := Vector2(0.375 + 0.014 * sign_x, 0.60 if point == base else 0.39)
+			_surface.add_vertex(point + radius * sign_x * side, normal, side, uv, wind, color)
+	_quad(first, 2)
 
 
 ## Two vertices per section. Interpolated normals curl the edges without
@@ -118,9 +177,9 @@ func _strip(point: Vector3, axis: Vector3, side: Vector3, width: float,
 
 
 func _sorrel() -> void:
-	for i in 8:
+	for i in 7:
 		var outward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i)
-		var base := outward * sqrt(i / 8.0) * 0.145 + Vector3.DOWN * 0.038
+		var base := outward * sqrt(i / 7.0) * 0.145 + Vector3.DOWN * 0.038
 		var head := base + Vector3.UP * _rng.randf_range(0.13, 0.25) + outward * _rng.randf_range(0.0, 0.052)
 		var phase := _rng.randf()
 		var wind := Vector2(phase, head.y * 0.75)
@@ -134,18 +193,31 @@ func _sorrel() -> void:
 					_surface.add_vertex(point + stem * side * 0.0014, direction, stem,
 							Vector2(0.375, 0.14), weights, Color(0.72, 0.61, 0.42))
 			_quad(first, 2)
-		var size := _rng.randf_range(0.032, 0.052)
+		var size := _rng.randf_range(0.034, 0.055)
 		var tint := Color.WHITE * _rng.randf_range(0.63, 1.0)
 		for j in 3:
 			var direction := outward.rotated(Vector3.UP, phase * TAU + j * TAU / 3.0)
 			var axis := (direction + Vector3.UP * _rng.randf_range(-0.38, 0.32)).normalized()
 			_leaf(head, axis, size, size * 0.59, 0.31, SORREL, tint, wind)
 
+	# One pale five-petal flower reaches beyond the leaves on some plants.
+	# The extra phase bands distinguish the sporadic stem and petals.
+	var bloom := Vector3(0.042, 0.275, -0.025)
+	for across: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		_stem(Vector3.DOWN * 0.03, bloom, across, 0.002, 0.0012, DETAIL + 0.4, Color(0.61, 0.91, 0.42))
+	for i in 5:
+		var outward := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5.0)
+		var axis := (outward + Vector3.UP * (0.32 - 0.45 * outward.x)).normalized()
+		var side := axis.cross(Vector3.UP).normalized()
+		var wind := _wind(bloom, PETAL + 0.4)
+		_strip(bloom, axis, side, 0.009, SORREL, 0.0, Color(1, 0.75, 0.15), wind)
+		_strip(bloom + axis * 0.019, axis, side, 0.009, SORREL, 1.0, Color(1, 0.94, 1), wind)
+
 
 func _litter() -> void:
-	for i in 11:
+	for i in 9:
 		var oak := _rng.randf() > 0.43
-		var length := _rng.randf_range(0.104, 0.185) if oak else _rng.randf_range(0.067, 0.112)
+		var length := _rng.randf_range(0.112, 0.198) if oak else _rng.randf_range(0.072, 0.12)
 		var width := length * (0.32 if oak else 0.49)
 		var outward := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i)
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, _rng.randf() * TAU)
@@ -153,6 +225,15 @@ func _litter() -> void:
 		var tint := Color(1.0, _rng.randf_range(0.63, 1.0), 0.88) * _rng.randf_range(0.29, 0.81)
 		_leaf(center - axis * length * 0.5, axis, length, width, _rng.randf_range(-0.14, 0.22),
 				OAK if oak else BIRCH, tint, Vector2.ZERO)
+
+	# A fallen fork with splintered ends, laid along the same ground plane.
+	var joint := Vector3(0.024, 0.012, -0.01)
+	var branch := Vector3(-0.105, 0.009, -0.075)
+	var bark := Color(0.47, 0.45, 0.39)
+	_stem(Vector3(-0.248, 0.009, -0.104), branch, Vector3.BACK, 0.013, 0.011, DETAIL, bark)
+	_stem(branch, joint, Vector3.BACK, 0.011, 0.009, DETAIL, bark)
+	_stem(joint, Vector3(0.265, 0.006, 0.036), Vector3.BACK, 0.009, 0.002, DETAIL, bark)
+	_stem(joint, Vector3(0.121, 0.008, 0.172), Vector3.LEFT, 0.006, 0.001, DETAIL, bark)
 
 
 func _leaf(base: Vector3, axis: Vector3, length: float, width: float, fold: float,

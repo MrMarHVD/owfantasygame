@@ -19,6 +19,8 @@ func _init() -> void:
 		var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
 		var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
 		var litter := species == "leaf_litter"
+		var phase: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var details := 0
 		print(species, " triangles ", indices.size() / 3, " ", mesh.get_aabb())
 		_check(mesh.get_surface_count() == 1, species + ": Single surface")
 		_check(vertices == clumps[species].surface_get_arrays(0)[Mesh.ARRAY_VERTEX], species + ": Identical clumps across sessions")
@@ -38,8 +40,16 @@ func _init() -> void:
 			var a := indices[i]
 			var b := indices[i + 1]
 			var c := indices[i + 2]
+			# Only isolated geometry can collapse independently at range.
+			var close := phase[a].x >= ForestFlora.DETAIL
+			_check(close == (phase[b].x >= ForestFlora.DETAIL) and close == (phase[c].x >= ForestFlora.DETAIL),
+					species + ": Mixed visibility on one face")
+			if close:
+				details += 1
 			var face := (vertices[c] - vertices[a]).cross(vertices[b] - vertices[a])
 			_check(face.dot(normals[a] + normals[b] + normals[c]) > 0.0, species + ": Consistent winding and nondegenerate faces")
+		if species in ["wood_sorrel", "plantain", "leaf_litter"]:
+			_check(details > 0 and details * 6 < indices.size(), species + ": Missing detail or underlying plant")
 	quit(1 if failed else 0)
 
 
