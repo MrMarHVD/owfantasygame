@@ -7,7 +7,7 @@ extends RefCounted
 const SPAWN_FACTIONS := {
 	&"knight": &"knight", &"knight_archer": &"knight", &"soldier": &"knight",
 	&"skeleton": &"skeleton", &"skeleton_archer": &"skeleton",
-	&"mage": &"skeleton", &"aptyne": &"skeleton",
+	&"mage": &"skeleton", &"aptyne": &"skeleton", &"dragon": &"dragon",
 }
 
 const ITEMS := {
@@ -62,6 +62,8 @@ const ITEMS := {
 		"description": "Summon an armoured soldier with a shortsword and shield to support the knights."},
 	"spawn_aptyne": {"name": "Spawn Aptyne", "category": "Command", "spawn": &"aptyne",
 		"description": "Summon an Aptyne of Oreum to drain life and cast Fireball, Ice Storm and Spark Lance."},
+	"spawn_dragon": {"name": "Red Dragon", "category": "Command", "spawn": &"dragon",
+		"description": "Call a fire-breathing dragon. Aim over open ground to summon it on foot, or look up to summon it in flight."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,

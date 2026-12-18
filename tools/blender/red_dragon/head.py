@@ -2,7 +2,23 @@
 from math import cos, sin, pi, tau
 
 from kit import Batch, V, sample
+from mathutils import Matrix, Euler
 from mathutils.bvhtree import BVHTree
+
+
+MOUNT = (Matrix.Translation((1.14, -5.86, 5.13))
+         @ Euler((.314, -.095, .413)).to_matrix().to_4x4()
+         @ Matrix.Translation((0, 1.65, -5.55)))
+
+
+class HeadBatch(Batch):
+    """Keep rigid tooth and horn patches with their parent despite overlapping jaws."""
+    def __init__(self):
+        super().__init__()
+        self.regions = []
+
+    def mark(self, region):
+        self.regions.append((len(self.points), region))
 
 
 def _sections(nodes, divisions):
@@ -36,6 +52,7 @@ def _skull(b):
         rows.append(row)
     b.grid("skin", rows, uv=(2.25, 2.1), flip=True, caps=True)
 
+    b.mark("Jaw")
     # The mandible is U-shaped in section, leaving a deep channel for the tongue.
     chin = [
         (-2.599, .019, 4.446, 4.505), (-2.556, .147, 4.281, 4.50),
@@ -55,6 +72,7 @@ def _skull(b):
         rows.append(row)
     b.grid("skin", rows, uv=(1.6, 1.65), flip=True, caps=True)
 
+    b.mark("Head")
     # Keratin rostrum, hooked over the incisors and recurved above the muzzle.
     b.tube("plate", [(0,-2.929,5.547), (0,-3.005,5.586), (0,-3.042,5.72),
                      (0,-3.037,5.883), (0,-2.972,6.015), (0,-2.92,6.088)],
@@ -67,6 +85,7 @@ def _skull(b):
         w = .075 + .013 * i
         b.tube("plate", [(0,y-.079,z-.034), (0,y,z+.021), (0,y+.093,z+.064), (0,y+.149,z+.115)],
                [(.036,.023), (w,.055), (w*.61,.037),.002], 10, 2)
+    b.mark("Jaw")
     # Beard cluster, with recurved middle blade.
     b.tube("horn", [(0,-2.406,4.319),(0,-2.346,4.132),(0,-2.32,3.972),(0,-2.421,3.726)],
            [(.097,.116),(.083,.086),(.047,.06),.002], 12, 4)
@@ -78,6 +97,7 @@ def _skull(b):
 
 
 def _mouth(b):
+    b.mark("Hinge")
     # Soft palate and flexing glottis. The ember is recessed into the throat.
     b.tube("mouth", [(0,-3.0,5.593),(0,-2.772,5.583),(0,-2.373,5.60),(0,-2.106,5.589),
                      (0,-1.905,5.514),(0,-1.814,5.339),(0,-1.903,5.117),(0,-2.168,4.715),(0,-2.486,4.396)],
@@ -91,9 +111,11 @@ def _mouth(b):
         for j in range(5):
             h = 5.079 + .073*j
             w = .118 + .017*j
+            b.mark("Hinge")
             b.tube("tongue", [(s*.317,-1.812,h+.125), (s*(w+.033),-1.96,h+.082),
                               (s*w,-2.03,h+.027),(s*(w-.028),-2.062,h-.017)],
                    [.071,.046,.031,.002], 9)
+            b.mark("Ember")
             b.tube("fire", [(s*(w+.091),-1.952,h+.075), (s*(w+.046),-1.973,h+.046),
                             (s*(w-.007),-2.022,h-.004),(s*(w-.073),-2.02,h-.034)],
                    [.002,.011,.019,.002], 7)
@@ -102,15 +124,19 @@ def _mouth(b):
             h = 5.206 + .045 * (2-i)
             b.tube("fire", [(x,-2.044,5.149),(x+.009,-2.021,h-.024),(x-.013,-1.996,h+.014),
                             (x+.017,-1.982,h+.088)], [.009,.019,.011,.001], 7)
+    b.mark("Hinge")
     b.tube("mouth", [(-.248,-2.014,5.318),(-.164,-2.014,5.412),(0,-2.011,5.456),
                      (.164,-2.014,5.412),(.248,-2.014,5.318)], [.035,.067,.081,.067,.035],10)
+    b.mark("Ember")
     b.tube("fire", [(-.174,-2.058,5.393),(0,-2.059,5.429),(.174,-2.058,5.393)],
            [.003,.013,.003],7)
+    b.mark("Head")
     for i in range(5):
         y = -2.654 + .134*i
         w = .23 + .024*i
         b.tube("tongue", [(-w,y,5.595),(-w*.7,y+.038,5.54),(0,y+.089,5.538),(w*.7,y+.038,5.54),(w,y,5.595)],
                [.012,.022,.025,.022,.012], 7, 2)
+    b.mark("Tongue")
     # Broad arched tongue, lifted and splitting at the tip.
     tongue = [
         (-1.844,5.146,.146,.054),(-1.983,5.103,.19,.119),
@@ -133,6 +159,7 @@ def _mouth(b):
         rows.append(row)
     b.grid("tongue", rows, uv=(.64,1.03), caps=True)
     for s in (-1,1):
+        b.mark("Tongue")
         b.tube("tongue", [(s*.016,-2.526,4.861),(s*.037,-2.538,4.933),(s*.089,-2.521,4.98)],
                [.037,.022,.001], 8)
         upper = [
@@ -146,6 +173,7 @@ def _mouth(b):
             (.464,-1.677,5.371)
         ]
         for lower_jaw, path in enumerate([upper, lower]):
+            b.mark("Jaw" if lower_jaw else "Head")
             points = [V((s*x, y, z)) for x,y,z in path]
             b.tube("mouth", points, [.061 for p in points], 9)
             sign = 1 if lower_jaw else -1
@@ -177,6 +205,7 @@ def _mouth(b):
                 b.tube("skin" if i % 3 else "plate", [base + V((s*.016,0,-.017*sign)),
                        base + V((s*.069,.015,-.041*sign)), tip],
                        [.033,.049,.003], 7, 2)
+        b.mark("Hinge")
         # Flexible skin bridging each corner of the open bite.
         b.grid("tongue", [[(s*.322,-1.951,5.57),(s*.412,-1.831,5.515),(s*.421,-1.66,5.375)],
                           [(s*.289,-1.907,5.289),(s*.398,-1.76,5.31),(s*.42,-1.65,5.34)],
@@ -194,6 +223,7 @@ def _features(b, s):
     def eye(x, y, depth):
         return center + along*x + vertical*y + normal*depth
 
+    b.mark("Eye")
     for surface, width, height, low, rise in [
         ("black",.216,.1,.005,.041),("iris",.131,.046,.051,.031),
         ("black",.012,.048,.078,.011),
@@ -209,6 +239,7 @@ def _features(b, s):
             rows.append(row)
         b.grid(surface, rows, flip=s < 0)
     b.ball("tooth", eye(-.035,.024,.081), (.010,.010,.010), 7, 5)
+    b.mark("Head")
     for j in [-1,1]:
         rim = [eye(u*.207,(.06 if j>0 else -.084)*(1-u*u),.044) for u in [-1,-.6,0,.63,1]]
         b.tube("ridge", rim, [.011,.027,.024,.028,.011], 9)
@@ -260,6 +291,7 @@ def _features(b, s):
         b.tube("skin", [p + V((-.043*s,-.102,-.024)),p,
                         p + V((.023*s,.074,.028)),p+V((s*.085,.22,.025))],
                [.047,.107,.091,.002],10,2)
+    b.mark("Hinge")
     # Masseter and hinged cheek guard, swept forward down the jawbone.
     b.tube("ridge", [(s*.364,-1.914,4.943),(s*.441,-1.804,5.152),(s*.503,-1.718,5.352),
                      (s*.515,-1.531,5.444),(s*.523,-1.303,5.452)],
@@ -270,6 +302,7 @@ def _features(b, s):
         b.tube("plate" if i==3 else "skin", [p+V((-s*.059,-.091,-.072)), p,
                p+V((s*.039,.131,.035)),p+V((s*.067,.285,.03-.106*t))],
                [.035,(.092,.107),(.066,.076),.003], 10, 2)
+    b.mark("Jaw")
     for i in range(3):
         base = V((s*(.301+.06*i),-1.874+i*.13,4.902+.095*i))
         b.tube("horn", [base,base+V((s*.068,.119,-.124)),base+V((s*.152,.31+.032*i,-.267))],
@@ -277,6 +310,7 @@ def _features(b, s):
 
 
 def _temple_horn(b, s):
+    b.mark("Head")
     # Helical fluting around recurved horn cores. Annular rings compress near the tips.
     path = [
         (.244,-2.264,5.918,.071),(.4,-2.008,6.017,.151),
@@ -332,6 +366,7 @@ def _frills(b, s):
         [(.28,-1.763,5.896),(.36,-1.384,5.949),(.424,-1.051,6.028),(.475,-.696,6.104),(.581,-.44,6.041)]
     ]
     for high, rods in enumerate([spars,crown]):
+        b.mark("Head" if high else "Frill")
         last = None
         for index, rod in enumerate(rods):
             line = [V((s*x,y,z)) for x,y,z in rod]
@@ -401,12 +436,14 @@ def _scars(b):
     slash([(-2.185,5.706),(-2.21,5.672),(-2.215,5.642),(-2.251,5.591)],.012)
     slash([(-1.928,6.082),(-1.963,6.021),(-1.989,5.938),(-2.029,5.88)],.009)
     slash([(-2.538,5.924),(-2.594,5.897),(-2.665,5.765),(-2.731,5.653)],.011)
+    b.mark("Hinge")
     slash([(-1.588,5.49),(-1.623,5.42),(-1.662,5.328),(-1.73,5.199),(-1.74,5.124)],.013)
     slash([(-1.581,5.378),(-1.606,5.31),(-1.649,5.18)],.007)
 
 
 def build():
-    b = Batch()
+    b = HeadBatch()
+    b.mark("Head")
     _skull(b)
     _mouth(b)
     for s in (-1, 1):
@@ -417,4 +454,7 @@ def build():
     # Stretch from the jaw pivot with all of the interlocking scales,
     # incisors and gums so they retain the same contact points.
     b.points = [(x, y + min(y+1.65,0)*.22, z) for x,y,z in b.points]
-    return b.finish("Dragon | Head")
+    obj = b.finish("Dragon | Head")
+    obj["_starts"] = [i for i, _ in b.regions]
+    obj["_regions"] = [name for _, name in b.regions]
+    return obj

@@ -4,7 +4,7 @@ extends TestCase
 func test_spawn_commands_bind_without_displacing_spells() -> void:
 	var bag := PlayerInventory.new()
 	bag.stock()
-	for kind in [&"knight", &"skeleton", &"mage", &"knight_archer", &"skeleton_archer", &"soldier", &"aptyne"]:
+	for kind in [&"knight", &"skeleton", &"mage", &"knight_archer", &"skeleton_archer", &"soldier", &"aptyne", &"dragon"]:
 		var id := "spawn_" + String(kind)
 		assert_eq(bag.quantity(id), 0)
 		assert_true(bag.add(id))
@@ -24,6 +24,7 @@ func test_spawn_faction_labels() -> void:
 		assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS[kind]), "Knight")
 	for kind in [&"skeleton", &"skeleton_archer", &"mage", &"aptyne"]:
 		assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS[kind]), "Oreum")
+	assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS.dragon), "Dragon")
 	assert_eq(ItemCatalog.faction_name(&"harbour_guard"), "Harbour Guard")
 
 

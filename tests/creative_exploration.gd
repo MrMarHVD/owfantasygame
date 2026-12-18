@@ -53,6 +53,8 @@ func _run() -> void:
 			await _spawn_pair(player, bag)
 		if not _failed:
 			await _spawn_mage(player)
+		if not _failed:
+			await _spawn_dragon(player, bag)
 	if not paused:
 		var start := player.position.y
 		_tap(KEY_SPACE)
@@ -123,6 +125,27 @@ func _spawn_mage(player: CharacterBody3D) -> void:
 	if mage and mage.is_mage:
 		await _inspect(player, mage, "mage_hood")
 		_check(mage.spells.spell(true) == &"fireball", "Changing the hood preserves Fireball")
+
+
+func _spawn_dragon(player: CharacterBody3D, bag: PlayerInventory) -> void:
+	# The last selection was Mage. Wrap left past Knight to reach Red Dragon.
+	for code in [KEY_P, KEY_X, KEY_X, KEY_LEFT, KEY_LEFT, KEY_LEFT, KEY_0, KEY_P]:
+		_tap(code)
+	await process_frame
+	_check(bag.item(PlayerInventory.BAR + 9) == "spawn_dragon", "Bind dragon to the last shortcut")
+	_tap(KEY_0)
+	await physics_frame
+	var dragon := get_first_node_in_group(&"faction_fighters") as RedDragon
+	_check(dragon and dragon.faction == &"dragon", "Belt spawns a dragon")
+	if dragon:
+		var gap := (player.global_position - dragon.global_position).slide(Vector3.UP)
+		_check(gap.length() >= 31 and gap.length() <= 47, "Full-size dragon has space to arrive")
+		_check(dragon.global_basis.z.dot(gap.normalized()) > 0.99, "Dragon faces the player")
+		_check(dragon.pose.skeleton and dragon.pose.player, "Dragon has its animated rig")
+	for code in [KEY_P, KEY_X, KEY_X, KEY_P]:
+		_tap(code)
+	await process_frame
+	_check(not is_instance_valid(dragon) and bag.quantity("spawn_dragon") == 1, "Clear keeps dragon command")
 
 
 func _inspect(player: CharacterBody3D, fighter: CharacterBody3D, item_id: String) -> void:
