@@ -114,15 +114,31 @@ static func _slope(m: CityMesh, rng: RandomNumberGenerator, span: float, run: fl
 					color = &"slate_light"
 				elif roll < 0.31:
 					color = &"slate" if main == &"slate_blue" else &"slate_blue"
-				if c.x - d.x > 0.001:
+				# Clip the exposed toes of the eaves. Smaller irregular chips in
+				# higher courses keep the slope from reading as a regular grid.
+				if c.x - d.x > 0.12 and right - left > 0.18 and (i == 0 or roll > .82):
+					var clip := .013 + .032 * roll
+					var l := a + Vector3.RIGHT * clip
+					var r := b - Vector3.RIGHT * clip
+					var p := a.lerp(d, .10)
+					var q := b.lerp(c, .10)
+					m.quad(l, r, q, p, color)
+					m.quad(p, q, c, d, color)
+					if i == 0:
+						var drop := Vector3.DOWN * (corner.y - lower.y)
+						m.quad(l - drop, r - drop, r, l, color)
+						m.quad(p - drop, l - drop, l, p, color)
+						m.quad(r - drop, q - drop, q, r, color)
+				elif c.x - d.x > 0.001:
 					m.quad(a, b, c, d, color)
 				else:
 					m.tri(a, b, c, color)
 			x += pitch
 		# One shared dark edge per course keeps the slate relief legible at street level.
-		var half := Vector3.RIGHT * lo
-		var lip := lower + Vector3.UP * 0.032
-		m.quad(lower - half, lower + half, lip + half, lip - half, &"slate")
+		if i > 0:
+			var half := Vector3.RIGHT * lo
+			var lip := lower + Vector3.UP * 0.032
+			m.quad(lower - half, lower + half, lip + half, lip - half, &"slate")
 	# Inscribe strips in a tapered slope, keeping the collision entirely under the slates.
 	var strips := 1 if taper == 0.0 else 4
 	var basis := Basis(Vector3.RIGHT, atan2(rise, run))

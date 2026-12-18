@@ -154,14 +154,41 @@ static func _quoins(m: CityMesh, width: float, depth: float,
 		var d := (0.34 if long else 0.54) + 0.048
 		var height := lines[row + 1] - lines[row] - 0.013
 		var y := (lines[row + 1] + lines[row]) * 0.5
-		# Wrap the outside corners without projecting stone into the rooms.
+		# One dressed stone wraps both walls. The three visible faces taper
+		# into the mortar, leaving a narrow sunlit arris on each corner.
+		var cut := 0.028 + (row % 3) * 0.007
+		var foot := Vector3.UP * (height * 0.5 - 0.014)
+		var edge := Vector3.UP * (height * 0.5)
 		for dir: float in [-1.0, 1.0]:
-			var x := dir * ((width - w) * 0.5 + 0.048)
 			for end: float in [-1.0, 1.0]:
-				var z := -depth * 0.5 + end * (depth * 0.5 + 0.048)
-				m.box(Vector3(x, y, z - end * 0.05), Vector3(w, height, 0.10), &"cream")
-				m.box(Vector3(dir * (width * 0.5 - 0.002), y, z - end * (d + 0.10) * 0.5),
-						Vector3(0.10, height, d - 0.10), &"cream")
+				var corner_point := Vector3(dir * (width * 0.5 + 0.048), y,
+						-depth * 0.5 + end * (depth * 0.5 + 0.048))
+				var along := (Vector3.LEFT * dir) if dir == end else (Vector3.FORWARD * end)
+				var around := (Vector3.FORWARD * end) if dir == end else (Vector3.LEFT * dir)
+				var left := w if dir == end else d
+				var right := d if dir == end else w
+				var rim := [along * left, along * cut, around * cut, around * right]
+				var inset := [along * (left + 0.015) + around * 0.05,
+						(along + around) * 0.05, (along + around) * 0.05,
+						around * (right + 0.015) + along * 0.05]
+				for j in 3:
+					var a: Vector3 = corner_point + rim[j]
+					var b: Vector3 = corner_point + rim[j + 1]
+					m.quad(a - foot, b - foot, b + foot, a + foot, &"trim" if j == 1 else &"cream")
+					var c: Vector3 = corner_point + inset[j + 1]
+					var e: Vector3 = corner_point + inset[j]
+					if j == 1:
+						m.tri(a + foot, b + foot, e + edge, &"trim")
+						m.tri(b - foot, a - foot, e - edge, &"sand")
+					else:
+						m.quad(a + foot, b + foot, c + edge, e + edge, &"cream")
+						m.quad(b - foot, a - foot, e - edge, c - edge, &"sand")
+				for j in [0, 3]:
+					var outer: Vector3 = corner_point + rim[j]
+					var inner: Vector3 = corner_point + inset[j]
+					var up := 1.0 if j == 0 else -1.0
+					m.quad(outer - foot * up, outer + foot * up,
+							inner + edge * up, inner - edge * up, &"limestone")
 
 
 static func _plinth(m: CityMesh, left: float, right: float) -> void:

@@ -61,13 +61,30 @@ static func leaf(m: CityMesh, style: int) -> void:
 	# Long iron strap hinges, hammered brass studs and matching ring handles.
 	for y: float in [.394, 1.90]:
 		m.box(Vector3(hinge * .237, y, -.17), Vector3(.818, .061, .02), &"iron")
-		_diamond(m, -hinge * .172, y, .081, -.157, &"iron")
+		# The split ends of each strap curl back towards the hinge.
+		for side: float in [-1.0, 1.0]:
+			var prev := Vector2(-hinge * .089, y)
+			for i in 10:
+				var angle := i * .51
+				var r := .119 - i * .007
+				var next := Vector2(hinge * (-.238 - sin(angle) * r),
+						y + side * (.139 - cos(angle) * r))
+				_strip(m, prev, next, .042 - i * .002, -.158, &"iron")
+				prev = next
+			_diamond(m, prev.x, prev.y, .023, -.153, &"gold")
+		_diamond(m, -hinge * .172, y, .081, -.156, &"iron")
 		for x: float in [-.17, .032, .25, .46, .587]:
 			_diamond(m, hinge * x, y, .019, -.154, &"gold")
 		m.cylinder(Vector3(hinge * .643, y - .084, -.25),
 				Vector3(hinge * .643, y + .084, -.25), .023, .023, &"iron", 8)
 		m.box(Vector3(0, y, -.272), Vector3(1.25, .107, .044), grain)
-	_ring(m, -hinge * .451, -.178)
+	# Inlaid key plate and ward below the pull.
+	var lock := -hinge * .451
+	_diamond(m, lock, .911, .091, -.173, &"iron")
+	_diamond(m, lock, .911, .059, -.17, &"gold")
+	_diamond(m, lock, .927, .018, -.167, &"shadow")
+	_strip(m, Vector2(lock, .882), Vector2(lock, .926), .016, -.166, &"shadow")
+	_ring(m, lock, -.178)
 	m.beam(Vector3(hinge * .538, .448, -.271), Vector3(-hinge * .538, 1.846, -.271),
 			.098, .042, timber)
 	m.frame = old.rotated_local(Vector3.UP, PI)
@@ -79,11 +96,20 @@ static func _ring(m: CityMesh, x: float, z: float) -> void:
 	_diamond(m, x, 1.224, .105, z + .003, &"iron")
 	m.cylinder(Vector3(x, 1.22, z), Vector3(x, 1.22, z + .084), .046, .031, &"gold", 8)
 	var center := Vector3(x, 1.144, z + .067)
-	for i in 12:
-		var a := Vector2.from_angle(i * TAU / 12) * .081
-		var b := Vector2.from_angle((i + 1) * TAU / 12) * .081
-		m.cylinder(center + Vector3(a.x, a.y, 0), center + Vector3(b.x, b.y, 0),
-				.014, .014, &"iron", 5)
+	# A single bent bar has no buried end caps between the segments.
+	var radial := Vector3.RIGHT
+	for i in 16:
+		var angle := (i + 1) * TAU / 16
+		var next := Vector3(cos(angle), sin(angle), 0)
+		var node := Vector2(.095, 0)
+		for j in 5:
+			var tip := Vector2(.081, 0) + Vector2.from_angle((j + 1) * TAU / 5) * .014
+			m.quad(center + radial * node.x + Vector3.BACK * node.y,
+					center + next * node.x + Vector3.BACK * node.y,
+					center + next * tip.x + Vector3.BACK * tip.y,
+					center + radial * tip.x + Vector3.BACK * tip.y, &"iron")
+			node = tip
+		radial = next
 
 
 ## Styles 0 and 2 are pointed, 1 and 3 use shutters, 4+ use the alley version.
@@ -164,10 +190,14 @@ static func _shutter(m: CityMesh, s: float, mid: float, height: float, style: in
 	var old := m.frame
 	m.frame = old * Transform3D(Basis(Vector3.UP, s * .31), Vector3(.856 * s, mid, .178))
 	m.box(Vector3.ZERO, Vector3(.394, height, .06), &"navy")
+	# Only the slat face and lower bevel show between the timber stiles.
+	var half := Vector3.RIGHT * .155
 	for i in 12:
-		var y := height * ((i + .5) / 12 - .5)
-		m.box(Vector3(0, y, .032), Vector3(.336, height / 12, .031),
-				&"blue", Basis(Vector3.RIGHT, -.42))
+		var low := Vector3(0, height * (i / 12.0 - .5), .076)
+		var high := low + Vector3(0, height / 12, -.049)
+		var lip := low - Vector3(0, .009, .018)
+		m.quad(low - half, low + half, high + half, high - half, &"blue")
+		m.quad(lip - half, lip + half, low + half, low - half, &"blue")
 	for j in [-1.0, 1.0]:
 		var sign_x: float = j
 		m.box(Vector3(.173 * sign_x, 0, .053), Vector3(.054, height, .046), &"blue")
@@ -188,16 +218,33 @@ static func _arch(m: CityMesh, r: float, spring: float, shift: float, fill: Stri
 			m.tri(Vector3(0, spring, .045), a if s > 0 else b, b if s > 0 else a, fill)
 			a.z = MOULDING[0].y
 			b.z = MOULDING[0].y
+			# The proud capstone at the crown and alternating inset voussoirs
+			# catch raking light along the stepped face of the arch.
+			var relief := .028 if i == 7 else (.008 if i % 2 else .0)
+			var previous := .0 if i % 2 else .008
+			var seam := Vector3.BACK * (previous - relief)
 			for j in range(1, MOULDING.size()):
 				var profile: Vector2 = MOULDING[j]
 				var c := _arc_point(r + profile.x, shift, profile.y, t, s, spring)
 				var d := _arc_point(r + profile.x, shift, profile.y, u, s, spring)
+				if j in [3, 4]:
+					c.z += relief
+					d.z += relief
 				var stone: StringName = &"trim"
 				if j == 1 or j == 7:
 					stone = &"sand"
 				elif j == 4:
 					stone = &"cream" if i % 3 == 0 else &"limestone"
+					if i == 7:
+						stone = &"marble"
 				_face(m, a, c, d, b, s, stone)
+				if i > 0:
+					if j == 3:
+						m.tri(a, c, c + seam, &"sand")
+					elif j == 4:
+						m.quad(a, c, c + seam, a + seam, &"sand")
+					elif j == 5:
+						m.tri(a, c, a + seam, &"sand")
 				a = c
 				b = d
 
