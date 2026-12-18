@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EffectDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/effects/effect_def.gd" id="1_effect"]
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_modifier.gd" id="2_modifier"]
+
+[sub_resource type="Resource" id="burn_damage"]
+script = ExtResource("2_modifier")
+stat_id = &"hp"
+value = -35.0
+
+[resource]
+script = ExtResource("1_effect")
+id = &"burning"
+display_name = "Burning"
+duration = 4.0
+period = 0.5
+base_changes = Array[ExtResource("2_modifier")]([SubResource("burn_damage")])
+granted_tags = Array[StringName]([&"burning"])
