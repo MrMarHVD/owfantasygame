@@ -1,5 +1,5 @@
 class_name LongswordPose
-extends RefCounted
+extends HumanoidPose
 ## Analytic two-link IK for the armed character. Model-space solving keeps
 ## the hilt, damage segment and both wrists on the same physics sample.
 
@@ -11,7 +11,6 @@ const STRIKES := {
 	&"running_cut": Combatant.RUNNING_CUT, &"plunge": Combatant.PLUNGE,
 }
 var first_person := false
-var _rig: Skeleton3D
 var _weapon: Node3D
 var _axe: FellingAxe
 var _using_axe := false
@@ -51,7 +50,7 @@ var _turn_lag := 0.0
 
 
 func _init(rig: Skeleton3D) -> void:
-	_rig = rig
+	super(rig)
 	_chop_recovery.sample(&"chop", .67)
 	var hands := rig.get_node("Hands") as MeshInstance3D
 	_open_hands = hands.mesh
@@ -475,33 +474,3 @@ func _pivot_step(foot: Vector3, left: bool, t: float) -> Vector3:
 	foot.x = lerpf(foot.x, local.x, planted)
 	foot.z = lerpf(foot.z, local.z, planted)
 	return foot
-
-
-func _global(bone: String) -> Transform3D:
-	return _rig.get_bone_global_pose(_rig.find_bone(bone))
-
-
-func _set_global(bone: String, pose: Transform3D) -> void:
-	_rig.set_bone_global_pose(_rig.find_bone(bone), pose)
-
-
-func _orient(bone: String, basis: Basis) -> void:
-	_set_global(bone, Transform3D(basis, _global(bone).origin))
-
-
-func _point(bone: String, direction: Vector3) -> void:
-	var rest := PlayerRig.rest_global(bone).basis
-	_orient(bone, Basis(Quaternion(rest.y, direction.normalized())) * rest)
-
-
-func _solve(upper: String, lower: String, target: Vector3, pole: Vector3) -> void:
-	var a := PlayerRig.bone_head(upper).distance_to(PlayerRig.bone_tail(upper))
-	var b := PlayerRig.bone_head(lower).distance_to(PlayerRig.bone_tail(lower))
-	var origin := _global(upper).origin
-	var axis := origin.direction_to(target)
-	var d := clampf(origin.distance_to(target), absf(a - b) + 0.001, a + b - 0.0001)
-	var projection := (a*a - b*b + d*d) / (2.0*d)
-	var bend := pole.slide(axis).normalized()
-	var joint := origin + axis * projection + bend * sqrt(maxf(0.0, a*a - projection*projection))
-	_point(upper, joint - origin)
-	_point(lower, origin + axis*d - joint)
