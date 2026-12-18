@@ -17,7 +17,7 @@ const BARK_TEXTURES := {
 }
 const BARK_TINTS := {
 	"oak": Color(0.85, 0.82, 0.78),
-	"ash": Color(0.78, 0.8, 0.76),
+	"ash": Color(0.65, 0.78, 0.93),
 	"birch": Color(1.0, 1.0, 0.97),
 	"spruce": Color(0.62, 0.5, 0.42),
 }
@@ -132,6 +132,9 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 
 func _create_materials() -> void:
 	var bark_shader: Shader = load("res://assets/shaders/bark.gdshader")
+	# Use the coarse fissures from oak for the weathering mask. Ash has
+	# much finer, flatter grain and benefits from additional broad contrast.
+	var weathering: Texture2D = load(TEXTURE_DIR + BARK_TEXTURES.oak + "_Color.jpg")
 	for bark_name: String in BARK_TEXTURES:
 		var prefix: String = TEXTURE_DIR + BARK_TEXTURES[bark_name]
 		var material := ShaderMaterial.new()
@@ -140,6 +143,9 @@ func _create_materials() -> void:
 		material.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
 		material.set_shader_parameter("bark_roughness", load(prefix + "_Roughness.jpg"))
 		material.set_shader_parameter("tint", BARK_TINTS[bark_name])
+		material.set_shader_parameter("weathering", weathering)
+		if bark_name == "ash":
+			material.set_shader_parameter("weather_contrast", 0.8)
 		if bark_name == "birch":
 			material.set_shader_parameter("moss_amount", 0.15)
 			material.set_shader_parameter("birch_markings", 1.0)
