@@ -187,7 +187,9 @@ func set_guard(held: bool) -> void:
 func _buffer(command: StringName, cost: float, direction := Vector3.ZERO, dodge_link := false) -> bool:
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
 	var open := duration - BUFFER
-	if _move and command == &"attack":
+	if action == &"block" and command == &"attack" and _has_shield():
+		open = 0.0
+	elif _move and command == &"attack":
 		open = _move.wind_up
 	elif dodge_link:
 		# Commit the follow-up from the dodge midpoint, after direction locks.
@@ -227,7 +229,7 @@ func request_attack(variant: StringName = &"") -> bool:
 		var clip: StringName
 		match variant:
 			&"", &"light":
-				if weapon_kind == &"shortsword" and action == &"block":
+				if _has_shield() and action == &"block":
 					# Counter straight out from behind the shield.
 					clip = &"thrust"
 				elif variant == &"light" and available and elapsed >= CHAIN_RESET:
@@ -396,15 +398,60 @@ func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 		target.receive_strike(self, _move, offset, contact.position, sweep)
 
 
+func _has_shield() -> bool:
+	return weapon_kind == &"shortsword" and not using_axe
+
+
+func guard_cost(move: MoveDef) -> float:
+	if _has_shield():
+		return move.block_cost * 0.5
+	if weapon_kind == &"battleaxe" and not using_axe:
+		return move.block_cost * 1.2
+	return move.block_cost
+
+
+func _covers(direction: Vector3) -> bool:
+	# 150° of coverage with the shield raised, 120° for blades.
+	var threshold := cos(deg_to_rad(75.0)) if _has_shield() else 0.5
+	return _forward().dot(direction) >= threshold - EPSILON
+
+
+func _evading() -> bool:
+	return action == &"dodge" and elapsed + EPSILON >= 0.08 and elapsed <= 0.25 + EPSILON
+
+
+func _parrying() -> bool:
+	return action == &"parry" and elapsed + EPSILON >= 0.05 and elapsed <= 0.22 + EPSILON
+
+
+## True means the arrow can lodge in the victim or the raised shield.
+## Use its arrival direction even if the archer has moved since release.
+func receive_arrow(attacker: Combatant, point: Vector3, direction: Vector3, damage: float) -> bool:
+	if not is_instance_valid(attacker) or attacker == self or not attacker.can_harm(self):
+		return false
+	if not sheet or action == &"death" or _evading() or damage <= 0:
+		return false
+	direction = direction.normalized()
+	projectile_hit.emit(attacker.get_parent(), direction)
+	var reaction := &"hit"
+	if _has_shield() and (action in [&"guard", &"block"] or _parrying()) \
+			and _covers(-direction.slide(Vector3.UP).normalized()):
+		if _pay(80.0):
+			_change(&"block")
+			impact.emit(&"block")
+			return true
+		_pay(sheet.get_stat(&"stamina"))
+		reaction = &"guard_break"
+	return _take_hit(attacker, point, direction, direction, reaction, damage)
+
+
 ## Offset points from the defender to the attacker, independent of blade angle.
 func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: Vector3, sweep := Vector3.ZERO) -> void:
-	if action == &"death":
-		return
-	if action == &"dodge" and elapsed + EPSILON >= 0.08 and elapsed <= 0.25 + EPSILON:
+	if action == &"death" or _evading():
 		return
 	var direction := Vector3(offset.x, 0, offset.z).normalized()
-	var frontal := _forward().dot(direction) >= 0.5 - EPSILON
-	if frontal and action == &"parry" and elapsed + EPSILON >= 0.05 and elapsed <= 0.22 + EPSILON:
+	var frontal := _covers(direction)
+	if frontal and _parrying():
 		attacker._change(&"recoil")
 		_change(&"guard" if _guard_held else &"ready")
 		weapons_clashed.emit(attacker, &"parry")
@@ -412,7 +459,7 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		return
 	var reaction := &"hit"
 	if frontal and action in [&"guard", &"block"]:
-		if _pay(move.block_cost):
+		if _pay(guard_cost(move)):
 			attacker._change(&"deflected")
 			_change(&"block")
 			weapons_clashed.emit(attacker, &"block")
@@ -421,33 +468,42 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		_pay(sheet.get_stat(&"stamina"))
 		reaction = &"guard_break"
 		weapons_clashed.emit(attacker, reaction)
+	_take_hit(attacker, point, -direction, sweep, reaction, move.damage, move)
+
+
+func _take_hit(attacker: Combatant, point: Vector3, direction: Vector3, sweep: Vector3,
+		reaction: StringName, damage: float, move: MoveDef = null) -> bool:
 	# A dodge, parry or successful physical block preserves the ward.
 	# Consume it before applying damage so even a lethal hit can shatter it.
-	var damage := move.damage
+	var damage_type := move.damage_type if move else &"piercing"
 	var ward := sheet.effects.find_effect(BRACE) if damage > 0.0 else null
 	if ward:
 		var perfect := BRACE.duration - ward.remaining_time <= BRACE_WINDOW + EPSILON
 		sheet.effects.remove_effect(ward)
 		ward_struck.emit(point, perfect)
 		if perfect:
-			attacker._change(&"recoil")
-			return
+			if move:
+				attacker._change(&"recoil")
+			return false
 		damage *= 0.3
-	# Rally protects the current action against light strikes and bites.
-	# Spend stamina and resolve HP (including death) even when holding firm.
-	var poised := reaction == &"hit" and sheet.tags.has_tag(&"state.rallied") \
-			and move not in [HEAVY, SPIN, PLUNGE, CHOP]
-	if attacker._move:
+	# A committed two-handed cleave can trade through light attacks.
+	# The windup is still vulnerable, and damage always applies.
+	var committed := weapon_kind == &"battleaxe" and action in [&"heavy", &"spin"] \
+			and elapsed >= _move.wind_up - 0.14 and elapsed <= _move.wind_up + _move.active
+	var light_hit := not move or move.clip not in [&"heavy", &"spin", &"plunge", &"chop"]
+	var poised := reaction == &"hit" and light_hit and (committed or sheet.tags.has_tag(&"state.rallied"))
+	if move and attacker._move:
 		attacker._hit_stop = move.hit_stop
 	sheet.stats.add_to_base_value(&"hp", -damage)
 	if action != &"death" and not ward and not poised:
 		_change(reaction)
-		if reaction == &"hit" and not attacker.using_axe:
+		if reaction == &"hit" and (not move or not attacker.using_axe):
 			hit_sweep = sweep.normalized()
 	if has_blood and not armored and damage > 0.0 and is_inside_tree():
-		Wound.apply(get_parent().get_node("Model"), point, sweep, move.damage_type != &"slashing")
-	if damage > 0.0:
+		Wound.apply(get_parent().get_node("Model"), point, sweep, damage_type != &"slashing")
+	if move and damage > 0.0:
 		attacker.landed.emit(move.clip)
-	struck.emit(attacker, point, -direction, move.damage_type, damage)
+	struck.emit(attacker, point, direction, damage_type, damage)
 	if action != &"death":
 		impact.emit(&"hit" if ward else reaction)
+	return true
