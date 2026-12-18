@@ -16,7 +16,12 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	var attacker := Combatant.new()
+	# A successful guard puts the attacker into rebound, including its
+	# stamina regeneration rules. Use the same setup as a live fighter.
+	var sheet := CharacterSheet.new()
+	attacker.add_child(sheet)
 	root.add_child(attacker)
+	attacker.setup(sheet)
 	for scene in ["characters/wild_horse", "characters/wild_sheep", "characters/wild_cattle", "characters/wild_wolf", "player/player", "characters/sparring_partner"]:
 		var body = load("res://scenes/" + scene + ".tscn").instantiate()
 		root.add_child(body)

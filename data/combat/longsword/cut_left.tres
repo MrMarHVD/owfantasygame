@@ -10,5 +10,5 @@ damage = 250.0
 stamina_cost = 180.0
 wind_up = 0.3
 active = 0.16
-recovery = 0.34
+recovery = 0.17
 lunge = 0.28

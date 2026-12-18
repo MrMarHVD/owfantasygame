@@ -13,6 +13,8 @@ func _run() -> void:
 	test_grips_remain_planted_across_armed_transitions()
 	test_cut_direction_and_thrust_reach()
 	test_guard_clearance()
+	test_readability_and_flow()
+	test_sloped_approaches()
 	quit(1 if _failed else 0)
 
 
@@ -30,7 +32,7 @@ func test_grips_remain_planted_across_armed_transitions() -> void:
 	var worst_slip := 0.0
 	var worst_stretch := 0.0
 	for action in [&"ready", &"cut_left", &"hit", &"cut_right", &"thrust", &"dodge",
-			&"guard", &"block", &"parry", &"recoil", &"guard_break", &"death"]:
+			&"guard", &"block", &"deflected", &"parry", &"recoil", &"guard_break", &"death"]:
 		for frame in 61:
 			var velocity := Vector3.RIGHT * 4 if action == &"dodge" else Vector3.ZERO
 			pose.update(action, frame / 60.0, velocity, true, 1.0 / 60.0)
@@ -105,3 +107,48 @@ func test_guard_clearance() -> void:
 	model.free()
 	assert_true(chest_clearance >= 0.18, "Forearm entered the chest during defence")
 	assert_true(sleeve_clearance >= 0.10, "Forearms crossed during defence")
+
+
+func test_readability_and_flow() -> void:
+	var pose := LongswordMotion.new()
+	pose.sample(&"cut_left", 0.05)
+	var anticipation: float = pose.yaw - LongswordMotion.READY[2]
+	print("Left cut wind-up after 50 ms ", anticipation, " degrees")
+	assert_true(anticipation > 16.0 and anticipation < 45.0, "Opening cue outside intended range")
+	var peak_change := 0.0
+	for key in LongswordMotion.CLIPS[&"cut_left"]:
+		if key[0] == 0:
+			continue
+		var h := 0.0001
+		pose.sample(&"cut_left", key[0] - h)
+		var before := pose.yaw
+		pose.sample(&"cut_left", key[0])
+		var at := pose.yaw
+		pose.sample(&"cut_left", key[0] + h)
+		peak_change = maxf(peak_change, absf(pose.yaw + before - 2.0 * at) / h)
+	print("Largest cut key speed discontinuity ", peak_change, " degrees/s at 100 us")
+	assert_true(peak_change < 10, "Blade velocity jerk at a cut key")
+
+
+func test_sloped_approaches() -> void:
+	var model := load("res://scenes/player/player_model.tscn").instantiate() as Node3D
+	root.add_child(model)
+	var rig := model.get_node("Skeleton3D") as Skeleton3D
+	var pose := LongswordPose.new(rig)
+	var opponent := Node3D.new()
+	root.add_child(opponent)
+	var worst := 0.0
+	for height in [-0.8, 0.8]:
+		opponent.position = Vector3(0, height, 1.50)
+		for move in Combatant.MOVES:
+			for frame in range(1, ceili(move.duration() * 60) + 1):
+				var t := frame / 60.0
+				pose.update(move.clip, t, Vector3.ZERO, true, 1.0 / 60.0, &"", opponent)
+				for side in ["Left", "Right"]:
+					var hand := rig.find_bone(side + "Hand")
+					var wrist := rig.get_bone_pose(hand).origin
+					worst = maxf(worst, wrist.distance_to(rig.get_bone_rest(hand).origin))
+	model.free()
+	opponent.free()
+	print("Maximum wrist stretch across slopes ", worst, " m")
+	assert_true(worst < 0.001, "Slope aiming exceeds arm reach")

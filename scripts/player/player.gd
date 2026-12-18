@@ -71,6 +71,7 @@ func _ready() -> void:
 	animator.setup(animation_player)
 	combatant.setup($CharacterSheet)
 	combatant.axe_stopped.connect(animator.stop_chop)
+	BladeAudio.equip(combatant)
 	camera_rig.top_level = true
 	camera_rig.global_position = global_position + Vector3.UP * _camera_height
 	_model_yaw = model.rotation.y
@@ -213,7 +214,7 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		elif Input.is_action_just_pressed("jump") and combatant.action == &"ready":
 			velocity.y = JUMP_VELOCITY
 	_attack_pressed = false
-	combatant.advance(delta)
+	combatant.advance(delta, is_on_floor())
 	if not duel_over and (combatant.action in [&"ready", &"guard", &"parry"] or combatant.winding_up()):
 		_update_facing(delta, aim)
 	var motion := combatant.movement_velocity(model.global_basis.z)
@@ -230,7 +231,8 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	velocity.z = motion.z
 	velocity.y -= gravity * delta
 	_move_with_step_up(delta, grounded)
-	animator.update_combat(combatant.action, combatant.elapsed, model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta)
+	animator.update_combat(combatant.action, combatant.elapsed,
+			model.global_basis.inverse() * get_real_velocity(), is_on_floor(), delta, combatant.follow_up(), opponent)
 
 
 func _process(delta: float) -> void:

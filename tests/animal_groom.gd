@@ -21,7 +21,7 @@ func _run() -> void:
 		var groom := model.find_child("Groom", true, false) as MeshInstance3D
 		var rig := groom.get_node(groom.skeleton) as Skeleton3D
 		var material := groom.material_override as ShaderMaterial
-		_check(material.render_priority < 0 and groom.visibility_range_end == 14, "Overlay or distance setup")
+		_check(material.render_priority < 0 and groom.visibility_range_end == (18 if species in ["horse", "cattle"] else 14), "Overlay or distance setup")
 		for seed_value in [7, 25, 37]:
 			model.set_coat(seed_value)
 			var coat: ShaderMaterial = model._wool if species == "sheep" else model._coat
