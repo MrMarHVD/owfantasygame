@@ -30,3 +30,11 @@ Start with `./run --forest` for the clearing at (29, 210) on seed 1337. This use
 - **Review.** Run `godot --headless -s res://tools/forest_map.gd` to project the real placement data to `screenshots/forest/map.png`. Optional arguments after `--` are X, Z and seed. The map uses opaque leaf marks. It cannot verify lighting, shadows or transparency. Check the transition distances, grass density and camera clearance in motion.
 
 Run `godot --headless --path . --fixed-fps 60 -s res://tests/forest_distribution.gd` to sample 1,024 chunks. Other checks cover the preview scene, terrain contact, grass, rocks, plant meshes, LODs and streaming.
+
+### Forest revision · 2026-12-18
+
+This supersedes the floor counts and billboard description above. The same 40 deep chunks now average 572 fern clumps, 329 wood sorrel patches, 433 leaf clusters, 670 plantain rosettes and 519 bramble sprays per 64 m square. Low sedges bring the shaded sample to 3.55 clumps/m². Open glades still average 7.58. Moisture and the leafy ground texture break up the moss and leaf litter. The new plants are scenery. They share cached terrain heights and follow the same triangles as the ground.
+
+Run `godot --headless -s res://tools/forest_cover.gd` for four fixed 8 m squares. It projects real grass and herb geometry down at 30° with levelled roots, omitting trees, shrubs and lighting. Mean projected cover rose from 5.93% to 36.86%. Of 256 one-metre cells, 107 previously fell below 2% cover and none do now. These are local samples.
+
+Mature trees retain the bark grain scale of smaller trunks. The bark shader uses the same maps on woodland, meadow and felled trees, including horizontal birch markings. Rebuild the 2048 × 1024 distant atlas with `godot --headless -s res://tools/bake_tree_atlas.gd` after changes to tree shapes or textures. It projects the detailed meshes and crops are applied at runtime. Check the 82–94 m woodland transition, the 46–64 m tree shadow fade and the 18–30 m shrub shadow fade in motion. See [performance measurements](performance.md#forest-route--2026-12-18).
