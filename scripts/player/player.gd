@@ -104,6 +104,7 @@ func _ready() -> void:
 	spells = SpellHands.new(self)
 	combatant.axe_stopped.connect(animator.stop_chop)
 	combatant.landed.connect(_on_landed)
+	combatant.blade_blood.connect(animator.stain_blade)
 	BladeAudio.equip(combatant)
 	camera_rig.top_level = true
 	camera_rig.global_position = global_position + Vector3.UP * _camera_height

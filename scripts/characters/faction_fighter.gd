@@ -65,6 +65,7 @@ func _equip() -> void:
 	if weapon_kind == &"bow":
 		bow = BowHands.new(self)
 		return
+	combatant.blade_blood.connect(animator.stain_blade)
 	BladeAudio.equip(combatant)
 	animator.equip_weapon(weapon_kind)
 	_tactics = FighterTactics.new()

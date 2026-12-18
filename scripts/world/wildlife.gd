@@ -88,11 +88,9 @@ func _dry_grassland(x: float, z: float) -> bool:
 	return WorldGen.get_forest_weight(x, z) <= 0.0 and WorldGen.get_water_level(x, z) == -INF
 
 
-func _on_strike(attacker: Combatant, point: Vector3, direction: Vector3, _type: StringName, damage: float) -> void:
+func _on_strike(_attacker: Combatant, point: Vector3, direction: Vector3, _type: StringName, damage: float) -> void:
 	if damage <= 0.0:
 		return
 	var chunk: Node3D = _world.get_chunk_root(WorldGen.chunk_coord_for(point))
 	if chunk:
 		BloodSpill.create(chunk, point, direction)
-	if attacker.get_parent() == _player:
-		_player.animator.stain_blade()
