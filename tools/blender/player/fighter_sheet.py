@@ -110,12 +110,14 @@ def material(mesh, info, colors):
         metal = np.array([.42, .77, .01, 0, 0])[idx]
         rough = np.array([.58, .44, .66, .9, .9])[idx]
     elif shader == 'mage.gdshader':
-        palette = [[.021, .018, .053], [.094, .036, .188], [.407, .205, .049], [.019, .012, .025],
-                   [.006, .004, .013], [.79, .48, .16], [.43, .084, .95], [.042, .034, .112]]
+        palette = [[.020, .020, .022], [.032, .032, .035], [.24, .164, .098], [.022, .017, .014],
+                   [.009, .008, .009], [.47, .362, .239], [.024, .023, .024], [.014, .014, .017]]
         idx = (colors[:, 0] * 10).round().astype(int)
         dye = np.array(palette)[idx] * colors[:, 1:2]
-        metal = np.isin(idx, [2, 5]) * .75
-        rough = np.array([.84, .84, .39, .56, .84, .39, .16, .84])[idx]
+        edge = (1 - np.clip(info['edge_distance'] / 25, 0, 1)) ** 2
+        dye += np.array([.030, .027, .024]) * edge * (~np.isin(idx, [2, 5]))[:, None]
+        metal = np.isin(idx, [2, 5]) * .66
+        rough = np.array([.85, .84, .48, .64, .9, .5, .82, .86])[idx]
     elif shader == 'weathered_bone.gdshader':
         dye = np.array([.56, .43, .26]) * (.05 + .95 * colors[:, 0:1]**2)
         dye += colors[:, 1:2] * .2
@@ -137,16 +139,12 @@ def material(mesh, info, colors):
         emission = colors[:, 3:4] * np.array([.42, .035, 1.5]) * (1 - spark)
         emission += spark * np.array([2, .30, 5.5])
         dye *= (1 - spark)
-    if shader == 'mage.gdshader':
-        emission = dye * (idx == 6)[:, None] * .35
     paint = channel('Dye', dye, metal)
     finish = channel('Finish', emission, rough)
     tree.links.new(paint['Color'], inputs['Base Color'])
     tree.links.new(paint['Alpha'], inputs['Metallic'])
     tree.links.new(finish['Alpha'], inputs['Roughness'])
-    if shader == 'mage.gdshader':
-        embroidery(tree, paint, inputs)
-    if shader in ('weathered_bone.gdshader', 'mage.gdshader'):
+    if shader == 'weathered_bone.gdshader':
         tree.links.new(finish['Color'], inputs['Emission Color'])
         inputs['Emission Strength'].default_value = 1
     # Use a procedural microrelief to approximate the fragment shaders.
@@ -161,6 +159,8 @@ def material(mesh, info, colors):
     bump.inputs['Strength'].default_value = .56 if rust else .34
     tree.links.new(noise.outputs['Fac'], bump.inputs['Height'])
     tree.links.new(bump.outputs['Normal'], inputs['Normal'])
+    if shader == 'mage.gdshader':
+        embroidery(tree, paint, inputs, coord.outputs['Object'], noise.outputs['Fac'], bump)
     if rust:
         # Cooler exposed metal, dark oxide and light orange deposits.
         rust_mask = ((idx == 0) * (1 - colors[:, 1])).clip(0, 1)
@@ -179,33 +179,59 @@ def material(mesh, info, colors):
         tree.links.new(mix.outputs[0], inputs['Base Color'])
 
 
-def embroidery(tree, paint, inputs):
-    """A repeat of the lozenge and knots from mage.gdshader on its stitched UVs."""
-    image = bpy.data.images.get('Gold thread')
-    if not image:
-        y, x = np.mgrid[0:32:256j, 0:1:192j]
-        diamond = abs(x - .5) * 12 + abs(y - 10)
-        thread = np.minimum.reduce([abs(diamond - 5.7), diamond - .6, abs(abs(y - 10) - 8)])
-        pixels = np.ones((256, 192, 4), 'f')
-        pixels[:, :, :3] = (.62, .37, .125)
-        pixels[:, :, 3] = (1.08 - thread).clip(0, 1)
-        image = bpy.data.images.new('Gold thread', 192, 256, alpha=True, float_buffer=True)
-        image.alpha_mode = 'CHANNEL_PACKED'
-        image.pixels.foreach_set(pixels.ravel())
+def embroidery(tree, paint, inputs, coords, noise, bump):
+    """Use the game's celestial chart and fade the raised gold under scuffing."""
+    broad = tree.nodes.new('ShaderNodeTexNoise')
+    broad.inputs['Scale'].default_value = 20
+    broad.inputs['Detail'].default_value = 5
+    tree.links.new(coords, broad.inputs['Vector'])
+    wear = tree.nodes.new('ShaderNodeMixRGB')
+    wear.inputs[0].default_value = .65
+    tree.links.new(broad.outputs['Fac'], wear.inputs[1])
+    tree.links.new(noise, wear.inputs[2])
+    dust = tree.nodes.new('ShaderNodeValToRGB')
+    dark, light = dust.color_ramp.elements
+    dark.position, dark.color = .35, (.56, .55, .54, 1)
+    dust.color_ramp.elements.new(.5).color = (.89, .88, .87, 1)
+    light.position, light.color = .675, (2.74, 2.61, 2.50, 1)
+    tree.links.new(wear.outputs[0], dust.inputs[0])
+    faded = tree.nodes.new('ShaderNodeMixRGB')
+    faded.blend_type = 'MULTIPLY'
+    faded.inputs[0].default_value = 1
+    tree.links.new(paint['Color'], faded.inputs[1])
+    tree.links.new(dust.outputs[0], faded.inputs[2])
+
     tex = tree.nodes.new('ShaderNodeTexImage')
-    tex.extension = 'EXTEND'
-    tex.image = image
-    uv = tree.nodes.new('ShaderNodeTexCoord')
-    wrap = tree.nodes.new('ShaderNodeVectorMath')
-    wrap.operation = 'MODULO'
-    wrap.inputs[1].default_value = (1, 128, 1)
-    tree.links.new(uv.outputs['UV'], wrap.inputs[0])
-    tree.links.new(wrap.outputs[0], tex.inputs['Vector'])
+    tex.extension = 'CLIP'
+    tex.image = bpy.data.images.load(str(OUT / 'mage_chart.png'), check_existing=True)
+    tex.image.colorspace_settings.name = 'Non-Color'
+    patina = tree.nodes.new('ShaderNodeMapRange')
+    patina.inputs['From Min'].default_value = .40
+    patina.inputs['From Max'].default_value = .64
+    patina.inputs['To Min'].default_value = .94
+    patina.inputs['To Max'].default_value = .32
+    tree.links.new(noise, patina.inputs['Value'])
+    thread = tree.nodes.new('ShaderNodeMath')
+    thread.operation = 'MULTIPLY'
+    tree.links.new(patina.outputs[0], thread.inputs[0])
+    tree.links.new(tex.outputs['Color'], thread.inputs[1])
     mix = tree.nodes.new('ShaderNodeMixRGB')
-    tree.links.new(tex.outputs['Alpha'], mix.inputs[0])
-    tree.links.new(paint['Color'], mix.inputs[1])
-    tree.links.new(tex.outputs['Color'], mix.inputs[2])
+    tree.links.new(thread.outputs[0], mix.inputs[0])
+    tree.links.new(faded.outputs[0], mix.inputs[1])
+    mix.inputs[2].default_value = (.47, .362, .239, 1)
     tree.links.new(mix.outputs[0], inputs['Base Color'])
+    metal = tree.nodes.new('ShaderNodeMath')
+    metal.operation = 'MAXIMUM'
+    tree.links.new(paint['Alpha'], metal.inputs[0])
+    tree.links.new(thread.outputs[0], metal.inputs[1])
+    tree.links.new(metal.outputs[0], inputs['Metallic'])
+    relief = tree.nodes.new('ShaderNodeMath')
+    relief.operation = 'ADD'
+    tree.links.new(thread.outputs[0], relief.inputs[0])
+    tree.links.new(noise, relief.inputs[1])
+    tree.links.new(relief.outputs[0], bump.inputs['Height'])
+    bump.inputs['Distance'].default_value = .0012
+    bump.inputs['Strength'].default_value = .52
 
 
 def fighter(side, paint=material, include_beard=False):
@@ -224,9 +250,12 @@ def fighter(side, paint=material, include_beard=False):
             uvs = mesh.uv_layers.new()
             coords = uv[tri.ravel()]
             if info.get('shader') == 'mage.gdshader':
-                coords /= (24, 32)
-            else:
-                coords[:, 1] = 1 - coords[:, 1]
+                info['edge_distance'] = uv[:, 1:2]
+                coords /= (128, 768)
+                coords[:, 0] += .5
+                # Only stole panels use the chart. Clip the other pieces.
+                coords[np.rint(colors[tri.ravel(), 0] * 10) != 6] = -1
+            coords[:, 1] = 1 - coords[:, 1]
             uvs.data.foreach_set('uv', coords.ravel())
         paint(mesh, info, colors)
         piece = bpy.data.objects.new(info['node'], mesh)
