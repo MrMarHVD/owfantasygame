@@ -149,3 +149,25 @@ Compare these poses from the side, then reverse strafe, turn in place,
 brake from a sprint and raise guard. Check how the hands and point settle.
 Try cutting directly out of a sprint and linking all three strikes. Check
 that anticipation remains readable without a pause between attacks.
+
+## Third-person longsword revision · 2026-12-18
+
+This supersedes the V1 restriction to grounded attacks and the fixed three-move cycle in orbit view. First person retains the original sword inputs. The axe keeps its own chops. Try `./run --duel` against the partner, `./run --wolves` against a pack or draw the sword with **E** in exploration.
+
+| Input | Move | Wind-up / active / recovery (s) | Travel | Damage | Stamina | Guard cost |
+|---|---|---|---:|---:|---:|---:|
+| **X** from rest | Overhead | 0.52 / 0.18 / 0.38 | 0.68 m | 435 | 310 | 500 |
+| **X** during a light attack, running cut or dodge | Turning sweep | 0.38 / 0.32 / 0.35 | 0.88 m | 360 | 270 | 260 |
+| Sprint forward, then **LMB** | Running cut | 0.24 / 0.17 / 0.27 | 1.60 m | 285 | 225 | 230 |
+| Jump, then **LMB** | Plunge | 0.28 / 0.20 / 0.36 | Jump momentum | 390 | 280 | 420 |
+
+- Press **LMB** once per light attack. The chain returns to the opener after 0.9 s at rest. Press **X** as the blade crosses the target or in recovery to turn through a second target. Pressing during wind-up is too early.
+- In the second half of an **Alt** dodge, queue **LMB** for a thrust or **X** for a sweep. A single accepted input reserves the follow-up. Stamina is charged on execution. Guarding or parrying the incoming cut interrupts the chain.
+- A running attack requires actual forward speed. The plunge holds the loaded pose at 0.20 s until landing. There is no midair immunity. A miss leaves a recovery opening.
+- The full-body pivot rotates the skeleton and blade independently of camera and movement heading. Damage follows the swept physical blade. The turning sweep can contact multiple targets in one tick. Successful guard or parry stops the remaining arc. Hit stop is local, ranging from 38 ms on the running cut to 65 ms on the overhead.
+
+Design references informed the handling of [movement-specific attacks and commitment](https://www.bandainamcoent.com/pt_br/news/elden-ring-introduction-part-4-combat-guide), [readable enemy attack strings](https://blog.playstation.com/2020/06/23/ghost-of-tsushima-mastering-the-katana/) and [weight through sound, motion and hit stop](https://blog.playstation.com/2022/10/04/game-developers-explain-what-makes-god-of-war-2018s-combat-tick/). The animation keys, timings and tuning are original to this project.
+
+The second linked light cut rises across the body before the thrust. V waits for the committed third-person move to end before first-person switching is available again. Impacts deflect the torso in the direction of the blow. Blade trails, contact particles, camera response and sound distinguish blocks, parries and hits. In third person the sparring partner closes long gaps with a running cut, reacts to visible wind-ups and leaves an opening after a linked pair.
+
+Use `tests/sword_branches.gd`, `sword_kinematics.gd`, `sword_feedback.gd` and `sparring_ai.gd` for regressions. Run `godot --headless --path . --fixed-fps 60 -s res://tools/player/sword_sheet.gd` and repeat with `-- light` for bone projections. Review foot sliding on blocked lunges, camera comfort and impact timing in a rendered playtest.
