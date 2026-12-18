@@ -9,6 +9,9 @@ const ATLAS_COLUMNS := 5
 const ART := preload("res://assets/textures/inventory/items.svg")
 const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots", "flower", "oatcake", "bandage", "fireball", "ice_storm"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
+const SPELL_INK := Color("261540")
+const SPELL_RIM := Color("ae82ef")
+const SPELL_LIGHT := Color("eedcff")
 
 
 func _icon(index: int, rect: Rect2, alpha := 1.0) -> void:
@@ -19,16 +22,45 @@ func _icon(index: int, rect: Rect2, alpha := 1.0) -> void:
 	draw_texture_rect_region(ART, rect, cell, Color(1, 1, 1, alpha))
 
 
+## Bevelled corners and an inscribed ring distinguish spells even without colour.
+func _spell_frame(rect: Rect2, chosen: bool, active: bool) -> void:
+	var centre := rect.get_center()
+	var radius := rect.size.x * 0.5
+	var cut := radius * 0.43
+	var left := rect.position
+	var right := rect.end
+	var frame := PackedVector2Array([
+		left + Vector2(cut, 0), Vector2(right.x - cut, left.y),
+		Vector2(right.x, left.y + cut), right - Vector2(0, cut),
+		right - Vector2(cut, 0), Vector2(left.x + cut, right.y),
+		Vector2(left.x, right.y - cut), left + Vector2(0, cut)])
+	var rim := GOLD if chosen else (SPELL_LIGHT if active else SPELL_RIM)
+	draw_colored_polygon(frame, Color("542785") if active else SPELL_INK)
+	frame.append(frame[0])
+	draw_polyline(frame, Color("a354ea45"), 5, true)
+	draw_polyline(frame, rim, 1.5, true)
+	draw_circle(centre, radius * 0.85, Color("9449ef42"))
+	draw_arc(centre, radius * 0.85, 0, TAU, 48, Color("d9aeff8c"), 1, true)
+	for side in [Vector2.LEFT, Vector2.RIGHT]:
+		var gem: Vector2 = centre + side * (radius - 2)
+		_diamond(gem, 5, SPELL_INK)
+		_diamond(gem, 3.5, GOLD)
+		_diamond(gem, 1.6, SPELL_LIGHT if active else SPELL_RIM)
+
+
 func _slot(rect: Rect2, i: int, item: Dictionary, chosen: bool, active: bool, dragging: bool) -> void:
 	var hand: String = item.get("hand", "")
+	var spell := i >= BAR and item.has("hand")
 	active = active or (i >= BAR and hand != "")
-	var fill := EMPTY if item.is_empty() else TILE
-	if active:
-		fill = ACTIVE
 	if chosen:
-		fill = FOCUS
 		_box(rect.grow(4), Color("e2be6d28"), GOLD, 10)
-	_box(rect, fill, GOLD if chosen else (MINT if active else RULE))
+	if spell:
+		_spell_frame(rect, chosen, active)
+	else:
+		var fill := EMPTY if item.is_empty() else TILE
+		if active:
+			fill = ACTIVE
+		_box(rect, FOCUS if chosen else fill, GOLD if chosen else (MINT if active else RULE))
 	if item.is_empty():
 		if i >= PACK and i < BAR:
 			_icon(ICONS.find("helm") + i - PACK, rect.grow(-12), 0.38)
@@ -47,5 +79,6 @@ func _slot(rect: Rect2, i: int, item: Dictionary, chosen: bool, active: bool, dr
 			_diamond(Vector2(rect.end.x - 8, rect.position.y + 8), 5, MINT)
 	if i >= BAR:
 		var pos := rect.position - Vector2(3, 5)
-		_box(Rect2(pos, Vector2(20, 20)), MINT if active else INK, RULE, 5)
+		var key_fill := SPELL_INK if spell else INK
+		_box(Rect2(pos, Vector2(20, 20)), MINT if active else key_fill, SPELL_RIM if spell else RULE, 5)
 		_text(str((i - BAR + 1) % 10), pos.x, pos.y + 15, 20, CAPTION, INK if active else PAPER, HORIZONTAL_ALIGNMENT_CENTER)
