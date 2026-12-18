@@ -107,7 +107,10 @@ func _init(rig: Skeleton3D, seed_value: int, velocity: Vector3, terrain: bool) -
 	_roll_rest = rng.randf_range(1.43, 1.68)
 	_velocity = velocity
 	_spin = Vector3(rng.randf_range(.12, .42), rng.randf_range(-.25, .25), rng.randf_range(.37, .82))
-	_neck_angles = rig.get_bone_pose_rotation(_neck).get_euler()
+	# The live neck uses yaw then pitch, with no roll. A sniff or deep graze
+	# passes 90° pitch, where generic Euler extraction flips yaw and roll.
+	var neck := rig.get_bone_pose(_neck).basis
+	_neck_angles = Vector3(atan2(-neck.z.y, neck.y.y), atan2(-neck.x.z, neck.x.x), 0.0)
 	_head_angles = rig.get_bone_pose_rotation(_head).get_euler()
 	_neck_rest = rng.randf_range(.35, .76) + _neck_angles.x * .33
 	_tail_rest = rig.get_bone_pose_rotation(_tail)
