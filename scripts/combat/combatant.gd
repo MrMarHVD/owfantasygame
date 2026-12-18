@@ -28,6 +28,7 @@ const DURATION := {
 }
 const REGEN_DELAY := 0.6
 const BUFFER := 0.15
+const CHAIN_RESET := 0.90
 const LINK := 0.08
 const EPSILON := 0.000001
 
@@ -44,6 +45,7 @@ var _next_move := 0
 var _move: MoveDef
 var _queued: StringName
 var _queued_move: MoveDef
+var _dodge_link := false
 var _queued_direction := Vector3.ZERO
 var _hit_stop := 0.0
 var _regen_delay := 0.0
@@ -74,6 +76,7 @@ func _change(next: StringName) -> void:
 	_move = null
 	_queued = &""
 	_queued_move = null
+	_dodge_link = false
 	_hit_stop = 0.0
 	_targets.clear()
 	_update_regen()
@@ -115,19 +118,31 @@ func set_guard(held: bool) -> void:
 
 ## One buffered input, captured in world space even if lock-on turns.
 ## Interruption clears it. Stamina is charged only at execution.
-func _buffer(command: StringName, cost: float, direction := Vector3.ZERO) -> bool:
+func _buffer(command: StringName, cost: float, direction := Vector3.ZERO, dodge_link := false) -> bool:
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
 	var open := duration - BUFFER
 	if _move and command == &"attack":
 		open = _move.wind_up
+	elif dodge_link:
+		# Commit the follow-up from the dodge midpoint, after direction locks.
+		open = duration * 0.5
+	elif command == &"dodge" and _move in [HEAVY, PLUNGE, SPIN, RUNNING_CUT]:
+		open = _move.wind_up + _move.active
 	if _queued != &"" or elapsed + EPSILON < open or sheet.get_stat(&"stamina") < cost:
 		return false
 	_queued = command
 	_queued_direction = direction
+	_dodge_link = dodge_link
 	return true
 
 
+func active_move() -> MoveDef:
+	return _move
+
+
 func follow_up() -> StringName:
+	if _dodge_link and elapsed >= DURATION[&"dodge"] - BUFFER:
+		return _queued_move.clip
 	if not using_axe and _move and _queued_move and elapsed >= _move.wind_up + _move.active:
 		return _queued_move.clip
 	return &""
@@ -145,6 +160,7 @@ func request_attack(variant: StringName = &"") -> bool:
 	else:
 		match variant:
 			&"": next = MOVES[_next_move]
+			&"light": next = MOVES[0] if available and elapsed >= CHAIN_RESET else MOVES[_next_move]
 			&"heavy":
 				next = SPIN if action == &"dodge" or _move in MOVES or _move == RUNNING_CUT else HEAVY
 			&"thrust": next = MOVES[2]
@@ -153,7 +169,8 @@ func request_attack(variant: StringName = &"") -> bool:
 			_: return false
 	if available:
 		return _commit_attack(next)
-	if not _buffer(&"attack", next.stamina_cost):
+	var dodge_link := action == &"dodge" and variant in [&"heavy", &"thrust"]
+	if not _buffer(&"attack", next.stamina_cost, Vector3.ZERO, dodge_link):
 		return false
 	_queued_move = next
 	return true
@@ -165,6 +182,7 @@ func _commit_attack(next: MoveDef) -> bool:
 	_change(next.clip)
 	_move = next
 	if not using_axe:
+		# Special moves are outside the light chain and reset to its opener.
 		_next_move = (MOVES.find(next) + 1) % MOVES.size()
 	return true
 
