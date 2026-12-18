@@ -6,7 +6,14 @@ extends Node3D
 const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
 const FIGHTER := preload("res://scripts/characters/faction_fighter.gd")
 const LOADOUT := preload("res://scripts/equipment/armor_loadout.gd")
-const TITLES := {&"knight": "Knight", &"skeleton": "Skeleton warrior", &"mage": "Skeletal mage"}
+const TITLES := {
+	&"knight": "Knight",
+	&"skeleton": "Skeleton warrior",
+	&"mage": "Skeletal mage",
+	&"knight_archer": "Knight archer",
+	&"skeleton_archer": "Skeleton archer",
+}
+const MELEE_WEAPONS: Array[StringName] = [&"longsword", &"shortsword", &"battleaxe"]
 const REACH := 48.0
 const TERRAIN := 1
 const PROPS := 2
@@ -15,6 +22,9 @@ const MAX_SLOPE := deg_to_rad(32.0)
 
 var _player: CharacterBody3D
 var _serial := 0
+# Replaying the same spawns in a new session can yield different weapons
+# without changing world placement, fighter appearance or tactical seeds.
+var _kit_salt := randi()
 var _next_check := 0.0
 
 
@@ -64,8 +74,14 @@ func _place(kind: StringName) -> String:
 	var fighter := PARTNER.instantiate() as CharacterBody3D
 	fighter.set_script(FIGHTER)
 	fighter.is_mage = kind == &"mage"
-	fighter.faction = &"skeleton" if fighter.is_mage else kind
+	fighter.faction = &"knight" if kind in [&"knight", &"knight_archer"] else &"skeleton"
 	fighter.fighter_seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
+	# The rig and combat controller both read the kit on entry to the tree.
+	if kind in [&"knight_archer", &"skeleton_archer"]:
+		fighter.weapon_kind = &"bow"
+	elif not fighter.is_mage:
+		var roll := hash([_kit_salt, fighter.fighter_seed])
+		fighter.weapon_kind = MELEE_WEAPONS[roll % MELEE_WEAPONS.size()]
 	fighter.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
 	fighter.position = to_local(spot + Vector3.UP * 0.08)
 	var facing := _player.global_position - spot
