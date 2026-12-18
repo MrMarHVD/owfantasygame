@@ -1,7 +1,7 @@
 class_name Combatant
 extends Node
 ## Shared melee rules. The controller supplies requests, advances time,
-## moves the body, poses the sword and finally samples its blade each tick.
+## moves the body, poses the weapon and finally samples its edge each tick.
 
 signal weapons_clashed(attacker: Combatant, kind: StringName)
 signal projectile_hit(attacker: CharacterBody3D, direction: Vector3)
@@ -209,7 +209,8 @@ func active_move() -> MoveDef:
 
 
 func follow_up() -> StringName:
-	if _dodge_link and elapsed >= DURATION[&"dodge"] - BUFFER:
+	var counter := action == &"block" and _has_shield() and _queued_move and _queued_move.clip == &"thrust"
+	if (_dodge_link or counter) and elapsed >= DURATION[action] - BUFFER:
 		return _queued_move.clip
 	if not using_axe and _move and _queued_move and elapsed >= _move.wind_up + _move.active:
 		return _queued_move.clip
@@ -335,8 +336,10 @@ func movement_velocity(forward: Vector3) -> Vector3:
 func _lunge_progress(time: float) -> float:
 	if action == &"running_cut":
 		# Cubic Hermite with sprint speed at takeoff and zero at the end.
-		var t := clampf(time / (_move.wind_up + _move.active), 0.0, 1.0)
-		return smoothstep(0.0, 1.0, t) + (6.5 * (_move.wind_up + _move.active) / _move.lunge) * t * (1.0 - t) * (1.0 - t)
+		var duration := _move.wind_up + _move.active
+		var t := clampf(time / duration, 0.0, 1.0)
+		var slope := 6.5 * duration / _move.lunge
+		return smoothstep(0.0, 1.0, t) + slope * t * (1.0 - t) * (1.0 - t)
 	if action == &"spin":
 		return smoothstep(_move.wind_up * 0.42, _move.wind_up + _move.active - 0.02, time)
 	return smoothstep(_move.wind_up * 0.5, _move.wind_up + _move.active, time)
