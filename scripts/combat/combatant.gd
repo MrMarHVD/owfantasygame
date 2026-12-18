@@ -18,6 +18,7 @@ const DURATION := {
 }
 const REGEN_DELAY := 0.6
 const BUFFER := 0.15
+const LINK := 0.08
 const BLOCK_COST := 200.0
 const EPSILON := 0.000001
 
@@ -102,7 +103,10 @@ func set_guard(held: bool) -> void:
 ## Interruption clears it. Stamina is charged only at execution.
 func _buffer(command: StringName, cost: float, direction := Vector3.ZERO) -> bool:
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
-	if _queued != &"" or elapsed + EPSILON < duration - BUFFER or sheet.get_stat(&"stamina") < cost:
+	var open := duration - BUFFER
+	if _move and command == &"attack":
+		open = _move.wind_up
+	if _queued != &"" or elapsed + EPSILON < open or sheet.get_stat(&"stamina") < cost:
 		return false
 	_queued = command
 	_queued_direction = direction
@@ -110,7 +114,9 @@ func _buffer(command: StringName, cost: float, direction := Vector3.ZERO) -> boo
 
 
 func follow_up() -> StringName:
-	return MOVES[_next_move].clip if _move and _queued == &"attack" else &""
+	if _move and _queued == &"attack" and elapsed >= _move.wind_up + _move.active:
+		return MOVES[_next_move].clip
+	return &""
 
 
 func request_attack() -> bool:
@@ -158,11 +164,16 @@ func advance(delta: float, grounded := true) -> void:
 		swing.emit(action)
 	var duration: float = _move.duration() if _move else DURATION.get(action, INF)
 	if elapsed + EPSILON >= duration:
+		# A buffered strike already wound up during the preceding recovery.
+		# At this point no blade sweep or forward movement has been skipped.
+		var linked := follow_up() != &""
 		var command := _queued
 		_change(&"guard" if _guard_held else &"ready")
 		if grounded:
 			match command:
-				&"attack": request_attack()
+				&"attack":
+					if request_attack() and linked:
+						elapsed = LINK
 				&"parry": request_parry()
 				&"dodge": request_dodge(_queued_direction)
 	_update_regen()

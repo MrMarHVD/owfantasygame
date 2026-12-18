@@ -18,17 +18,17 @@ const CLIPS := {
 		[0.30, Vector3(0.18, 1.42, 0.42), 66, 12, 32, 0.05, 0.01],
 		[0.38, Vector3(0, 1.29, 0.54), 0, 1, 5, 0.04, 0.09],
 		[0.46, Vector3(-0.19, 1.18, 0.43), -67, -11, -25, 0.07, 0.08],
-		[0.55, Vector3(-0.24, 1.11, 0.32), -102, -25, -36, 0.08, 0.045],
-		[0.68, Vector3(-0.15, 1.15, 0.39), -48, 8, -9, 0.028, 0.014],
-		[0.80, READY[1], 5, 47, 10, 0.0, 0.0]],
+		[0.504, Vector3(-0.225, 1.13, 0.35), -87, -19, -32, 0.08, 0.045],
+		[0.566, Vector3(-0.15, 1.17, 0.39), -43, 13, -9, 0.028, 0.014],
+		[0.63, READY[1], 5, 47, 10, 0.0, 0.0]],
 	&"thrust": [READY,
 		[0.082, Vector3(-0.13, 1.19, 0.36), -9, 24, -10, 0.055, -0.03],
 		[0.26, Vector3(-0.16, 1.15, 0.31), -6, 8, -23, 0.09, -0.05],
 		[0.36, Vector3(-0.10, 1.21, 0.41), 8, 6, 0, 0.07, 0.025],
 		[0.46, Vector3(0.0, 1.32, 0.68), 0, 1, 27, 0.09, 0.14],
-		[0.55, Vector3(0.0, 1.29, 0.61), 2, 0, 23, 0.07, 0.11],
-		[0.71, Vector3(-0.085, 1.19, 0.38), 9, 17, -4, 0.033, 0.012],
-		[0.94, READY[1], 5, 47, 10, 0.0, 0.0]],
+		[0.525, Vector3(0.0, 1.29, 0.61), 2, 0, 23, 0.07, 0.11],
+		[0.613, Vector3(-0.085, 1.19, 0.38), 9, 17, -4, 0.033, 0.012],
+		[0.71, READY[1], 5, 47, 10, 0.0, 0.0]],
 	&"parry": [GUARD,
 		[0.08, Vector3(-0.045, 1.30, 0.45), -62, 48, -5, 0.055, -0.025],
 		[0.22, Vector3(0.12, 1.46, 0.46), -17, 66, 19, 0.01, 0.055],
@@ -88,7 +88,13 @@ func sample(action: StringName, seconds: float) -> void:
 		return
 	var t := seconds
 	if mirror:
-		t = seconds * 0.30 / 0.28 if seconds < 0.28 else seconds + 0.02
+		# Right cut has a shorter wind-up and 10 ms more recovery.
+		if seconds < 0.28:
+			t = seconds * 0.30 / 0.28
+		elif seconds <= 0.44:
+			t = seconds + 0.02
+		else:
+			t = 0.46 + (seconds - 0.44) * 0.17 / 0.18
 	var i := 0
 	while i + 2 < clip.size() and t > clip[i + 1][0]:
 		i += 1
@@ -112,7 +118,7 @@ func sample(action: StringName, seconds: float) -> void:
 	shift = _values[4]
 	if mirror:
 		# Reflect around a moving baseline so the neutral grip is shared.
-		var ready := 1.0 - smoothstep(0.0, 0.216, t) + smoothstep(0.55, 0.80, t)
+		var ready := 1.0 - smoothstep(0.0, 0.216, t) + smoothstep(0.504, 0.63, t)
 		grip.x = 2.0 * READY[1].x * ready - grip.x
 		yaw = 2.0 * READY[2] * ready - yaw
 		twist = 2.0 * READY[4] * ready - twist

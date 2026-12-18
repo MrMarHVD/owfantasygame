@@ -44,11 +44,11 @@ func run() -> void:
 		await physics_frame
 	Input.action_release("guard")
 	player._unhandled_input(attack)
-	for i in 43:
+	for i in 30:
 		await physics_frame
 	check(defender.sheet.get_stat(&"hp") == 750, "Second cut lands")
 	player._unhandled_input(attack)
-	for i in 45:
+	for i in 39:
 		await physics_frame
 	check(defender.sheet.get_stat(&"hp") == 450, "Linked thrust lands once")
 	check(swings == [&"cut_left", &"cut_right", &"thrust"], "Expected three swing cues")

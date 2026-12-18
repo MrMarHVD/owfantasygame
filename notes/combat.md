@@ -62,8 +62,8 @@ One complete sequence costs 580 stamina and deals 800 damage. At full stamina th
 ## Swordfighting review branch
 
 Keep this pass separate pending playtest. Input bindings, strike windows,
-costs and damage stay as above. The new 150 ms single-slot buffer accepts
-attack, dodge or parry at the end of timed actions. The first valid press
+costs and damage stay as above. The single-slot buffer accepts the next strike from the start of active
+contact. Dodge, parry and other timed actions retain the 150 ms late buffer. The first valid press
 wins. Interruptions clear it, airborne execution is rejected, and commitment
 still spends stamina once. A queued return cut blends into its chamber.
 
@@ -73,6 +73,22 @@ Defence continues to resolve against the frontal arc on body contact,
 without physical sword-on-sword collision. The partner observes visible
 wind-up for 180 ms before reacting and alternates between short pressure
 and longer circling retreats. Aim adjusts for terrain during preparation.
+
+### Cadence revision
+
+Recoveries are now 170, 180 and 230 ms for left cut, right cut and thrust.
+Queued attacks overlap their first 80 ms of preparation with recovery.
+Each still requires its own press. Input during the opening wind-up is ignored.
+Blade contact windows, damage and stamina costs are unchanged.
+
+Measured time between centreline keys at 60 Hz with no enemy in reach
+using `tests/sword_cadence.gd` follows. A damaging contact still adds 33 ms.
+
+| Transition | Previous | Press when ready | Buffered |
+| --- | ---: | ---: | ---: |
+| Left to right | 783 ms | 617 ms | 533 ms |
+| Right to thrust | 900 ms | 733 ms | 650 ms |
+| Thrust to left | 867 ms | 633 ms | 550 ms |
 
 ### Playtest
 
@@ -85,7 +101,9 @@ and longer circling retreats. Aim adjusts for terrain during preparation.
 3. Guard, then parry on a later swing. Compare counterattack windows.
    Press Alt during late recovery while strafing, then reverse direction.
    Verify the committed step keeps the captured direction.
-4. Rematch and trade attacks without lock. Confirm that evading a committed
+4. In the wolf pack scene, lock onto a wolf. Tap again during each strike.
+   Verify the blade lowers and retargets the surviving wolf after a kill.
+5. Rematch and trade attacks without lock. Confirm that evading a committed
    strike works and that a missed thrust leaves time to punish.
 
 Run the standalone suite above plus `tests/sword_exchange.gd` at fixed 60 fps.

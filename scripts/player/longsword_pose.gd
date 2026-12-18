@@ -22,7 +22,6 @@ var _incline := 0.0
 var _advance := 0.0
 var _step_direction := Vector3.ZERO
 var _link := LongswordMotion.new()
-var _link_start := 0.0
 var _link_time := 0.0
 var _phase := 0.0
 var _speed := 0.0
@@ -96,14 +95,14 @@ func _wildlife_drop() -> float:
 
 func update(action: StringName, elapsed: float, velocity: Vector3, grounded: bool, delta: float,
 		follow_up: StringName = &"", opponent: Node3D = null) -> void:
+	var attack := action in [&"cut_left", &"cut_right", &"thrust"]
 	if action != _action or elapsed < _last_elapsed:
 		_previous = _pose
 		_pose = LongswordMotion.new()
 		_transition = 1.0 if _action == &"" else 0.0
 		_from_ready = _action == &"ready"
 		_action = action
-		_strike_drop = _wildlife_drop() if not opponent and action in [&"cut_left", &"cut_right", &"thrust"] else 0.0
-		_link_start = smoothstep(0.0, 0.15, _link_time) * 0.08 if action in [&"cut_left", &"cut_right", &"thrust"] else 0.0
+		_strike_drop = _wildlife_drop() if attack and (not opponent or opponent is HerdAnimal) else 0.0
 		_link_time = 0.0
 		_advance = 0.0
 		_incline = 0.0
@@ -111,10 +110,10 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	_last_elapsed = elapsed
 	var fast := action in [&"parry", &"guard", &"hit", &"block"]
 	_transition = minf(1.0, _transition + delta / (0.055 if fast else 0.085))
-	var chamber := _link_start * (1.0 - smoothstep(0.0, 0.21, elapsed))
-	_pose.sample(action, elapsed + chamber)
+	_pose.sample(action, elapsed)
+	var settle := 0.70 if action == &"thrust" else 0.615
 	if _strike_drop > 0.0:
-		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, 0.72, elapsed))
+		var low := _strike_drop * smoothstep(0.10, 0.32, elapsed) * (1.0 - smoothstep(0.48, settle, elapsed))
 		_pose.elevation -= 42.0 * low
 		_pose.grip.y -= 0.50 * low
 		_pose.dip += 0.30 * low
@@ -126,21 +125,20 @@ func update(action: StringName, elapsed: float, velocity: Vector3, grounded: boo
 	# contact or snapping the hilt back to neutral between cuts.
 	if follow_up != &"":
 		_link_time += delta
-		_link.sample(follow_up, 0.080)
+		_link.sample(follow_up, Combatant.LINK)
 		_pose.blend_from(_link, 1.0 - smoothstep(0.0, 0.15, _link_time))
 	_time += delta
 	var flat := Vector3(velocity.x, 0, velocity.z)
-	var attack := action in [&"cut_left", &"cut_right", &"thrust"]
 	var dodge := 0.0
 	if attack:
 		# Aim across slopes during preparation only. Freeze before impact
 		# so a jump or sidestep still evades the visible weapon.
-		if opponent and elapsed < 0.24 and (not opponent is CharacterBody3D or opponent.is_on_floor()):
+		if opponent and not opponent is HerdAnimal and elapsed < 0.24 and (not opponent is CharacterBody3D or opponent.is_on_floor()):
 			var offset := _rig.to_local(opponent.global_position)
 			var range_m := Vector2(offset.x, offset.z).length()
 			if offset.z > 0.6 * range_m and range_m < 2.8:
 				_incline = clampf(atan2(offset.y, range_m), -0.46, 0.40)
-		var aim := smoothstep(0.05, 0.28, elapsed) * (1.0 - smoothstep(0.48, 0.73, elapsed))
+		var aim := smoothstep(0.05, 0.28, elapsed) * (1.0 - smoothstep(0.48, settle, elapsed))
 		_pose.elevation += rad_to_deg(_incline) * aim
 		_pose.grip.y += 0.42 * _incline * aim
 		_pose.dip += maxf(-_incline, 0) * 0.23 * aim
