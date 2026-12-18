@@ -15,6 +15,7 @@ var _result := ""
 var _remaining := 0.0
 var _first_person := false
 var _cooling := false
+var _flying := false
 
 
 func setup(player: CharacterBody3D) -> void:
@@ -57,6 +58,9 @@ func show_result(kind: StringName, on_player: bool) -> void:
 func _process(delta: float) -> void:
 	if not _player:
 		return
+	if _flying != _player.flying:
+		_flying = _player.flying
+		queue_redraw()
 	if _cooling or (_target and not _player.duel_over and _player.spells.equipped()):
 		queue_redraw()
 	if _opponents.is_empty():
@@ -116,18 +120,49 @@ func _aim_position(view: Vector2) -> Vector2:
 	return camera.unproject_position(point) / _scale_factor()
 
 
+## The dot stays on the optical axis of either camera. Leave an open gap
+## before each tick so the outline stays readable against sky and foliage.
+func _crosshair(center: Vector2) -> void:
+	# Keep the inner stroke legible in smaller windows.
+	var unit := maxf(1.0, 1.0 / _scale_factor())
+	draw_circle(center, unit * 2.4, INK, true, -1, true)
+	draw_circle(center, unit * 1.35, PAPER, true, -1, true)
+	for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		var step := axis * unit
+		draw_line(center + step * 4, center + step * 10, INK, unit * 3.4, true)
+		draw_line(center + step * 5, center + step * 9, PAPER, unit * 1.6, true)
+
+
+func _creative_controls(card: Rect2) -> void:
+	var hint := Rect2(card.position.x, card.end.y + 6, card.size.x, 56 if _flying else 34)
+	_box(hint, INK, RULE)
+	var x := hint.position.x + 14
+	var y := hint.position.y + 22
+	_text("FLYING" if _flying else "CREATIVE", x, y, 80, CAPTION, MINT if _flying else GOLD)
+	_text("P  Items", x + 85, y, 61, CAPTION, PAPER)
+	_text("T  Inspect", x + 154, y, 73, CAPTION, PAPER)
+	var toggle := "Space ×2  " + ("Stop" if _flying else "Fly")
+	_text(toggle, x + 232, y, 104, CAPTION, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
+	if _flying:
+		_text("Space  Rise       Ctrl  Lower       Shift  Boost", x, y + 22, hint.size.x - 28, CAPTION, SILVER)
+
+
 func _draw() -> void:
 	if not _stats:
 		return
 	var view := _begin_layout()
 	_cooling = false
 	var magic: bool = _player.spells.equipped()
-	if magic and not _player.duel_over:
-		var aim := _aim_position(view)
-		if Rect2(Vector2.ZERO, view).has_point(aim):
-			_diamond(aim, 7.5, INK)
-			_crest(aim, 6, MINT if _target else PAPER)
+	if not _player.duel_over:
+		_crosshair(view * 0.5)
+		if magic and _target:
+			var aim := _aim_position(view)
+			if Rect2(Vector2.ZERO, view).has_point(aim):
+				_diamond(aim, 7.5, INK)
+				_crest(aim, 6, MINT)
 	var card := _fighter(view, _stats, "YOU", false, false, magic)
+	if _player.creative_mode:
+		_creative_controls(card)
 	if magic:
 		_hand(card, true)
 		_hand(card, false)
