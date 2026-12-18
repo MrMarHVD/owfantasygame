@@ -24,6 +24,8 @@ var _senses := FighterSenses.new()
 var _rng := RandomNumberGenerator.new()
 var _cues := AptyneCues.new()
 var _siphon := AptyneSiphon.new()
+var _summon := AptyneSummon.new()
+var _engaged := 0.0
 var _cast: SpellDef
 var _last: StringName
 var _wait := 0.0
@@ -69,6 +71,7 @@ func _physics_process(delta: float) -> void:
 	if combatant.action == &"death":
 		if death_progress == 0.0:
 			_interrupt()
+			_summon.dismiss()
 			_cues.die()
 			collision_layer = 0
 			collision_mask = 0
@@ -82,6 +85,10 @@ func _physics_process(delta: float) -> void:
 		_cooldowns[id] = maxf(0.0, _cooldowns[id] - delta)
 	_wait -= delta
 	var visible_foe := _senses.update(delta)
+	if visible_foe:
+		_engaged += delta
+	elif not _senses.searching:
+		_engaged = 0.0
 	if visible_foe != target:
 		# Redirect a gathering spell when the front rank changes. The
 		# Siphon link and a lance committed to a line cannot retarget.
@@ -152,7 +159,7 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 			return Vector3.ZERO
 		_cast = _select_spell(distance)
 		if _cast:
-			SpellAudio.cast(self, _cast.id)
+			SpellAudio.cast(self, &"hush" if _cast == AptyneSummon.SPELL else _cast.id)
 			_channel(delta, forward)
 		else:
 			_wait = 0.2
@@ -185,6 +192,15 @@ func _can_drain(forward: Vector3, distance: float) -> bool:
 
 
 func _select_spell(distance: float) -> SpellDef:
+	# A quarter of casters lead with a summon. Others call reinforcements
+	# in sustained fights, with room to complete the longer gesture.
+	var opening := _last == &"" and posmod(fighter_seed, 4) == 3
+	var raise := AptyneSummon.SPELL
+	if (opening or _engaged >= 5.0) and distance >= 4.0 and _cooldowns.get(raise.id, 0.0) <= 0.0 \
+			and combatant.sheet.get_stat(&"mana") >= raise.costs[&"mana"]:
+		if _summon.begin(self, global_basis.z, _side):
+			return raise
+		_cooldowns[raise.id] = 1.0
 	var choices: Array[StringName] = []
 	if distance < STORM_PRIORITY_RANGE and not target.combatant.sheet.tags.has_tag(&"chilled"):
 		choices.append(STORM)
@@ -232,14 +248,21 @@ func _channel(delta: float, forward: Vector3) -> void:
 	cast_spell = _cast.id
 	cast_charge = minf(1.0, cast_charge + delta / _cast.cast_time)
 	_cues.charge(_cast.id, cast_charge)
+	if _cast == AptyneSummon.SPELL:
+		_summon.charge(cast_charge)
 	if cast_charge < 1.0:
 		return
 	var origin := model.to_global(ORIGIN)
-	if (_cast.id == FIRE and not _clear_shot(origin, _aim)) or not SpellRules.pay(combatant.sheet, _cast):
-		_interrupt()
-		return
+	if _cast == AptyneSummon.SPELL:
+		if not _summon.release(self, target, _rng):
+			_interrupt()
+			return
+	else:
+		if (_cast.id == FIRE and not _clear_shot(origin, _aim)) or not SpellRules.pay(combatant.sheet, _cast):
+			_interrupt()
+			return
+		SpellDelivery.launch(self, _cast, origin, _aim)
 	_cues.release()
-	SpellDelivery.launch(self, _cast, origin, _aim)
 	_last = _cast.id
 	# The field should have time to thaw and the lance cannot be chained.
 	var interval := 4.5 if _last == STORM else (2.9 if _last == LANCE else 0.0)
@@ -262,6 +285,8 @@ func _interrupt() -> void:
 		_siphon.cancel()
 		_end_siphon()
 	if _cast:
+		if _cast == AptyneSummon.SPELL:
+			_summon.cancel()
 		SpellAudio.cancel(self)
 		_cues.cancel()
 		cast_charge = 0.0
