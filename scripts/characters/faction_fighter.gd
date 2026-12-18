@@ -3,6 +3,8 @@ extends "res://scripts/combat/sparring_ai.gd"
 ## An autonomous fighter. The creator assigns role, faction and seed
 ## before entering the tree. All decisions use the shared combat clock.
 
+const MAGE_HEALTH := 600.0
+
 var faction: StringName
 var fighter_seed: int
 var is_mage := false
@@ -51,6 +53,7 @@ func _ready() -> void:
 
 func _equip() -> void:
 	if is_mage:
+		combatant.sheet.stats.set_base_value(&"max_hp", MAGE_HEALTH)
 		var bag := PlayerInventory.new()
 		bag.add("fireball")
 		set_meta("inventory", bag)

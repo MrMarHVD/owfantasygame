@@ -42,6 +42,8 @@ func _kit(mage: FactionFighter) -> void:
 	var model: PlayerAppearance = mage.model
 	var bones := model.skeleton.get_node("Bones") as MeshInstance3D
 	_check(mage.is_mage and mage.faction == &"skeleton" and not mage.combatant.has_blood, "Undead mage")
+	var sheet := mage.combatant.sheet
+	_check(sheet.get_stat(&"hp") == 600 and sheet.get_stat(&"max_hp") == 600, "Mage health pool")
 	_check(bones.visible and bones.get_instance_shader_parameter(&"violet_eyes") == true, "Violet eyes")
 	_check(bag.quantity("longsword") == 0 and bag.quantity("fireball") == 1, "Fireball replaces sword")
 	_check(mage.spells.spell(true) == &"fireball", "Fireball equipped in left hand")
