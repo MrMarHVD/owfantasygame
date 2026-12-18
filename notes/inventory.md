@@ -6,6 +6,7 @@ Open the inventory with **I**. Gameplay pauses and the cursor appears. **I** or 
 |---|---|
 | Inspect a slot | Point, click or use arrow keys |
 | Use an item or toggle equipment | Enter, double-click or right-click |
+| Toggle a spell in the left or right hand | Left click or J for left, right click or K for right |
 | Move, swap, merge stacks or equip armour | Drag between slots |
 | Assign a shortcut | Select an item and press 1–9 or 0, or drag onto the bottom row |
 | Swap two shortcuts | Drag one shortcut onto another |
@@ -16,7 +17,7 @@ Open the inventory with **I**. Gameplay pauses and the cursor appears. **I** or 
 
 The pack holds 24 stacks. Four additional slots accept head, chest, leg and foot armour. Equipping moves an item out of the pack. Unequipping requires room. These slots track ownership and equipment state only. The existing outfit and combat armour rules are unchanged. Inventory state lasts for the player instance and resets on scene reload.
 
-The shortcut bar refers to item IDs. It shows the total count across stacks. Moving an item preserves the shortcut, and consuming its final unit clears it. A full resource pool prevents unnecessary food or drink use. The duel and wolf pack scenes keep the sword equipped.
+The shortcut bar refers to item IDs. It shows the total count across stacks. Moving an item preserves the shortcut, and consuming its final unit clears it. A full resource pool prevents unnecessary food or drink use. The duel and wolf pack scenes start with the sword drawn. They allow switching between the sword and spells. Spell items remain in the pack while equipped. Shortcuts 5 and 6 start bound to Fireball (left) and Ice Storm (right). See [spell controls](magic-system.md).
 
 ## Extending the system
 

@@ -1,6 +1,19 @@
 # Magic system — designer decisions
 
-Status: design phase. Backend framework for the fixed design is implemented (2026-12-17) without content; see [docs/magic-and-classes.md](../docs/magic-and-classes.md).
+## Starter attack spells · 2026-12-18
+
+The first two playable spells supersede the framework-only status of 2026-12-17. They are reusable starter items pending progression design. Both use the solar chakra at tier 1. Equipping either grants temporary access without changing the character's class or opening a chakra. Silence, resource and level restrictions still apply.
+
+Press **5** for Fireball in the left hand and **6** for Ice Storm in the right. In **I**, left click or **J** toggles the selected spell in the left hand and right click or **K** toggles the right. Close the pack and use the matching mouse button to cast. Aim at the reticle or use middle click to lock on during encounters. **E** or **1** returns to the sword. Both hands can carry the same spell and share its cooldown. Only one cast runs at a time.
+
+| Spell | Mana | Cast / cooldown | Reach | Base effect |
+|---|---:|---|---|---|
+| Fireball | 20 | 0.36 / 0.7 s | 38 m at 20 m/s, 2.2 m blast radius | 200 impact damage and 35 every 0.5 s for 4 s |
+| Ice Storm | 35 | 0.55 / 2.5 s | Centre within 12 m of the caster's feet, 3.6 m radius | Five 65-damage pulses over 3 s. Movement falls to 50% and stamina regeneration to 35% for 2.5 s after a hit. |
+
+The initial storm reach of 26 m from the hand was too long. Measure the final centre in three dimensions, including on slopes and drops. This limit applies to free aim and lock-on. The outer edge can still catch someone beyond the target range. Terrain and solid obstacles can stop casts and shield targets. The caster is excluded. Repeated applications refresh the status duration. Burning can finish an encounter.
+
+The player starts with 100 mana and recovers 8 per second. Charges and cooldowns begin on release. The gestures, hand glow, projectile, impact light, scorch, embers, hail and ground frost are temporary. Trees and terrain retain their original state. Rendered lighting, audio balance and effect readability need a playtest.
 
 ## Decided (2026-12-16)
 

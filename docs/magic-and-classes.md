@@ -1,6 +1,12 @@
 # Magic, class, stat and levelling framework
 
-Backend groundwork for the decisions in [notes/magic-system.md](../notes/magic-system.md) and [notes/classes.md](../notes/classes.md). No real classes, spells, tiers or elements exist yet; those are added later as data.
+Backend groundwork for the decisions in [notes/magic-system.md](../notes/magic-system.md) and [notes/classes.md](../notes/classes.md). The [starter spell notes](../notes/magic-system.md) cover the first two playable spells, their controls, costs and tuning.
+
+## Attack spells
+
+The inventory selects a hand. `SpellHands` handles preparation, interruption, release and recovery. `SpellRules.pay` checks temporary item access once per cast. `SpellDelivery` resolves projectile sweeps, ground projection, sight lines and individual targets. `SpellRules.hit` applies the effects defined in `data/spells/` and `data/effects/` through the target sheet. The caster pays once even if multiple bodies are in range. Damage over time and movement modifiers use the same combat and stat paths as direct damage and movement.
+
+Run `godot --headless --path . --fixed-fps 60 -s res://tests/spell_gameplay.gd` for encounter checks. See also `inventory_spells.gd`, `spell_hands.gd`, `spell_delivery.gd`, `spell_wildlife.gd`, `spell_pose.gd` and `fireball_fx.gd`.
 
 ## Architecture
 
