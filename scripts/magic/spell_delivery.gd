@@ -30,7 +30,7 @@ static func launch(player: CharacterBody3D, spell: SpellDef, origin: Vector3, ai
 	if spell.id == &"fireball":
 		delivery._launch_fire(player, origin, aim_point)
 	else:
-		delivery._start_storm(origin, aim_point)
+		delivery._start_storm(player.global_position, origin, aim_point)
 
 
 func _launch_fire(player: CharacterBody3D, origin: Vector3, aim_point: Vector3) -> void:
@@ -74,15 +74,45 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-func _start_storm(origin: Vector3, aim_point: Vector3) -> void:
-	var point := origin + (aim_point - origin).limit_length(_spell.cast_range)
+## The range is measured from the caster's feet to the centre on the ground.
+## Casting from an extended hand or over a ledge must not increase it.
+func _storm_ground(feet: Vector3, start: Vector3, point: Vector3) -> Dictionary:
+	var ground := {}
+	var near := start
+	var far := point
+	# Try the intended spot first. Only a change in elevation needs a
+	# search back along the unobstructed line for a reachable surface.
+	for i in 12:
+		var probe := far if i == 0 else near.lerp(far, 0.5)
+		var below := probe
+		below.y = feet.y - _spell.cast_range - 0.02
+		var hit := _ray(probe + Vector3.UP * 0.02, below)
+		if hit.is_empty() or feet.distance_to(hit.position) > _spell.cast_range:
+			far = probe
+		elif i == 0:
+			return hit
+		else:
+			near = probe
+			ground = hit
+	return ground
+
+
+func _start_storm(feet: Vector3, origin: Vector3, aim_point: Vector3) -> void:
+	# Limit horizontal reach before projecting onto terrain. A chest-height
+	# lock and a ground-level reticle should reach equally far on flat land.
+	var point := aim_point
+	var offset := aim_point - global_position
+	var distance := maxf(Vector2(offset.x, offset.z).length(), absf(offset.y))
+	if distance > _spell.cast_range:
+		point = global_position + offset * (_spell.cast_range / distance)
 	var blocker := _ray(global_position, origin)
 	if blocker.is_empty():
 		blocker = _ray(origin, point)
+	else:
+		origin = global_position
 	if not blocker.is_empty():
 		point = blocker.position + blocker.normal * 0.05
-	# A lock aims at the chest. Project onto the actual surface below it.
-	var ground := _ray(point + Vector3.UP * 0.02, point + Vector3.DOWN * 80.0)
+	var ground := _storm_ground(feet, origin, point)
 	if ground.is_empty():
 		queue_free()
 		return

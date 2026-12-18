@@ -84,7 +84,7 @@ func _setup() -> void:
 
 
 func _cast(spell: SpellDef, point: Vector3) -> void:
-	SpellDelivery.launch(_player, spell, _world.to_global(Vector3(0, 1.25, 0.7)), _world.to_global(point))
+	SpellDelivery.launch(_player, spell, _player.global_position + Vector3(0, 1.25, 0.7), _world.to_global(point))
 
 
 func _fireball() -> void:
@@ -200,11 +200,45 @@ func _range() -> void:
 	_cast(FIRE, Vector3(0, 1.25, 41))
 	await _frames(120)
 	_check(not _delivery(), "Missed fireball expired")
+	var edge := _body(Vector3(0, 0, 15.5))
+	var outside := _body(Vector3(0, 0, 16.25))
+	await _frames(2)
 	_cast(ICE, Vector3(0, 1.25, 41))
 	var storm := _delivery()
-	_check(storm and absf(storm.global_position.z - _player.global_position.z - 26.7) < 0.01,
-			"Storm capped at casting range")
+	_check(storm and absf(storm.global_position.z - _player.global_position.z - 12.0) < 0.01,
+			"Storm capped at 12 m from the player, including the hand offset")
+	_expect_hp(edge, 935, "Storm radius is preserved at maximum range")
+	_expect_hp(outside, 1000, "Outside the storm at maximum range")
 	_expect_hp(far, 1000, "Neither spell reaches beyond range")
+
+
+func _range_on_slope(grade: float) -> void:
+	_setup()
+	_player.position.y = 8.0
+	var slope := _solid(Vector3(0, 8, 0), Vector3(8, 0.3, 40), 1)
+	slope.rotation.x = -atan(grade)
+	slope.position.y -= 0.15 / cos(slope.rotation.x)
+	await _frames(2)
+	_cast(ICE, Vector3(0, 9.1 + 15.0 * grade, 15))
+	var storm := _delivery()
+	var expected := _player.global_position + Vector3(0, grade, 1).normalized() * 12.0
+	_check(storm and storm.global_position.distance_to(expected) < 0.01
+			and storm.global_position.distance_to(_player.global_position) <= 12.0,
+			"Storm range follows the slope at grade %s" % grade)
+
+
+func _cliff() -> void:
+	_setup()
+	_player.position.y = 20.0
+	_solid(Vector3(0, 19.5, 0), Vector3(10, 1, 10), 1)
+	var below := _body(Vector3(0, 0, 10))
+	await _frames(2)
+	_cast(ICE, Vector3(0, 21.25, 10))
+	var storm := _delivery()
+	var ledge := _player.global_position + Vector3(0, 0, 5)
+	_check(storm and storm.global_position.distance_to(ledge) < 0.01,
+			"Storm stops at the last reachable ledge")
+	_expect_hp(below, 1000, "Storm cannot project down a distant cliff")
 
 
 func _caster_removed() -> void:
@@ -228,6 +262,9 @@ func _run() -> void:
 	await _surface()
 	await _storm()
 	await _range()
+	await _range_on_slope(0.5)
+	await _range_on_slope(-0.5)
+	await _cliff()
 	await _caster_removed()
 	_world.free()
 	print("Spell delivery ", "FAILED" if _failed else "passed")

@@ -28,4 +28,4 @@ target_effects = Array[ExtResource("2_effect")]([SubResource("pulse"), ExtResour
 blocked_by_tags = Array[StringName]([&"state.silenced"])
 cast_time = 0.55
 cooldown = 2.5
-cast_range = 26.0
+cast_range = 12.0
