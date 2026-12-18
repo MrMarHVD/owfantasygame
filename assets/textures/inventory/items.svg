@@ -52,4 +52,23 @@
 <path fill="url(#petal)" stroke="#5c355d" stroke-width="1.5" transform="rotate(315 55 35)" d="M55 35 Q31 4 55 4 Q80 4 55 35Z"/>
 <circle cx="55" cy="35" r="10" fill="url(#gold)" stroke="#a45320" stroke-width="2"/>
 </g>
+<g transform="translate(96 192) rotate(-17 48 48)" stroke="#482115" stroke-width="2">
+<ellipse cx="46" cy="59" rx="39" ry="23" fill="url(#leather)"/>
+<ellipse cx="46" cy="52" rx="39" ry="23" fill="url(#wood)"/>
+<ellipse cx="51" cy="43" rx="37" ry="24" fill="url(#wood)"/>
+<ellipse cx="51" cy="36" rx="37" ry="23" fill="url(#gold)"/>
+<path d="M25 29 Q45 10 74 25 M15 55 Q21 63 36 66" fill="none" stroke="#fff1ba" stroke-width="3"/>
+<path d="M30 37l4 2 M43 23l-2 4 M58 25l5 3 M45 43l-4 3 M53 34l-4 1 M68 39l-2 3 M57 47l3 2 M74 32l3 2" stroke="#894318" stroke-width="4"/>
+<path d="M28 34l5 2 M43 22l-2 3 M58 24l5 2 M44 41l-4 3 M53 32l-4 1 M68 37l-2 3 M56 46l3 1 M74 30l3 2" stroke="#ffedb5" stroke-width="3"/>
+</g>
+<g transform="translate(192 192)" stroke="#403222" stroke-width="2">
+<path d="M21 57 Q33 73 64 58 L90 70 Q60 92 19 75Z" fill="#dbceb1"/>
+
+<path d="M11 45 L40 17 C69 0 94 32 77 53 L44 78Z" fill="#e4d6b8"/>
+<path d="M31 28 Q62 13 67 59 L58 66 Q52 25 21 37Z" stroke="none" fill="#9c4938"/>
+<path d="M43 18 Q75 10 78 46 M31 32 Q47 25 55 38" stroke="#fff8d8" stroke-width="3" fill="none"/>
+<ellipse cx="29" cy="58" rx="21" ry="24" transform="rotate(-32 29 58)" fill="#fff1ce"/>
+<path fill="none" stroke="#a78b63" d="M42 71 C17 91 -5 36 26 40 C47 41 52 75 29 73 C15 72 8 44 26 45 Q46 50 36 66"/>
+<ellipse cx="28" cy="57" rx="6" ry="8" fill="#5c4331"/>
+</g>
 </svg>
