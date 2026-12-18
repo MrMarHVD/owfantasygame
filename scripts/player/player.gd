@@ -17,6 +17,7 @@ const TURN_SPEED := 10.0          ## how fast the model turns to face movement (
 const STEP_HEIGHT := 0.35
 const STAND_HEIGHT := 1.8
 const SNEAK_HEIGHT := 1.2
+const STAND_DEPTH := 0.65
 const CAPSULE_RADIUS := 0.3
 
 const MOUSE_SENSITIVITY := 0.0025
@@ -54,6 +55,16 @@ var _attack_pressed := false
 var _heavy_pressed := false
 var sword_drawn := false
 var spells: SpellHands
+
+var _water := SwimMotion.new()
+var _stowed_spells: Array[StringName] = []
+var _ground_snap: float
+var is_swimming: bool:
+	get:
+		return _water.swimming
+var water_level: float:
+	get:
+		return _water.level
 
 var is_sneaking := false
 var is_walk_toggled := false
@@ -107,7 +118,7 @@ func set_first_person(enabled: bool) -> void:
 
 
 func _can_equip() -> bool:
-	if duel_over or combatant.action != &"ready" or spells.casting():
+	if is_swimming or duel_over or combatant.action != &"ready" or spells.casting():
 		return false
 	if is_sneaking:
 		_toggle_sneak()
@@ -170,7 +181,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if spells.equipped():
 		if event.is_action_pressed("attack") or event.is_action_pressed("guard"):
 			spells.press(event.is_action_pressed("attack"))
-	elif opponent or sword_drawn:
+	elif not is_swimming and (opponent or sword_drawn):
 		var heavy := event.is_action_pressed("heavy_attack") and _orbit_sword()
 		if heavy or event.is_action_pressed("attack"):
 			_attack_pressed = true
@@ -187,7 +198,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_zoom(_target_zoom - ZOOM_STEP)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			set_zoom(_target_zoom + ZOOM_STEP)
-	if not opponent and not sword_drawn and not spells.equipped() and event.is_action_pressed("sneak"):
+	if event.is_action_pressed("sneak") and _water.immersion < STAND_DEPTH \
+			and not opponent and not sword_drawn and not spells.equipped():
 		_toggle_sneak()
 	if event.is_action_pressed("walk_toggle"):
 		is_walk_toggled = not is_walk_toggled
@@ -213,6 +225,19 @@ func _physics_process(delta: float) -> void:
 	if move_direction.length() > 1.0:
 		move_direction = move_direction.normalized()
 
+	var was_swimming := is_swimming
+	_water.sample(self, delta)
+	if is_sneaking and _water.immersion >= STAND_DEPTH:
+		_toggle_sneak()
+	if was_swimming != is_swimming:
+		if is_swimming:
+			_start_swim()
+		else:
+			_leave_swim()
+	if is_swimming:
+		_swim_step(delta, move_direction, -camera_basis.z)
+		return
+
 	if opponent or sword_drawn or spells.equipped():
 		_armed_step(delta, move_direction, -camera_basis.z)
 		spells.advance(delta)
@@ -222,7 +247,8 @@ func _physics_process(delta: float) -> void:
 
 	spells.advance(delta)
 	combatant.advance(delta)
-	var target_speed := _target_speed() * move_direction.length() * combatant.sheet.get_stat(&"move_speed")
+	var mobility := combatant.sheet.get_stat(&"move_speed") * _water.wade_speed
+	var target_speed := _target_speed() * move_direction.length() * mobility
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var target_velocity := move_direction.normalized() * target_speed if target_speed > 0.0 else Vector3.ZERO
 
@@ -232,7 +258,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump"):
 			if is_sneaking:
 				_toggle_sneak()
-			velocity.y = JUMP_VELOCITY
+			velocity.y = JUMP_VELOCITY * _water.wade_speed
 			animator.play_jump()
 	else:
 		horizontal = horizontal.move_toward(target_velocity, AIR_ACCELERATION * delta)
@@ -249,6 +275,45 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		ground_speed = Vector2(velocity.x, velocity.z).length()
 	animator.update_state(delta, ground_speed, is_sneaking, _air_time > 0.15, _turn_rate)
+
+
+func _start_swim() -> void:
+	# Floor snapping would pin the swimmer to a receding bank.
+	_ground_snap = floor_snap_length
+	floor_snap_length = 0.0
+	_air_time = 0.0
+	_was_on_floor = false
+	target_locked = false
+	combatant.cancel_action()
+	if spells.equipped():
+		_stowed_spells.assign([spells.spell(true), spells.spell(false)])
+		spells.clear()
+	elif sword_drawn or opponent:
+		animator.sheathe_longsword()
+
+
+func _leave_swim() -> void:
+	floor_snap_length = _ground_snap
+	if sword_drawn or opponent:
+		animator.equip_longsword(combatant.using_axe)
+	for i in _stowed_spells.size():
+		if _stowed_spells[i] != &"":
+			equip_spell(_stowed_spells[i], i == 0)
+	_stowed_spells.clear()
+
+
+func _swim_step(delta: float, direction: Vector3, aim: Vector3) -> void:
+	_attack_pressed = false
+	spells.advance(delta)
+	combatant.advance(delta, false)
+	if duel_over or combatant.action == &"death":
+		direction = Vector3.ZERO
+	var fast := Input.is_action_pressed("sprint") and not direction.is_zero_approx()
+	var speed := SwimMotion.FAST_SPEED if fast and combatant.spend_sprint(delta) else SwimMotion.SPEED
+	velocity = _water.swim_velocity(delta, velocity, direction, speed * combatant.sheet.get_stat(&"move_speed"))
+	_move_with_step_up(delta, is_on_floor())
+	_update_facing(delta, aim if first_person else direction)
+	animator.update_swim(delta, model.global_basis.inverse() * get_real_velocity(), first_person)
 
 
 func enter_duel(target: CharacterBody3D) -> void:
@@ -289,7 +354,7 @@ func _armed_input(grounded: bool, direction: Vector3, aim: Vector3) -> void:
 		combatant.request_attack(&"heavy")
 	elif (Input.is_action_just_pressed("jump") and combatant.action == &"ready"
 			and (not light or _orbit_sword())):
-		velocity.y = JUMP_VELOCITY
+		velocity.y = JUMP_VELOCITY * _water.wade_speed
 		if light:
 			combatant.request_attack(&"plunge")
 	elif light:
@@ -340,7 +405,7 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		if grounded and not spells.casting() and Input.is_action_just_pressed("dodge"):
 			combatant.request_dodge(direction)
 		elif grounded and combatant.action == &"ready" and Input.is_action_just_pressed("jump"):
-			velocity.y = JUMP_VELOCITY
+			velocity.y = JUMP_VELOCITY * _water.wade_speed
 	else:
 		_armed_input(grounded, direction, aim)
 	_attack_pressed = false
@@ -351,7 +416,7 @@ func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 		# Do not spin a committed strike by turning the view mid-swing.
 		var facing := _model_yaw + PI
 		_camera_yaw = facing + clampf(angle_difference(facing, _camera_yaw), -0.65, 0.65)
-	var mobility := combatant.sheet.get_stat(&"move_speed")
+	var mobility := combatant.sheet.get_stat(&"move_speed") * _water.wade_speed
 	var motion := combatant.movement_velocity(model.global_basis.z)
 	if combatant.action in [&"ready", &"guard"]:
 		var speed := WALK_SPEED if is_walk_toggled or combatant.action == &"guard" else RUN_SPEED
@@ -407,6 +472,7 @@ func _target_speed() -> float:
 
 ## move_and_slide, plus a step-up attempt when a low obstacle blocks us on the ground.
 func _move_with_step_up(delta: float, was_on_floor: bool) -> void:
+	velocity.y = _water.limit_descent(velocity.y, delta)
 	var start := global_transform
 	var horizontal_motion := Vector3(velocity.x, 0.0, velocity.z) * delta
 	move_and_slide()
@@ -497,9 +563,11 @@ func _update_camera(delta: float) -> void:
 		# bone-driven camera roll when sprinting, attacking or taking a hit.
 		var down := smoothstep(0.38, 1.45, -_camera_pitch)
 		var eye_height := 1.04 if is_sneaking else 1.61
+		if is_swimming:
+			eye_height = 1.59
 		_camera_height = minf(eye_height, lerpf(_camera_height, eye_height, 1.0 - exp(-delta * 16)))
 		var forward := -Basis(Vector3.UP, _camera_yaw).z
-		follow = global_position + Vector3.UP * _camera_height + forward * (0.09 + 0.13 * down)
+		follow = global_position + Vector3.UP * _camera_height + forward * ((0.16 if is_swimming else 0.09) + 0.13 * down)
 	camera_rig.global_position = follow
 	camera_rig.rotation = Vector3(0.0, _camera_yaw, 0.0)
 	camera_pitch.rotation = Vector3(_camera_pitch, 0.0, 0.0)
