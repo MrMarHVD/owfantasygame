@@ -9,7 +9,6 @@ const STEP := WorldGen.CHUNK_SIZE / CELLS
 const STRIDE := CELLS + 2
 const MIN_SPACING := 3.1
 const SALT := 101
-const EDGE := 0.06
 const NEIGHBOURS := [
 	-STRIDE - 1, -STRIDE, -STRIDE + 1,
 	-1, 1,
@@ -32,7 +31,8 @@ func _init(coord: Vector2i) -> void:
 			var point := ((Vector2(cell) + jitter) * STEP).snappedf(1.0 / 256.0)
 			var world := origin + point
 			var canopy := WorldGen.get_canopy(world.x, world.y)
-			var chance := smoothstep(EDGE, 0.86, canopy)
+			# Keep crowns at the glade rim and the open centre free of trunks.
+			var chance := smoothstep(0.22, 0.78, canopy)
 			if ((bits >> 22) & 1023) + 0.5 >= chance * 1024.0:
 				point = Vector2.INF
 			_points[(z + 1) * STRIDE + x + 1] = point
@@ -53,7 +53,7 @@ func sites() -> PackedVector2Array:
 
 ## Preserve the existing meadow scatter wherever the woodland doesn't reach.
 func accepts_meadow_tree(local: Vector2, world: Vector2) -> bool:
-	if WorldGen.get_forest_weight(world.x, world.y) > EDGE or WorldGen.get_clearing_weight(world.x, world.y) > 0.0:
+	if WorldGen.get_forest_weight(world.x, world.y) > 0.06 or WorldGen.get_clearing_weight(world.x, world.y) > 0.0:
 		return false
 	var index := (floori(local.y / STEP) + 1) * STRIDE + floori(local.x / STEP) + 1
 	return local.distance_squared_to(_points[index]) >= MIN_SPACING * MIN_SPACING \
