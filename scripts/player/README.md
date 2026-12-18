@@ -104,3 +104,25 @@ cycle. `PlayerAnimator` plays them at `ground_speed / stride_length`, so feet do
 and the synced blend space keeps clips phase-aligned. Other clips: `idle`, `sneak_idle`
 (6 s loops), `turn_left`/`turn_right` (stepping in place, used when turning while slow),
 `jump_start`, `fall` (loop), `land`.
+
+## Armed poses
+
+Call `PlayerAnimator.equip_longsword()` after setup. In physics, use
+`update_combat(action, elapsed, local_velocity, grounded, delta)` instead of
+`update_state()`. Velocity is in model space (+Z forward). Sample
+`blade_segment()` immediately afterwards for world-space blade base and tip.
+
+`longsword_motion.gd` holds timed hilt and torso keys. `longsword_pose.gd`
+interpolates them before solving the limbs, including during interruptions.
+The physics clock drives armed poses directly. There is no second playback
+clock or root translation. Regenerate the model and gripping hands with:
+
+```sh
+sculta eval --strict --scene --out assets/models/weapons/longsword.glb tools/sculta/weapons/longsword.sculta
+godot --headless --path . --import
+godot --headless --path . -s res://tools/player/bake_grip.gd
+godot --headless --path . -s res://tests/longsword_motion.gd
+```
+
+Rebake the grip after changing hand geometry. The standalone motion check
+waits until the scene tree is live before exercising Skeleton3D.
