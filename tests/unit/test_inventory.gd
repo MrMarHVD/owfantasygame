@@ -1,6 +1,15 @@
 extends TestCase
 
 
+func _sample() -> PlayerInventory:
+	var bag := PlayerInventory.new()
+	for id in ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "cuirass", "greaves", "boots"]:
+		bag.add(id, {"apple": 4, "tonic": 2, "hide": 3, "wood": 8}.get(id, 1))
+	for index in 4:
+		bag.move(index, 28 + index)
+	return bag
+
+
 func test_pack_overflow_preserves_contents() -> void:
 	var bag := PlayerInventory.new()
 	assert_true(bag.add("apple", 239))
@@ -13,8 +22,7 @@ func test_pack_overflow_preserves_contents() -> void:
 
 
 func test_armour_slot_validation_and_unequip() -> void:
-	var bag := PlayerInventory.new()
-	bag.stock()
+	var bag := _sample()
 	for i in 4:
 		assert_true(bag.toggle_armour(6 + i))
 		assert_false(bag.move(i, 24 + i))
@@ -29,8 +37,7 @@ func test_armour_slot_validation_and_unequip() -> void:
 
 
 func test_shortcuts_follow_real_items() -> void:
-	var bag := PlayerInventory.new()
-	bag.stock()
+	var bag := _sample()
 	assert_true(bag.move(28, 29))
 	assert_eq(bag.item(28), "axe")
 	assert_true(bag.move(2, 37))

@@ -151,6 +151,7 @@ func _pick_up() -> void:
 		return
 	var nearest: Node3D
 	var best := 2.5 * 2.5
+	get_tree().call_group("pickup_sources", "prepare_pickup", player.global_position)
 	for candidate: Node3D in get_tree().get_nodes_in_group("inventory_pickups"):
 		if candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
 			continue
