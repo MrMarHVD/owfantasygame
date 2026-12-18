@@ -26,6 +26,9 @@ const SPECIES := {
 const STEM_COLOR := Color(0.2, 0.32, 0.1)
 const LEAF_COLOR := Color(0.17, 0.3, 0.08)
 const CLUMP_RADIUS := 0.45
+## Forward+ switches the whole batch when 25 mm at its nearest bound is
+## under a pixel (about 21 m at 1080p, 65° vertical FOV).
+const LOD_EDGE := 0.025
 
 
 static func build_flower_clumps(material: Material) -> Dictionary:
@@ -41,6 +44,7 @@ static func build_clump(species: Dictionary, seed_value: int, material: Material
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var surface := TreeGenerator.SurfaceArrays.new()
+	var distant := PackedInt32Array()
 	var count: int = species["count"]
 	for flower_index in count:
 		var radius := CLUMP_RADIUS * sqrt(rng.randf())
@@ -51,15 +55,55 @@ static func build_clump(species: Dictionary, seed_value: int, material: Material
 		var lean := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.12
 		var top := base + (Vector3.UP + lean).normalized() * height
 		var phase := rng.randf()
+		var stem := surface.indices.size()
 		_add_stem(surface, base, top, phase, height)
+		distant.append_array(surface.indices.slice(stem))
 		for leaf_index in 2:
+			var leaf := surface.vertices.size()
 			_add_leaf(surface, rng, base, height, phase)
+			distant.append_array([leaf, leaf + 4, leaf + 3])
 		var head_normal := (Vector3.UP + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.45).normalized()
+		var head := surface.vertices.size()
 		_add_head(surface, rng, species, top, head_normal, phase, height)
+		_distant_head(distant, head, species)
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface.to_mesh_arrays())
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface.to_mesh_arrays(), [], {LOD_EDGE: distant})
 	mesh.surface_set_material(0, material)
 	return mesh
+
+
+## Reuse the original vertex colours and wind weights. Thin petals leave
+## more space between tips, so pull the outline inward to their shoulders.
+static func _distant_head(indices: PackedInt32Array, first: int, species: Dictionary) -> void:
+	var petals: int = species["petals"]
+	var width: float = species["petal_width"]
+	var hub := first + 4 * petals
+	var step := 2 if petals >= 8 else 1
+	var rim := PackedInt32Array()
+	for i in range(0, petals, step):
+		var start := first + i * 4
+		if width > 1.0:
+			# On poppies the broad shoulders extend past the petal tips.
+			rim.append_array([start + 1, start + 3])
+		elif width >= 0.7 or i == 0 or (width >= 0.5 and i % (2 * step) == 0):
+			rim.append(start + 3)
+		else:
+			rim.append(start + 2)
+	# A fan entirely centred on the hub would spread the contrasting
+	# centre colour over a third of every petal. Limit it to one sector.
+	var left := (rim.size() - 1) / 2
+	var right := rim.size() / 2 + 1
+	if width > 1.0:
+		# The rim starts one vertex earlier with the extra shoulders.
+		left += 1
+	if width < 0.5 and rim.size() >= 6:
+		# A daisy has a proportionally larger visible centre.
+		left -= 1
+		right += 1
+	indices.append_array([hub, first, rim[left], hub, rim[right], first])
+	for i in rim.size():
+		var pivot := hub if i >= left and i < right else first
+		indices.append_array([pivot, rim[i], rim[(i + 1) % rim.size()]])
 
 
 static func _wind_uv2(position: Vector3) -> Vector2:
