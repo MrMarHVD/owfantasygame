@@ -1,5 +1,5 @@
 extends AnimalModel
-## Shared wolf presentation. Only the dedicated pack scene requests attacks.
+## Shared wolf presentation for patrolling, chasing and biting.
 
 const GROOM := preload("res://assets/shaders/wolf_groom.gdshader")
 const COAT := preload("res://assets/shaders/wolf_coat.gdshader")
@@ -68,7 +68,8 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 		_elapsed = 0.0
 	_elapsed += delta
 	_time += delta
-	_phase = fposmod(_phase + speed * delta / STRIDE, 1.0)
+	var stride := STRIDE + 0.42 * smoothstep(1.55, 4.2, speed)
+	_phase = fposmod(_phase + speed * delta / stride, 1.0)
 	_sniff = move_toward(_sniff, float(state == &"sniff"), delta * 1.65)
 	_walking = move_toward(_walking, float(state == &"walk"), delta * 6.0)
 	var sniff := smoothstep(0, 1, _sniff)
@@ -95,19 +96,19 @@ func update_pose(state: StringName, delta: float, speed: float) -> void:
 	_pitch(_bones.Tail, .23 * thrust - .19 * recoil, .17 * sin(_time * 2.3))
 	_pitch(_bones.Tip, .105 * sin(_time * 2), .21 * sin(_time * 2.3 - .8))
 	for i in 4:
-		_step(i, fposmod(_phase + i * .25, 1.0), bob - drop, thrust if bite else 0.0)
+		_step(i, fposmod(_phase + i * .25, 1.0), bob - drop, thrust if bite else 0.0, stride)
 
 
 ## Two-link sagittal IK keeps each paw planted through stance. Front elbows bend
 ## backward, hind stifles forward. Shoulder glide extends reach into each stride.
-func _step(i: int, phase: float, bob: float, leap: float) -> void:
+func _step(i: int, phase: float, bob: float, leap: float, stride: float) -> void:
 	var upper: int = _bones[LEGS[i][0]]
 	var middle: int = _bones[LEGS[i][1]]
 	var lower: int = _bones[LEGS[i][2]]
 	var fore := i % 2 == 0
 	var direction := 1.0 if fore else -1.0
 	var swing := clampf((phase - .6) / .4, 0, 1)
-	var travel := STRIDE * (.3 - phase + smoothstep(0, 1, swing)) * _walking
+	var travel := stride * (.3 - phase + smoothstep(0, 1, swing)) * _walking
 	var flex := sin(PI * swing) * _walking
 	var rest := _rig.get_bone_rest(upper).origin
 	var a := _rig.get_bone_rest(middle).origin

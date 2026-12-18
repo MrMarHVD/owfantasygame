@@ -4,7 +4,6 @@
 [ext_resource type="PackedScene" path="res://scenes/world/world.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/characters/wild_wolf.tscn" id="4"]
-[ext_resource type="Script" path="res://scripts/dev/hostile_wolf.gd" id="5"]
 
 [node name="WolfPack" type="Node3D"]
 
@@ -18,8 +17,6 @@ hostile_pack = true
 
 [node name="Wolf1" parent="Herd" instance=ExtResource("4")]
 position = Vector3(-1.5, 0, -1)
-script = ExtResource("5")
 
 [node name="Wolf2" parent="Herd" instance=ExtResource("4")]
 position = Vector3(2, 0, 1.5)
-script = ExtResource("5")

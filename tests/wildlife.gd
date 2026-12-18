@@ -101,5 +101,5 @@ func _run() -> void:
 		_check(blade.material_overlay == null, "Blade should clean between test strikes")
 		animal.queue_free()
 		await _frames(2)
-	_check(player.combatant.sheet.get_stat(&"hp") == 1000, "Passive wolf packs must not damage the player")
+	_check(player.combatant.sheet.get_stat(&"hp") == 1000, "Wolves outside notice range must not damage the player")
 	quit(1 if _failed else 0)

@@ -33,7 +33,7 @@ func _run() -> void:
 	for i in 60:
 		await physics_frame
 	var travel := ((wolf.position - start) * Vector3(1, 0, 1)).length()
-	_check(absf(travel - 0.5 * wolf.walk_speed) < 0.02, "Ice should halve wolf speed, got %f" % travel)
+	_check(absf(travel - 0.5 * wolf.CHASE_SPEED) < 0.02, "Ice should halve wolf speed, got %f" % travel)
 	for i in 92:
 		await physics_frame
 	_check(not sheet.process_ticks and not sheet.tags.has_tag(&"chilled"), "Chill should expire")
