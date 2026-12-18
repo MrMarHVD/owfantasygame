@@ -56,12 +56,11 @@ def surface(m):
     nt.links.new(glaze.outputs[0], surf.inputs["Emission Color"])
     surf.inputs["Emission Strength"].default_value = 2.8
     surf.inputs["Specular IOR Level"].default_value = 0.29
-    surf.inputs["Roughness"].default_value = 0.67
-    for link in list(surf.inputs["Roughness"].links):
-        nt.links.remove(link)
+    # Keep the hide's roughness map so fine fissures remain matte while
+    # the raised edges pick up the violet glow under the hood.
     for node in nt.nodes:
         if node.type == "NORMAL_MAP":
-            node.inputs["Strength"].default_value = 0.17
+            node.inputs["Strength"].default_value = 0.70
         if node.type == "MIX":
             node.inputs[7].default_value = (0.77, 0.78, 0.85, 1)
     # Bake the shadow inside the actual cavities, including the incised mouth.
@@ -70,7 +69,12 @@ def surface(m):
             skin = np.empty(n * n * 4, dtype="f")
             node.image.pixels.foreach_get(skin)
             skin = skin.reshape(n, n, 4)
-            skin[:, :, :3] = skin[:, :, :3] * 0.59 + 0.008
+            # A second, smaller grain is baked into the same colour map to
+            # break up smooth areas between the large scales at close range.
+            repeat = (np.arange(n) * 4) % n
+            grain = skin[repeat[:, None], repeat, 1]
+            mottling = np.clip(1 + 4.6 * (grain - grain.mean()), 0.66, 1.26)
+            skin[:, :, :3] = (skin[:, :, :3] * 0.64 + 0.005) * mottling[..., None]
             shadow = np.maximum(
                 np.exp(-((radius / 1.1) ** 10)), np.exp(-(((z - MOUTH) / 0.0015) ** 2) - (x / 0.047) ** 10)
             )
@@ -81,6 +85,19 @@ def surface(m):
             face_map.pack()
             node.image = face_map
     return mat
+
+
+def relief(x, z, radius):
+    """Submillimetre folds in the hide, with a clear margin at eyes and mouth."""
+    # Uneven banks beyond each socket flatten toward the centre of the face.
+    temple = exp(-(((radius - 1.68) / 0.54) ** 2))
+    drift = 0.58 * sin(106 * x + 42 * z) + 0.33 * sin(148 * z - 41 * x)
+    ripples = temple * sin(9.6 * radius + drift)
+    # Grain fans outward over the cheek, curving inwards below the jaw.
+    jaw = exp(-(((z - 2.139) / 0.069) ** 2) - ((abs(x) - 0.047) / 0.034) ** 2)
+    fan = jaw * sin(362 * x + 2.8 * sin(36 * x) * cos(29 * z) + drift)
+    lip = exp(-(((z - MOUTH) / 0.01) ** 2) - (x / 0.048) ** 8)
+    return (1.0 - lip) * (0.00071 * ripples + 0.00065 * fan)
 
 
 def sculpt(source):
@@ -115,6 +132,7 @@ def sculpt(source):
                     0.009 * exp(-(((z - MOUTH) / 0.00175) ** 2))
                     - 0.0017 * exp(-(((abs(z - MOUTH) - 0.004) / 0.004) ** 2))
                 )
+                y -= relief(x, z, r) * cos(angle)
                 y -= 0.003 * exp(-(((z - 2.076) / 0.011) ** 2) - (x / 0.036) ** 2)
             verts.append((x, y, z))
             uvs.append((angle / (pi * 2) + 0.5, (z - zvalues[0]) / (zvalues[-1] - zvalues[0])))
