@@ -9,13 +9,19 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 3. Press **8** nearby. Press **9** behind the skeleton warrior to add a skeletal mage to its side. Both fight for Oreum against the knights. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears fighters. The selector also offers all four outfits to wear via **I**.
 4. Double-tap **Space** within 0.30 s to toggle flight. Hold Space to climb, Ctrl or C to descend, and Shift to boost. WASD flies level as you look around. Touching ground or entering deep water ends flight.
 
-Placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
+Humanoid placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
+
+## Red dragon
+
+On first opening, press **P**, **Left**, **7**, **P**, then **7** to summon a red dragon. The last command in the row is **Red Dragon**. It uses a reusable shortcut just like the other creatures. Use **P**, **X**, **X**, **P** to clear spawned creatures.
+
+Aim level or down to search for dry, open ground 32–46 m ahead. Look upward for an airborne arrival. If the ground is obstructed, look up to see the dragon flying above the canopy. Dragons stay active within 192 m horizontally to allow for wide turns. Run `./run --dragon` for the dedicated preview.
 
 ## Aptyne
 
 Run `./run --aptyne` to watch one caster face five melee knights. Press Space to skip the idle preview or R to start again. Each Aptyne has 1,650 HP, 1,000 mana, 16 mana regeneration per second and a 20% spell power bonus. It can glide while charging attacks. Siphon anchors it in place and leaves it vulnerable to an interruption.
 
-Select **Spawn Aptyne** at the end of the command row and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes fight for Oreum alongside the skeletons. They drain life at close range and cast Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
+Select **Spawn Aptyne** beside the dragon command and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes fight for Oreum alongside the skeletons. They drain life at close range and cast Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
 
 ## Weapons and archers
 

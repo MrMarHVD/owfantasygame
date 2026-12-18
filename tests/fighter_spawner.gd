@@ -152,16 +152,31 @@ func _run() -> void:
 	_check(host.get_child_count() == 0, "Clear removes Aptynes while paused")
 	paused = false
 
+	FighterSpawner.spawn(player, &"dragon")
+	var dragon := host.get_child(0) as RedDragon
+	_check(dragon and not dragon.start_airborne and dragon.state == &"idle", "Dragon in an open field")
+	FighterSpawner.clear(player)
+	await process_frame
 	var wall := _box(stage, Vector3(0, 1.5, -3), Vector3(8, 3, 1), 2)
 	await physics_frame
 	await physics_frame
 	FighterSpawner.spawn(player, &"knight")
 	_check(host.get_child_count() == 0, "Aiming into a wall cannot spawn behind it")
+	FighterSpawner.spawn(player, &"dragon")
+	dragon = host.get_child(0) as RedDragon
+	_check(dragon and dragon.start_airborne and dragon.position.y > 30, "Flight over obstructed ground")
+	FighterSpawner.clear(player)
+	await process_frame
 	wall.queue_free()
 	camera.rotation.x = deg_to_rad(40)
 	await physics_frame
 	FighterSpawner.spawn(player, &"knight")
-	_check(host.get_child_count() == 0, "Aiming at sky should give feedback only")
+	_check(host.get_child_count() == 0, "Aiming at sky should give feedback only for ground fighters")
+	FighterSpawner.spawn(player, &"dragon")
+	dragon = host.get_child(0) as RedDragon
+	_check(dragon and dragon.start_airborne and dragon.state == &"flight", "Sky aim starts flight")
+	FighterSpawner.clear(player)
+	await process_frame
 
 	player.position.y = 75.0
 	camera.position = Vector3(0.45, 2.4, 3.4)
