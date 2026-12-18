@@ -3,6 +3,16 @@ extends Node3D
 ## A released spell lives in world space. Physics determines both the visual
 ## contact point and the set of bodies reached by each blast or storm pulse.
 
+## Each learned spell supplies its own idle hand effect and release behaviour.
+const LEARNED := {
+	&"brace": BraceSpell,
+	&"mend": MendSpell,
+	&"spark_lance": SparkLanceSpell,
+	&"rally": RallySpell,
+	&"hush": HushSpell,
+	&"second_sight": SecondSightSpell,
+}
+
 const WORLD := 1 | 2
 const CHARACTERS := 4 | 8
 const FIRE_SPEED := 20.0
@@ -20,7 +30,20 @@ var _elapsed := 0.0
 var _pulses := 0
 
 
+static func hand(id: StringName) -> Node3D:
+	if id == &"fireball":
+		return FireballFX.hand()
+	if id == &"ice_storm":
+		return IceStormFX.hand()
+	return LEARNED[id].hand()
+
+
 static func launch(player: CharacterBody3D, spell: SpellDef, origin: Vector3, aim_point: Vector3) -> void:
+	if LEARNED.has(spell.id):
+		LEARNED[spell.id].launch(player, spell, origin, aim_point)
+		return
+	if spell.id not in SpellRules.STARTERS:
+		return
 	var delivery := SpellDelivery.new()
 	delivery._caster = player.get_node("CharacterSheet")
 	delivery._spell = spell

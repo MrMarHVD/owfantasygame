@@ -25,6 +25,7 @@ func _init(player: CharacterBody3D) -> void:
 	_player = player
 	_animator = player.animator
 	_sheet = player.combatant.sheet
+	_sheet.stats.stat_changed.connect(_on_stat_changed)
 	_sheet.stats.add_modifier(StatModifier.create(&"mana_regen", StatModifier.Op.ADD_FLAT, MANA_REGEN), self)
 
 
@@ -49,7 +50,7 @@ func equip(id: StringName, left: bool) -> void:
 	_remove(left)
 	if id != &"":
 		_hands[left] = id
-		var glow := FireballFX.hand() if id == &"fireball" else IceStormFX.hand()
+		var glow := SpellDelivery.hand(id)
 		_animator.spell_socket(left).add_child(glow)
 		_glows[left] = glow
 	if not equipped():
@@ -92,10 +93,26 @@ func _interrupt() -> void:
 	_cast = null
 
 
+## Periodic damage and hits absorbed by poise can break the channel even
+## without putting the combatant into the hit animation.
+func _on_stat_changed(id: StringName, previous: float, current: float) -> void:
+	if id == &"hp" and current < previous and _cast and _cast.id == &"mend" and _elapsed < _cast.cast_time:
+		_interrupt()
+		notice.emit("Mend interrupted")
+
+
 func _begin() -> void:
 	if _player.get_node("Inventory").bag.quantity(spell(_left)) == 0:
 		return
 	var definition := _sheet.database.get_spell(spell(_left))
+	if not definition:
+		return
+	if _sheet.tags.has_tag(&"state.silenced"):
+		notice.emit("Silenced")
+		return
+	if definition.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
+		notice.emit("Health full")
+		return
 	if cooldown(definition.id) > 0.0:
 		notice.emit(definition.display_name + " is recharging")
 		return
@@ -115,6 +132,9 @@ func advance(delta: float) -> void:
 	var fighter: Combatant = _player.combatant
 	if fighter.action != &"ready" or _player.duel_over:
 		_interrupt()
+	elif _cast and _elapsed < _cast.cast_time and _sheet.tags.has_tag(&"state.silenced"):
+		_interrupt()
+		notice.emit("Silenced")
 	elif _pending:
 		_begin()
 	cancel_input()
@@ -143,10 +163,14 @@ func advance(delta: float) -> void:
 			size = 1.0 + smoothstep(0.0, 1.0, phase) if phase < 1.0 else lerpf(0.1, 1.0, smoothstep(1.0, 2.0, phase))
 		glow.scale = Vector3.ONE * size
 	if release:
-		if SpellRules.pay(_sheet, _cast):
+		if _cast.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
+			notice.emit("Health full")
+			_cast = null
+		elif SpellRules.pay(_sheet, _cast):
 			_cooldown[_cast.id] = _cast.cooldown
 			var origin := _animator.spell_socket(_left).global_position
-			SpellDelivery.launch(_player, _cast, origin, _aim_point(origin))
+			var aim := _aim_point(origin) if _cast.cast_range > 0.0 else _player.global_position
+			SpellDelivery.launch(_player, _cast, origin, aim)
 		else:
 			notice.emit("Cannot cast " + _cast.display_name)
 			_cast = null

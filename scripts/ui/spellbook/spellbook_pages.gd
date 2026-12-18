@@ -27,8 +27,8 @@ static func build(sheet: CharacterSheet, bag: PlayerInventory) -> Array:
 				entries.append({"id": String(spell.id), "name": spell.get_display_name(),
 					"description": spell.description, "mana": int(spell.costs.get(&"mana", 0)),
 					"available": reason.is_empty(), "reason": reason})
-				if reason.is_empty() and spell.id in SpellRules.STARTERS:
-					status = "Starter spells"
+				if reason.is_empty() and SpellRules.granted(spell.id):
+					status = "Starter spells" if spell.id in SpellRules.STARTERS else "Learned"
 			tiers.append({"label": LABELS[i], "status": status, "spells": entries})
 		pages.append({"id": chakra.id, "name": chakra.get_display_name(),
 			"category": String(chakra.magic_category).capitalize(), "tiers": tiers})
@@ -52,8 +52,8 @@ static func first_available(pages: Array) -> int:
 
 static func binding_error(sheet: CharacterSheet, bag: PlayerInventory, spell: SpellDef) -> String:
 	if not spell or bag.quantity(spell.id) == 0:
-		return "Spell not in your pack"
-	return _tier_error(sheet, spell.chakra_id, spell.tier_index, spell.id in SpellRules.STARTERS)
+		return "Spell unavailable"
+	return _tier_error(sheet, spell.chakra_id, spell.tier_index, SpellRules.granted(spell.id))
 
 
 static func _tier_error(sheet: CharacterSheet, chakra: StringName, tier: int, starter := false) -> String:
@@ -67,7 +67,7 @@ static func _tier_error(sheet: CharacterSheet, chakra: StringName, tier: int, st
 		return "Class restricted"
 	if access.has_reason(SpellAccess.REASON_LEVEL_TOO_LOW):
 		return "Level %d required" % sheet.database.get_spell_tier_by_index(tier).required_level
-	# Starter items give classless characters temporary access to Solar.
+	# The playable demo grants access without spending progression points.
 	if not starter:
 		if not sheet.chakras.is_open(chakra):
 			return "Chakra closed"
