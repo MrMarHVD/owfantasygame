@@ -60,6 +60,7 @@ static var _leaves: ShaderMaterial
 static func material() -> ShaderMaterial:
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("res://assets/shaders/city.gdshader")
+	finish.set_shader_parameter(&"meadow", preload("res://assets/textures/terrain/leafy_grass_diff_2k.jpg"))
 	finish.set_shader_parameter(&"stone", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
 	finish.set_shader_parameter(&"grain", preload("res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg"))
 	finish.set_shader_parameter(&"bark", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
