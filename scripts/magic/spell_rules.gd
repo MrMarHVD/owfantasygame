@@ -33,10 +33,13 @@ static func hit(caster: CharacterSheet, target: Combatant, spell: SpellDef) -> b
 	var magnitude := SpellCaster.get_spell_magnitude(caster, spell)
 	if magnitude <= 0.0:
 		return false
+	var hp_before := target.sheet.get_stat(&"hp")
 	for effect in spell.target_effects:
 		target.sheet.effects.apply_effect(effect, caster, magnitude)
 		if target.action == &"death":
-			return true
+			break
+	if target.sheet.get_stat(&"hp") < hp_before and caster.get_parent():
+		target.spell_damaged.emit(caster.get_parent().get_node_or_null("Combatant") as Combatant)
 	# The initial blast interrupts. Periodic damage and repeated area
 	# pulses leave the target free to retaliate or escape.
 	if spell.targeting == SpellDef.Targeting.PROJECTILE:

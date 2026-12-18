@@ -20,7 +20,9 @@ The first wildlife NPC uses a shared horse shape with randomized coats. Horses l
 
 ## Other wildlife
 
-Sheep and cattle use the same herd behaviour, health, contact and blood rules. Wolves travel in packs of two or three. They sniff and follow a scout. They never attack, even in response to damage. The standalone wolf pack scene enables combat for testing.
+Sheep and cattle use the same herd behaviour, health, contact and blood rules. A damaging strike, arrow or spell sends the whole herd running from the attacker, even if the first hit kills its target. Once clear, survivors settle and wander back toward their pasture.
+
+Wolves travel in packs of two or three. They pursue players they spot within 16 m. Attacking one alerts its pack even from farther away. Guard to block bites or open up a gap of more than 32 m and let the alert expire to escape. After defeat, R restarts the exploration session.
 
 On the default seed, look near X +94, Z +26 for sheep, X +35, Z −26 for cattle and X −44, Z −40 for wolves. These are starting positions. Animals move as soon as the area loads.
 
@@ -42,4 +44,4 @@ Run one command from the project root, or open a scene in Godot and press F6. R 
 `./run` starts normal exploration. Use `./run --help` to list the flags.
 
 - `scenes/dev/horse_herd.tscn`, `scenes/dev/sheep_herd.tscn` and `scenes/dev/cattle_herd.tscn` each show four different coats.
-- `scenes/dev/wolf_pack.tscn` starts with a drawn sword against two hostile wolves. Middle click locks on, left click attacks, right click guards, F parries and Alt dodges. Lock transfers to the survivor. Only this scene uses the hostile controller.
+- `scenes/dev/wolf_pack.tscn` starts with a drawn sword against two hostile wolves. Middle click locks on, left click attacks, right click guards, F parries and Alt dodges. Lock transfers to the survivor. Exploration uses the same wolf behaviour.

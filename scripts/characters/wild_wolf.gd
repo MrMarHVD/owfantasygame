@@ -21,7 +21,7 @@ var _turn := 0.0
 
 func start(center: Vector3, member_seed: int, player: Node3D) -> void:
 	super.start(center, member_seed, player)
-	_bite.damage_type = &"pierce"
+	_bite.damage_type = &"piercing"
 	_cooldown = 1.0 + (get_index() % 3) * 0.65
 
 

@@ -62,7 +62,8 @@ func _run() -> void:
 	other.global_position = wolf.global_position + Vector3.RIGHT * 4
 	wolf._ground()
 	other._ground()
-	wolf._alarm_herd(player.combatant)
+	var source := player.get_node("Combatant") as Combatant
+	SpellRules.hit(source.sheet, wolf.combatant, source.sheet.database.get_spell(&"ice_storm"))
 	await physics_frame
 	await physics_frame
 	_check(wolf._hunting and other._hunting, "Attack should alert the pack outside notice range")

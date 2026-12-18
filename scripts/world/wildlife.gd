@@ -1,6 +1,6 @@
 extends Node
 ## A small, deterministic herd per suitable patch of streamed grassland.
-## The home radius keeps animals and corpses inside their owning chunk.
+## The home chunk owns each group even when flight or pursuit takes it outside.
 
 const HORSE := preload("res://scenes/characters/wild_horse.tscn")
 const SHEEP := preload("res://scenes/characters/wild_sheep.tscn")

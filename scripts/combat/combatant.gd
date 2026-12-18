@@ -5,6 +5,8 @@ extends Node
 
 signal weapons_clashed(attacker: Combatant, kind: StringName)
 signal projectile_hit(attacker: CharacterBody3D, direction: Vector3)
+## A damaging spell can have no projectile, physical wound or hit reaction.
+signal spell_damaged(attacker: Combatant)
 signal ward_struck(point: Vector3, perfect: bool)
 signal axe_stopped(time: float)
 signal swing(clip: StringName)

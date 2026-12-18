@@ -12,6 +12,7 @@ radius = 0.24
 
 [node name="WildCattle" groups=["cattle"] instance=ExtResource("1")]
 strike_height = 1.0
+run_speed = 5.5
 walk_speed = 1.05
 
 [node name="Chest" type="CollisionShape3D" parent="."]
