@@ -24,10 +24,10 @@ const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZ
 ## shaders (see `vegetation_lod_fade.gdshaderinc`), centred on *_LOD_DISTANCE
 ## and *_LOD_BAND wide; the far LOD dissolves out over the last band before
 ## *_FAR_END. Distances are from the camera to each plant.
-const TREE_LOD_DISTANCE := 100.0
+const TREE_LOD_DISTANCE := 72.0
 const TREE_LOD_BAND := 16.0
 const TREE_FAR_END := 180.0
-const BUSH_LOD_DISTANCE := 60.0
+const BUSH_LOD_DISTANCE := 38.0
 const BUSH_LOD_BAND := 10.0
 const BUSH_FAR_END := 260.0
 const FLOWER_END := 90.0
@@ -49,6 +49,7 @@ const SMALL_ROCKS := ["rock_stone_a", "rock_stone_b"]
 const LARGE_ROCKS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_round"]
 
 var _forest_batches: Dictionary[Vector2i, Array] = {}
+var _batch_range_squared: Dictionary[Vector2i, float] = {}
 var _forest_camera := Vector3.INF
 var _cuts := {}
 var _distant := DistantTrees.new()
@@ -125,6 +126,7 @@ func _on_chunk_loaded(coord: Vector2i, chunk_root: Node3D) -> void:
 
 func _on_chunk_unloaded(coord: Vector2i) -> void:
 	_forest_batches.erase(coord)
+	_batch_range_squared.erase(coord)
 	if not _chunks.has(coord):
 		return
 	var chunk: Dictionary = _chunks[coord]
@@ -159,7 +161,7 @@ func _update_forest(camera: Vector3) -> void:
 		var centre := WorldGen.chunk_origin(coord) + CHUNK_CENTER
 		var distance := Vector2(centre.x - camera.x, centre.z - camera.z)
 		# Skip whole chunks beyond the outermost fade plus a half diagonal.
-		if distance.length_squared() <= (DistantTrees.FOREST_FADE.y + WorldGen.CHUNK_SIZE) ** 2:
+		if distance.length_squared() <= _batch_range_squared[coord]:
 			for batch: ForestBatch in _forest_batches[coord]:
 				batch.update_focus(camera)
 
@@ -298,7 +300,10 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 func _add_plant_batches(items: Array, kind: String, plant: String, transforms: Array, forest: bool) -> void:
 	var buffer := _transforms_to_buffer(transforms)
 	for lod: String in ["near", "far"]:
-		var mesh_bounds: AABB = _plant_info[plant]["woods_" + lod if forest else lod]
+		# Keep the original grove mesh close up. Its distant LOD can share
+		# the trimmed leaf margins and branches of the woodland variant.
+		var mesh_key := "woods_" + lod if forest or lod == "far" else lod
+		var mesh_bounds: AABB = _plant_info[plant][mesh_key]
 		var bounds := AABB()
 		for t: Transform3D in transforms:
 			var box := t * mesh_bounds
@@ -307,7 +312,7 @@ func _add_plant_batches(items: Array, kind: String, plant: String, transforms: A
 		var reach := 0.0
 		for t: Transform3D in transforms:
 			reach = maxf(reach, center.distance_to(t.origin))
-		items.append({"kind": kind, "name": plant, "lod": lod, "buffer": buffer,
+		items.append({"kind": kind, "name": plant, "lod": lod, "mesh_key": mesh_key, "buffer": buffer,
 			"count": transforms.size(), "reach": reach + 0.1, "forest": forest})
 
 
@@ -752,10 +757,12 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	var cast_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var plant_fade := Vector4.ZERO
 	var forest: bool = item.get("forest", false)
+	var caster: Mesh
 	match kind:
 		"tree":
 			var tree: Dictionary = _library.trees[item["name"]]
-			mesh = tree["woods_" + item.lod if forest else item.lod]
+			caster = tree.shadow
+			mesh = tree[item.mesh_key]
 			if forest:
 				var fade := DistantTrees.FOREST_FADE
 				plant_fade = _plant_fade_range(item["lod"], 28.0, fade.y - fade.x, fade.y)
@@ -763,7 +770,8 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 				plant_fade = _plant_fade_range(item["lod"], TREE_LOD_DISTANCE, TREE_LOD_BAND, TREE_FAR_END)
 		"bush":
 			var bush: Dictionary = _library.bushes[item["name"]]
-			mesh = bush["woods_" + item.lod if forest else item.lod]
+			caster = bush.shadow
+			mesh = bush[item.mesh_key]
 			if forest:
 				plant_fade = _plant_fade_range(item["lod"], 18.0, 10.0, 68.0)
 			else:
@@ -787,7 +795,9 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 	multimesh.mesh = mesh
 	multimesh.instance_count = item["count"]
 	multimesh.buffer = item["buffer"]
-	var instance := ForestBatch.new() if forest else MultiMeshInstance3D.new()
+	# Mixed chunks can have only a few trunks, but submitting a whole
+	# grove past the forest edge still draws both LODs in each cascade.
+	var instance := ForestBatch.new() if forest or caster else MultiMeshInstance3D.new()
 	instance.name = "%s_%s" % [item["name"], item.get("lod", "")]
 	instance.multimesh = multimesh
 	instance.position = CHUNK_CENTER
@@ -796,9 +806,11 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if item.get("lod") == "far":
 			var shadow_band := Vector2(46.0, 64.0) if kind == "tree" else Vector2(18.0, 30.0)
-			instance.add_shadow(shadow_band, item["reach"])
+			instance.add_shadow(shadow_band, item["reach"], caster)
 		var coord := WorldGen.chunk_coord_for(root.global_position)
 		_forest_batches.get_or_add(coord, []).append(instance)
+		var extent := plant_fade.w + WorldGen.CHUNK_SIZE
+		_batch_range_squared[coord] = maxf(_batch_range_squared.get(coord, 0.0), extent * extent)
 	if kind == "tree":
 		for record: Dictionary in root.get_meta("promoted", []):
 			if record.species == item.name:
