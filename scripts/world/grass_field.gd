@@ -335,6 +335,8 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 	var lakes := WorldGen.lakes_in_rect(Rect2(origin_x, origin_z, size, size))
 	var near_water := not lakes.is_empty()
 	var clearings := WorldGen.ClearingSampler.new()
+	# The 16 m tiles nest in the owning chunk. A ruin cannot cross its edge.
+	var ruin := RuinSites.site(WorldGen.chunk_coord_for(Vector3(origin_x + size * 0.5, 0, origin_z + size * 0.5)))
 	var grid_row := cells + 1
 	var coverage := PackedFloat32Array()
 	var shade := PackedFloat32Array()
@@ -360,6 +362,9 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 				if heights[sample] <= level:
 					continue
 			var cover := TerrainSurface.get_cover(world_x, world_z, clearings, slope_degrees)
+			if not ruin.is_empty():
+				var distance := Vector2(world_x, world_z).distance_to(ruin.center)
+				cover.a *= smoothstep(5.5, 9.0, distance)
 			var index := z * grid_row + x
 			coverage[index] = cover.a
 			moisture[index] = cover.r

@@ -2,7 +2,8 @@
 set -eu
 
 usage() {
-    echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --realism | --aptyne | --duel] [Godot options]'
+    echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --realism | --ruins | --aptyne | --duel] [Godot options]'
+    echo '--ruins starts at a generated forest sanctuary. Approach the chest and press G to loot.'
     echo '--aptyne previews an Aptyne against five knights. Press Space to skip the intro or R to restart.'
     echo '--city or --town starts a walkable district with creative flight. Try ./run --city -- --city-seed 42'
     echo 'With no scene flag, start normal exploration. --creative enables the item selector and double-Space flight. --wolves starts wolf combat. --axe opens the felling grove. --forest opens a woodland clearing. --lake and --sea start on the shore facing water. --duel starts longsword sparring.'
@@ -29,6 +30,7 @@ case ${1-} in
     --sea)    scene=sea ;;
     --city|--town) scene=city ;;
     --realism) scene=realism ;;
+    --ruins) scene=ruins ;;
     --aptyne) scene=aptyne ;;
     --duel)   scene=longsword_duel ;;
     -h|--help) usage; exit 0 ;;

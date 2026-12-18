@@ -52,6 +52,7 @@ var _forest_batches: Dictionary[Vector2i, Array] = {}
 var _batch_range_squared: Dictionary[Vector2i, float] = {}
 var _forest_camera := Vector3.INF
 var _cuts := {}
+var _loot: Dictionary[Vector2i, Dictionary] = {}
 var _distant := DistantTrees.new()
 var _terrain: TerrainStreamer
 var _library: VegetationLibrary
@@ -205,6 +206,8 @@ func _collect_finished_jobs() -> void:
 		if chunk["state"] == "cancelled":
 			_chunks.erase(coord)
 			continue
+		if chunk.result.has("ruin"):
+			ForestRuin.new().place(chunk.root, chunk.result.ruin, _loot.get_or_add(coord, {}))
 		chunk["state"] = "building"
 		_build_queue.append(coord)
 
@@ -247,6 +250,14 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 	var flowers := _place_flowers(coord, origin)
 	var plants := _place_forest_plants(coord, origin, trees)
 	var rocks := _place_rocks(coord, origin)
+	var ruin := RuinSites.site(coord)
+	if not ruin.is_empty():
+		var center: Vector2 = ruin.center - Vector2(origin.x, origin.z)
+		_clear_court(rocks, center, RuinSites.RADIUS)
+		_clear_court(bushes, center, 9.5)
+		_clear_court(flowers, center, 7.0)
+		_clear_court(plants, center, 7.0)
+		holder["ruin"] = ruin
 
 	var forest := DistantTrees.forest_chunk(origin)
 	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
@@ -407,7 +418,25 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 		if not result.has(variant_name):
 			result[variant_name] = []
 		result[variant_name].append(Transform3D(basis, position))
+	# Distant tree impostors share this pass. Filter after all random draws
+	# so the clearing remains identical across LOD and streaming boundaries.
+	var ruin := RuinSites.site(coord)
+	if not ruin.is_empty():
+		_clear_court(result, ruin.center - Vector2(origin.x, origin.z), RuinSites.RADIUS)
 	return result
+
+
+static func _clear_court(batches: Dictionary, center: Vector2, radius: float) -> void:
+	for key in batches.keys():
+		var kept: Array = []
+		for t: Transform3D in batches[key]:
+			var point := Vector2(t.origin.x, t.origin.z)
+			if point.distance_squared_to(center) >= radius * radius:
+				kept.append(t)
+		if kept.is_empty():
+			batches.erase(key)
+		else:
+			batches[key] = kept
 
 
 ## Moisture picks the species mix: birch in damp ground, oak on dry, ash in
