@@ -60,6 +60,16 @@ static func _column(m: CityMesh, x: float, z: float, spring: float, enclosed: bo
 	m.cylinder(foot + Vector3.UP * 0.15, head - Vector3.UP * 0.20, r, r * 0.83, &"marble")
 	m.cylinder(head - Vector3.UP * 0.20, head - Vector3.UP * 0.16, r, r * 1.16, &"cream")
 	m.cylinder(head - Vector3.UP * 0.16, head - Vector3.UP * 0.05, r, r * 1.58, &"trim")
+	# Eight folded leaves flare away from the bell of the capital.
+	for i in 8:
+		var outward := Vector3.BACK.rotated(Vector3.UP, i * TAU / 8.0)
+		var tangent := Vector3.UP.cross(outward) * r * 0.43
+		var base := head + outward * r - Vector3.UP * 0.177
+		var crown := head + outward * r * 1.74 - Vector3.UP * 0.057
+		var vein := head + outward * r * 1.69 - Vector3.UP * 0.107
+		var fold := head + outward * r * 1.48 - Vector3.UP * 0.084
+		m.quad(base, fold + tangent, crown, vein, &"marble")
+		m.quad(base, vein, crown, fold - tangent, &"trim")
 	m.box(head - Vector3.UP * 0.025, Vector3(3.2 * r, 0.05, 3.2 * r), &"marble")
 	m.box(Vector3(x, 3.75, z), Vector3(2.6 * r, 0.65, 2.7 * r), &"cream")
 
