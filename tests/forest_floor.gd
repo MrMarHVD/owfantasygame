@@ -107,6 +107,8 @@ func _check_blades(clearings: Array[Vector2]) -> void:
 func _check_bare_patches() -> void:
 	var field := GrassField.new()
 	field._ready()
+	_check_detail(field._high_mesh, field._middle_mesh, field._low_mesh)
+	_check_detail(field._sedge_high, field._sedge_middle, field._sedge_low)
 	var close_triangles := field._sedge_high.surface_get_array_index_len(0) / 3
 	var far_triangles := field._sedge_low.surface_get_array_index_len(0) / 3
 	_check(close_triangles <= 36 and far_triangles <= 4, "Woodland grass mesh cost regressed")
@@ -125,6 +127,41 @@ func _check_bare_patches() -> void:
 		print("Sedges at ", centre, " per m² ", count / 64.0)
 		_check(count >= 2.5 * 64, "Sparse woodland patch at %s" % centre)
 	field.free()
+
+
+## The first detail transition should simplify curvature, retaining all
+## grass tips and the aggregate surface area that gives it body.
+func _check_detail(close: ArrayMesh, middle: ArrayMesh, far: ArrayMesh) -> void:
+	var reference := _blade_area(close)
+	var ratio := _blade_area(middle) / reference
+	_check(absf(ratio - 1.0) < 0.035, "Grass thins across detail transition")
+	_check(_tips(close) == _tips(middle), "Grass tips jump across detail transition")
+	var cost := middle.surface_get_array_index_len(0)
+	_check(cost * 2 < close.surface_get_array_index_len(0), "Expensive middle grass mesh")
+	_check(far.surface_get_array_index_len(0) <= cost / 3, "Expensive distant grass mesh")
+
+
+func _blade_area(mesh: ArrayMesh) -> float:
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var area := 0.0
+	for i in range(0, indices.size(), 3):
+		if colours[indices[i]].g > 0.25:
+			continue  # Stalks and weeds.
+		var a := vertices[indices[i]]
+		area += (vertices[indices[i+1]] - a).cross(vertices[indices[i+2]] - a).length() * 0.5
+	return area
+
+
+func _tips(mesh: ArrayMesh) -> PackedVector3Array:
+	var arrays := mesh.surface_get_arrays(0)
+	var tips := PackedVector3Array()
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		if arrays[Mesh.ARRAY_TEX_UV][i].y == 1.0:
+			tips.append(arrays[Mesh.ARRAY_VERTEX][i])
+	return tips
 
 
 func _zone(point: Vector2) -> int:

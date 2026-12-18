@@ -91,9 +91,25 @@ func _settle() -> void:
 	for key: Vector2i in grass._tiles:
 		var distance := grass._tile_distance(key)
 		_check(distance <= grass.radius + grass.tile_size, "Stale grass tile %s" % key)
-		var batch: MultiMesh = grass._tiles[key].multimesh
-		var wanted := mini(batch.instance_count, ceili(batch.instance_count * grass.density_at(distance)) + 8)
-		_check(batch.visible_instance_count == wanted, "Wrong grass density on tile %s" % key)
+		var layer: GrassField.Tile = grass._tiles[key]
+		while layer:
+			_check_density(grass, layer, distance)
+			layer = layer.understory
+
+
+## The submitted prefix must include every rank the shader can display.
+## Allow the half-metre refresh margin plus motion since the last update.
+func _check_density(grass: GrassField, layer: GrassField.Tile, distance: float) -> void:
+	var batch := layer.multimesh
+	var count := batch.visible_instance_count
+	var limit := grass.density_at(maxf(0.0, distance - 2.0 * GrassField.LOD_STEP - 0.001))
+	if count > 0:
+		var last := layer.clumps[(count - 1) * GrassField.FLOATS_PER_INSTANCE + 14]
+		_check(limit > 0.0 and last <= limit, "Unnecessary grass beyond shader range")
+	if count < batch.instance_count:
+		var next := layer.clumps[count * GrassField.FLOATS_PER_INSTANCE + 14]
+		_check(next >= grass.density_at(distance), "Grass culled before shader fade")
+
 
 
 func _check_chunks(loaded: Dictionary, center: Vector2i, radius: int) -> void:
