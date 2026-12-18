@@ -3,6 +3,7 @@ extends Node
 ## Shared longsword rules. The controller supplies requests, advances time,
 ## moves the body, poses the sword and finally samples its blade each tick.
 
+signal weapons_clashed(attacker: Combatant, kind: StringName)
 signal ward_struck(point: Vector3, perfect: bool)
 signal axe_stopped(time: float)
 signal swing(clip: StringName)
@@ -38,6 +39,9 @@ const EPSILON := 0.000001
 @export var has_blood := true
 @export var armored := false
 
+## Spawned fighters may only strike an opposing faction. The unassigned
+## player, animals and scripted encounters retain their usual free targeting.
+var faction: StringName
 var sheet: CharacterSheet
 var action: StringName = &"ready"
 var elapsed := 0.0
@@ -327,6 +331,8 @@ func _resolve_contact(contact: Dictionary, sweep: Vector3) -> void:
 			return
 	var target := contact.collider.get_node_or_null("Combatant") as Combatant
 	if target and target.sheet:
+		if faction != &"" and (target.faction == &"" or target.faction == faction):
+			return
 		_targets[contact.collider] = true
 		var offset: Vector3 = get_parent().global_position - contact.collider.global_position
 		target.receive_strike(self, _move, offset, contact.position, sweep)
@@ -343,6 +349,7 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 	if frontal and action == &"parry" and elapsed + EPSILON >= 0.05 and elapsed <= 0.22 + EPSILON:
 		attacker._change(&"recoil")
 		_change(&"guard" if _guard_held else &"ready")
+		weapons_clashed.emit(attacker, &"parry")
 		impact.emit(&"parry")
 		return
 	var reaction := &"hit"
@@ -350,10 +357,12 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 		if _pay(move.block_cost):
 			attacker._change(&"deflected")
 			_change(&"block")
+			weapons_clashed.emit(attacker, &"block")
 			impact.emit(&"block")
 			return
 		_pay(sheet.get_stat(&"stamina"))
 		reaction = &"guard_break"
+		weapons_clashed.emit(attacker, reaction)
 	# A dodge, parry or successful physical block preserves the ward.
 	# Consume it before applying damage so even a lethal hit can shatter it.
 	var damage := move.damage
