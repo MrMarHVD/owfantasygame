@@ -99,17 +99,44 @@ static func _flight(m: CityMesh, x: float, base: float, start: float, end: float
 	var ramp := center - slope.y * 0.09
 	var size := Vector3(span, 0.18, Vector2(run, HALF).length())
 	m.collider(ramp, size, slope)
-	m.box(ramp, size, &"walnut", slope)
-	var rise := HALF / STEPS
-	var tread := run / STEPS
-	for j in STEPS:
-		var nosing := Vector3(center.x, base + (j + 1) * rise, start + j * tread)
-		m.box(nosing + Vector3(0, -rise * 0.56, tread * 0.5),
-				Vector3(span - 0.01, rise * 1.12, absf(tread)), &"wood")
-		m.box(nosing + Vector3(0, -0.017, tread * 0.45),
-				Vector3(span - 0.006, 0.034, absf(tread) * 1.10), wood)
+	# Build both flights in a frame looking uphill along -Z. Only the tread
+	# boards have a horizontal top. The risers and cheeks stop underneath
+	# them, and the physics ramp never contributes a visible surface.
+	var previous := m.frame
+	var uphill := Basis(Vector3.UP, PI) if run > 0.0 else Basis.IDENTITY
+	m.frame = previous * Transform3D(uphill, Vector3(center.x, base, start))
+	_steps(m, span, absf(run), wood)
+	m.frame = previous
 	var spine := x + span if run < 0.0 else x
 	_rail(m, Vector3(spine, base, start), Vector3(spine, base + HALF, end), STEPS, wood)
+
+
+static func _steps(m: CityMesh, span: float, length: float, wood: StringName) -> void:
+	const BOARD := 0.034
+	const OVERHANG := 0.025
+	var rise := HALF / STEPS
+	var tread := length / STEPS
+	var edge := span * 0.5 - 0.008
+	for j in STEPS:
+		var y := j * rise
+		var z := -j * tread
+		var under := y + rise - BOARD
+		m.box(Vector3(0, under + BOARD * 0.5, z - (tread - OVERHANG) * 0.5),
+				Vector3(span - 0.006, BOARD, tread + OVERHANG), wood)
+		m.quad(Vector3(-edge, y, z), Vector3(edge, y, z),
+				Vector3(edge, under, z), Vector3(-edge, under, z), &"wood")
+		# Sloping cheeks run continuously from one landing to the other.
+		var a := Vector3(edge, y - SLAB, z)
+		var b := Vector3(edge, y + rise - SLAB, z - tread)
+		var c := Vector3(edge, under, z - tread)
+		var d := Vector3(edge, under, z)
+		var across := Vector3.LEFT * (2.0 * edge)
+		m.quad(a, b, c, d, &"walnut")
+		m.quad(d + across, c + across, b + across, a + across, &"walnut")
+	var bottom := Vector3(0, -SLAB, 0)
+	var top := Vector3(0, HALF - SLAB, -length)
+	var side := Vector3.RIGHT * edge
+	m.quad(bottom - side, top - side, top + side, bottom + side, &"walnut")
 
 
 static func _post(m: CityMesh, foot: Vector3, wood: StringName) -> void:
