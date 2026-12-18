@@ -5,10 +5,10 @@ from numpy import sin, cos, exp, sqrt
 
 # Height, half-width, depth to face, depth to occiput and coronal plane.
 _SKULL = np.array([
-    (1765, 0, 0, 0, -91), (1767, 23, 24, 24, -91),
-    (1773, 42, 46, 45, -82), (1787, 56, 73, 61, -68),
-    (1810, 72, 99, 73, -53), (1844, 88, 106, 94, -48),
-    (1870, 103, 110, 105, -44), (1892, 109, 111, 111, -42),
+    (1765, 0, 0, 0, -91), (1767, 18, 26, 23, -91),
+    (1773, 34, 54, 42, -82), (1787, 52, 78, 62, -68),
+    (1810, 74, 99, 73, -53), (1844, 81, 104, 94, -48),
+    (1870, 98, 108, 105, -44), (1892, 109, 111, 111, -42),
     (1914, 109, 112, 115, -40), (1950, 112, 113, 116, -40),
     (1995, 105, 110, 111, -36), (2030, 90, 92, 97, -32),
     (2055, 57, 54, 55, -30), (2063, 26, 25, 25, -30),
@@ -38,7 +38,7 @@ def _loft(name, rings, first, last, material):
         faces.append((b, a, n*m))
         faces.append((a+(n-1)*m, b+(n-1)*m, n*m+1))
     coords = np.vstack([rings.reshape(-1, 3), first, last])
-    _surface(name, coords, faces, material)
+    return _surface(name, coords, faces, material)
 
 
 def _cubic(controls, t):
@@ -168,22 +168,79 @@ def _features(x, z):
     h += 2.6*_fold(u, z, [(18,1800), (28,1793), (39,1792), (51,1799)], 3.1)
     h += 3.2*_oval((u-5)/3.1)*_oval((z-1797)/21)
     h += .6*sin(1.3*x+.2*sin(.3*z))*_oval((z-1912)/47)*_oval(u/8)
+    # The cheek pouches hang on either side of the slit. Separate their
+    # undersides from the chin and draw the jaw in behind each lobe.
+    h -= 13.5*_oval((u-62-.35*(z-1848))/17)*_oval((z-1848)/38)
+    h += 9.0*_oval((u-33-.17*(z-1835))/14)*_oval((z-1835)/37)
+    h += 6.4*_oval((u-41)/18)*_oval((z-1813)/14)
+    h -= 5.8*_fold(u, z, [(18,1804),(28,1792),(40,1795),(53,1810),(58,1830),(73,1855)], 3.5)
+    h += 5.5*_fold(u, z, [(17,1814),(21,1805),(31,1798),(40,1800),(49,1813),(60,1847)], 3.3)
+    h += 5.7*_fold(u, z, [(4,1814),(5,1797),(12,1784),(22,1779)], 4.6)
+    h -= 4.6*_fold(u, z, [(0,1810),(1,1795),(0,1781)], 1.95)
+    h += 3.0*_fold(u, z, [(13,1888),(19,1860),(20,1837),(23,1816),(30,1809)], 2.7)
+    h += 4.5*_fold(u, z, [(9,1856),(12,1834),(11,1820),(17,1800),(30,1788)], 2.2)
+    # Long, bifurcating ridges run from the orbital shelf into the tapered
+    # mandible. Each splits into short tributaries as it meets a cheek fold.
+    for j in range(6):
+        line = [(19+5*j,1883+1.6*j), (25+5*j,1863+3*j), (29+4.9*j,1848+4*j),
+                (32+3.6*j,1824+3*j), (33+2.6*j,1810+2.6*j)]
+        h += (1.55+.42*sin(j*7))*_fold(u,z,line,1.65)
+        h -= 1.3*_fold(u,z,[(a+1.9,b) for a,b in line],1.2)
+    h += 1.9*_fold(u,z,[(19,1880),(32,1872),(49,1871),(63,1879),(75,1895)], 2.9)
+    h -= 3.7*_fold(u,z,[(23,1874),(42,1867),(54,1869),(68,1880)],2.4)
     return h
 
 
 def _head(skin):
     # Concentrate samples around the muzzle and brow.
-    count = [5, 9, 19, 40, 54, 40, 30, 27, 48, 61, 22, 14, 8, 5]
+    count = [6, 12, 25, 50, 71, 56, 42, 39, 74, 81, 26, 14, 8, 5]
     t = np.concatenate([i+np.arange(n)/n for i, n in enumerate(count)])[1:]
     z, width, front, back, mid = _cubic(_SKULL, t).T[:, :, None]
-    f = np.arange(-132, 132)/132
+    f = np.arange(-184, 184)/184
     a = np.pi/2 * np.r_[.45*f+.55*f**3, 1+np.arange(48)/24][None, :]
     x = width*sin(a)
     y = mid - np.where(cos(a)>0, front*(1+.46*sin(a)**2), back)*cos(a)
     h = _features(x, z)
     y -= h * np.clip(cos(a)*2.3, 0, 1)
     rings = np.stack([x, y, z+0*x], axis=-1)
-    _loft('Aptyne | Mask', rings, (0,-91,1765), (0,-30,2065), skin)
+    head = _loft('Aptyne | Mask', rings, (0,-91,1765), (0,-30,2065), skin)
+    head.data.materials[0] = _patina(head.data, x, y, z, a, skin)
+
+
+def _patina(mesh, x, y, z, angle, skin):
+    # Bake cavity shading into the head alone. Probe both sides of each
+    # fold at several radii so creases darken without staining convex skin.
+    occlusion = np.zeros_like(x)
+    for axis in [0, 1]:
+        for step, strength in [(2, .13), (6, .18), (13, .16)]:
+            hollow = 2*y - np.roll(y, step, axis) - np.roll(y, -step, axis)
+            occlusion += strength * np.clip(hollow / (.85*step), 0, 1)
+    u = np.abs(x)
+    orbit = ((u-40)/38)**2 + ((z-1914)/36)**2
+    shadow = .88*exp(-orbit**2) + .34*_oval((u-54)/17)*_oval((z-1846)/29)
+    shadow += .55*_oval(x/17)*_oval((z-1836)/28)
+    front = np.clip(2*cos(angle), 0, 1) * np.clip((z-1767)/12,0,1)
+    intensity = 1-front * (1-(1-.93*occlusion)*np.clip(1-shadow,.12,1))
+    rgba = np.ones((len(mesh.vertices),4), dtype=np.float32)
+    rgba[:-2,:3] = intensity.reshape(-1,1)
+    layer = mesh.color_attributes.new(name='Furrows', type='FLOAT_COLOR', domain='POINT')
+    layer.data.foreach_set('color', rgba.ravel())
+    material = skin.copy()
+    material.name = 'Aptyne | Orbital folds'
+    tree = material.node_tree
+    target = tree.nodes.get('Principled BSDF').inputs['Base Color']
+    color = target.links[0].from_socket
+    tint = tree.nodes.new('ShaderNodeVertexColor')
+    tint.layer_name = layer.name
+    tint.location = (-900, 650)
+    mix = tree.nodes.new('ShaderNodeMixRGB')
+    mix.blend_type = 'MULTIPLY'
+    mix.location = (-480, 450)
+    mix.inputs[0].default_value = 1.0
+    tree.links.new(color, mix.inputs[1])
+    tree.links.new(tint.outputs['Color'], mix.inputs[2])
+    tree.links.new(mix.outputs[0], target)
+    return material
 
 
 def _ear(skin, side):

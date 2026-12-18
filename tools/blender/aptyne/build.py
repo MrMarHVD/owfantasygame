@@ -146,7 +146,17 @@ def main():
     scene = bpy.context.scene
     assemble()
     studio(scene)
-    shot(scene, 'portrait', (0, -1.33, 1.906), (0, -.09, 1.87), .46, 1560, 1880)
+    # Match the reference crop, with the eyes 41% down the frame and the
+    # chin at 76%. Suppress rim spill for the front portrait.
+    softboxes = {ob: ob.energy for ob in bpy.data.lights}
+    for lamp in softboxes:
+        if lamp.name in ['Left rim', 'Moon rim', 'Silver fill', 'Hands', 'Footlight']:
+            lamp.energy *= .34
+    scene.view_settings.exposure = -.34
+    shot(scene, 'portrait', (0, -1.55, 1.902), (0, -.11, 1.872), .434, 1536, 1920)
+    scene.view_settings.exposure = 0.0
+    for lamp, energy in softboxes.items():
+        lamp.energy = energy
     shot(scene, 'profile', (-.75, -.81, 1.935), (0, -.025, 1.8), .68, 1400, 1680)
     shot(scene, 'aptyne', (1.36, -4.65, 1.42), (0, 0, 1.04), 2.32, 1440, 2160)
     if not DRAFT:
