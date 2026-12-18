@@ -120,6 +120,20 @@ func _victim() -> void:
 	_check(not is_instance_valid(shot), "Lodged arrow lifetime belongs to victim")
 
 
+func _dodge() -> void:
+	_reset()
+	var dodger := _body(2.25, &"skeleton")
+	var second := _body(3.55, &"skeleton")
+	dodger.combatant.request_dodge(Vector3.RIGHT)
+	dodger.combatant.advance(0.13)
+	await _frames(2)
+	var shot := _shoot(190)
+	await _frames(4)
+	_check(dodger.combatant.sheet.get_stat(&"hp") == 1000, "Dodge immunity")
+	_check(shot.lodged and second.combatant.sheet.get_stat(&"hp") == 760,
+			"After a dodge, sweep the rest of the tick")
+
+
 func _shield() -> void:
 	_reset()
 	var target := _body(5, &"skeleton")
@@ -145,6 +159,7 @@ func _run() -> void:
 	await _cover(0.38)
 	await _cover(3.05)
 	await _victim()
+	await _dodge()
 	await _shield()
 	_stage.free()
 	await process_frame

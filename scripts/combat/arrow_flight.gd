@@ -115,7 +115,7 @@ func _impact(body: Node3D, point: Vector3) -> bool:
 	return true
 
 
-## Physics capsules include empty space around moving limbs. Pick the joint
+## Physics capsules include empty space around moving limbs. Pick the bone
 ## nearest the incoming shaft and sink the point into its posed volume.
 func _attach_to_pose(rig: Skeleton3D, point: Vector3) -> void:
 	var start := rig.to_local(point)
@@ -124,13 +124,23 @@ func _attach_to_pose(rig: Skeleton3D, point: Vector3) -> void:
 	var index := 0
 	var tip := start
 	for i in rig.get_bone_count():
-		var joint := rig.get_bone_global_pose(i).origin
-		var along := Geometry3D.get_closest_point_to_segment(joint, start, end)
-		var distance := joint.distance_squared_to(along) + 0.06 * along.distance_squared_to(start)
+		var pivot := rig.get_bone_global_pose(i).origin
+		var along := Geometry3D.get_closest_point_to_segment(pivot, start, end)
+		var parent := rig.get_bone_parent(i)
+		var bone := i
+		if parent >= 0:
+			# Mid-shin and forearm hits follow the long bone, not the ankle or wrist.
+			var base := rig.get_bone_global_pose(parent).origin
+			var pair := Geometry3D.get_closest_points_between_segments(start, end, base, pivot)
+			if pair[1].distance_squared_to(pivot) > 0.001:
+				bone = parent
+				along = pair[0]
+				pivot = pair[1]
+		var distance := pivot.distance_squared_to(along) + 0.06 * along.distance_squared_to(start)
 		if distance < nearest:
 			nearest = distance
-			index = i
-			tip = joint + (along - joint).limit_length(0.035)
+			index = bone
+			tip = pivot + (along - pivot).limit_length(0.035)
 	var anchor := BoneAttachment3D.new()
 	anchor.name = "ArrowSocket"
 	anchor.bone_name = rig.get_bone_name(index)

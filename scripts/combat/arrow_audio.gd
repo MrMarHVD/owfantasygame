@@ -52,12 +52,14 @@ static func _synthesize(kind: StringName) -> AudioStreamWAV:
 				var string := TAU * 128 * t + 2.1 * (1.0 - exp(-125 * t))
 				wave = (0.42 * sin(string) + 0.2 * sin(2.06 * string)) * exp(-19 * t)
 				wave += 0.54 * (noise - low) * exp(-86 * t)
+				wave *= 0.72
 			&"wood":
 				wave = (0.38 * sin(TAU * 303 * t) + 0.29 * sin(TAU * 731 * t)) * exp(-31 * t)
 				wave += 0.59 * noise * exp(-190 * t)
 			&"hit":
 				wave = (0.61 * sin(TAU * 94 * t) + 0.85 * low) * exp(-30 * t)
 				wave += 0.48 * high * exp(-110 * t)
+				wave *= 0.78
 		wave *= smoothstep(0.0, 0.001, t) * (1.0 - smoothstep(0.33, 0.34, t))
 		samples.encode_s16(2 * i, int(32767.0 * clampf(wave, -1.0, 1.0)))
 	if kind == &"flight":
