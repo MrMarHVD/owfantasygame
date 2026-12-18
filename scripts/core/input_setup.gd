@@ -11,11 +11,28 @@ const KEY_ACTIONS := {
 	"sneak": [KEY_CTRL, KEY_C],
 	"walk_toggle": [KEY_CAPSLOCK],
 	"jump": [KEY_SPACE],
+	"parry": [KEY_F],
+	"dodge": [KEY_ALT],
+	"rematch": [KEY_R],
 	"toggle_mouse_capture": [KEY_ESCAPE],
 }
 
 
+const MOUSE_ACTIONS := {
+	"attack": MOUSE_BUTTON_LEFT,
+	"guard": MOUSE_BUTTON_RIGHT,
+	"lock_target": MOUSE_BUTTON_MIDDLE,
+}
+
+
 func _ready() -> void:
+	for action_name in MOUSE_ACTIONS:
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_ACTIONS[action_name]
+		InputMap.action_add_event(action_name, mouse)
+
 	for action_name in KEY_ACTIONS:
 		if not InputMap.has_action(action_name):
 			InputMap.add_action(action_name)

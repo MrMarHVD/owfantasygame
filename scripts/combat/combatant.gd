@@ -154,6 +154,10 @@ func movement_velocity(forward: Vector3) -> Vector3:
 	return Vector3.ZERO
 
 
+func winding_up() -> bool:
+	return _move != null and elapsed < _move.wind_up
+
+
 func _forward() -> Vector3:
 	var model := get_parent().get_node("Model") as Node3D
 	var facing := model.global_basis.z if model.is_inside_tree() else model.basis.z
