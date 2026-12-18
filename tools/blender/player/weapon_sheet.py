@@ -6,9 +6,10 @@ blender -b --factory-startup --python tools/blender/player/weapon_sheet.py [-- d
 
 For another action, export with e.g. -- battleaxe cut_left 22 knight
 and run Blender with -- battleaxe. The optional draft argument halves the resolution.
+Pass -- soldier to both tools to capture the field harness in idle and ready poses.
 """
 import sys
-from math import radians
+from math import radians, cos, sin
 from pathlib import Path
 
 import bpy
@@ -16,7 +17,7 @@ from mathutils import Vector
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from fighter_sheet import OUT, fighter, material, scene, studio
+from fighter_sheet import OUT, DRAFT, fighter, material, scene, studio, light
 
 
 def weapon_texture(name):
@@ -86,7 +87,19 @@ def paint(mesh, info, colors):
     shader = Path(info.get('shader', '')).stem
     tree = mesh.materials[0].node_tree
     inputs = tree.nodes['Principled BSDF'].inputs
-    if shader in ('shield', 'battleaxe', 'shortsword', 'bow_stave'):
+    if shader == 'soldier':
+        field_harness(mesh, tree, inputs, colors)
+    elif info['material'] == 'beard_shell':
+        density = mesh.color_attributes.new(name='Density', type='FLOAT_COLOR', domain='POINT')
+        density.data.foreach_set('color', colors.ravel())
+        node = tree.nodes.new('ShaderNodeVertexColor')
+        node.layer_name = density.name
+        strength = tree.nodes.new('ShaderNodeMath')
+        strength.operation = 'MULTIPLY'
+        strength.inputs[1].default_value = .27
+        tree.links.new(node.outputs['Color'], strength.inputs[0])
+        tree.links.new(strength.outputs[0], inputs['Alpha'])
+    elif shader in ('shield', 'battleaxe', 'shortsword', 'bow_stave'):
         tex = tree.nodes.new('ShaderNodeTexImage')
         tex.extension = 'EXTEND'
         tex.image = bow_texture() if shader == 'bow_stave' else weapon_texture(shader)
@@ -98,8 +111,115 @@ def paint(mesh, info, colors):
         inputs['Roughness'].default_value = .39
 
 
+def field_harness(mesh, tree, inputs, colors):
+    # The forge packs a finish index and baked shade into each vertex.
+    palette = np.array([
+        [.57, .51, .46, .82, .33], [.78, .43, .148, .78, .28],
+        [.035, .014, .007, .02, .73], [.076, .105, .14, .53, .43],
+        [.196, .152, .112, .72, .46], [.105, .047, .022, .03, .54],
+        [.125, .097, .074, .78, .36], [.82, .449, .142, .29, .44],
+        [.13, .06, .029, 0, .78], [.051, .037, .033, 0, .9],
+        [.139, .062, .027, 0, .76],
+    ])
+    codes = (colors[:, 0] * 10).round().astype(int)
+    finish = palette[codes]
+    finish[:, :3] *= colors[:, 1:2]
+    for name, rgba, output in [('Dye', finish[:, :4], 'Metallic'),
+                               ('Finish', finish[:, [0,1,2,4]], 'Roughness')]:
+        attr = mesh.color_attributes.new(name=name, type='FLOAT_COLOR', domain='POINT')
+        attr.data.foreach_set('color', rgba.astype('f').ravel())
+        node = tree.nodes.new('ShaderNodeVertexColor')
+        node.layer_name = name
+        if name == 'Dye':
+            tree.links.new(node.outputs['Color'], inputs['Base Color'])
+        tree.links.new(node.outputs['Alpha'], inputs[output])
+    weave(mesh, tree, inputs, codes)
+    grain = tree.nodes.new('ShaderNodeTexNoise')
+    grain.inputs['Scale'].default_value = 105
+    grain.inputs['Detail'].default_value = 5
+    coords = tree.nodes.new('ShaderNodeTexCoord')
+    tree.links.new(coords.outputs['Object'], grain.inputs['Vector'])
+    bump = tree.nodes.new('ShaderNodeBump')
+    bump.inputs['Distance'].default_value = .00045
+    bump.inputs['Strength'].default_value = .36
+    tree.links.new(grain.outputs['Fac'], bump.inputs['Height'])
+    tree.links.new(bump.outputs['Normal'], inputs['Normal'])
+
+
+def weave(mesh, tree, inputs, finish):
+    """Repeat the same staggered mail rings and sleeve stitches as the game shader."""
+    uvs = mesh.uv_layers.active
+    if not uvs:
+        return
+    points = np.empty(len(mesh.loops), 'i')
+    mesh.loops.foreach_get('vertex_index', points)
+    coords = np.empty((len(points), 2), 'f')
+    uvs.data.foreach_get('uv', coords.ravel())
+    coords[:, 1] = 1 - coords[:, 1]
+    y, x = np.mgrid[0:1:512j, 0:1:512j]
+    for code, name, scale in [(4, 'Mail', (8.8, 11.4)), (8, 'Quilt', (90, 72))]:
+        selected = (finish[points] == code)
+        if not np.any(selected):
+            continue
+        if code == 4:
+            r = np.hypot((x + .5 * np.floor(2*y)) % 1 - .5, (2*y % 1 - .5)*.72)
+            value = .23 + np.clip((.13 - abs(r-.345)) / .083, 0, 1) * (.84 + .7 * (2*y % 1))
+        else:
+            seam = np.minimum(abs((x+y+.5) % 1 - .5), abs((x-y+.5) % 1 - .5))
+            value = 1 - np.clip((.054-seam) / .046, 0, 1) * (.45 - .3 * (np.sin(32*np.pi*y) > .4))
+        # Use a neutral anchor for unaffected faces.
+        uv = np.full_like(coords, .5)
+        value[252:260, 252:260] = 1
+        uv[selected] = (coords[selected] + (0, 372 if code == 8 else 0)) / scale
+        mesh.uv_layers.new(name=name).data.foreach_set('uv', uv.ravel())
+        mapping = tree.nodes.new('ShaderNodeUVMap')
+        mapping.uv_map = name
+        tex = tree.nodes.new('ShaderNodeTexImage')
+        tex.image = texture_image(name, np.repeat(value[..., None], 4, axis=2).astype('f'))
+        tree.links.new(mapping.outputs['UV'], tex.inputs['Vector'])
+        mix = tree.nodes.new('ShaderNodeMixRGB')
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs[0].default_value = 1
+        tree.links.new(inputs['Base Color'].links[0].from_socket, mix.inputs[1])
+        tree.links.new(tex.outputs['Color'], mix.inputs[2])
+        tree.links.new(mix.outputs[0], inputs['Base Color'])
+
+
+def field_studio():
+    """Warm cyclorama and strip lights for inspecting the silver plate."""
+    for obj in list(scene.objects):
+        if obj.type == 'MESH':
+            bpy.data.objects.remove(obj, do_unlink=True)
+    profile = [(-.01, 14)] + [(.99-cos(radians(i)), -1.1-sin(radians(i))) for i in range(0,91,5)]
+    profile.append((6,-2.1))
+    vertices = [(x, y, z) for y, z in profile for x in (-5, 5)]
+    faces = [(i, i+1, i+3, i+2) for i in range(0, len(vertices)-2, 2)]
+    mesh = bpy.data.meshes.new('Cyclorama')
+    mesh.from_pydata(vertices, [], faces)
+    mesh.shade_smooth()
+    sweep = bpy.data.objects.new('Cyclorama', mesh)
+    scene.collection.objects.link(sweep)
+    mat = bpy.data.materials.new('Umber')
+    inputs = mat.node_tree.nodes['Principled BSDF'].inputs
+    inputs['Base Color'].default_value = (.224, .125, .083, 1)
+    inputs['Roughness'].default_value = .89
+    mesh.materials.append(mat)
+    for ob in scene.objects:
+        if ob.type == 'LIGHT' and ob.location.z < 0:
+            ob.location.z = -1.18
+            ob.data.energy *= .22
+    scene.world.node_tree.nodes['Background'].inputs[0].default_value = (.092, .079, .066, 1)
+    scene.view_settings.exposure = -1.42
+    scene.cycles.transparent_max_bounces = 36
+    scene.cycles.samples = 4 if DRAFT else 12
+    light((-1.2, 1.7, -1.0), (0, 1.1, 0), .64, 103, (1, .8, .69))
+    light((.65, .62, 1.4), (0, .24, 0), .68, 35, (.8, .86, 1))
+    light((1.1, 2.05, 2.1), (0, 1.6, 0), .25, 45, (1, .92, .88))
+    light((0, 2.0, .2), (0, 1.1, -2.1), 2.8, 94, (1, .81, .74))
+
+
 def render(name, yaw):
-    parts = fighter('bow' if name == 'bow_back' else name, paint)
+    parts = fighter('bow' if name == 'bow_back' else name, paint, include_beard=name.startswith('soldier'))
     for part in parts:
         part.rotation_euler.y = radians(yaw)
     bpy.context.view_layer.update()
@@ -108,7 +228,7 @@ def render(name, yaw):
     for part in parts:
         part.location.y = -.01 - floor
     cam = scene.camera
-    cam.rotation_euler.x = -.045
+    cam.rotation_euler.x = -.03 if name == 'soldier' else -.045
     view = cam.rotation_euler.to_matrix().transposed()
     points = []
     for part in parts:
@@ -133,6 +253,11 @@ def render(name, yaw):
 
 studio()
 angles = {'shortsword': -30, 'battleaxe': -57, 'bow': 53, 'skeleton_archer': 68, 'bow_back': -128}
-chosen = [name for name in angles if name in sys.argv]
+if 'soldier' in sys.argv:
+    field_studio()
+    angles = {'soldier': 19, 'soldier_armed': -28}
+    chosen = []
+else:
+    chosen = [name for name in angles if name in sys.argv]
 for name in chosen or angles:
     render(name, angles[name])

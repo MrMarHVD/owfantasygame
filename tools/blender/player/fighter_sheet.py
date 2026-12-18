@@ -208,10 +208,10 @@ def embroidery(tree, paint, inputs):
     tree.links.new(mix.outputs[0], inputs['Base Color'])
 
 
-def fighter(side, paint=material):
+def fighter(side, paint=material, include_beard=False):
     pieces = []
     for info, pos, normals, tri, colors, uv in surfaces(OUT / f'{side}.bin'):
-        if info['material'] in ('cornea', 'beard_shell'):
+        if info['material'] == 'cornea' or (info['material'] == 'beard_shell' and not include_beard):
             continue
         mesh = bpy.data.meshes.new(info['node'])
         if not len(tri):
