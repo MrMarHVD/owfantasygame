@@ -1,8 +1,9 @@
 class_name OreicFurnishings
 extends RefCounted
-## A single opaque batch per room. Use the same joinery, fabrics and metal
-## finishes as the town. Keep both central patrol lanes clear of furniture.
+## One opaque batch per room, including the worn fabrics, metal and wood.
+## Keep both central patrol lanes clear of furniture.
 
+const Tatters := preload("res://scripts/world/oreic_tatters.gd")
 const Gate := preload("res://scripts/world/oreic_gate.gd")
 const Torch := preload("res://scripts/world/oreic_torch.gd")
 const SIDES := [-1.0, 1.0]
@@ -10,28 +11,37 @@ const DYES := [&"navy", &"walnut", &"terracotta", &"iron", &"wood"]
 static var _finish: ShaderMaterial
 
 
+static func material() -> ShaderMaterial:
+	if not _finish:
+		_finish = ShaderMaterial.new()
+		_finish.shader = preload("res://assets/shaders/oreic_finish.gdshader")
+		_finish.set_shader_parameter(&"strata", preload("res://assets/textures/player/detail_noise.tres"))
+		_finish.set_shader_parameter(&"pores", preload("res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg"))
+		_finish.set_shader_parameter(&"linen", preload("res://assets/textures/clothing/linen_normal.png"))
+	return _finish
+
+
 static func build(room: Node3D, site_seed: int, kind: StringName, door: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = site_seed ^ hash(kind)
 	var m := CityMesh.new()
-	if not _finish:
-		_finish = CityPaint.material()
+	var finish := material()
 	if door and kind != &"hall":
 		var gate := Gate.new()
 		room.add_child(gate)
-		gate.install(m, _finish)
+		gate.install(m, finish, rng)
 	if kind == &"hall":
 		_hall(room, m, rng)
 	else:
 		for side: float in SIDES:
-			m.frame = Transform3D(Basis(Vector3.UP, -side * PI * 0.5), Vector3(side * 4.67, 0, 0))
+			m.frame = Transform3D(Basis(Vector3.UP, -side * PI * 0.5), Vector3(side * 4.67, 0, 1.8 if kind == &"jail" else 0.0))
 			_sconce(room, m, rng)
-		if kind == &"lab" or rng.randf() < 0.75:
+		if kind == &"lab" or (kind != &"jail" and rng.randf() < 0.75):
 			m.frame = Transform3D.IDENTITY
 			_carpet(m, 1.2, 3.6, rng)
-		if kind != &"lab":
+		if kind not in [&"lab", &"jail"]:
 			_furnish(m, kind, rng)
-	m.instantiate(room, "OreicFurnishings", _finish)
+	m.instantiate(room, "OreicFurnishings", finish)
 
 
 static func _hall(room: Node3D, m: CityMesh, rng: RandomNumberGenerator) -> void:
@@ -53,7 +63,7 @@ static func _hall(room: Node3D, m: CityMesh, rng: RandomNumberGenerator) -> void
 			for s: float in SIDES:
 				m.beam(Vector3(0, 2.88, 0), Vector3(1.23 * s, 3.87, 0), 0.18, 0.22, &"wood")
 				m.frame = m.frame.translated_local(Vector3(s * 0.82, 3.04, 0.0))
-				CityDining._hanging(m, &"navy", 0.48)
+				Tatters.hanging(m, 0.48, rng)
 				m.frame = m.frame.translated_local(Vector3(-s * 0.82, -3.04, 0.0))
 			m.frame = m.frame.translated_local(Vector3.BACK * 0.20)
 			_sconce(room, m, rng, true)
@@ -82,19 +92,26 @@ static func _sconce(room: Node3D, m: CityMesh, rng: RandomNumberGenerator, hall 
 	light.install(m.frame * (top + Vector3.UP * 0.213), rng.randf_range(0.0, 60.0), hall)
 
 
-## Two tones of chain stitch, cut fringe and a repeated eight-pointed seal.
+## Veins of stitching remain where the pile and selvedge have worn away.
 static func _carpet(m: CityMesh, w: float, d: float, rng: RandomNumberGenerator) -> void:
-	m.box(Vector3(0, 0.008, 0), Vector3(w * 2, 0.016, d * 2), &"navy")
+	m.box(Vector3(0, 0.008, 0), Vector3((w - 0.17) * 2, 0.016, (d - 0.17) * 2), &"navy")
+	var origin := m.frame
+	for edge in 4:
+		m.frame = origin.rotated_local(Vector3.UP, PI * 0.5 * edge)
+		var end := edge % 2 == 0
+		var width := w if end else d
+		var depth := d if end else w
+		Tatters.hem(m, width, depth, end, rng)
+		var length := (width - 0.21) / 6.0
+		for i in range(-6, 6):
+			if rng.randf() > 0.17:
+				m.box(Vector3((i + 0.5) * length, 0.017, depth - 0.21),
+						Vector3(length, 0.004, 0.031), &"sand")
+	m.frame = origin
 	for side: float in SIDES:
-		for inset: float in [0.045, 0.205]:
-			var dye := &"gold" if inset < 0.1 else &"sand"
-			m.box(Vector3(side * (w - inset), 0.017, 0), Vector3(0.032, 0.004, 2 * (d - inset)), dye)
-			m.box(Vector3(0, 0.017, side * (d - inset)), Vector3(2 * (w - inset) - 0.032, 0.004, 0.032), dye)
 		for i in range(-int(d * 4) + 1, int(d * 4)):
-			CityBedroom._diamond(m, Vector3(side * (w - 0.125), 0.019, i * 0.25), 0.052, 0.109, &"lavender")
-		for i in range(-int(w * 20) + 1, int(w * 20)):
-			m.box(Vector3(0.05 * i, 0.006, side * (d + 0.048)),
-					Vector3(0.031, 0.009, rng.randf_range(0.103, 0.162)), &"sand")
+			if rng.randf() > 0.21:
+				CityBedroom._diamond(m, Vector3(side * (w - 0.31), 0.019, i * 0.25), 0.052, 0.109, &"lavender")
 	for i in range(-1, 2):
 		var center := Vector3(0, 0.018, i * d * 0.59)
 		var r := minf(w * 0.68, d * 0.24) * (1.0 if i == 0 else 0.65)
@@ -161,9 +178,9 @@ static func _table(m: CityMesh, wood: StringName, rng: RandomNumberGenerator, st
 			m.frame = facing.translated_local(Vector3(place * 0.4, 0, rng.randf_range(-0.88, -0.72)))
 			m.frame = m.frame.rotated_local(Vector3.UP, rng.randf_range(-0.13, 0.13))
 			CityDining._seat(m, 0.44, wood, false)
-			if not study:
+			if not study and rng.randf() < 0.61:
 				m.frame = facing.translated_local(Vector3(place * 0.4, CityDining.TOP, -0.27))
-				CityDining._setting(m, &"navy", rng)
+				CityDining._vessel(m, Vector3.ZERO, 0.087, 0.132, 0.033, 0.018, &"terracotta", &"walnut", 10)
 	m.frame = center.translated_local(Vector3.UP * (CityDining.TOP + 0.009))
 	if study:
 		CityBedroom._books(m, Vector3(0, 0, 0.65))
@@ -172,7 +189,9 @@ static func _table(m: CityMesh, wood: StringName, rng: RandomNumberGenerator, st
 					&"sand" if i < 2 else &"linen", Basis(Vector3.UP, rng.randf_range(-0.4, 0.4)))
 		CityKitchen._jar(m, rng, Vector3(-0.15, 0, -0.65), 0.194)
 	else:
-		CityDining._centerpiece(m, rng)
+		# Rough earthenware replaces the matching place settings of a townhouse.
+		CityKitchen._jar(m, rng, Vector3(0, 0, 0.28), 0.25)
+		CityDining._vessel(m, Vector3(0, 0, -0.27), 0.041, 0.057, 0.119, 0.09, &"terracotta", &"walnut", 9)
 
 
 static func _bookshelf(m: CityMesh, rng: RandomNumberGenerator) -> void:

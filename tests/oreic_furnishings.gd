@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 -s res://tests/oreic_furnishings.gd
 ## Exercise both sides of a door in a rotated room with two visitors.
 
-const KINDS := [&"hall", &"mess", &"archive", &"armory", &"quarters", &"lab"]
+const KINDS := [&"hall", &"mess", &"archive", &"armory", &"quarters", &"lab", &"jail"]
 var _failed := false
 
 
@@ -17,6 +17,9 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _run() -> void:
+	var finish := OreicFurnishings.material()
+	_check(finish.shader != CityPaint.material().shader, "Keep den weathering separate from town")
+	_check(finish.shader.get_shader_uniform_list().size() >= 3, "The surface shader must compile")
 	for kind: StringName in KINDS:
 		var reference := 0
 		for i in 3:
@@ -28,6 +31,7 @@ func _run() -> void:
 			OreicFurnishings.build(room, 613 + (i >> 1), kind, kind != &"hall")
 			var took := Time.get_ticks_usec() - start
 			var batch := room.get_node("OreicFurnishings") as MeshInstance3D
+			_check(batch.material_override == finish and batch.mesh.get_surface_count() == 1, "Single shared finish")
 			var arrays := batch.mesh.surface_get_arrays(0)
 			var fingerprint := hash(arrays[Mesh.ARRAY_VERTEX])
 			if i == 0:
@@ -42,6 +46,8 @@ func _run() -> void:
 			await physics_frame
 			await physics_frame
 			for light in lights:
+				if kind == &"jail":
+					_check(is_equal_approx(light.position.z, 1.8), "Torches must clear the cell front")
 				_check(light.is_processing(), "Visible flame should flicker")
 				room.hide()
 				_check(not light.is_processing(), "Hidden flame should pause")

@@ -33,7 +33,7 @@ func _furnish(room: Node3D) -> void:
 	_still()
 	_archive()
 	_cabinet()
-	_body.instantiate(root, "Apothecary", CityPaint.material())
+	_body.instantiate(root, "Apothecary", OreicFurnishings.material())
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color = Color(0.58, 0.86, 1.0, 0.22)
@@ -92,7 +92,9 @@ func _table(base: Vector3, finish: StringName) -> void:
 	_body.collider(base + Vector3(0, 0.39, -0.06), Vector3(2.36, 0.78, 0.84))
 	_body.box(base + Vector3.UP * 0.695, Vector3(2.36, 0.07, 0.96), &"walnut")
 	for plank in 5:
-		_body.box(base + Vector3(0, 0.755, (plank - 2) * 0.192), Vector3(2.36, 0.05, 0.19), finish)
+		var length := _rng.randf_range(2.314, 2.36)
+		_body.box(base + Vector3(0, 0.755, (plank - 2) * 0.192), Vector3(length, 0.05, 0.19), finish)
+	_bench_marks(base)
 	for side: float in SIDES:
 		_body.box(base + Vector3(0, 0.724, 0.481 * side), Vector3(2.37, 0.011, 0.008), &"gold")
 		for end: float in SIDES:
@@ -103,12 +105,45 @@ func _table(base: Vector3, finish: StringName) -> void:
 			_body.beam(foot + Vector3.UP * 0.36, foot + Vector3(-side * 0.3, 0.67, 0), 0.05, 0.07, &"wood")
 			_body.box(base + Vector3(1.12 * side, 0.721, 0.43 * end), Vector3(0.13, 0.089, 0.11), &"iron")
 		# Shallow specimen drawers with a brass cartouche and dark drop pull.
-		var drawer := base + Vector3(0.83 * side, 0.59, 0.20)
+		var drawer := base + Vector3(0.83 * side, 0.59, 0.20 + _rng.randf_range(0.0, 0.085))
 		_body.box(drawer, Vector3(0.53, 0.14, 0.52), &"walnut")
 		_body.box(drawer + Vector3.BACK * 0.263, Vector3(0.495, 0.105, 0.019), &"wood")
 		_body.box(drawer + Vector3.BACK * 0.275, Vector3(0.053, 0.053, 0.006), &"gold", Basis(Vector3.BACK, PI / 4))
 		_body.ball(drawer + Vector3.BACK * 0.30, Vector3(0.019, 0.02, 0.035), &"iron")
 	_body.box(base + Vector3(0, 0.20, -0.34), Vector3(1.98, 0.075, 0.065), &"wood")
+
+
+## Burn marks and scored boards stay in the same opaque surface as the
+## table. Preserve the exact height of the work stations and the key ledge.
+func _bench_marks(base: Vector3) -> void:
+	var lip := base + Vector3(0, 0.782, 0.479)
+	var limit := 0.50 if base == DESK else 1.02
+	for i in 15:
+		var chip := lip + Vector3.RIGHT * _rng.randf_range(-1.02, limit)
+		var width := _rng.randf_range(0.003, 0.012)
+		var end := chip + Vector3(_rng.randf_range(-0.067, 0.067), 0, _rng.randf_range(-0.108, -0.015))
+		_body.tri(chip, chip + Vector3.RIGHT * width, end, &"shadow")
+		_body.tri(chip, chip + Vector3.DOWN * _rng.randf_range(0.012, 0.047),
+				chip + Vector3.RIGHT * width, &"shadow")
+	# A replacement strap nailed over the split by the left drawer.
+	var patch := lip + Vector3.LEFT * 0.79
+	_body.box(patch + Vector3.FORWARD * 0.134, Vector3(0.058, 0.006, 0.28), &"iron")
+	_body.box(patch + Vector3(0, -0.054, 0.003), Vector3(0.058, 0.106, 0.006), &"iron")
+	for i in 3:
+		_disc(patch + Vector3(0, 0.003, -0.028 - 0.11 * i), 0.01, 0.004, &"slate_light")
+	# Incomplete rings from old ink pots and flasks, interrupted by flecks.
+	for mark in [Vector3(0.374, 0.782, 0.18), Vector3(-0.39, 0.782, 0.239)]:
+		var radius := _rng.randf_range(0.067, 0.117)
+		for i in 24:
+			var p := Vector3.BACK.rotated(Vector3.UP, TAU * i / 24)
+			var q := p.rotated(Vector3.UP, TAU / 24)
+			var center: Vector3 = base + mark
+			if _rng.randf() < 0.19:
+				_disc(center + p * radius * 1.34, _rng.randf_range(0.004, 0.011), 0.001, &"shadow")
+				continue
+			var width := _rng.randf_range(0.004, 0.015)
+			_body.quad(center + p * radius, center + p * (radius + width),
+					center + q * (radius + width), center + q * radius, &"shadow")
 
 
 func _seat(base: Vector3, high_back := false) -> void:

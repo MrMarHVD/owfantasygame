@@ -46,7 +46,14 @@ func _layout(site_seed: int) -> int:
 	for node in meshes:
 		triangles += node.mesh.surface_get_array_index_len(0) / 3
 	_check(triangles < 35000, "Furniture triangle budget")
-	var points: PackedVector3Array = station.get_node("Apothecary").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var table := station.get_node("Apothecary") as MeshInstance3D
+	_check(table.material_override == OreicFurnishings.material(), "Weathered laboratory timber")
+	var points: PackedVector3Array = table.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var ledge := AABB(Vector3(2.98, 0.781, -2.675), Vector3(0.42, 0.23, 0.30))
+	for point in points:
+		if ledge.has_point(point):
+			_check(false, "Keys need a clear space on the writing table")
+			break
 	var bounds := station.get_node("Apothecary").get_aabb() as AABB
 	_check(bounds.position.y > -0.01 and bounds.end.y < 3.0 and bounds.position.z > -4.7, "Keep clear of cave walls")
 	var seated := false
