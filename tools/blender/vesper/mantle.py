@@ -7,6 +7,21 @@ import numpy as np
 from mathutils import Vector
 
 
+def _knit(x, y, grain):
+    """Interlocking wool loops. The upper half passes under the next row."""
+    u = x * 16 / tau + 0.03 * np.sin(5 * y + np.sin(4 * x))
+    v = y * 16 / tau + 0.06 * np.cos(3 * x + np.sin(3 * y))
+    yarn = np.zeros_like(x)
+    for phase in (0, 0.5):
+        dx = (u + phase + 0.5) % 1 - 0.5
+        dy = (v + phase + 1) % 2 - 1
+        r = np.hypot(dx * 2.45, dy * 1.26)
+        twist = 0.13 * np.cos(8 * np.arctan2(dy, dx) + r * 7 + x * 2)
+        height = np.sqrt(np.maximum(0, 0.23 - (r - 0.77) ** 2))
+        yarn = np.maximum(yarn, (1 + dy * 0.48 + twist) * height)
+    return yarn * 2 - 0.74 + 0.04 * grain
+
+
 def _finish(name, color, rough=0.7, metal=0, weave=False):
     mat = bpy.data.materials.new("Vesper | " + name)
     mat.use_nodes = True
@@ -28,19 +43,24 @@ def _finish(name, color, rough=0.7, metal=0, weave=False):
     nap = warp * (0.5 + 0.45 * twill) + weft * (0.5 - 0.45 * twill)
     rng = np.random.default_rng(3846)
     grain = rng.normal(size=x.shape)
+    knit = weave == "knit"
+    if knit:
+        nap = _knit(x, y, grain)
+        surf.inputs["Specular IOR Level"].default_value = 0.27
     fade = np.sin(x + 2 * y + np.sin(5 * x)) * np.sin(y - np.cos(3 * x))
     pixels = np.ones((size, size, 4), dtype=np.float32)
     pixels[:, :, :3] = (
-        np.sqrt(color) * np.maximum(0.12, 1.06 + 0.29 * nap + 0.11 * grain + 0.17 * fade)[:, :, None]
+        np.sqrt(color)
+        * np.maximum(0.12, 1.06 + (0.96 if knit else 0.29) * nap + 0.11 * grain + 0.17 * fade)[:, :, None]
     )
     for normal in (False, True):
         if normal:
-            h = 0.27 * nap + 0.025 * grain
+            h = (2.6 if knit else 0.27) * nap + 0.027 * grain
             v = np.stack([-np.gradient(h, axis=1), -np.gradient(h, axis=0), np.ones_like(h)], -1)
             pixels[:, :, :3] = 0.5 + 0.5 * v / np.linalg.norm(v, axis=-1, keepdims=True)
         tex = nodes.new("ShaderNodeTexImage")
         tex.location = (-800, -360 if normal else 330)
-        image = bpy.data.images.new("Vesper twill " + ("normal" if normal else "color"), size, size)
+        image = bpy.data.images.new(name + " " + ("normal" if normal else "color"), size, size)
         image.colorspace_settings.name = "Non-Color" if normal else "sRGB"
         image.pixels.foreach_set(pixels.clip(0, 1).ravel())
         image.pack()
@@ -113,48 +133,64 @@ def _ring(a, width, front, back, z, r=0):
 
 
 def _cowl(cloth, seam, yarn):
-    for layer in range(4):
+    # The raised outer folds turn into the lining. Their hems cross above
+    # the continuous underlayer as the fabric gathers on the shoulders.
+    def lining(u, v):
+        a = tau * (u - 0.5)
+        front = (0.5 + 0.5 * cos(a)) ** 3
+        drop = 0.074 + 0.097 * front + 0.008 * cos(2 * a) + 0.045 * (0.5 - 0.5 * cos(a)) ** 2
+        return _ring(
+            a,
+            0.082 + 0.086 * v,
+            -0.109 - 0.058 * v,
+            0.033 + 0.05 * v,
+            1.769 - drop * v + 0.018 * abs(sin(a)) - 0.016 * front * (1 - v),
+        )
+
+    cloth.surface(lining, 104, 14, 8, 1.9)
+    for layer in range(7):
 
         def fold(u, v, lip=0, layer=layer):
             a = tau * (u - 0.5)
-            k = (layer + v * 1.43) / 4.43
+            k = (layer + v * 1.55) / 7.55
             front = (0.5 + 0.5 * cos(a)) ** 3
             pleat = 0.003 * sin(9 * a + v * 1.7 + layer) + 0.002 * sin(16 * a - 0.8 * layer - v)
-            rolled = 0.016 * sin(v * pi * 0.93) + 0.007 * exp(-(((v - 0.935) / 0.05) ** 2))
+            rolled = 0.013 * sin(v * pi * 0.93) + 0.004 * exp(-(((v - 0.935) / 0.05) ** 2))
             hang = (
-                1.758
-                + 0.011 * sin(a * 2 + 0.7 * layer)
-                + 0.004 * sin(a * 5 + 0.7 * layer)
-                - (0.066 + 0.114 * front + 0.016 * cos(2 * a)) * k
-                - 0.016 * front
+                1.784
+                + 0.005 * sin(a * 2 + 0.7 * layer)
+                + 0.003 * sin(a * 5 + 0.7 * layer)
+                - (0.089 + 0.108 * front + 0.016 * cos(2 * a)) * k
+                - 0.007 * front
                 - 0.042 * (0.5 - 0.5 * cos(a)) ** 2 * k
             )
-            hang += 0.022 * abs(sin(a)) - 0.005 * sin(v * tau)
-            hang += 0.010 * exp(-(((a + 2) / 0.45) ** 2)) * k
+            hang += 0.022 * ((sin(a) ** 2 + 0.012) ** 0.5 - 0.06) - 0.005 * sin(v * tau)
+            hang += 0.016 * exp(7.15 * (cos(a + 2.2) - 1)) * k
+            hang -= 0.016 * (0.5 + 0.5 * cos(a)) ** 2 * exp(-((k / 0.16) ** 2))
+            hang += 0.011 * sin(2.3 * a + 1.8 * layer) * front * (0.5 + 0.5 * k)
+            hang -= 0.011 * exp(-(((a - 0.51) / 0.45) ** 2) - (k / 0.10) ** 2)
+            hang += 0.008 * sin(3 * a + 0.5) * front * sin(2.13 * layer)
             return _ring(
-                a, 0.080 + 0.106 * k, -0.110 - 0.058 * k, 0.025 + 0.046 * k, hang, rolled + pleat + lip
+                a, 0.082 + 0.106 * k, -0.124 - 0.048 * k, 0.030 + 0.044 * k, hang, rolled + pleat + lip
             )
 
-        cloth.surface(fold, 184, 22, 9, 0.69)
+        cloth.surface(fold, 156, 19, 6 + layer, 0.43)
         # Bound edge with two twisted threads, plus discrete lockstitches.
-        edge = [fold(i / 360, 0.86, 0.003) for i in range(361)]
-        seam.cord(edge, 0.0026)
+        edge = [fold(i / 360, 0.68, 0.002) for i in range(361)]
+        seam.cord(edge, 0.0013)
         for turn in [0, pi]:
             yarn.cord(
                 [
-                    fold(i / 800, 0.86, 0.003 + 0.00225 * cos(turn + tau * 160 * i / 800))
-                    + Vector((0, 0, 0.00225 * sin(turn + tau * 160 * i / 800)))
+                    fold(i / 800, 0.68, 0.002 + 0.00145 * cos(turn + tau * 160 * i / 800))
+                    + Vector((0, 0, 0.00145 * sin(turn + tau * 160 * i / 800)))
                     for i in range(801)
                 ],
-                0.00065,
+                0.0011,
                 4,
             )
-        for i in range(120):
+        for i in range(90):
             yarn.cord(
-                [
-                    fold((i + j * 0.25) / 120, 0.66 + j * 0.011, 0.0013 * sin(j * pi * 0.5))
-                    for j in range(3)
-                ],
+                [fold((i + j * 0.25) / 90, 0.5 + j * 0.011, 0.0013 * sin(j * pi * 0.5)) for j in range(3)],
                 0.0005,
                 4,
             )
@@ -164,10 +200,10 @@ def _waist(a, z, r=0):
     # The leading leg draws the wrap forward as it passes the hip.
     lift = min(1.0, max(0.0, (1.055 - z) / 0.275))
     flare = min(1.0, max(0.0, (1.148 - z) / 0.214))
-    width = 0.138 + 0.057 * flare
+    width = 0.138 + 0.057 * flare + 0.004 * exp(-(((z - 1.143) / 0.044) ** 2))
     side = (abs(sin(a)) ** 2.5 + abs(cos(a)) ** 2.5) ** (-0.4)
     p = _ring(a, width * side, -0.117 * side, 0.108 * side, z, r)
-    p.y += lift * (0.69 * p.x - 0.064)
+    p.y += lift * (0.68 * p.x - 0.06 + 0.006 * exp(8 * (cos(a + 2.45) - 1)))
     return p
 
 
@@ -267,8 +303,11 @@ def build(skin):
     edge = _Fabric("Burnished leather", (0.112, 0.059, 0.034), 0.56)
     brass = _Fabric("Antique metal", (0.40, 0.216, 0.092), 0.37, 0.82)
     jewel = _Fabric("Lapis", (0.015, 0.054, 0.17), 0.20, 0.34)
-    _cowl(cloth, seam, yarn)
+    wool = _Fabric("Coal wool", (0.006, 0.0055, 0.0058), 0.68, 0, "knit")
+    binding = _Fabric("Binding", (0.007, 0.0068, 0.007), 0.88)
+    thread = _Fabric("Braided wool", (0.011, 0.01, 0.0105), 0.73)
+    _cowl(wool, binding, thread)
     _rags(cloth, seam, yarn)
     _belt(leather, edge, brass, jewel)
-    for batch in [cloth, seam, yarn, leather, edge, brass, jewel]:
+    for batch in [wool, binding, thread, cloth, seam, yarn, leather, edge, brass, jewel]:
         batch.finish()
