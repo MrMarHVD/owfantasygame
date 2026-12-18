@@ -441,9 +441,12 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, trunk_radius: float) -> 
 			if root_flare > 0.0 and height_above_ground < 1.2:
 				# Flared base faces partly upward.
 				surface_normal = (radial + Vector3.UP * root_flare * 0.5 * exp(-maxf(height_above_ground, 0.0) / 0.55)).normalized()
-			var ao := 1.0
-			if branch.depth > 0 or center.y > _crown_center.y - _crown_radii.y:
-				ao = clampf(lerpf(0.4, 1.0, smoothstep(0.2, 1.1, _crown_distance(position))), 0.0, 1.0)
+			# Canopy AO fades in smoothly toward the crown base on the trunk
+			# (a hard cut-off left a dark band on the stem).
+			var canopy_ao := clampf(lerpf(0.4, 1.0, smoothstep(0.2, 1.1, _crown_distance(position))), 0.0, 1.0)
+			var crown_base := _crown_center.y - _crown_radii.y
+			var canopy_weight := 1.0 if branch.depth > 0 else smoothstep(crown_base - 2.0, crown_base + 2.0, center.y)
+			var ao := lerpf(1.0, canopy_ao, canopy_weight)
 			var color := Color(branch.sway[index], 0.0, branch.phase, ao)
 			var uv := Vector2(u_repeats * segment / segments, distance_along * v_scale)
 			var ring_tangent := (-normal * sin(angle) + binormal * cos(angle)).normalized()
