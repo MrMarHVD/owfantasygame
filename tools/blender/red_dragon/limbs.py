@@ -63,8 +63,10 @@ def _digit(b, root, reach, bend, r, length):
         dorsal = direction.cross(u)
         _shield(b, points[idx] + dorsal * r * amount, dorsal, direction,
                 length * .155, r * .77 * size, r * .26, "plate")
-    tip = path([(.69, .062), (.77, .103), (.85, .17), (.94, .32), (.966, .48), (.925, .66)])
-    b.tube("horn", tip, [(r * k * .75, r * k) for k in (.61, .82, .72, .53, .28, .012)],
+    # The claws arc out from heavy cuticles and recurve towards the palm.
+    tip = path([(.69, .053), (.77, .096), (.87, .151), (1., .295),
+                (1.056, .492), (1.018, .684), (.897, .884)])
+    b.tube("horn", tip, [(r * k * .72, r * k) for k in (.68, .94, .86, .70, .488, .252, .009)],
            sides=12, steps=3, up=u)
 
 
@@ -100,6 +102,21 @@ def _foreleg(b, side):
             _shield(b, center, normal, (s * .29, .38, -1.), .302, .155, .057,
                     "plate" if i == 0 else "skin")
 
+    # Layered shoulder spines sweep back, with one old, broken point.
+    for i, (x, z, length) in enumerate([(1.115, 3.165, .64), (1.212, 2.945, .55),
+                                        (1.246, 2.743, .45), (1.267, 2.518, .32)]):
+        base = V((s * x, -.31, z))
+        axis = V((s * .65, .86, .36 - i * .123)).normalized()
+        stations = [base + length * (axis * t + outside * (.174 * sin(t * pi)) + V((0, 0, -.091 * sin(t * pi))))
+                    for t in (0., .21, .49, .71, .88, 1.)]
+        radii = [.17, .156, .101, .062, .029, .002]
+        if i == 1 and s < 0:
+            stations = stations[:4]
+            radii = radii[:4]
+        b.tube("horn", stations, [(r * .89, r) for r in radii], up=outside, sides=13)
+        _shield(b, base + outside * .057, outside, axis,
+                .39, .20, .117, "ridge")
+
     delta = wrist - elbow
     axis = delta.normalized()
     lower = V((0, -axis.z, axis.y)).normalized()
@@ -116,35 +133,35 @@ def _foreleg(b, side):
                 .048, "belly" if i == 0 else "plate")
     for i in range(2):
         base = elbow + V((s * .155, .04, (.18 if i == 0 else -.045)))
-        direction = V((s * .43, .8, -.41)).normalized() * (.61 if i == 0 else .4)
+        direction = V((s * .43, .8, -.41)).normalized() * (.85 if i == 0 else .56)
         b.tube("ridge", [base + direction * k + V((0, 0, -.105 * sin(k * pi)))
                          for k in (0., .3, .61, .84, 1.)],
                [v * (1. if i == 0 else .77) for v in (.142, .119, .071, .04, .003)], sides=12)
 
     # Grasping hands with a separately opposed inner thumb.
     hand = V((s * .036, -.74, .66)).normalized()
-    palm = wrist + hand * .295
+    palm = wrist + hand * .316
     b.tube("skin", [wrist - hand * .075, wrist, wrist + hand * .137, palm,
-                    palm + hand * .092], [(.141, .121), (.168, .139), (.201, .156),
-                    (.276, .142), (.196, .087)], up=outside, sides=20)
+                    palm + hand * .092], [(.141, .121), (.168, .139), (.227, .171),
+                    (.309, .157), (.225, .097)], up=outside, sides=20)
     for j in (-1, 0, 1):
-        p = palm + outside * (j * .173)
-        direction = V((s * (j * .61 - .087), -.39 + .236 * j, .94 - .17 * abs(j)))
-        _digit(b, p, direction, (-s * .28, -1., -.69), .104,
-               (.646 if not j else .565) * (1. - .037 * s))
+        p = palm + outside * (j * .196)
+        direction = V((s * (j * .68 - .057), -.39 + .236 * j, .94 - .17 * abs(j)))
+        _digit(b, p, direction, (-s * .18, -1., -.64), .117,
+               (.719 if not j else .62) * (1. - .037 * s))
         _shield(b, p - hand * .091 + V((0, .079, .105)), (0, .66, .74),
                 hand, .24, .082, .04)
-    _digit(b, wrist + hand * .15 - outside * .087, (-s * .47, -.88, -.43),
-           (s * .01, -.31, 1.), .106, .554)
+    _digit(b, wrist + hand * .15 - outside * .087, (-s * .755, -.76, -.77),
+           (-s * .23, -.31, 1.), .116, .59)
 
 
 def _hindleg(b, s):
     advance = .15 * s
     outside = V((s, 0, 0))
-    hip = V((s * .5, 1.66, 2.125))
-    knee = V((s * .843, 1.30 - advance, 1.045 + advance * .4))
-    hock = V((s * .77, 2.47 - advance * .8, 1.29 + advance))
-    foot = V((s * .81, 2.76 - advance, .34 + advance * .8))
+    hip = V((s * .5, 3.78, 2.125))
+    knee = V((s * .904, 3.53 - advance, .978 + advance * .4))
+    hock = V((s * .898, 4.825 - advance * .8, 1.131 + advance))
+    foot = V((s * 1.025, 5.28 - advance, .206 + advance * .8))
 
     thigh = [(hip.lerp(knee, t) + outside * (.107 * sin(pi * t)), r)
              for t, r in [(-.15, .287), (.02, .425), (.22, .451), (.43, .428),
@@ -162,20 +179,20 @@ def _hindleg(b, s):
            sides=18, up=outside)
     _armour(b, calf[2:], (s, .08, -.27), .20)
     b.ball("skin", hock, (.181, .196, .188), sides=16, rings=10)
-    b.tube("ridge", [hock + V((s * .08 * t, .418 * t, .213 * t * t))
+    b.tube("ridge", [hock + V((s * .08 * t, .63 * t, .269 * t * t))
                      for t in (0, .38, .72, 1.)], [.142, .11, .054, .003])
     shin = [(hock.lerp(foot, t) + V((0, -.072 * sin(pi * t), 0)), r)
             for t, r in [(0., .174), (.14, .16), (.31, .142), (.48, .121),
-                         (.64, .126), (.81, .14), (1., .183), (1.08, .135)]]
+                         (.64, .149), (.81, .173), (1., .23), (1.08, .16)]]
     b.tube("skin", [p for p, _ in shin], [(r, r * 1.08) for _, r in shin],
            sides=16, up=outside)
     _armour(b, shin[1:-1], (s * .45, -1., .04), .173)
     for j in (-1, 0, 1):
-        root = foot + outside * (j * .122)
-        direction = (s * (j * .49 + .075), .27 + advance, -.93)
-        _digit(b, root, direction, (-s * .12, 1., .26), .082, .61 if not j else .49)
+        root = foot + outside * (j * .157)
+        direction = (s * (j * .58 + .075), .37 + advance - .10 * j, -.93)
+        _digit(b, root, direction, (-s * .12, 1., .26), .105, .745 if not j else .615)
     _digit(b, foot + V((-.065 * s, .027, .064)), (-s * .55, .872, -.19),
-           (.33 * s, .29, -.9), .071, .365)
+           (.33 * s, .29, -.9), .092, .502)
 
 
 def build():

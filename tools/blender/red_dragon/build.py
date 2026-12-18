@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 import bpy
+from mathutils import Matrix, Euler
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -32,15 +33,22 @@ def enamel(name, rgb, roughness, emission=0.):
 
 kit.MATS.update(hides.generate())
 kit.MATS.update(
-    tooth=enamel("Enamel", (.93, .75, .47), .34),
+    tooth=enamel("Enamel", (.79, .58, .318), .34),
     black=enamel("Pupil", (.005, .0012, .001), .29),
-    iris=enamel("Iris", (1., .52, .026), .20, 3.4),
+    iris=enamel("Iris", (1., .41, .014), .20, 5.2),
     mouth=enamel("Palate", (.083, .004, .006), .33),
-    tongue=enamel("Tongue", (.46, .024, .038), .28),
-    fire=enamel("Embers", (1., .19, .012), .33, 7.0),
+    tongue=enamel("Tongue", (.31, .013, .02), .28),
+    fire=enamel("Embers", (1., .14, .007), .33, 9.0),
 )
-for part in [body, wings, limbs, head]:
+for part in [body, wings, limbs]:
     part.build()
+skull = head.build()
+# Pitch the snout down towards the target and turn towards the leading talon.
+pivot = Matrix.Translation((1.14, -5.86, 5.13))
+incline = Euler((.314, -.095, .413)).to_matrix().to_4x4()
+skull.data.transform(pivot @ incline @ Matrix.Translation((0, 1.65, -5.55)))
+for obj in bpy.context.scene.objects:
+    obj.data.transform(Matrix.Scale(1.55, 4))
 model = ROOT / "assets/models/characters/red_dragon.glb"
 if "draft" not in args:
     bpy.ops.export_scene.gltf(

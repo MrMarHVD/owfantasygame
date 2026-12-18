@@ -1,6 +1,6 @@
 # Red dragon
 
-The [static model](../../../assets/models/characters/red_dragon.glb) has a 22.64 m wingspan. Its five meshes share 13 materials with embedded texture maps. The model has no rig, animation, collision or game logic.
+The [static model](../../../assets/models/characters/red_dragon.glb) measures 40.40 m across its wings and 39.64 m from front to back in its banked pose. Its five meshes comprise 362,966 triangles and share 13 materials with embedded texture maps. The scarred face, fractured horn, sweeping neck and recurved claws are modeled in relief. The model has no rig, animation, collision or game logic.
 
 [Flight](../../../screenshots/red_dragon/flight.png) · [Head](../../../screenshots/red_dragon/head.png) · [Profile](../../../screenshots/red_dragon/profile.png) · [Back](../../../screenshots/red_dragon/reverse.png)
 

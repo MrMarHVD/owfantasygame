@@ -9,31 +9,44 @@ from kit import V, Batch, sample
 
 # X, Y, Z, width and depth radii. Narrow the waist behind the rib cage.
 STATIONS = [
-    (0, -1.86, 5.50, .32, .31),
-    (0, -1.45, 5.41, .49, .48),
-    (0, -1.05, 5.19, .48, .49),
-    (0, -.78, 4.86, .429, .45),
-    (0, -.70, 4.46, .45, .49),
-    (0, -.67, 4.04, .54, .61),
-    (0, -.54, 3.60, .75, .80),
-    (0, -.21, 3.09, .91, .97),
-    (0, .27, 2.83, .92, .98),
-    (0, .74, 2.59, .80, .83),
-    (0, 1.22, 2.32, .669, .70),
-    (0, 1.67, 2.08, .682, .69),
-    (0, 2.08, 1.93, .578, .583),
-    (.04, 2.61, 1.75, .471, .46),
-    (.16, 3.29, 1.37, .39, .38),
-    (.33, 4.06, .79, .328, .315),
-    (.69, 4.75, .19, .291, .27),
-    (1.23, 5.24, -.19, .253, .231),
-    (1.87, 5.64, -.21, .219, .196),
-    (2.31, 6.06, .16, .181, .17),
-    (2.53, 6.58, .65, .149, .145),
-    (2.76, 7.22, .98, .119, .113),
-    (3.12, 7.79, 1.015, .096, .089),
-    (3.37, 8.23, .79, .067, .062),
-    (3.36, 8.62, .36, .002, .002),
+    # Long, craned neck, braced down into the shoulder girdle.
+    (1.23, -6.04, 5.01, .31, .30),
+    (1.04, -5.66, 5.17, .49, .49),
+    (.79, -5.10, 5.39, .438, .46),
+    (.53, -4.45, 5.53, .425, .455),
+    (.27, -3.82, 5.46, .452, .46),
+    (.09, -3.17, 5.09, .495, .52),
+    (.02, -2.46, 4.45, .55, .60),
+    (0, -1.82, 3.90, .612, .68),
+    (0, -1.19, 3.49, .761, .79),
+    (0, -.59, 3.22, .88, .95),
+    (0, -.17, 3.09, .929, .99),
+    (0, .27, 2.99, .94, .984),
+    (0, .96, 2.77, .89, .922),
+    (0, 1.76, 2.53, .76, .783),
+    (0, 2.52, 2.34, .66, .68),
+    (0, 3.21, 2.18, .628, .65),
+    (0, 3.79, 2.08, .69, .70),
+    (0, 4.25, 2.01, .628, .622),
+    (.02, 4.96, 1.81, .534, .53),
+    # Whiplash arc. Change both lateral sweep and elevation so the
+    # silhouette reads in profile as well as from beneath and behind.
+    (.21, 5.81, 1.48, .469, .46),
+    (.60, 6.76, .86, .418, .39),
+    (1.20, 7.65, .11, .379, .35),
+    (1.96, 8.49, -.55, .344, .326),
+    (2.77, 9.46, -.76, .318, .301),
+    (3.36, 10.56, -.33, .285, .27),
+    (3.54, 11.68, .57, .258, .246),
+    (3.39, 12.57, 1.56, .23, .215),
+    (3.15, 13.58, 2.38, .211, .194),
+    (3.07, 14.61, 2.65, .187, .177),
+    (3.47, 15.48, 2.46, .156, .147),
+    (4.16, 16.15, 1.93, .13, .121),
+    (4.98, 16.58, 1.35, .111, .101),
+    (5.71, 16.94, .98, .083, .072),
+    (6.31, 17.55, .92, .063, .051),
+    (6.76, 18.07, 1.36, .002, .002),
 ]
 centers = [V(row[:3]) for row in STATIONS]
 radii = [V(row[3:]) for row in STATIONS]
@@ -50,7 +63,7 @@ def frame(s):
     t = (i-1+(s-arc[i-1])/(arc[i]-arc[i-1]))/12
     p = sample(centers,t)
     d = (sample(centers,min(t+.02,len(centers)-1))-sample(centers,max(0,t-.02))).normalized()
-    side = d.cross(V((0,0,1))).normalized() if s > 6 else V((1,0,0))
+    side = d.cross(V((0,0,1))).normalized()
     under = d.cross(side)
     w,h = sample(radii,t)
     return p, side, under, d, w, h
@@ -68,7 +81,7 @@ def scute(b, mat, s, a, span, step, height, bend, large):
     # the raised cutting edge to give real thickness to the silhouette.
     rings = [(-.7,-.3),(-.23,.41),(.19,.70),(.47,.96),(.52,.68),(.50,-.32)]
     rows = []
-    n = 12 if large else 6
+    n = 12 if large else 4
     for f, lift in rings:
         row = []
         for k in range(n+1):
@@ -88,17 +101,17 @@ def armor(b):
     while s < length-.36:
         w = frame(s)[4]
         step = .095+.215*w
-        if s > 6:
-            step *= 1.13
-        width = .51 if s < 5.65 else .4
+        if s > 10:
+            step *= 1.32
+        width = .49 if s < 10.8 else .355
         scute(b,'belly',s,0,width,step,.083*w,0,True)
         for side in [-1,1]:
             scute(b,'belly',s-.22*step,(width+.083)*side,.155,step,.066*w,-side*.26,False)
-            for i in range(1, 8 if s < 8 else 6):
-                angle = (width+.11 + i*(.329 if s < 8 else .446))*side
+            for i in range(1, 8 if s < 11 else 6):
+                angle = (width+.11 + i*(.329 if s < 11 else .446))*side
                 shift = (i%2-.5)*.49 + rng.uniform(-.09,.09)
                 mat = rng.choice(['plate','skin','plate']) if i<5 else rng.choice(['skin','ridge','skin'])
-                scute(b,mat,s+shift*step,angle,.237 if s < 8 else .302,
+                scute(b,mat,s+shift*step,angle,.237 if s < 11 else .302,
                       step*1.1, w*rng.uniform(.059,.109), -side*.19,False)
         s += step
 
@@ -110,14 +123,16 @@ def crest(b):
         p, x, under, axis, w, h = frame(s)
         root = shell(s,pi,-.04*h)
         height = (.13+.26*w)*rng.uniform(.86,1.16)
-        if s < 2.5:
-            height *= 1.4
-        if 2.5 <= s < 5.1:
-            height *= .71
+        if s < 5.25:
+            height *= 1.79 + .49*sin(s*2.24)
+        elif s < 9.:
+            height *= 1.22
+        elif s > length-4.2:
+            height *= 1.59
         if s > length-1.5:
             height *= min(1.,length-s)
-        step = .13 + w*.24
-        tip = root + axis*(step*1.47) - under*height
+        step = .162 + w*.267
+        tip = root + axis*(step*1.74) - under*height
         # Thin serrated sail. Each spur casts a shadow onto its own webbing.
         arc_points = [root,root+axis*step*.44-under*height*.59,
                       root+axis*step-under*height*.93,tip]
@@ -132,10 +147,10 @@ def crest(b):
                 rows.append([base.lerp(shoulder,u)+x*side*(.04*w*(1-.7*f)*(1-.85*u))+
                              under*(.24*height*sin(pi*f)*u) for u in [0,.33,.66,1]])
             b.grid('web',rows,uv=(.47,.3),flip=side<0)
-            if s < 3.1 or 5.25 < s < 8.2:
+            if s < 5.35 or 8.2 < s < 11.8 or s > length - 4.:
                 a = pi+side*.55
                 start = shell(s,a,-.08*w)
-                end = start + axis*step*1.49 - (side*x*.51+under*.87)*height*.75
+                end = start + axis*step*1.87 - (side*x*.51+under*.87)*height*.75
                 b.tube('ridge',[start,start.lerp(end,.5)-under*.059,end],
                        [.161*w,.114*w,.002],sides=8,steps=3)
         s += step
@@ -143,7 +158,7 @@ def crest(b):
 
 def build():
     b = Batch()
-    b.grid('skin', [[shell(i*length/216, pi+tau*j/48) for j in range(49)] for i in range(217)],
+    b.grid('skin', [[shell(i*length/360, pi+tau*j/48) for j in range(49)] for i in range(361)],
            uv=(3.33,length/1.1), flip=True, caps=True)
     armor(b)
     crest(b)

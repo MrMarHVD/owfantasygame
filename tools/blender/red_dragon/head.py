@@ -2,6 +2,7 @@
 from math import cos, sin, pi, tau
 
 from kit import Batch, V, sample
+from mathutils.bvhtree import BVHTree
 
 
 def _sections(nodes, divisions):
@@ -82,27 +83,25 @@ def _mouth(b):
                      (0,-1.905,5.514),(0,-1.814,5.339),(0,-1.903,5.117),(0,-2.168,4.715),(0,-2.486,4.396)],
            [(.09,.052),(.263,.05),(.311,.058),(.377,.069),(.379,.079),(.367,.127),
             (.294,.105), (.23,.102),(.121,.024)], 18)
-    # The glow follows the arch of the palate. Rib-like folds enclose the
-    # opening on either side and break up the lower edge of the glow.
-    rows = []
-    for i in range(13):
-        v = i/12
-        row = []
-        for j in range(25):
-            u = j/12 - 1
-            x = u * (.115 + .064 * sin(pi * v)**.8)
-            y = -2.045 + .047*u*u - .012*cos(v * tau*3)
-            z = 5.115 + .335*v - .11*u*u*v - .012*cos(u*7)
-            row.append((x,y,z))
-        rows.append(row)
-    b.grid("fire", rows)
+    # Folded throat. The fire shows through fissures in the folds, leaving a
+    # darker hollow in the center. Each slit runs along the path of a tendon.
+    b.tube("mouth", [(0,-1.866,5.414),(0,-1.904,5.292),(0,-1.916,5.16)],
+           [(.187,.075),(.251,.068),(.177,.062)], 16)
     for s in [-1,1]:
-        for j in range(4):
-            h = 5.095 + .083*j
-            w = .138 + .025*j
+        for j in range(5):
+            h = 5.079 + .073*j
+            w = .118 + .017*j
             b.tube("tongue", [(s*.317,-1.812,h+.125), (s*(w+.033),-1.96,h+.082),
                               (s*w,-2.03,h+.027),(s*(w-.028),-2.062,h-.017)],
                    [.071,.046,.031,.002], 9)
+            b.tube("fire", [(s*(w+.091),-1.952,h+.075), (s*(w+.046),-1.973,h+.046),
+                            (s*(w-.007),-2.022,h-.004),(s*(w-.073),-2.02,h-.034)],
+                   [.002,.011,.019,.002], 7)
+        for i in range(3):
+            x = s * (.012 + i*.028)
+            h = 5.206 + .045 * (2-i)
+            b.tube("fire", [(x,-2.044,5.149),(x+.009,-2.021,h-.024),(x-.013,-1.996,h+.014),
+                            (x+.017,-1.982,h+.088)], [.009,.019,.011,.001], 7)
     b.tube("mouth", [(-.248,-2.014,5.318),(-.164,-2.014,5.412),(0,-2.011,5.456),
                      (.164,-2.014,5.412),(.248,-2.014,5.318)], [.035,.067,.081,.067,.035],10)
     b.tube("fire", [(-.174,-2.058,5.393),(0,-2.059,5.429),(.174,-2.058,5.393)],
@@ -161,11 +160,19 @@ def _mouth(b):
                 length = ([.108,.124,.193,.134,.112,.149,.135,.14,.157,.127,.119,.109,.098]
                           if lower_jaw else [.169,.197,.178,.16,.305,.141,.113,.135,.176,.145,.233,.135,.119,.155,.121])[i]
                 base.x -= s*.007 if lower_jaw else s*.013
-                r = .017 + .113 * length
+                length *= 1.26 + .118*sin(4.71*i + .967*s)
+                canine = (not lower_jaw and i in (4,10)) or (lower_jaw and i in (2,7))
+                if canine:
+                    length *= 1.175
+                r = .016 + .107 * length
                 fang = V((.026*s,-.58 if lower_jaw else .08,sign)).normalized()
-                b.tube("tooth", [base, base + fang*length*.48,
-                                 base + (fang + V((-.045*s if lower_jaw else -.12*s,.19,0))) * length],
-                       [r*1.12,r*.767,.0016], 8, 2)
+                tip = base + (fang + V((-.045*s if lower_jaw else -.12*s,.21,0))) * length
+                b.tube("tooth", [base, base + (fang - V((0,.101,0)))*length*.37,
+                                 base + (fang + V((0,.042,0)))*length*.722, tip],
+                       [r*1.16,r*.827,r*.443,.0016], 9 if canine else 7, 2 if canine else 1)
+                if canine:
+                    b.tube("mouth", [base - fang*.018, base+fang*.042,base+fang*.08],
+                           [r*1.21,r*1.19,r], 9, 2)
                 tip = base + V((s*.074,.092,-.101 * sign))
                 b.tube("skin" if i % 3 else "plate", [base + V((s*.016,0,-.017*sign)),
                        base + V((s*.069,.015,-.041*sign)), tip],
@@ -180,7 +187,7 @@ def _mouth(b):
 def _features(b, s):
     # Convex almond-shaped aperture on a swept-back face plane.
     normal = V((s*.872,-.483,.079)).normalized()
-    along = V((s*.483,.872,.27)).normalized()
+    along = V((s*.483,.872,.476)).normalized()
     vertical = s * normal.cross(along).normalized()
     center = V((s*.465,-2.055,5.805))
 
@@ -188,8 +195,8 @@ def _features(b, s):
         return center + along*x + vertical*y + normal*depth
 
     for surface, width, height, low, rise in [
-        ("black",.185,.092,.005,.041),("iris",.125,.057,.042,.031),
-        ("black",.014,.059,.069,.009),
+        ("black",.216,.1,.005,.041),("iris",.131,.046,.051,.031),
+        ("black",.012,.048,.078,.011),
     ]:
         rows = []
         for j in range(8):
@@ -201,13 +208,24 @@ def _features(b, s):
                 row.append(eye(u*width, v*(a+.003)*height, low + rise*(1-v*v)*(1-u*u)))
             rows.append(row)
         b.grid(surface, rows, flip=s < 0)
-    b.ball("tooth", eye(-.035,.023,.074), (.010,.010,.010), 7, 5)
+    b.ball("tooth", eye(-.035,.024,.081), (.010,.010,.010), 7, 5)
     for j in [-1,1]:
-        rim = [eye(u*.199,j*.085*(1-u*u),.017) for u in [-1,-.6,0,.63,1]]
+        rim = [eye(u*.207,(.06 if j>0 else -.084)*(1-u*u),.044) for u in [-1,-.6,0,.63,1]]
         b.tube("ridge", rim, [.011,.027,.024,.028,.011], 9)
-    b.tube("plate", [(s*.285,-2.414,5.826), eye(-.171,.057,.017),eye(-.071,.094,.022),
-           eye(.064,.128,.035),eye(.212,.11,.045), (s*.646,-1.51,5.947)],
-           [.038,.062,.083,.091,.069,.004], 12)
+    # Deep, overhanging orbital shelf with overlapping armored ridges.
+    b.tube("ridge", [eye(-.235,.042,-.001), eye(-.159,.039,.043),eye(-.04,.075,.065),
+           eye(.104,.074,.079),eye(.166,.04,.082),eye(.214,-.012,.046)],
+           [.016,.04,.036,.042,.041,.001], 10, 3)
+    b.tube("plate", [(s*.285,-2.414,5.826), eye(-.168,.104,.052),eye(-.071,.122,.069),
+           eye(.071,.153,.095),eye(.225,.122,.119), (s*.741,-1.433,6.022)],
+           [.038,.09,.097,.116,.098,.001], 12)
+    for i in range(6):
+        t = i / 5
+        p = eye(-.142+.342*t,.094+.042*t,.109+.092*t)
+        b.tube("ridge", [p - V((s*.067,.037,.017)),p,p+V((s*.039,.143,.071))],
+               [.034,.041,.001],8,2)
+        b.tube("plate", [p - V((s*.048,.056,.005)),p+V((.007*s,0,.012)),
+                         p+V((s*.069,.187,.092))],[.039,.034,.002],8,2)
     b.tube("plate", [eye(-.178,-.024,-.011),eye(-.084,-.095,.014),eye(.075,-.139,.011),
                      eye(.248,-.152,.04), (s*.677,-1.464,5.842)],
            [.021,.043,.061,.042,.002], 9)
@@ -216,6 +234,16 @@ def _features(b, s):
         p = V((s*(.324+.182*t),-2.46+.338*t,5.768-.134*t))
         b.tube("plate" if i%2 else "skin", [p-V((s*.034,.081,.026)),p,p + V((s*.064,.114,-.068))],
                [.036,.063,.002], 8, 2)
+    # The ridge over the nose breaks up into smaller chipped osteoderms.
+    for i in range(6):
+        t = i/5
+        p = V((s*(.221+.074*t),-2.783+.44*t,5.856+.078*t))
+        b.tube("skin", [p + V((-s*.014,-.094,-.085)),p - V((s*.015,0,.037)),
+                        p + V((-s*.038,.103,-.002))],
+               [.037,(.067,.052),.005], 8, 2)
+        b.tube("plate", [p-V((.046*s,.029,.057)),p + V((0,.023,-.027)),
+                         p + V((s*.016,.134,.042 if i % 2 == 0 else .006))],
+               [.039,.032,.002], 8, 2)
     # Nostril flange and dark inner lip follow the turn of the snout.
     n = V((s*.671,-.62,.41)).normalized()
     a = V((s*.544,.78,.24)).normalized()
@@ -253,11 +281,14 @@ def _temple_horn(b, s):
     path = [
         (.244,-2.264,5.918,.071),(.4,-2.008,6.017,.151),
         (.545,-1.665,6.12,.179),(.659,-1.29,6.11,.166),
-        (.722,-.934,6.038,.134),(.751,-.695,6.086,.116),
-        (.767,-.487,6.199,.087),(.788,-.297,6.172,.062),
-        (.841,-.126,6.185,.034),(.878,.002,6.318,.002)
+        (.74,-.887,6.027,.154),(.811,-.566,6.09,.133),
+        (.824,-.303,6.234,.119),(.854,-.091,6.277,.094),
+        (.979,.148,6.297,.057),(1.037,.322,6.438,.024),(.987,.444,6.583,.002)
     ]
-    samples = list(_sections(path, 10))
+    samples = list(_sections(path, 12))
+    # Old fracture high on one horn, with a slanting splintered edge.
+    if s < 0:
+        samples = samples[:-33]
     points = [V((s*x,y,z)) for x,y,z,r in samples]
     rows = []
     for i, (p, section) in enumerate(zip(points, samples)):
@@ -268,18 +299,21 @@ def _temple_horn(b, s):
         row = []
         for j in range(21):
             a = j*tau/20
-            ring = 18*t + .18*sin(a+.54) + .055*sin(3*a + 5*t)
+            ring = 22*t + .23*sin(a+.54) + .061*sin(3*a + 5*t) + .21*sin(17*t)
             flute = cos(6*a+s*15*t)
-            wear = .52+.48*cos(t*pi)
-            radius = section[3] * (1 + wear*(.062*flute + .108*sin(tau*ring)))
-            row.append(p + radius*(up*cos(a) + across*sin(a)))
+            wear = .651+.349*cos(t*pi)
+            radius = section[3] * (1 + wear*(.083*flute + .17*sin(tau*ring) + .033*sin(17*a + 9*t)))
+            fracture = 0
+            if s < 0:
+                fracture = max(0,1-(1-t)*22) * (.097*cos(a)+.043*sin(5*a)+.026*cos(9*a))
+            row.append(p + radius*(up*cos(a) + across*sin(a)) + direction*fracture)
         rows.append(row)
     b.grid("horn",rows,caps=True)
     # Laminae along the brow anchor the horn roots into the temple.
     for i in range(6):
         t = i/5
         p = V((s*(.354+.305*t), -2.192+.631*t, 5.944+.135*t))
-        b.tube("plate", [p+V((-s*.093,-.131,-.017)), p, p+V((s*.082,.119,.082))],
+        b.tube("plate", [p+V((-s*.093,-.131,-.017)), p, p+V((s*.062,.107,.075))],
                [.038,.083,.002], 9, 2)
 
 
@@ -301,16 +335,23 @@ def _frills(b, s):
         last = None
         for index, rod in enumerate(rods):
             line = [V((s*x,y,z)) for x,y,z in rod]
+            # Long, exposed spines project well beyond the scalloped membrane.
+            extra = (.294 if high else .151) * (1.0 - .11*index)
+            line[3].y += extra * .51
+            line[-1].y += extra * 1.62
+            line[-1].z += (.123 if high else -.071)
+            if high and s < 0 and index == 1:
+                line[-1] = line[-2].lerp(line[-1],.45)
             if last:
                 rows = []
-                for j in range(9):
-                    t = j/8
+                for j in range(13):
+                    t = j/12
                     bow = sin(pi*t)
                     samples = list(_sections([a.lerp(d,t) for a,d in zip(last,line)],4))
                     row = []
                     for k in range(16):
                         weight = k/15
-                        slide = 1.94 * bow * weight**2
+                        slide = (2.76 + .13*sin(21*t + 3*index)) * bow * weight**2
                         p = V(samples[k-int(slide)]).lerp(V(samples[max(0,k-int(slide)-1)]), slide%1)
                         p.x += s*bow*(.092 if high else .066)*sin(weight*pi)
                         row.append(p)
@@ -319,7 +360,49 @@ def _frills(b, s):
             b.tube("plate" if high else "skin",line,[.098,.078,.054,.025,.002],10,4)
             b.tube("ridge", [line[0],line[1]+V((.058*s,0,0)),line[2]+V((.043*s,0,0)),line[3]],
                    [.022,.032,.022,.003],8,2)
+            end = line[-1]
+            b.tube("horn", [line[3].lerp(end,.26),line[3].lerp(end,.59),end,
+                            end+V((s*.036,.127,.051 if high else -.078))],
+                   [.025,.021,.011,.002], 8, 2)
             last = line
+
+
+def _scars(b):
+    # Project a healed slash over the shell of the face. The path skips the
+    # eyelids and separates where the claw crossed two scales at a steep step.
+    surface = BVHTree.FromPolygons(b.points, b.faces)
+
+    def slash(points, thickness):
+        stroke = []
+
+        def finish():
+            if len(stroke) < 3:
+                return
+            radii = [thickness * (.23 + .77*max(0,sin(i*pi/(len(stroke)-1)))**.56)
+                     for i in range(len(stroke))]
+            b.tube("ridge", stroke, radii, 6, 1)
+            edge = [p + V((.94*r,.35*r,0)) for p, r in zip(stroke,radii)]
+            b.tube("belly", edge, [.33*r for r in radii], 5, 1)
+
+        for y,z in _sections(points,5):
+            p,normal,index,d = surface.ray_cast(V((1.2,y,z)),V((-1,0,0)))
+            if not p or b.materials[index] in ("tooth","iris","black","mouth","horn"):
+                finish()
+                stroke.clear()
+                continue
+            if stroke and abs(stroke[-1].x-p.x) > .055:
+                finish()
+                stroke.clear()
+            stroke.append(p)
+        finish()
+
+    slash([(-1.981,6.126),(-2.044,6.016),(-2.071,5.97),
+           (-2.101,5.935),(-2.127,5.845),(-2.173,5.777)],.018)
+    slash([(-2.185,5.706),(-2.21,5.672),(-2.215,5.642),(-2.251,5.591)],.012)
+    slash([(-1.928,6.082),(-1.963,6.021),(-1.989,5.938),(-2.029,5.88)],.009)
+    slash([(-2.538,5.924),(-2.594,5.897),(-2.665,5.765),(-2.731,5.653)],.011)
+    slash([(-1.588,5.49),(-1.623,5.42),(-1.662,5.328),(-1.73,5.199),(-1.74,5.124)],.013)
+    slash([(-1.581,5.378),(-1.606,5.31),(-1.649,5.18)],.007)
 
 
 def build():
@@ -330,4 +413,8 @@ def build():
         _features(b, s)
         _temple_horn(b, s)
         _frills(b, s)
+    _scars(b)
+    # Stretch from the jaw pivot with all of the interlocking scales,
+    # incisors and gums so they retain the same contact points.
+    b.points = [(x, y + min(y+1.65,0)*.22, z) for x,y,z in b.points]
     return b.finish("Dragon | Head")
