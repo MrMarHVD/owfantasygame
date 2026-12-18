@@ -1,62 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[sub_resource type="GDScript" id="benchmark_script"]
-script/source = "extends Node
-## Dev benchmark: loads main.tscn, flies a camera across the terrain and prints
-## FPS / frame time once per second. Quits after --seconds (default 20).
-## Usage: godot --path . res://scenes/dev/world_benchmark.tscn -- [--seconds=20] [--speed=8]
-
-var _camera: Camera3D
-var _elapsed := 0.0
-var _report_timer := 0.0
-var _duration := 20.0
-var _speed := 8.0
-var _frame_times: Array[float] = []
-
-
-func _ready() -> void:
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	for argument in OS.get_cmdline_user_args():
-		var parts := argument.trim_prefix(\"--\").split(\"=\", true, 1)
-		if parts[0] == \"seconds\":
-			_duration = float(parts[1])
-		elif parts[0] == \"speed\":
-			_speed = float(parts[1])
-	add_child(load(\"res://scenes/main.tscn\").instantiate())
-	_camera = Camera3D.new()
-	_camera.far = 2000.0
-	_camera.fov = 70.0
-	add_child(_camera)
-	_camera.make_current()
-
-
-func _process(delta: float) -> void:
-	_elapsed += delta
-	var x := _elapsed * _speed
-	var z := _elapsed * _speed * 0.6
-	var ground := WorldGen.get_height(x, z)
-	_camera.global_position = Vector3(x, ground + 1.8, z)
-	_camera.look_at(Vector3(x + 30.0, ground + 1.0, z + 18.0))
-	if _elapsed > 5.0:
-		_frame_times.append(delta)
-	_report_timer += delta
-	if _report_timer >= 1.0:
-		_report_timer = 0.0
-		var viewport_rid := get_viewport().get_viewport_rid()
-		print(\"t=%.0fs fps=%d frame=%.2fms gpu=%.2fms cpu=%.2fms draw_calls=%d prims=%d\" % [_elapsed, Engine.get_frames_per_second(), delta * 1000.0,
-			RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid), RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
-	if _elapsed >= _duration:
-		var total := 0.0
-		var worst := 0.0
-		for frame_time in _frame_times:
-			total += frame_time
-			worst = maxf(worst, frame_time)
-		print(\"SUMMARY avg_frame=%.2fms avg_fps=%.1f worst_frame=%.2fms\" % [total / _frame_times.size() * 1000.0, _frame_times.size() / total, worst * 1000.0])
-		get_tree().quit()
-"
+[ext_resource type="Script" path="res://scripts/dev/world_benchmark.gd" id="1"]
 
 [node name="WorldBenchmark" type="Node"]
-script = SubResource("benchmark_script")
+script = ExtResource("1")
