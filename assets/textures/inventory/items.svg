@@ -734,4 +734,20 @@
   <use xlink:href="#aptyne_half"/>
   <use xlink:href="#aptyne_half" transform="translate(96 0) scale(-1 1)"/>
 </g>
+<g transform="translate(192 864)">
+  <circle cx="33" cy="24" r="16" fill="none" stroke="#1a1010" stroke-width="9"/>
+  <circle cx="33" cy="24" r="16" fill="none" stroke="url(#gold)" stroke-width="5"/>
+  <g transform="translate(40 37) rotate(18)">
+    <path d="M-4 7V47H5V43H14V36H9V33H16V26H5V7Z" fill="url(#steel)" stroke="#191c24" stroke-width="2.5"/>
+    <circle r="10" fill="none" stroke="#191c24" stroke-width="10"/>
+    <circle r="10" fill="none" stroke="url(#steel)" stroke-width="5"/>
+  </g>
+  <g transform="translate(50 31) rotate(-38)">
+    <path d="M-4 8V57H4V54H17V46H10V41H17V35H4V8Z" fill="url(#gold)" stroke="#3b2119" stroke-width="2.5"/>
+    <circle r="11" fill="none" stroke="#341921" stroke-width="11"/>
+    <circle r="11" fill="none" stroke="url(#gold)" stroke-width="6"/>
+    <path d="M-6 16H6 M-6 21H6" fill="none" stroke="#ffe39c" stroke-width="3"/>
+  </g>
+  <path d="M23 10L29 19 23 28 17 19Z" fill="#ae7dff" stroke="#ffdf8f" stroke-width="2"/>
+</g>
 </svg>

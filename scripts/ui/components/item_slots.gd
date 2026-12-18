@@ -14,7 +14,7 @@ const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "c
 	"spawn_mage", "mage_hood", "mage_robes", "mage_skirt", "mage_boots",
 	"shortsword", "battleaxe", "bow", "spawn_knight_archer", "spawn_skeleton_archer",
 	"spawn_soldier", "soldier_helm", "soldier_cuirass", "soldier_greaves", "soldier_boots",
-	"spawn_aptyne"]
+	"spawn_aptyne", "oreic_keys"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
 const SPELL_INK := Color("261540")
 const SPELL_RIM := Color("ae82ef")

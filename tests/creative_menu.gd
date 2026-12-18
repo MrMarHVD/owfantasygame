@@ -65,7 +65,8 @@ func _layout(menu: Control) -> void:
 				_check(id == menu._rows[row][col] and id not in seen, "Select %s in %s" % [id, viewport])
 				seen.append(id)
 		for id in ItemCatalog.ITEMS:
-			_check((id in seen) == (id not in ItemCatalog.LEARNED), "Physical items only")
+			var available: bool = id not in ItemCatalog.LEARNED and ItemCatalog.ITEMS[id].category != "Key"
+			_check((id in seen) == available, "Exclude learned spells and location-specific keys")
 
 
 func _run() -> void:

@@ -14,6 +14,7 @@ var _items: Array[String] = []
 var _counts: Array[int] = []
 var _shortcuts: Array[String] = []
 var _learned: Array[String] = []
+var _cell_keys: Dictionary[int, bool] = {}
 
 
 func _init() -> void:
@@ -48,6 +49,19 @@ func quantity(id: String) -> int:
 		if _items[i] == id:
 			total += _counts[i]
 	return total
+
+
+## One physical ring holds all the pairs found this session. Unlocking a
+## cell does not consume its key, even when a chunk is streamed back in.
+func has_cell_keys(site_seed: int) -> bool:
+	return _cell_keys.has(site_seed)
+
+
+func take_cell_keys(site_seed: int) -> bool:
+	if _cell_keys.is_empty() and not add("oreic_keys"):
+		return false
+	_cell_keys[site_seed] = true
+	return true
 
 
 ## Add the whole pickup or leave it in the world.
@@ -92,6 +106,8 @@ func remove(index: int, amount := 1) -> bool:
 	if _counts[source] == 0:
 		_items[source] = ""
 		if not _items.has(id):
+			if id == "oreic_keys":
+				_cell_keys.clear()
 			clear_shortcut(_shortcuts.find(id) + BAR, false)
 	changed.emit()
 	return true

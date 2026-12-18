@@ -271,6 +271,8 @@ func _use(index: int, button := MOUSE_BUTTON_NONE) -> void:
 			_tell("Pack full")
 		else:
 			_tell(("Equipped " if bag.item(definition.slot) == id else "Removed ") + definition.name)
+	elif id == "oreic_keys":
+		_tell("Press G at a matching cell door")
 	elif definition.has("pool"):
 		var stats: StatsComponent = player.combatant.sheet.stats
 		var pool: StringName = definition.pool
@@ -330,6 +332,12 @@ func _pick_up() -> void:
 	get_tree().call_group("pickup_sources", "prepare_pickup", player.global_position)
 	for candidate: Node3D in get_tree().get_nodes_in_group("inventory_pickups"):
 		if candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
+			continue
+		if candidate is OreicKeys:
+			var message: String = candidate.interact()
+			if not message.is_empty():
+				_tell(message)
+				return
 			continue
 		var distance := player.global_position.distance_squared_to(candidate.global_position)
 		if candidate is RuinChest and distance <= RuinChest.REACH_SQUARED:
