@@ -45,6 +45,9 @@ static func _ensure_bones() -> void:
 	for side in ["Left", "Right"]:
 		var s := "l-" if side == "Left" else "r-"
 		var sign := 1.0 if side == "Left" else -1.0
+		var pivot: Vector3 = j.call(s + "eye-pivot")
+		var gaze: Vector3 = j.call(s + "eye-target") - j.call(s + "eye")
+		_bones[side + "Eye"] = ["Head", pivot, pivot + gaze.normalized() * 0.0122]
 		var upper_leg: Vector3 = j.call(s + "upper-leg")
 		var hip := Vector3(sign * HIP_JOINT_HALF_WIDTH, HIP_JOINT_HEIGHT, upper_leg.z)
 		_bones[side + "Shoulder"] = ["UpperChest", j.call(s + "clavicle"), j.call(s + "shoulder")]
@@ -64,6 +67,7 @@ const BONE_ORDER: Array[String] = [
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand",
 	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes",
 	"RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes",
+	"LeftEye", "RightEye",
 ]
 
 

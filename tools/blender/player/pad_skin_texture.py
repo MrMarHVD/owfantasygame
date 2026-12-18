@@ -10,7 +10,7 @@ islands of the base mesh (tools/sculta/player/base/base.obj) into a mask and gro
 island colours outward into the background (iterated masked averaging, 48 px).
 
 In:  tools/sculta/player/base/textures/skin_young_lightskinned_male_diffuse.png (CC0, MakeHuman)
-Out: assets/textures/player/skin_albedo.png (same image, padded)
+Out: assets/textures/player/skin_albedo.png and face_albedo.png (portrait detail)
 Uses bpy only to read the PNG; numpy does the work.
 """
 import os
@@ -72,6 +72,51 @@ def island_mask(size):
     return mask
 
 
+def portrait(image):
+    """Three samples per atlas texel on the face. The atlas has the chin to the right."""
+    crop = image[800:1312, 1472:1984]
+    size = 1536
+    rng = np.random.default_rng(411)
+    y, x = np.mgrid[:size, :size].astype(np.float32)
+    u, v = 368 + (x + .5) / 12, 200 + (y + .5) / 12
+
+    def sample(data, px, py):
+        px = px.clip(0, data.shape[1] - 1.001)
+        py = py.clip(0, data.shape[0] - 1.001)
+        i, j = px.astype(int), py.astype(int)
+        a, b = px - i, py - j
+        return ((1 - b) * ((1 - a) * data[j, i] + a * data[j, i + 1])
+                + b * ((1 - a) * data[j + 1, i] + a * data[j + 1, i + 1]))
+
+    def noise(step):
+        grid = rng.standard_normal((size // step + 2, size // step + 2))
+        return sample(grid, x / step, y / step)
+
+    def area(cx, cy, width, height):
+        return np.exp(-((u - cx) / width)**2 - ((v - cy) / height)**2)
+
+    # Break up pigmentation across the bridge, temples and upper cheeks.
+    cheeks = area(444, 242, 11, 12) + area(444, 286, 11, 12)
+    nose = area(445, 264, 10, 7)
+    brow = area(407, 264, 17, 29)
+    flush = (cheeks + .6 * nose) * (noise(47) * .007 + noise(13) * .004)
+    pigment = (cheeks + nose + .5 * brow) * noise(5) * .005
+    pores = (cheeks + nose + brow) * np.maximum(noise(2) - 1.0, 0) * .021
+    # Sparse, soft-edged freckles of varying radius over the sun-exposed midface.
+    freckles = np.zeros_like(x)
+    for cx, cy in rng.uniform([0, 0], [size, size], (3900, 2)):
+        i, j = int(cx), int(cy)
+        box = np.s_[max(j-10, 0):j+11, max(i-10, 0):i+11]
+        r2 = (x[box] - cx)**2 + (y[box] - cy)**2
+        freckles[box] += rng.uniform(.015, .105) * np.exp(-r2 / rng.uniform(2, 19))
+    pigment += freckles * (cheeks + .7 * nose + .25 * brow)
+    result = np.empty((size, size, 3), np.float32)
+    for c in range(3):
+        base = sample(crop[:, :, c], (x + .5) / 3 - .5, (y + .5) / 3 - .5)
+        result[:, :, c] = base - pores - pigment * (.66, 1, .95)[c] + flush * (.55, -.65, -.55)[c]
+    return result
+
+
 def main():
     image = bpy.data.images.load(SOURCE)
     width, height = image.size
@@ -91,6 +136,7 @@ def main():
         weight[fill] = 1.0
     result = np.where(weight[:, :, None] > 0, colour, pixels)
     write_png(OUT, result)
+    write_png(os.path.join(os.path.dirname(OUT), "face_albedo.png"), portrait(result))
     print("wrote", OUT, "island coverage %.1f%%" % (100.0 * mask.mean()))
 
 

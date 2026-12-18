@@ -12,7 +12,7 @@
 0. Textures (only when their generators change; Blender runs headless, numpy only):
    `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/gen_hair_textures.py`
    (hair strand atlas, skin detail normal) and `... --python tools/blender/player/pad_skin_texture.py`
-   (edge-padded CC0 MakeHuman skin texture). Sources: `assets/textures/player/SOURCES.md`.
+   (edge-padded CC0 MakeHuman skin texture and a 1536 px portrait tile with procedural pigment and pores). Sources: `assets/textures/player/SOURCES.md`.
 1. `sh tools/sculta/player/build.sh` — `gen_player.py` loads the CC0 MakeHuman base mesh
    (`tools/sculta/player/base/`, see its `SOURCES.md`), applies morph targets (including the
    default facial expression), straightens the arms into the A-pose, relaxes the fingers,
@@ -46,6 +46,11 @@ with `scenes/dev/player_test.tscn -- --autotest`.
 | `eye` / `cornea` | `character_eye.gdshader` / `character_cornea.gdshader` | Iris texture + baked lid occlusion; additive reflection-only cornea. |
 | `hair`, `beard`, `brow`, `lash` | `character_hair.gdshader` + `character_hair_fringe.gdshader` (next pass) | Alpha-tested cards plus a blended soft-edge pass; Kajiya-Kay style dual highlight along the strand tangent. |
 | `beard_shell` | `character_beard.gdshader` | Fur shells; hairs cut from 3D cell noise at the rest-pose root. |
+
+`LeftEye` and `RightEye` are children of `Head`. Each fitted globe and its cornea
+are rigidly bound to the same pivot. Local +Y points along the neutral gaze.
+Apply rotation relative to the bone rest basis. Locomotion clips leave both eyes
+unkeyed. Regenerate the joint file with the head geometry when changing eye size.
 
 Cards move rigidly with the skin weights at their root and are never decimated; their LODs
 drop whole cards (strays first, the base layer never). A helmet hides the `Hair` region (scalp

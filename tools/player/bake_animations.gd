@@ -465,6 +465,8 @@ func _bake(clip_name: String, length: float, sampler: Callable) -> Animation:
 	var frame_count := int(round(length * FPS))
 	var rotation_tracks := {}
 	for bone_name in PlayerRig.BONE_ORDER:
+		if bone_name.ends_with("Eye"):
+			continue  # Locomotion leaves gaze under independent control.
 		var track := animation.add_track(Animation.TYPE_ROTATION_3D)
 		animation.track_set_path(track, NodePath("Skeleton3D:" + bone_name))
 		animation.track_set_interpolation_type(track, Animation.INTERPOLATION_LINEAR)
@@ -480,7 +482,7 @@ func _bake(clip_name: String, length: float, sampler: Callable) -> Animation:
 			time = length
 		var pose: Pose = sampler.call(normalized)
 		var solved := _solve(pose, clip_name)
-		for bone_name in PlayerRig.BONE_ORDER:
+		for bone_name: String in rotation_tracks:
 			animation.rotation_track_insert_key(rotation_tracks[bone_name], time, solved["rotations"][bone_name])
 		animation.position_track_insert_key(position_track, time, solved["hips_position"])
 	return animation

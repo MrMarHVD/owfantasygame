@@ -82,7 +82,7 @@ const MATERIALS := {
 ## strings ending in .png are texture paths below TEXTURE_DIR.
 const DETAIL_MATERIALS := {
 	"skin": {"shader": "res://assets/shaders/character_skin.gdshader", "albedo_texture": "skin_albedo.png",
-		"detail_normal": "skin_detail_normal.png", "tint": Color(0.88, 0.80, 0.75), "saturation": 0.75, "roughness": 0.5,
+		"face_texture": "face_albedo.png", "detail_normal": "skin_detail_normal.png", "tint": Color(0.88, 0.80, 0.75), "saturation": 0.75, "roughness": 0.5,
 		"detail_strength": 1.2, "detail_scale": 45.0, "sss_strength": 0.3, "specular": 0.4},
 	"eye": {"shader": "res://assets/shaders/character_eye.gdshader", "iris_texture": "eye_brownlight.png", "brightness": 0.75,
 		"iris_contrast": 1.6},
@@ -373,6 +373,8 @@ func _skin_weights(p: Vector3) -> Dictionary:
 	var distances := {}
 	var closest := INF
 	for bone_name in PlayerRig.BONE_ORDER:
+		if bone_name.ends_with("Eye"):
+			continue  # Never pull eyelids or nearby skin along with the globe.
 		if bone_name.ends_with("Toes") and p.y > 0.06:
 			continue
 		var d := _normalised_distance(p, bone_name)
@@ -418,7 +420,8 @@ func _part_influences(part_name: String, p: Vector3) -> Array:
 	var prefix := part_name.get_slice("__", 0)
 	var piece := part_name.get_slice("__", 1)
 	if prefix == "eyes":
-		return _normalize_top({"Head": 1.0})
+		var eye := "LeftEye" if p.x > 0.0 else "RightEye"
+		return _normalize_top({eye: 1.0})
 	if piece == "skirt" or piece == "belt" or piece == "buckle":
 		return _normalize_top(_hanging_weights(p))
 	return _transferred_influences(p)
