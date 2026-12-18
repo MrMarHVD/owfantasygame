@@ -1,12 +1,13 @@
 class_name FighterTactics
 extends RefCounted
-## One swordsman's decisions, evaluated only while an opponent is visible.
+## One melee fighter's decisions, evaluated only while an opponent is visible.
 ## Movement is desired ground velocity. The actor owns steering and root motion.
 ## No opponent input, queued move, hit confirmation or hidden stats are read.
 
 const SPRINT := 6.5
 const FORMATION_INTERVAL := 0.17
-const STRIKE_RANGE := 1.66
+# Comfortable cut distance, including part of the step into contact.
+const STRIKE_RANGE := {&"longsword": 1.66, &"shortsword": 1.36, &"battleaxe": 1.56}
 
 var _rng := RandomNumberGenerator.new()
 var _seeded := false
@@ -21,6 +22,7 @@ var _seen_action: StringName
 var _seen_time := 0.0
 var _response_delay := 0.0
 var _rush_time := 0.0
+var _draw_time := 0.0
 var _answered := false
 var _can_link := false
 var _formation_timer := 0.0
@@ -31,6 +33,7 @@ func reset() -> void:
 	_opening = true
 	_seen_action = &""
 	_rush_time = 0.0
+	_draw_time = 0.0
 	_guard = 0.0
 	_can_link = false
 	_formation_timer = 0.0
@@ -63,22 +66,37 @@ func decide(actor: CharacterBody3D, target: CharacterBody3D, delta: float) -> Ve
 	if _formation_timer <= 0.0:
 		_flank = _find_flank(actor, target, distance, direction, tangent)
 		_formation_timer = FORMATION_INTERVAL
+	var reach: float = STRIKE_RANGE[fighter.weapon_kind]
+	var shield := fighter.weapon_kind == &"shortsword"
 	if fighter.action not in [&"ready", &"guard"]:
 		_rush_time = 0.0
-		_try_link(fighter, foe, distance, facing, stamina)
+		if shield and fighter.action == &"block":
+			# Turn a deflection into a thrust before the opponent resets.
+			if fighter.elapsed >= 0.09 and facing > 0.85 and distance < reach + 0.32 and _flank == 0.0 \
+					and stamina >= 280.0 and fighter.request_attack(&"light"):
+				_guard = 0.0
+				_pause = 0.88
+		else:
+			_try_link(fighter, foe, distance, facing, stamina, reach)
 		return Vector3.ZERO
 
 	# Withdraw early enough to defend, then rebuild a reserve.
+	var cut_cost := Combatant.weapon_move(fighter.weapon_kind, &"cut_left").stamina_cost
 	if _resting:
-		_resting = stamina < (480.0 if _knight else 390.0)
+		_resting = stamina < cut_cost + (300.0 if _knight else 210.0)
 	else:
-		_resting = stamina < (290.0 if _knight else 220.0)
-	if _knight and _evade_rush(fighter, target, direction, tangent, distance, stamina, delta):
+		_resting = stamina < cut_cost + (110.0 if _knight else 40.0)
+	if foe.weapon_kind == &"bow":
+		_read_bow(fighter, target, direction, tangent, distance, stamina, delta)
+	elif _knight and not shield and _evade_rush(fighter, target, direction, tangent, distance, stamina, delta):
 		return Vector3.ZERO
 	if _can_answer(foe, target, direction, distance):
 		_answer(fighter, foe, tangent * _side, stamina)
 	fighter.set_guard(_guard > 0.0)
 	if fighter.action != &"ready":
+		if shield and fighter.action == &"guard":
+			# Advance behind the shield, with room to counter.
+			return direction * clampf((distance - 1.12) * 2.1, -0.65, 2.45)
 		return -direction * 0.7 if distance < 1.15 else Vector3.ZERO
 
 	if _flank != 0.0:
@@ -86,10 +104,10 @@ func decide(actor: CharacterBody3D, target: CharacterBody3D, delta: float) -> Ve
 
 	var exposed := _exposed(foe)
 	if _resting or facing < 0.84 or (_pause > 0.0 and not exposed and distance < 3.2):
-		var measure := 2.75 if _resting else 2.03
+		var measure := 2.75 if _resting else reach + 0.37
 		var radial := clampf((distance - measure) * 2.6, -1.72, 1.85)
 		return direction * radial + tangent * _side * 1.12
-	return _press(actor, fighter, foe, distance, direction, delta, stamina, exposed)
+	return _press(actor, fighter, foe, distance, direction, delta, stamina, exposed, reach)
 
 
 ## Each new visible tell has one reaction time, including occasional late reads.
@@ -104,6 +122,26 @@ func _observe(foe: Combatant, facing: float, delta: float) -> void:
 		_answered = false
 		_response_delay = _rng.randf_range(0.17, 0.32) if _knight else _rng.randf_range(0.19, 0.36)
 	_seen_time += delta
+
+
+## Read the bend of a visible bow aimed down this lane. Keep the shield
+## raised after release for the estimated flight time. A feint also works.
+func _read_bow(fighter: Combatant, target: CharacterBody3D, direction: Vector3,
+		tangent: Vector3, distance: float, stamina: float, delta: float) -> void:
+	if _seen_action == &"" or target.model.global_basis.z.dot(-direction) < 0.94 \
+			or not target.bow.drawing():
+		_draw_time = 0.0
+		return
+	_draw_time += delta
+	if _draw_time < _response_delay or distance < 1.6:
+		return
+	if fighter.weapon_kind == &"shortsword" and stamina >= 80.0:
+		if target.bow.power() >= 0.54:
+			_guard = 0.12 + distance / target.bow.SPEED
+	elif target.bow.power() >= 0.97 and _defence_cooldown <= 0.0 and stamina > 520.0:
+		_defence_cooldown = 1.25
+		if _rng.randf() < (0.51 if _knight else 0.31):
+			fighter.request_dodge(tangent * _side)
 
 
 ## Read sustained closing speed before the running cut starts. An attacker
@@ -127,7 +165,7 @@ func _evade_rush(fighter: Combatant, target: CharacterBody3D, direction: Vector3
 func _can_answer(foe: Combatant, target: CharacterBody3D, direction: Vector3, distance: float) -> bool:
 	if _answered or _defence_cooldown > 0.0 or _seen_action == &"" or _seen_time < _response_delay:
 		return false
-	if not foe.winding_up() or distance > 2.05 + foe.active_move().lunge:
+	if not foe.winding_up() or distance > STRIKE_RANGE[foe.weapon_kind] + 0.39 + foe.active_move().lunge:
 		return false
 	return foe.action == &"spin" or target.model.global_basis.z.dot(-direction) > 0.35
 
@@ -138,7 +176,14 @@ func _answer(fighter: Combatant, foe: Combatant, side: Vector3, stamina: float) 
 	var roll := _rng.randf()
 	var overhead := foe.action == &"heavy"
 	var linear := overhead or foe.action == &"thrust"
-	if linear and stamina >= 400.0 and (roll < 0.43 or stamina < foe.active_move().block_cost):
+	var move := foe.active_move()
+	var cost := fighter.guard_cost(move)
+	var cover := maxf(0.24, move.wind_up + move.active - _seen_time)
+	if fighter.weapon_kind == &"shortsword" and stamina >= cost and roll < 0.82:
+		_guard = cover
+		_pause = cover
+		return
+	if linear and stamina >= 400.0 and (roll < 0.43 or stamina < cost):
 		if fighter.request_dodge(side):
 			_guard = 0.0
 			_pause = 0.48
@@ -150,8 +195,8 @@ func _answer(fighter: Combatant, foe: Combatant, side: Vector3, stamina: float) 
 			_guard = 0.0
 			_pause = 0.30
 			return
-	if stamina >= foe.active_move().block_cost and roll < (0.87 if _knight else 0.64):
-		_guard = 0.47 if overhead or foe.action == &"spin" else 0.29
+	if stamina >= cost and roll < (0.87 if _knight else 0.64):
+		_guard = cover
 		_pause = _guard
 
 
@@ -166,23 +211,32 @@ func _exposed(foe: Combatant) -> bool:
 
 
 func _press(actor: CharacterBody3D, fighter: Combatant, foe: Combatant, distance: float,
-		direction: Vector3, delta: float, stamina: float, exposed: bool) -> Vector3:
+		direction: Vector3, delta: float, stamina: float, exposed: bool, reach: float) -> Vector3:
 	var speed := actor.get_real_velocity().dot(direction)
-	var charge := distance > 2.8 and stamina > 530.0 and (not _knight or distance > 4.8)
+	var run := Combatant.weapon_move(fighter.weapon_kind, &"running_cut")
+	var rush_range := reach + run.lunge - 0.46
+	var charge := distance > rush_range and stamina > run.stamina_cost + 305.0 \
+			and (not _knight or distance > 4.8 or foe.weapon_kind == &"bow")
 	if charge and fighter.spend_sprint(delta):
 		return direction * SPRINT
+	var heavy := Combatant.weapon_move(fighter.weapon_kind, &"heavy")
+	var axe := fighter.weapon_kind == &"battleaxe"
 	var opener := &"light"
-	if distance > 2.05 and distance <= 2.8 and speed > 4.0:
+	if distance > reach + 0.39 and distance <= rush_range and speed > 4.0:
 		opener = &"running_cut"
-	elif exposed and distance <= 1.99:
-		opener = &"thrust" if distance > 1.48 else &"light"
-	elif _seen_action == &"guard" and _seen_time > 0.21 and stamina >= 370.0 and distance < 1.9:
+	elif exposed and distance <= reach + 0.33:
+		opener = &"thrust" if distance > reach - 0.18 else &"light"
+	elif _seen_action == &"guard" and _seen_time > 0.21 and stamina >= heavy.stamina_cost + 60.0 \
+			and distance < reach + 0.24:
 		opener = &"heavy"
-	elif distance > STRIKE_RANGE:
+	elif distance > reach:
 		return direction * (2.8 if _knight else 3.35)
+	elif axe and stamina > heavy.stamina_cost + 135.0 and _rng.randf() < 0.38:
+		# The axe can power through a light hit late in its wind-up.
+		opener = &"heavy"
 	elif _rng.randf() < (0.32 if _knight else 0.15):
 		opener = &"thrust"
-	elif stamina > 470.0 and _rng.randf() < (0.17 if _knight else 0.30):
+	elif not axe and stamina > heavy.stamina_cost + 160.0 and _rng.randf() < (0.17 if _knight else 0.30):
 		opener = &"heavy"
 	if fighter.request_attack(opener):
 		_side *= -1.0
@@ -193,21 +247,31 @@ func _press(actor: CharacterBody3D, fighter: Combatant, foe: Combatant, distance
 
 ## Decide once as the blade goes live. If the target has slipped outside
 ## reach or an ally is in the arc, leave space instead of committing again.
-func _try_link(fighter: Combatant, foe: Combatant, distance: float, facing: float, stamina: float) -> void:
+func _try_link(fighter: Combatant, foe: Combatant, distance: float, facing: float,
+		stamina: float, reach: float) -> void:
 	if not _can_link or fighter.winding_up():
 		return
 	_can_link = false
-	if not fighter.active_move() or _flank != 0.0 or facing < 0.78 or distance > 2.05:
+	if not fighter.active_move() or _flank != 0.0 or facing < 0.78 or distance > reach + 0.39:
 		return
-	if stamina < (410.0 if _knight else 310.0) or _rng.randf() > (0.53 if _knight else 0.77):
+	var reserve := Combatant.weapon_move(fighter.weapon_kind, &"thrust").stamina_cost
+	if stamina < reserve + (190.0 if _knight else 90.0) or _rng.randf() > (0.53 if _knight else 0.77):
 		return
+	var spin := Combatant.weapon_move(fighter.weapon_kind, &"spin")
 	var variant := &"light"
-	if distance > 1.78:
+	if distance > reach + 0.12:
 		variant = &"thrust"
-	elif stamina >= 475.0 and (foe.action == &"guard" or _rng.randf() < 0.39):
+	elif stamina >= spin.stamina_cost + 205.0 and (foe.action == &"guard" or _rng.randf() < 0.39):
 		variant = &"heavy"
 	if fighter.request_attack(variant):
-		_pause = _rng.randf_range(1.16, 1.63)
+		var current := fighter.active_move()
+		# Estimate how long this weapon's next blow will take. A broken
+		# chain leaves an opening, just as an interrupted opener does.
+		var next := spin
+		if variant != &"heavy":
+			var clip := &"thrust" if variant == &"thrust" else &"cut_right"
+			next = Combatant.weapon_move(fighter.weapon_kind, clip)
+		_pause = current.active + current.recovery + next.duration() + _rng.randf_range(0.08, 0.42)
 
 
 ## Yield the near line to a closer ally or one already swinging. Go around

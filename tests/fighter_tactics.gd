@@ -3,6 +3,17 @@ extends SceneTree
 
 const DT := 1.0 / 60.0
 
+class VisibleBow:
+	const SPEED := 34.0
+	var pull := 0.0
+
+	func drawing() -> bool:
+		return pull > 0.0
+
+	func power() -> float:
+		return pull
+
+
 class Duelist extends CharacterBody3D:
 	var model := Node3D.new()
 	var combatant := Combatant.new()
@@ -10,6 +21,7 @@ class Duelist extends CharacterBody3D:
 	var fighter_seed: int
 	var target: Duelist
 	var brain := FighterTactics.new()
+	var bow := VisibleBow.new()
 
 	func _ready() -> void:
 		add_to_group(&"faction_fighters")
@@ -64,6 +76,9 @@ func _run() -> void:
 	_guard_pressure()
 	_flanking()
 	_punish_miss()
+	_weapon_spacing()
+	_shield_counter()
+	_read_archer()
 	print("Fighter tactics ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
 
@@ -159,3 +174,68 @@ func _punish_miss() -> void:
 	skeleton.position.z = 1.95
 	knight.tick()
 	_check(knight.combatant.action == &"thrust", "Punish a miss at the edge of reach")
+
+
+func _weapon_spacing() -> void:
+	_pair(14)
+	knight.combatant.weapon_kind = &"shortsword"
+	for tick in 60:
+		knight.tick()
+	_check(knight.combatant.action == &"ready" and knight.tick().z > 0.0,
+			"Close to shortsword range before cutting")
+	skeleton.position.z = 1.30
+	knight.tick()
+	_check(knight.combatant.winding_up(), "Engage inside shortsword range")
+
+	_pair(22)
+	knight.combatant.weapon_kind = &"battleaxe"
+	skeleton.combatant.set_guard(true)
+	for tick in 60:
+		knight.tick()
+		if knight.combatant.winding_up():
+			break
+	_check(knight.combatant.active_move() == Combatant.weapon_move(&"battleaxe", &"heavy"),
+			"Commit the axe overhead against a held shield")
+
+
+func _shield_counter() -> void:
+	_pair(11)
+	skeleton.position.z = 1.3
+	knight.combatant.weapon_kind = &"shortsword"
+	knight.combatant.set_guard(true)
+	skeleton.combatant.request_attack(&"light")
+	knight.combatant.receive_strike(skeleton.combatant, skeleton.combatant.active_move(),
+			Vector3.BACK, Vector3.UP)
+	for tick in 14:
+		knight.tick()
+		skeleton.combatant.advance(DT)
+	_check(knight.combatant.action == &"thrust" and skeleton.combatant.action == &"deflected",
+			"Counter during recovery after catching a close strike")
+
+
+func _read_archer() -> void:
+	_pair(11)
+	knight.combatant.weapon_kind = &"shortsword"
+	skeleton.combatant.weapon_kind = &"bow"
+	skeleton.position.z = 12.0
+	skeleton.model.rotation.y = PI * 0.5
+	skeleton.bow.pull = 0.85
+	for tick in 30:
+		knight.tick()
+		_check(knight.combatant.action == &"ready", "Ignore a bow aimed elsewhere")
+	skeleton.model.rotation.y = PI
+	for tick in 24:
+		knight.tick()
+		if tick < 9:
+			_check(knight.combatant.action == &"ready", "Allow time to read the bow")
+	_check(knight.combatant.action == &"guard" and knight.tick().z > 0.0, "Close under shield cover")
+	skeleton.bow.pull = 0.0
+	for tick in 20:
+		knight.tick()
+	_check(knight.combatant.action == &"guard", "Cover the incoming arrow after release")
+	knight.combatant.receive_arrow(skeleton.combatant, Vector3.UP, Vector3.FORWARD, 235.0)
+	_check(knight.combatant.action == &"block" and knight.combatant.sheet.get_stat(&"hp") == 1000.0,
+			"The shield must stop a frontal arrow")
+	for tick in 24:
+		knight.tick()
+	_check(knight.combatant.action == &"ready", "Let down the shield after the shot")
