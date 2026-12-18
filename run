@@ -2,12 +2,13 @@
 set -eu
 
 usage() {
-    echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --realism | --ruins | --den | --cave | --aptyne | --dragon | --duel] [Godot options]'
+    echo 'Usage: ./run [--creative | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --highroad | --realism | --ruins | --den | --cave | --aptyne | --dragon | --duel] [Godot options]'
     echo '--den starts inside a generated Oreic Den two minutes before nightfall. F4 jail, G keys or lock, F5 lab, F6 hall, F7 entrance, N nightfall/dawn, R reset.'
     echo '--cave starts at an unoccupied forest cave. Try --den or --cave with -- --site 2 for another location.'
     echo '--ruins starts at a generated forest sanctuary. Approach the chest and press G to loot.'
     echo '--dragon follows the red dragon. Drag to orbit, scroll to zoom, Space to resume the automatic camera, H to hide controls and R to restart.'
     echo '--aptyne previews an Aptyne against five knights. Press Space to skip the intro or R to restart.'
+    echo '--highroad follows the forest road to town. F1–F6 visit the trail, shrine, summit view, overlook, gate and street. R returns to the start.'
     echo '--city or --town starts a walkable district with creative flight. Try ./run --city -- --city-seed 42'
     echo 'With no scene flag, start normal exploration. --creative enables the item selector and double-Space flight. --wolves starts wolf combat. --axe opens the felling grove. --forest opens a woodland clearing. --lake and --sea start on the shore facing water. --duel starts longsword sparring.'
 }
@@ -32,6 +33,7 @@ case ${1-} in
     --lake)   scene=lake ;;
     --sea)    scene=sea ;;
     --city|--town) scene=city ;;
+    --highroad) scene=highroad ;;
     --realism) scene=realism ;;
     --ruins) scene=ruins ;;
     --den|--oreic-den) scene=oreic_den ;;
