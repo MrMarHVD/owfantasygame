@@ -29,6 +29,8 @@ const ITEMS := {
 	"boots": {"name": "Trail boots", "category": "Feet", "description": "Stout leather boots with reinforced toes.", "slot": 27},
 	"oatcake": {"name": "Honey oatcake", "category": "Food", "description": "Rolled oats baked with wild honey. Restores 100 stamina.", "max": 10, "pool": &"stamina", "amount": 100},
 	"bandage": {"name": "Linen bandage", "category": "Medicine", "description": "A roll of clean linen. Use to restore 250 health.", "max": 5, "pool": &"hp", "amount": 250},
+	"oreic_keys": {"name": "Oreic key ring", "category": "Key",
+		"description": "Each pair opens the two cells of its own den. Press G beside the lock."},
 	"flower": {"name": "Wildflower", "category": "Material", "description": "A small bunch of meadow blooms. Press G beside a patch to gather more.", "max": 20},
 	"fireball": {"name": "Fireball", "category": "Spell", "default_left": true,
 		"description": "Hurl an explosive orb that sets nearby enemies ablaze for 4 seconds."},

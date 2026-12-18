@@ -38,7 +38,7 @@ var _confirm_clear := false
 func _ready() -> void:
 	for id: String in ItemCatalog.ITEMS:
 		var definition: Dictionary = ItemCatalog.ITEMS[id]
-		if id in ItemCatalog.LEARNED:
+		if id in ItemCatalog.LEARNED or definition.category == "Key":
 			continue
 		if definition.has("spawn"):
 			# The archer captions include a faction name and need wider tiles.
