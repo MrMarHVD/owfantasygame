@@ -426,7 +426,9 @@ func _has_shield() -> bool:
 
 func guard_cost(move: MoveDef) -> float:
 	if _has_shield():
-		return move.block_cost * 0.5
+		# A shield saves effort against a cut. Its padding can absorb only
+		# so much of a heavy axe blow before the arm takes the load.
+		return move.block_cost - minf(70.0, move.block_cost * 0.35)
 	if weapon_kind == &"battleaxe" and not using_axe:
 		return move.block_cost * 1.2
 	return move.block_cost
@@ -483,7 +485,10 @@ func receive_strike(attacker: Combatant, move: MoveDef, offset: Vector3, point: 
 	if frontal and action in [&"guard", &"block"]:
 		if _pay(guard_cost(move)):
 			attacker._change(&"deflected")
-			_change(&"block")
+			# A hard impact knocks the shield aside. The hit is stopped,
+			# but both fighters must recover before either can counter.
+			var driven_back := _has_shield() and move.block_cost >= 350.0
+			_change(&"deflected" if driven_back else &"block")
 			weapons_clashed.emit(attacker, &"block")
 			impact.emit(&"block")
 			return

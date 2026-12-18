@@ -6,8 +6,8 @@
 script = ExtResource("1_move")
 clip = &"heavy"
 damage_type = &"slashing"
-damage = 330.0
-stamina_cost = 235.0
+damage = 295.0
+stamina_cost = 295.0
 block_cost = 360.0
 hit_stop = 0.048
 wind_up = 0.41

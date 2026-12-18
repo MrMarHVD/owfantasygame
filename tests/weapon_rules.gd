@@ -98,7 +98,7 @@ func _check_shield() -> void:
 		if kind == &"longsword":
 			_check(defender.action == &"hit", "Blade guard too wide")
 			continue
-		_check(defender.action == &"block" and defender.sheet.get_stat(&"stamina") == 900, "Shield")
+		_check(defender.action == &"block" and defender.sheet.get_stat(&"stamina") == 870, "Shield")
 		_check(defender.request_attack(&"light"), "Buffer a counter at shield contact")
 		defender.advance(0.1)
 		_check(defender.follow_up() == &"thrust", "Transition begins behind the shield")
@@ -108,6 +108,16 @@ func _check_shield() -> void:
 
 
 func _check_axe() -> void:
+	var shield := _fighter(&"shortsword")
+	var heavy := Combatant.weapon_move(&"battleaxe", &"heavy")
+	_check(shield.guard_cost(heavy) == 720.0, "Shield absorption must be capped")
+	shield.set_guard(true)
+	shield.receive_strike(_fighter(&"battleaxe"), heavy, Vector3.BACK, Vector3.ZERO)
+	_check(shield.action == &"deflected" and not shield.request_attack(&"light"), "Shield forced aside")
+	_check(shield.sheet.get_stat(&"hp") == 1000, "Shield absorbed first axe blow")
+	shield.advance(Combatant.DURATION[&"deflected"])
+	shield.receive_strike(_fighter(&"battleaxe"), heavy, Vector3.BACK, Vector3.ZERO)
+	_check(shield.action == &"guard_break" and shield.sheet.get_stat(&"hp") == 440, "Exhausted shield")
 	var move := Combatant.weapon_move(&"battleaxe", &"cut_left")
 	var haft := move.haft_blow()
 	_check(haft.damage_type == &"blunt" and haft.damage < move.damage, "Haft impact")
