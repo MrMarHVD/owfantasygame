@@ -197,6 +197,16 @@ func _weapon_spacing() -> void:
 	_check(knight.combatant.active_move() == Combatant.weapon_move(&"battleaxe", &"heavy"),
 			"Commit the axe overhead against a held shield")
 
+	_pair(22)
+	knight.combatant.weapon_kind = &"battleaxe"
+	skeleton.position.z = 0.8
+	for tick in 60:
+		knight.tick()
+	_check(knight.tick().z < 0.0, "Back off when the foe is inside the axe head")
+	skeleton.position.z = 1.85
+	knight.tick()
+	_check(knight.combatant.winding_up(), "Start the long axe windup outside sword range")
+
 
 func _shield_counter() -> void:
 	_pair(11)

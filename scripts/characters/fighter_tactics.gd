@@ -7,7 +7,7 @@ extends RefCounted
 const SPRINT := 6.5
 const FORMATION_INTERVAL := 0.17
 # Comfortable cut distance, including part of the step into contact.
-const STRIKE_RANGE := {&"longsword": 1.66, &"shortsword": 1.36, &"battleaxe": 1.56}
+const STRIKE_RANGE := {&"longsword": 1.66, &"shortsword": 1.36, &"battleaxe": 1.98}
 
 var _rng := RandomNumberGenerator.new()
 var _seeded := false
@@ -86,6 +86,9 @@ func decide(actor: CharacterBody3D, target: CharacterBody3D, delta: float) -> Ve
 		_resting = stamina < cut_cost + (300.0 if _knight else 210.0)
 	else:
 		_resting = stamina < cut_cost + (110.0 if _knight else 40.0)
+	if fighter.weapon_kind == &"battleaxe" and distance < 4.0 \
+			and _seen_time > 0.16 and target.velocity.dot(-direction) > 4.4 and stamina >= 300.0:
+		_guard = 0.6
 	if foe.weapon_kind == &"bow":
 		_read_bow(fighter, target, direction, tangent, distance, stamina, delta)
 	elif _knight and not shield and _evade_rush(fighter, target, direction, tangent, distance, stamina, delta):
@@ -222,7 +225,14 @@ func _press(actor: CharacterBody3D, fighter: Combatant, foe: Combatant, distance
 	var heavy := Combatant.weapon_move(fighter.weapon_kind, &"heavy")
 	var axe := fighter.weapon_kind == &"battleaxe"
 	var opener := &"light"
-	if distance > reach + 0.39 and distance <= rush_range and speed > 4.0:
+	if axe and (foe.weapon_kind == &"bow" or foe.get_parent().get("is_mage")):
+		# Chase a retreating target far enough to still connect after wind-up.
+		reach = 1.32
+	if axe and distance < 1.05:
+		# The edge passes outside a chest pressed against the haft.
+		# Step back on a diagonal to make space for the next swing.
+		return -direction * 2.85 + Vector3(direction.z, 0, -direction.x) * _side * 1.1
+	if distance > (2.76 if axe else reach + 0.39) and distance <= rush_range and speed > 4.0:
 		opener = &"running_cut"
 	elif exposed and distance <= reach + 0.33:
 		opener = &"thrust" if distance > reach - 0.18 else &"light"
@@ -231,6 +241,8 @@ func _press(actor: CharacterBody3D, fighter: Combatant, foe: Combatant, distance
 		opener = &"heavy"
 	elif distance > reach:
 		return direction * (2.8 if _knight else 3.35)
+	elif axe and foe.weapon_kind == &"shortsword" and _rng.randf() < 0.62:
+		opener = &"thrust"
 	elif axe and stamina > heavy.stamina_cost + 135.0 and _rng.randf() < 0.38:
 		# The axe can power through a light hit late in its wind-up.
 		opener = &"heavy"
@@ -252,6 +264,8 @@ func _try_link(fighter: Combatant, foe: Combatant, distance: float, facing: floa
 	if not _can_link or fighter.winding_up():
 		return
 	_can_link = false
+	if fighter.weapon_kind == &"battleaxe" and distance < 0.85:
+		return
 	if not fighter.active_move() or _flank != 0.0 or facing < 0.78 or distance > reach + 0.39:
 		return
 	var reserve := Combatant.weapon_move(fighter.weapon_kind, &"thrust").stamina_cost
