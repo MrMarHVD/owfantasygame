@@ -11,6 +11,9 @@ static func build(sheet: CharacterSheet, bag: PlayerInventory) -> Array:
 	spells.sort_custom(func(a: SpellDef, b: SpellDef) -> bool:
 		return a.get_display_name().naturalnocasecmp_to(b.get_display_name()) < 0)
 	for chakra in sheet.database.get_all_chakras():
+		# Crown is reserved for special encounters and grants.
+		if chakra.id == &"crown":
+			continue
 		var tiers := []
 		for i in LABELS.size():
 			var entries := []
@@ -33,6 +36,12 @@ static func build(sheet: CharacterSheet, bag: PlayerInventory) -> Array:
 
 
 static func first_available(pages: Array) -> int:
+	# Keep the first page on the original attack spells when available.
+	for i in pages.size():
+		if pages[i].id == &"solar":
+			for entry in pages[i].tiers[0].spells:
+				if entry.available:
+					return i
 	for i in pages.size():
 		for tier in pages[i].tiers:
 			for entry in tier.spells:
