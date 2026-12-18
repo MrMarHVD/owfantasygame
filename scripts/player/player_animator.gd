@@ -150,9 +150,21 @@ func _stride_at(speed: float) -> float:
 
 ## Armed actors use the combat clock for all poses, including weapon contact.
 func equip_longsword() -> void:
+	active = false
 	if _longsword == null:
-		active = false
 		_longsword = LongswordPose.new(get_parent().get_node("Skeleton3D"))
+	else:
+		_longsword.set_drawn(true)
+
+
+func sheathe_longsword() -> void:
+	_longsword.set_drawn(false)
+	active = true
+
+
+func stain_blade(chunk: Node3D) -> void:
+	if _longsword:
+		_longsword.stain_blade(chunk)
 
 
 func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool, delta: float) -> void:

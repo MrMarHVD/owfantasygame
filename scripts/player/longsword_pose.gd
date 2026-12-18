@@ -7,6 +7,7 @@ const SWORD_SCENE := preload("res://scenes/weapons/longsword.tscn")
 const CLOSED_HANDS := preload("res://assets/models/weapons/grip_hands.res")
 var _rig: Skeleton3D
 var _weapon: Node3D
+var _open_hands: Mesh
 var _blade_base: Vector3
 var _blade_tip: Vector3
 var _left_grip: Vector3
@@ -25,6 +26,7 @@ var _time := 0.0
 func _init(rig: Skeleton3D) -> void:
 	_rig = rig
 	var hands := rig.get_node("Hands") as MeshInstance3D
+	_open_hands = hands.mesh
 	hands.mesh = CLOSED_HANDS
 	var attachment := BoneAttachment3D.new()
 	attachment.name = "SwordHand"
@@ -37,6 +39,17 @@ func _init(rig: Skeleton3D) -> void:
 	_blade_tip = _weapon.get_node("BladeTip").position
 	_weapon.transform = wrist_in_sword(false).affine_inverse()
 	update(&"ready", 0, Vector3.ZERO, true, 0)
+
+
+func set_drawn(drawn: bool) -> void:
+	_weapon.visible = drawn
+	_rig.get_node("Hands").mesh = CLOSED_HANDS if drawn else _open_hands
+	if not drawn:
+		_rig.reset_bone_poses()
+
+
+func stain_blade(chunk: Node3D) -> void:
+	_weapon.stain_from(chunk)
 
 
 ## Closed fingers curl around the palm axis with an oblique wrist angle.

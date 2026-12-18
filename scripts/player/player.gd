@@ -45,6 +45,7 @@ var opponent: CharacterBody3D
 var target_locked := false
 var duel_over := false
 var _attack_pressed := false
+var sword_drawn := false
 
 var is_sneaking := false
 var is_walk_toggled := false
@@ -87,7 +88,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
-	if opponent and event.is_action_pressed("attack"):
+	if not opponent and event.is_action_pressed("toggle_sword") and combatant.action == &"ready":
+		if is_sneaking:
+			_toggle_sneak()
+		if not is_sneaking:
+			sword_drawn = not sword_drawn
+			if sword_drawn:
+				animator.equip_longsword()
+			else:
+				animator.sheathe_longsword()
+			_attack_pressed = false
+	if (opponent or sword_drawn) and event.is_action_pressed("attack"):
 		_attack_pressed = true
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
@@ -98,7 +109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_target_zoom = clampf(_target_zoom - ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			_target_zoom = clampf(_target_zoom + ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
-	if not opponent and event.is_action_pressed("sneak"):
+	if not opponent and not sword_drawn and event.is_action_pressed("sneak"):
 		_toggle_sneak()
 	if event.is_action_pressed("walk_toggle"):
 		is_walk_toggled = not is_walk_toggled
@@ -122,10 +133,13 @@ func _physics_process(delta: float) -> void:
 	if move_direction.length() > 1.0:
 		move_direction = move_direction.normalized()
 
-	if opponent:
-		_duel_step(delta, move_direction, -camera_basis.z)
+	if opponent or sword_drawn:
+		_armed_step(delta, move_direction, -camera_basis.z)
+		if sword_drawn:
+			combatant.sample_blade(animator.blade_segment())
 		return
 
+	combatant.advance(delta)
 	var target_speed := _target_speed() * move_direction.length()
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var target_velocity := move_direction.normalized() * target_speed if target_speed > 0.0 else Vector3.ZERO
@@ -161,10 +175,10 @@ func enter_duel(target: CharacterBody3D) -> void:
 
 
 ## Aiming is independent of travel. Freeze facing once the blade becomes live.
-func _duel_step(delta: float, direction: Vector3, aim: Vector3) -> void:
+func _armed_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	var grounded := is_on_floor()
 	var active := not duel_over and (_is_headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
-	if active and Input.is_action_just_pressed("lock_target"):
+	if active and opponent and Input.is_action_just_pressed("lock_target"):
 		target_locked = not target_locked
 	if target_locked:
 		var offset := opponent.global_position - global_position
@@ -189,7 +203,8 @@ func _duel_step(delta: float, direction: Vector3, aim: Vector3) -> void:
 	var motion := combatant.movement_velocity(model.global_basis.z)
 	if combatant.action in [&"ready", &"guard"]:
 		var speed := WALK_SPEED if is_walk_toggled or combatant.action == &"guard" else RUN_SPEED
-		if grounded and not direction.is_zero_approx() and Input.is_action_pressed("sprint") and combatant.spend_sprint(delta):
+		var sprint := grounded and not direction.is_zero_approx() and Input.is_action_pressed("sprint")
+		if sprint and combatant.action == &"ready" and (not opponent or combatant.spend_sprint(delta)):
 			speed = SPRINT_SPEED
 		var acceleration := GROUND_ACCELERATION if grounded else AIR_ACCELERATION
 		motion = Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed, acceleration * delta)

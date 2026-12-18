@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/world/world.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/world/vegetation.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="4"]
+
+[ext_resource type="Script" path="res://scripts/world/horse_herds.gd" id="5"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -14,3 +16,6 @@ script = ExtResource("1")
 world_path = NodePath("../World")
 
 [node name="Player" parent="." instance=ExtResource("4")]
+
+[node name="HorseHerds" type="Node" parent="."]
+script = ExtResource("5")
