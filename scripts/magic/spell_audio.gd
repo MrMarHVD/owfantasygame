@@ -3,10 +3,22 @@ extends RefCounted
 ## Wind-up follows the caster. Impact rings out at the point of contact.
 
 const CAST := {
+	&"brace": preload("res://assets/audio/magic/brace_cast.wav"),
+	&"mend": preload("res://assets/audio/magic/mend_cast.wav"),
+	&"spark_lance": preload("res://assets/audio/magic/spark_lance_cast.wav"),
+	&"rally": preload("res://assets/audio/magic/rally_cast.wav"),
+	&"hush": preload("res://assets/audio/magic/hush_cast.wav"),
+	&"second_sight": preload("res://assets/audio/magic/second_sight_cast.wav"),
 	&"fireball": preload("res://assets/audio/magic/fireball_cast.wav"),
 	&"ice_storm": preload("res://assets/audio/magic/ice_storm_cast.wav"),
 }
 const IMPACT := {
+	&"brace": preload("res://assets/audio/magic/brace_impact.wav"),
+	&"mend": preload("res://assets/audio/magic/mend_impact.wav"),
+	&"spark_lance": preload("res://assets/audio/magic/spark_lance_impact.wav"),
+	&"rally": preload("res://assets/audio/magic/rally_impact.wav"),
+	&"hush": preload("res://assets/audio/magic/hush_impact.wav"),
+	&"second_sight": preload("res://assets/audio/magic/second_sight_impact.wav"),
 	&"fireball": preload("res://assets/audio/magic/fireball_impact.wav"),
 	&"ice_storm": preload("res://assets/audio/magic/ice_storm_impact.wav"),
 }
