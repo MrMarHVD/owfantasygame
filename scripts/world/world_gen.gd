@@ -100,11 +100,10 @@ static func get_clearing_weight(x: float, z: float) -> float:
 	var bits := chunk_seed(cell, _CLEARING_SALT)
 	var centre := _clearing_centre(cell, bits)
 	var distance := Vector2(x, z).distance_to(centre)
-	var radius := 13.0 + 8.0 * float((bits >> 24) & 255) / 255.0
+	var radius := _clearing_radius(bits)
 	if distance >= radius + 7.0 or get_forest_weight(centre.x, centre.y) < 1.0:
 		return 0.0
-	var edge := radius + _clearing_noise.get_noise_2d(x, z) * 4.0
-	return 1.0 - smoothstep(edge - 3.0, edge + 3.0, distance)
+	return _clearing_profile(x, z, distance, radius)
 
 
 ## Density and shade shared by trees, understory and terrain.
@@ -135,6 +134,42 @@ static func _clearing_centre(cell: Vector2i, bits: int) -> Vector2:
 	var jitter := Vector2(bits & 4095, (bits >> 12) & 4095) / 4095.0
 	return Vector2(cell) * _CLEARING_CELL + Vector2.ONE * _CLEARING_MARGIN \
 		+ jitter * (_CLEARING_CELL - 2.0 * _CLEARING_MARGIN)
+
+
+static func _clearing_radius(bits: int) -> float:
+	return 13.0 + 8.0 * float((bits >> 24) & 255) / 255.0
+
+
+static func _clearing_profile(x: float, z: float, distance: float, radius: float) -> float:
+	if distance <= radius - 7.0:
+		return 1.0
+	var edge := radius + _clearing_noise.get_noise_2d(x, z) * 4.0
+	return 1.0 - smoothstep(edge - 3.0, edge + 3.0, distance)
+
+
+## Allocate one sampler per terrain or grass job. Neighbouring vertices
+## reuse the last clearing's geometry without sharing mutable worker state.
+class ClearingSampler:
+	var _cell := Vector2i.MAX
+	var _seed := 0
+	var _centre := Vector2.ZERO
+	var _radius := 0.0
+
+	func get_clearing_weight(x: float, z: float) -> float:
+		var cell := Vector2i(floori(x / _CLEARING_CELL), floori(z / _CLEARING_CELL))
+		if cell != _cell or _seed != WorldGen.world_seed:
+			_cell = cell
+			_seed = WorldGen.world_seed
+			var bits := WorldGen.chunk_seed(cell, _CLEARING_SALT)
+			_centre = WorldGen._clearing_centre(cell, bits)
+			var forest := WorldGen.get_forest_weight(_centre.x, _centre.y)
+			_radius = WorldGen._clearing_radius(bits) if forest == 1.0 else 0.0
+		if _radius == 0.0:
+			return 0.0
+		var distance := Vector2(x, z).distance_to(_centre)
+		if distance >= _radius + 7.0:
+			return 0.0
+		return WorldGen._clearing_profile(x, z, distance, _radius)
 
 
 static func chunk_coord_for(position: Vector3) -> Vector2i:
