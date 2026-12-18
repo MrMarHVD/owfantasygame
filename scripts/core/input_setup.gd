@@ -3,6 +3,8 @@ extends Node
 ## rather than as serialized InputEvents in project.godot.
 
 const KEY_ACTIONS := {
+	"inventory": [KEY_I],
+	"pick_up": [KEY_G],
 	"move_forward": [KEY_W, KEY_UP],
 	"move_back": [KEY_S, KEY_DOWN],
 	"move_left": [KEY_A, KEY_LEFT],

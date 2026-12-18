@@ -1,0 +1,77 @@
+extends SceneTree
+## godot --headless --path . --fixed-fps 60 -s res://tests/inventory.gd
+
+var failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		push_error(message)
+		failed = true
+
+
+func _press(code: Key) -> void:
+	for down in [true, false]:
+		var input := InputEventKey.new()
+		input.physical_keycode = code
+		input.keycode = code
+		input.pressed = down
+		Input.parse_input_event(input)
+		Input.flush_buffered_events()
+
+
+func _run() -> void:
+	change_scene_to_file("res://scenes/main.tscn")
+	await scene_changed
+	await process_frame
+	var player := current_scene.get_node("Player")
+	var controller := player.get_node("Inventory")
+	var bag: PlayerInventory = controller.bag
+	_press(KEY_1)
+	_check(player.sword_drawn and not player.combatant.using_axe, "Sword shortcut")
+	_press(KEY_2)
+	_check(player.sword_drawn and player.combatant.using_axe, "Axe shortcut")
+	_press(KEY_I)
+	_check(paused and controller.opened, "Inventory pauses")
+	_press(KEY_E)
+	_check(player.combatant.using_axe, "No sword input in menu")
+	_press(KEY_RIGHT)
+	_check(controller.selected == 1, "Keyboard navigation")
+	_press(KEY_0)
+	_check(bag.item(37) == "axe" and bag.item(29) == "", "Bind 0")
+	controller.panel.moved.emit(6, 24)
+	_check(bag.item(24) == "helm", "Equip armour via drag")
+	controller.panel.activated.emit(24)
+	_check(bag.item(24) == "", "Unequip armour")
+	controller.panel.focused.emit(31)
+	_press(KEY_BACKSPACE)
+	_check(bag.item(31) == "" and bag.quantity("tonic") == 2, "Unpin without loss")
+	_press(KEY_ESCAPE)
+	_check(not paused and not controller.opened, "Escape resumes")
+	_press(KEY_0)
+	_check(not player.sword_drawn, "Sheathe with 0")
+	_press(KEY_3)
+	_check(bag.quantity("apple") == 4, "No waste at full health")
+	player.combatant.sheet.stats.add_to_base_value(&"hp", -200)
+	_press(KEY_3)
+	_check(bag.quantity("apple") == 3 and player.combatant.sheet.get_stat(&"hp") == 900.0, "Eat one apple")
+	for scene in ["longsword_duel", "wolf_pack"]:
+		change_scene_to_file("res://scenes/dev/" + scene + ".tscn")
+		await scene_changed
+		await process_frame
+		player = current_scene.get_node("Player")
+		_press(KEY_2)
+		_check(player.opponent != null and not player.combatant.using_axe, "No axe in " + scene)
+		_press(KEY_I)
+		var before: Vector3 = player.opponent.position
+		for i in 12:
+			await process_frame
+		_check(player.opponent.position == before and paused, "Paused " + scene)
+		_press(KEY_I)
+		_check(not paused, "Resumed " + scene)
+	print("Inventory integration ", "FAILED" if failed else "passed")
+	quit(1 if failed else 0)

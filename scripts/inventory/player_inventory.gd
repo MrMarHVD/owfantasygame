@@ -8,18 +8,7 @@ signal changed
 const PACK := 24
 const BAR := 28
 const SLOTS := 38
-const ITEMS := {
-	"longsword": {"name": "Longsword", "category": "Weapon", "description": "A two-handed blade for sweeping cuts and thrusts."},
-	"axe": {"name": "Felling axe", "category": "Tool", "description": "A broad edge for cutting through timber."},
-	"apple": {"name": "Wild apple", "category": "Food", "description": "Eat to restore 100 health.", "max": 10, "pool": &"hp", "amount": 100},
-	"tonic": {"name": "Herbal tonic", "category": "Drink", "description": "Drink to restore 250 stamina.", "max": 5, "pool": &"stamina", "amount": 250},
-	"hide": {"name": "Tanned hide", "category": "Material", "description": "Supple leather for crafting.", "max": 20},
-	"wood": {"name": "Timber", "category": "Material", "description": "Seasoned wood for crafting.", "max": 20},
-	"helm": {"name": "Iron helm", "category": "Head", "description": "An open-faced helm with a padded lining.", "slot": 24},
-	"cuirass": {"name": "Leather cuirass", "category": "Chest", "description": "Hardened leather plates bound with steel.", "slot": 25},
-	"greaves": {"name": "Iron greaves", "category": "Legs", "description": "Curved plates secured by leather straps.", "slot": 26},
-	"boots": {"name": "Trail boots", "category": "Feet", "description": "Stout leather boots with reinforced toes.", "slot": 27},
-}
+const ITEMS := ItemCatalog.ITEMS
 
 var _items: Array[String] = []
 var _counts: Array[int] = []
@@ -33,11 +22,10 @@ func _init() -> void:
 
 
 func stock() -> void:
-	var amounts := {"apple": 4, "tonic": 2, "hide": 3, "wood": 8}
-	for id: String in ITEMS:
-		add(id, amounts.get(id, 1))
-	for i in 4:
-		move(i, BAR + i)
+	for id: String in ItemCatalog.STARTER:
+		add(id, ItemCatalog.STARTER[id])
+	for i in ItemCatalog.SHORTCUTS.size():
+		move(_items.find(ItemCatalog.SHORTCUTS[i]), BAR + i)
 
 
 func item(index: int) -> String:

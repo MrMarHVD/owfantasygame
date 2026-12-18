@@ -1,0 +1,23 @@
+class_name ItemCatalog
+extends RefCounted
+## Item IDs also identify shortcut bindings and UI artwork.
+
+const ITEMS := {
+	"longsword": {"name": "Longsword", "category": "Weapon", "description": "A two-handed blade for sweeping cuts and thrusts."},
+	"axe": {"name": "Felling axe", "category": "Tool", "description": "A broad edge for cutting through timber."},
+	"apple": {"name": "Wild apple", "category": "Food", "description": "Eat to restore 100 health.", "max": 10, "pool": &"hp", "amount": 100},
+	"tonic": {"name": "Herbal tonic", "category": "Drink", "description": "Drink to restore 250 stamina.", "max": 5, "pool": &"stamina", "amount": 250},
+	"hide": {"name": "Tanned hide", "category": "Material", "description": "Supple leather for crafting.", "max": 20},
+	"wood": {"name": "Timber", "category": "Material", "description": "Seasoned wood for crafting.", "max": 20},
+	"helm": {"name": "Iron helm", "category": "Head", "description": "An open-faced helm with a padded lining.", "slot": 24},
+	"cuirass": {"name": "Leather cuirass", "category": "Chest", "description": "Hardened leather plates bound with steel.", "slot": 25},
+	"greaves": {"name": "Iron greaves", "category": "Legs", "description": "Curved plates secured by leather straps.", "slot": 26},
+	"boots": {"name": "Trail boots", "category": "Feet", "description": "Stout leather boots with reinforced toes.", "slot": 27},
+	"flower": {"name": "Wildflower", "category": "Material", "description": "A delicate meadow blossom.", "max": 20},
+}
+
+const STARTER := {
+	"longsword": 1, "axe": 1, "apple": 4, "tonic": 2, "hide": 3,
+	"wood": 8, "helm": 1, "cuirass": 1, "greaves": 1, "boots": 1,
+}
+const SHORTCUTS := ["longsword", "axe", "apple", "tonic"]
