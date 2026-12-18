@@ -4,7 +4,6 @@ extends "res://tools/player/fighter_sheet.gd"
 ## godot --headless -s tools/player/weapon_sheet.gd -- soldier
 
 const MASKS := {
-	"shield.gdshader": "emblem",
 	"shortsword.gdshader": "inlay",
 	"battleaxe.gdshader": "crest",
 }
@@ -69,13 +68,13 @@ func _capture(kind: StringName, action: StringName, frames: int, faction: String
 
 
 ## Godot's dummy renderer skips vertex shaders. Reproduce limb flex and
-## transfer the local-space enamel and steel mask coordinates before skinning.
+## transfer the local-space material coordinates before skinning.
 func _bake_weapon(node: MeshInstance3D) -> void:
 	var mat := node.get_active_material(0) as ShaderMaterial
 	if not mat:
 		return
 	var shader := mat.shader.resource_path.get_file()
-	if shader not in MASKS and shader != "bow_stave.gdshader":
+	if shader not in MASKS and shader not in ["bow_stave.gdshader", "shield.gdshader"]:
 		return
 	var arrays := node.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -85,7 +84,8 @@ func _bake_weapon(node: MeshInstance3D) -> void:
 		var p := points[i]
 		match shader:
 			"shield.gdshader":
-				uv.append(Vector2(.5 + p.x/.64, (.35 - p.y)/.84) if p.z >= .10 - .57*p.x*p.x else Vector2(-1, -1))
+				var side := 0.25 if p.z >= .10 - .57*p.x*p.x else 0.75
+				uv.append(Vector2(side + p.x/1.28, (.35 - p.y)/.84))
 			"shortsword.gdshader":
 				uv.append(Vector2(.5 + p.x/.064, (p.y-.096)/.512))
 			"battleaxe.gdshader":

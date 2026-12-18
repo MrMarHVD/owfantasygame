@@ -27,7 +27,7 @@ field = loft([
     panel(0,-434,319),panel(48,-394,306),panel(97,-349,295),
     panel(140,-299,288),panel(181,-244,282),panel(218,-175,278),
     panel(249,-103,276),panel(269,-37,275),panel(282,29,271),panel(285,75,265)
-],segs=8) | rot(0,90,0) | rot(90,0,0) | smooth(angle=32) | mat("Lacquer",color=(0.09,0.28,0.32),roughness=0.61)
+],segs=8) | rot(0,90,0) | rot(90,0,0) | smooth(angle=32) | mat("Rawhide",color=(0.545,0.325,0.192),roughness=0.62)
 
 # The fluted umbo is seated deep enough to meet the board along its whole circle.
 boss = revolve([

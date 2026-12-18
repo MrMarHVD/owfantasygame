@@ -28,34 +28,50 @@ def weapon_texture(name):
     w, h = mask.size
     rgba = np.empty((h, w, 4), dtype='f')
     mask.pixels.foreach_get(rgba.ravel())
-    red, green, blue = [rgba[:, :, i:i+1] for i in range(3)]
+    red, green = rgba[:, :, :1], rgba[:, :, 1:2]
     u = np.linspace(0, 1, w)[None, :, None]
     v = np.linspace(1, 0, h)[:, None, None]
     gold = [.87, .48, .118]
-    if name == 'shield':
-        paint = np.where(u < .5, [.010, .054, .080], [.013, .113, .133])
-        paint = paint * (1 - red) + gold * red
-        paint = paint * (1 - green) + [.84, .79, .60] * green
-        paint = paint * (1 - blue) + [.007, .014, .022] * blue
-        rgba[:, :, 3] = .67 * red[:, :, 0]
+    if name == 'battleaxe':
+        t = (150 - v * 300) / 150
+        depth = 200*u - 6 - 25*t*t + 14*t
+        iron = np.where(depth < 26, [.47, .55, .62], [.122, .175, .227])
+        edge = depth < 6
     else:
-        if name == 'battleaxe':
-            t = (150 - v * 300) / 150
-            depth = 200*u - 6 - 25*t*t + 14*t
-            iron = np.where(depth < 26, [.47, .55, .62], [.122, .175, .227])
-            edge = depth < 6
-        else:
-            y = 96 + v * 512
-            x = abs(u - .5)*64 / np.interp(y, [116, 152, 300, 500, 580, 640], [35, 31, 28, 33, 28, 13.5])
-            iron = np.where(y < 125, [.09, .15, .18], [.40, .49, .53])
-            iron = np.where((abs(x-.26) < .08) & (y < 540), [.07, .13, .16], iron)
-            edge = x > .76
-        paint = np.where(edge, [.86, .91, .94], iron)
-        paint = paint * (1 - green) + [.018, .024, .034] * green
-        paint = paint * (1 - red) + gold * red
-        rgba[:, :, 3] = .84 - .33 * green[:, :, 0]
+        y = 96 + v * 512
+        x = abs(u - .5)*64 / np.interp(y, [116, 152, 300, 500, 580, 640], [35, 31, 28, 33, 28, 13.5])
+        iron = np.where(y < 125, [.09, .15, .18], [.40, .49, .53])
+        iron = np.where((abs(x-.26) < .08) & (y < 540), [.07, .13, .16], iron)
+        edge = x > .76
+    paint = np.where(edge, [.86, .91, .94], iron)
+    paint = paint * (1 - green) + [.018, .024, .034] * green
+    paint = paint * (1 - red) + gold * red
+    rgba[:, :, 3] = .84 - .33 * green[:, :, 0]
     rgba[:, :, :3] = paint
     return texture_image(name, rgba)
+
+
+def shield_texture():
+    """Left half is taut hide, right half is the oak backing."""
+    y, x = np.mgrid[-.49:.35:840j, -.32:.32:640j]
+    rng = np.random.default_rng(390)
+    grain = np.zeros_like(x)
+    for scale in (1, 8, 32):
+        grid = rng.standard_normal((840//scale + 2, 640//scale + 2))
+        yy, xx = np.arange(840) / scale, np.arange(640) / scale
+        i, j = yy.astype(int), xx.astype(int)
+        rows = grid[:, j] + np.diff(grid, axis=1)[:, j] * (xx-j)
+        grain += .085 * (rows[i] + (rows[i+1] - rows[i]) * (yy-i)[:, None])
+    u = abs(x)
+    bottom = -.434 + .75*u + 1.44*u*u + .18*(u/.285)**9
+    margin = np.minimum(.285-u, np.minimum(.319-.24*u-y, y-bottom))
+    shade = 1 - .46*np.clip(1-margin/.032, 0, 1) - .52*np.clip((.117-np.hypot(x, y))/.024, 0, 1)
+    hide = np.array([.258, .086, .031]) * (shade*(1+grain))[:, :, None]
+    seam = abs((x*12 + 4) % 1 - .5) < .008
+    oak = np.array([.215, .083, .037]) * (1 + grain - .7*seam)[:, :, None]
+    rgba = np.zeros((840, 1280, 4), dtype='f')
+    rgba[:, :, :3] = np.concatenate((hide, oak), axis=1)
+    return texture_image('Rawhide', rgba)
 
 
 def bow_texture():
@@ -102,10 +118,15 @@ def paint(mesh, info, colors):
     elif shader in ('shield', 'battleaxe', 'shortsword', 'bow_stave'):
         tex = tree.nodes.new('ShaderNodeTexImage')
         tex.extension = 'EXTEND'
-        tex.image = bow_texture() if shader == 'bow_stave' else weapon_texture(shader)
+        if shader == 'shield':
+            tex.image = shield_texture()
+        elif shader == 'bow_stave':
+            tex.image = bow_texture()
+        else:
+            tex.image = weapon_texture(shader)
         tree.links.new(tex.outputs['Color'], inputs['Base Color'])
         tree.links.new(tex.outputs['Alpha'], inputs['Metallic'])
-        inputs['Roughness'].default_value = .46 if shader == 'shield' else .29
+        inputs['Roughness'].default_value = .62 if shader == 'shield' else .29
     elif shader == 'battleaxe_haft':
         inputs['Base Color'].default_value = (.32, .108, .023, 1)
         inputs['Roughness'].default_value = .39

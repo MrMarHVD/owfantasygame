@@ -1,7 +1,6 @@
 shader_type spatial;
 
 // Use hand-local coordinates even while the shield is tumbling on the ground.
-uniform sampler2D emblem : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 board;
 
@@ -23,20 +22,21 @@ void fragment() {
 	float pore = texture(grain, uv*6.9).r - 0.5;
 	vec3 oak = vec3(0.215,0.083,0.037) * (1.0 + 0.14*sin(id*4.0) + 0.39*cloud + 0.64*fibre + 0.33*pore);
 
-	// Gold leaf and bone-white feathers on two shades of teal lacquer.
-	vec3 mark = texture(emblem, vec2(0.5,350.0/840.0) + board.xy/vec2(0.64,-0.84)).rgb;
-	float split = smoothstep(-0.001,0.001, board.x);
-	vec3 enamel = mix(vec3(0.010,0.054,0.080), vec3(0.013,0.113,0.133), split);
-	enamel = mix(enamel, vec3(0.86,0.48,0.118), mark.r);
-	enamel = mix(enamel, vec3(0.84,0.79,0.60), mark.g);
-	enamel = mix(enamel, vec3(0.007,0.014,0.022), mark.b);
-	enamel *= 1.0 + 0.34*cloud + 0.23*fibre + 0.25*pore;
+	// A continuous hide covers the face. The rolled edge darkens where
+	// the rim presses against it, as does the seat of the steel boss.
+	float x = abs(board.x);
+	float top = 0.319 - 0.24*x;
+	float bottom = -0.434 + 0.75*x + 1.44*x*x + 0.18*pow(x/0.285, 9.0);
+	float margin = min(0.285-x, min(top-board.y, board.y-bottom));
+	float rim = 1.0 - smoothstep(0.0, 0.032, margin);
+	float seat = 1.0 - smoothstep(0.093, 0.117, length(board.xy));
+	float pebble = texture(grain, board.xy * 23.0).r - 0.5;
+	float patina = texture(grain, board.xy * 1.7).r - 0.5;
+	float wear = smoothstep(0.24, 0.44, patina + pebble * 0.22);
+	vec3 hide = mix(vec3(0.258, 0.086, 0.031), vec3(0.39, 0.175, 0.069), wear);
+	hide *= (1.0 + cloud*0.42 + patina*0.49 + pebble*0.27) * (1.0 - 0.46*rim - 0.52*seat);
 
-	// The crown of the curved field is 100 mm ahead of the grip.
 	float front = step(0.10 - 0.57*board.x*board.x, board.z);
-	float wear = smoothstep(0.37,0.52,abs(pore + cloud*0.35 + fibre*0.24));
-	float paint = front * (1.0-wear);
-	ALBEDO = mix(oak,enamel,paint) * (1.0-seam*(0.88-0.60*paint));
-	ROUGHNESS = mix(0.76,0.52 - 0.20*mark.r,paint) + pore*0.16;
-	METALLIC = 0.67 * mark.r * paint;
+	ALBEDO = mix(oak * (1.0-seam*0.88), hide, front);
+	ROUGHNESS = mix(0.76 + pore*0.16, 0.62 + pebble*0.23 - 0.11*wear, front);
 }
