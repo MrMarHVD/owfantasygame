@@ -66,7 +66,7 @@ void vertex() {
 		NORMAL = neck_turn(NORMAL);
 		TANGENT = neck_turn(TANGENT);
 		BINORMAL = neck_turn(BINORMAL);
-	} else if (p.y < 0.35) {
+	} else if (p.y < 0.41) {
 		aptyne_foot(VERTEX, NORMAL, TANGENT, BINORMAL);
 	}
 }

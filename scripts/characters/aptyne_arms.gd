@@ -124,13 +124,13 @@ static func _weight(source: Mesh, cloth: bool, thumb: Vector3) -> ArrayMesh:
 
 
 func pose(clock: float, motion: Vector3, spell: StringName, charge: float,
-		release: float, fall: float, hit: float, pitch: float) -> void:
+		release: float, fall: float, hit: float, pitch: float, work: AptyneActivity = null) -> void:
 	for arm in _arms:
-		_animate(arm, clock, motion, spell, charge, release, fall, hit, pitch)
+		_animate(arm, clock, motion, spell, charge, release, fall, hit, pitch, work)
 
 
 func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
-		charge: float, release: float, fall: float, hit: float, pitch: float) -> void:
+		charge: float, release: float, fall: float, hit: float, pitch: float, work: AptyneActivity = null) -> void:
 	var side := arm.side
 	var drift := clampf(motion.z * 0.19, -1.0, 1.0)
 	var bank := clampf(motion.x * side * 0.2, -1.0, 1.0)
@@ -228,6 +228,27 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	var aim := Basis(Vector3.UP, -inward * side) * Basis(Vector3.RIGHT, -reach)
 	var lower := aim * arm.lower_rest
 	var hand := aim * Basis(Vector3.RIGHT, -bend) * Basis(Vector3.UP, -roll * side) * arm.lower_rest
+	var seated := work.weight if work else 0.0
+	if seated > 0.0:
+		# Two-link inverse kinematics. Solve about the wrist, folding the
+		# elbow down and away from the robe. Forearm length stays constant.
+		var shoulder := rig.get_bone_rest(SHOULDER).origin
+		var upper_length := rig.get_bone_rest(ELBOW).origin.length()
+		var lower_length := rig.get_bone_rest(WRIST).origin.length()
+		var hold := Basis(Quaternion(arm.palm.normalized(), work.hand_direction(side)))
+		var offset := work.hand_target(side) - hold * arm.palm - shoulder
+		var distance := clampf(offset.length(), absf(upper_length - lower_length) + 0.001,
+				upper_length + lower_length - 0.001)
+		var direction := offset.normalized()
+		var pole := Vector3(0.94 * side, -0.7 if work.kind == &"sit" else -0.47, -0.13).slide(direction).normalized()
+		var along := (upper_length ** 2 - lower_length ** 2 + distance ** 2) / (2.0 * distance)
+		var elbow := direction * along + pole * sqrt(maxf(0.0, upper_length ** 2 - along ** 2))
+		var forearm := direction * distance - elbow
+		upper = upper.slerp(Basis(Quaternion(Vector3.DOWN, elbow.normalized())) * arm.upper_rest, seated)
+		lower = lower.slerp(Basis(Quaternion(Vector3.DOWN, forearm.normalized())) * arm.lower_rest, seated)
+		hand = hand.slerp(hold, seated)
+		grip = lerpf(grip, 1.03 if side < 0 and work.kind != &"sit" else 0.32, seated)
+		rig.set_bone_pose_position(SHOULDER, rig.get_bone_pose_position(SHOULDER).lerp(shoulder, seated))
 	rig.set_bone_pose_rotation(SHOULDER, upper.get_rotation_quaternion())
 	rig.set_bone_pose_rotation(ELBOW, (upper.transposed() * lower).get_rotation_quaternion())
 	rig.set_bone_pose_rotation(WRIST, (lower.transposed() * hand).get_rotation_quaternion())
@@ -235,12 +256,22 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	rig.set_bone_pose_rotation(THUMB, Quaternion(Vector3.UP, -side * grip * 0.68))
 	# Fabric slides up the forearm when the caster raises its hands.
 	var cuff := rig.get_bone_rest(CUFF).origin
-	rig.set_bone_pose_position(CUFF, cuff * (1.0 - 0.39 * active * (1.0 - fall)))
+	cuff *= 1.0 - maxf(0.39 * active, 0.52 * seated) * (1.0 - fall)
+	if seated > 0.0 and work.kind != &"sit":
+		# Gather the hanging bell above the near lip of the workbench.
+		cuff += lower.transposed() * Vector3(0, 0.080, -0.057) * seated
+	rig.set_bone_pose_position(CUFF, cuff)
 	var flap := 0.053 * sin(swell * 2.06 - 0.91 * side) * minf(1.0, _bell.length() * 0.29)
 	var drag_z := 0.068 * _bell.z * (1.0 - 0.65 * active)
 	var sag := 0.31 * reach + (0.12 * ripple - drag_z + flap) * (1.0 - fall)
 	var swing := (0.047 * _bell.x + 0.056 * eddy + 0.05 * drag) * (1.0 - 0.68 * active)
-	rig.set_bone_pose_rotation(CUFF, Quaternion.from_euler(Vector3(sag, 0, swing * (1.0 - fall))))
+	var hang := Quaternion.from_euler(Vector3(sag, 0, swing * (1.0 - fall)))
+	if seated > 0.0:
+		var tucked := lower.transposed() * Basis.from_euler(Vector3(0.24, 0, 0.12 * side))
+		hang = hang.slerp(tucked.get_rotation_quaternion(), seated)
+	rig.set_bone_pose_rotation(CUFF, hang)
 	var socket := rig.get_bone_global_pose(WRIST)
 	socket.origin += hand * arm.palm
 	arm.socket.transform = socket
+	if seated > 0 and side < 0:
+		work.hold_tool(arm.socket)
