@@ -45,6 +45,37 @@ var _focus_height_above_ground := 0.0
 var _last_update_focus := Vector3(INF, 0.0, INF)
 
 
+## The camera can request a detailed leaf beyond the content radius. Keep
+## that ground closed until its cave mound streams in. Switching the mesh
+## keeps the original draw count and requires no worker job on unload.
+class CaveLeaf extends MeshInstance3D:
+	var _coord: Vector2i
+	var _open: ArrayMesh
+	var _closed: ArrayMesh
+
+	func _init(world: Node, coord: Vector2i, cut: ArrayMesh, arrays: Array, indices: PackedInt32Array) -> void:
+		_coord = coord
+		_open = cut
+		var full := arrays.duplicate()
+		full[Mesh.ARRAY_INDEX] = indices
+		_closed = ArrayMesh.new()
+		_closed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, full)
+		mesh = _closed
+		if world.has_method("get_chunk_root"):
+			world.chunk_loaded.connect(_loaded)
+			world.chunk_unloaded.connect(_unloaded)
+			if world.get_chunk_root(coord):
+				mesh = _open
+
+	func _loaded(coord: Vector2i, _chunk: Node3D) -> void:
+		if coord == _coord:
+			mesh = _open
+
+	func _unloaded(coord: Vector2i) -> void:
+		if coord == _coord:
+			mesh = _closed
+
+
 func _ready() -> void:
 	TerrainSurface.warm_up()
 	if material is ShaderMaterial:
@@ -185,8 +216,12 @@ func _apply_finished_meshes() -> bool:
 			continue
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var instance := MeshInstance3D.new()
-		instance.mesh = mesh
+		var instance: MeshInstance3D
+		if arrays[Mesh.ARRAY_INDEX].size() < _shared_indices.size():
+			instance = CaveLeaf.new(get_parent(), Vector2i(key.x, key.y), mesh, arrays, _shared_indices)
+		else:
+			instance = MeshInstance3D.new()
+			instance.mesh = mesh
 		instance.material_override = material
 		instance.position = Vector3(_node_rect(key).position.x, 0.0, _node_rect(key).position.y)
 		instance.name = "Node_%d_%d_L%d" % [key.x, key.y, key.z]

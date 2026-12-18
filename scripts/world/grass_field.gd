@@ -335,8 +335,10 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 	var lakes := WorldGen.lakes_in_rect(Rect2(origin_x, origin_z, size, size))
 	var near_water := not lakes.is_empty()
 	var clearings := WorldGen.ClearingSampler.new()
-	# The 16 m tiles nest in the owning chunk. A ruin cannot cross its edge.
-	var ruin := RuinSites.site(WorldGen.chunk_coord_for(Vector3(origin_x + size * 0.5, 0, origin_z + size * 0.5)))
+	# The 16 m tiles nest in the chunk owning the entire landmark apron.
+	var owner := WorldGen.chunk_coord_for(Vector3(origin_x + size * 0.5, 0, origin_z + size * 0.5))
+	var ruin := RuinSites.site(owner)
+	var cave := CaveSites.site(owner)
 	var grid_row := cells + 1
 	var coverage := PackedFloat32Array()
 	var shade := PackedFloat32Array()
@@ -361,6 +363,8 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 				var level := TerrainSurface.water_plane(world_x, world_z, lakes)
 				if heights[sample] <= level:
 					continue
+			if not cave.is_empty() and CaveSites.reserved(Vector2(world_x, world_z) - cave.center):
+				continue
 			var cover := TerrainSurface.get_cover(world_x, world_z, clearings, slope_degrees)
 			if not ruin.is_empty():
 				var distance := Vector2(world_x, world_z).distance_to(ruin.center)

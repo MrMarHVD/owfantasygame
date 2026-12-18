@@ -259,6 +259,11 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 		_clear_court(plants, center, 7.0)
 		holder["ruin"] = ruin
 
+	var cave := CaveSites.site(coord)
+	if not cave.is_empty():
+		for batches in [rocks, bushes, flowers, plants]:
+			_clear_mouth(batches, cave.center - Vector2(origin.x, origin.z))
+
 	var forest := DistantTrees.forest_chunk(origin)
 	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
 		var name: String = variant["name"]
@@ -423,7 +428,20 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 	var ruin := RuinSites.site(coord)
 	if not ruin.is_empty():
 		_clear_court(result, ruin.center - Vector2(origin.x, origin.z), RuinSites.RADIUS)
+	var cave := CaveSites.site(coord)
+	if not cave.is_empty():
+		_clear_mouth(result, cave.center - Vector2(origin.x, origin.z))
 	return result
+
+
+static func _clear_mouth(batches: Dictionary, center: Vector2) -> void:
+	for key in batches.keys():
+		var kept: Array = batches[key].filter(func(t: Transform3D) -> bool:
+			return not CaveSites.reserved(Vector2(t.origin.x, t.origin.z) - center))
+		if kept.is_empty():
+			batches.erase(key)
+		else:
+			batches[key] = kept
 
 
 static func _clear_court(batches: Dictionary, center: Vector2, radius: float) -> void:
