@@ -25,6 +25,7 @@ extends SceneTree
 
 const SOURCE_GLB := "res://assets/models/player/player_male.glb"
 const DETAIL_GLB := "res://assets/models/player/player_male_detail.glb"
+const FEMALE_SOURCE := "res://assets/models/player/.build/"
 const PAINT_PATH := "res://assets/models/player/player_skin_paint.txt"
 const BAKED_DIR := "res://assets/models/player/baked/"
 const MODEL_SCENE := "res://scenes/player/player_model.tscn"
@@ -41,6 +42,7 @@ const REGION_NODES := {
 	"eyes": "Head",
 	"hair": "Hair",
 	"legs": "Legs",
+	"torso": "Torso",
 	"chest_cloth": "ChestCloth",
 	"legs_cloth": "LegsCloth",
 	"feet_cloth": "FeetCloth",
@@ -119,6 +121,8 @@ var _skin_influences := []
 var _skin_grid := {}
 const GRID_CELL := 0.03
 
+var _female := "--female" in OS.get_cmdline_user_args()
+
 
 func _initialize() -> void:
 	var error := _bake()
@@ -135,12 +139,14 @@ func _bake() -> int:
 		_bone_tails[bone_name] = PlayerRig.bone_tail(bone_name)
 
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BAKED_DIR))
-	var materials := _build_materials()
+	var sources := [SOURCE_GLB, DETAIL_GLB]
+	if _female:
+		sources = [FEMALE_SOURCE + "female.glb", FEMALE_SOURCE + "female_detail.glb"]
 
 	# Collect every part in model space: name -> [{material, vertices, normals, indices,
 	# and for detail parts uv, uv2, colors, tangents}].
 	var parts := {}
-	for glb_path in [SOURCE_GLB, DETAIL_GLB]:
+	for glb_path in sources:
 		var error := _load_parts(glb_path, parts)
 		if error != OK:
 			return error
@@ -169,6 +175,9 @@ func _bake() -> int:
 					influences.append(_part_influences(part_name, v))
 			_append(regions, REGION_NODES[prefix], surface["material"], surface, influences, surface.get("colors", []))
 
+	if _female:
+		return _save_female(regions)
+	var materials := _build_materials()
 	var skin := _build_skin()
 	ResourceSaver.save(skin, BAKED_DIR + "player_skin.tres")
 	skin = load(BAKED_DIR + "player_skin.tres")
@@ -219,6 +228,43 @@ func _load_parts(glb_path: String, parts: Dictionary) -> int:
 		parts[String(instance.name)] = surfaces
 	gltf_root.free()
 	return OK
+
+
+## Both versions use the same UV layout. Snap the duplicated border
+## vertices to the shipped meshes after GLB import to avoid sub-mm cracks.
+func _join_cuff(surface: Dictionary, limb: ArrayMesh) -> void:
+	var arrays := limb.surface_get_arrays(limb.surface_find_by_name("skin"))
+	var by_uv := {}
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		by_uv[arrays[Mesh.ARRAY_TEX_UV][i]] = i
+	for i in surface.uv.size():
+		var match_index: int = by_uv.get(surface.uv[i], -1)
+		if match_index < 0:
+			continue
+		surface.vertices[i] = arrays[Mesh.ARRAY_VERTEX][match_index]
+		surface.normals[i] = arrays[Mesh.ARRAY_NORMAL][match_index]
+		for j in 4:
+			surface.bones[i * 4 + j] = arrays[Mesh.ARRAY_BONES][match_index * 4 + j]
+			surface.weights[i * 4 + j] = arrays[Mesh.ARRAY_WEIGHTS][match_index * 4 + j]
+
+
+func _save_female(regions: Dictionary) -> int:
+	# Wrist and ankle borders are locked to the original rig. Share hands,
+	# feet, materials, animations, equipment and the bind skin across bodies.
+	_join_cuff(regions.Torso.skin, load(BAKED_DIR + "hands.res"))
+	_join_cuff(regions.Legs.skin, load(BAKED_DIR + "feet.res"))
+	var path := BAKED_DIR + "female/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
+	for region in ["Head", "Hair", "Torso", "Legs", "FeetCloth"]:
+		var materials := {}
+		for key in regions[region]:
+			materials[key] = load(BAKED_DIR + "mat_" + key + ".tres")
+		var mesh := _build_region_mesh(region, regions[region], materials)
+		var error := ResourceSaver.save(mesh, path + region.to_snake_case() + ".res")
+		if error != OK:
+			return error
+		print("Female ", region, ": ", _triangle_count(mesh), " triangles")
+	return preload("res://tools/player/fit_female_garments.gd").bake(path)
 
 
 func _save_model(regions: Dictionary, materials: Dictionary, skin: Skin) -> int:
@@ -302,6 +348,13 @@ func _add_skin(surface: Dictionary, regions: Dictionary) -> void:
 	var region_triangles := {}
 	for t in range(0, indices.size(), 3):
 		var centroid := (vertices[indices[t]] + vertices[indices[t + 1]] + vertices[indices[t + 2]]) / 3.0
+		# Cull only the interior of the permanent linen layers. Retain the
+		# complete transfer grid above for the fitted cloth weights.
+		if _female:
+			var waist := absf(centroid.x) < 0.21 and centroid.y > 0.945 and centroid.y < 1.0
+			var chest := absf(centroid.x) < 0.145 and centroid.y > 1.045 and centroid.y < 1.41
+			if waist or chest:
+				continue
 		var region := _skin_region(centroid)
 		if not region_triangles.has(region):
 			region_triangles[region] = PackedInt32Array()
@@ -519,7 +572,8 @@ func _paint_colors(vertices: PackedVector3Array) -> Array:
 	var points := PackedVector3Array()
 	var paint := PackedColorArray()
 	var grid := {}
-	for line in FileAccess.get_file_as_string(PAINT_PATH).split("\n"):
+	var path := FEMALE_SOURCE + "female_paint.txt" if _female else PAINT_PATH
+	for line in FileAccess.get_file_as_string(path).split("\n"):
 		if line.is_empty() or line.begins_with("#"):
 			continue
 		var values := line.split_floats(" ")
