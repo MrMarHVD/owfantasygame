@@ -78,8 +78,8 @@ func _match_collar(tree: Dictionary, kind: int, pose: Transform3D, axis: Vector3
 		var p := inverse * _wood.vertices[i]
 		var radial := p.slide(Vector3.UP)
 		var collar := 1.0 - smoothstep(1.26, 1.93, radial.length() / tree.trunk_radius)
-		if collar <= 0.0:
-			continue
+		# Keep UV2 continuous across the last partially blended triangle.
+		# Even its zero-weight corner contributes to interpolated UVs.
 		var angle := start + center.signed_angle_to(radial, Vector3.UP)
 		_wood.uv2s[i] = offset + Vector2(angle * repeats / TAU, (p.y + .6) * density * grain.y)
 		_wood.colors[i].r = collar
