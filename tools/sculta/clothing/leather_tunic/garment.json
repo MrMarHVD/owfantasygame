@@ -8,7 +8,7 @@
 		"twill": {
 			"sublayer": 0.1, "shader": "woven", "textures": "wool", "weave": "tunic_weave.png",
 			"params": {
-				"albedo": [1.0, 1.0, 1.0], "texture_scale": 3.5, "texture_contrast": 1.05, "normal_strength": 1.1,
+				"albedo": [1.0, 1.0, 1.0], "texture_scale": 3.5, "texture_contrast": 0.64, "normal_strength": 0.78,
 				"roughness": 0.89, "roughness_texture_amount": 0.4, "specular": 0.31, "sheen": 0.17,
 				"dye_variation": 0.17, "dye_scale": 3.3, "piece_variation": 0.05, "ao_strength": 0.74,
 				"wear_albedo": [0.38, 0.40, 0.43], "wear_strength": 0.11,
