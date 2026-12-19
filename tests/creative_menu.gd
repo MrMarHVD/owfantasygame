@@ -2,6 +2,8 @@ extends SceneTree
 ## godot --headless --path . -s res://tests/creative_menu.gd
 const PLAYER := preload("res://scenes/player/player.tscn")
 const BAR := PlayerInventory.BAR
+const Catalogue := preload("res://scripts/ui/creative/creative_panel.gd")
+const Page := Catalogue.Page
 
 var _failed := false
 
@@ -39,34 +41,39 @@ func _click(menu: Control, rect: Rect2) -> void:
 		_send(event)
 
 
-func _layout(menu: Control) -> void:
-	for viewport in [Vector2i(800, 600), Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+func _layout(menu: Catalogue) -> void:
+	for viewport in [Vector2i(800, 600), Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
 		root.size = viewport
 		await process_frame
 		var seen := []
-		var grid := Rect2(125, 145, 636, 358)
-		var tiles: Array[Rect2] = []
-		for row in menu._rows.size():
-			for col in menu._rows[row].size():
-				var rect: Rect2 = menu._item_rect(row, col)
-				if row == 0:
-					var kind: StringName = ItemCatalog.ITEMS[menu._rows[row][col]].spawn
+		var list := Rect2(30, 135, 430, 486)
+		for page in menu.TABS.size():
+			_click(menu, menu.TAB_RECTS[page])
+			_check(menu._page == page, "Open " + menu.TABS[page])
+			var tiles: Array[Rect2] = []
+			for index in menu._pages[page].size():
+				var rect := menu._item_rect(page as Page, index)
+				if page == Page.SPAWN:
+					var kind: StringName = ItemCatalog.ITEMS[menu._pages[page][index]].spawn
 					var faction: StringName = ItemCatalog.SPAWN_FACTIONS[kind]
 					var badge := ItemCatalog.faction_name(faction).to_upper()
-					var width := ThemeDB.fallback_font.get_string_size(
-							badge, HORIZONTAL_ALIGNMENT_CENTER, -1, menu.FACTION_CAPTION).x
-					_check(width > 0.0 and width < rect.size.x, "Faction label fits " + kind)
-				_check(grid.encloses(rect), "Item stays within the catalogue")
+					var width := menu._measure(badge, menu.FACTION_CAPTION)
+					_check(width > 0.0 and width < 90, "Faction label fits " + kind)
+				_check(list.encloses(rect), "Item stays within the catalogue")
 				for tile in tiles:
-					_check(not tile.intersects(rect), "Item tiles must not overlap")
+					_check(not tile.intersects(rect), "Items on the same page must not overlap")
 				tiles.append(rect)
 				_click(menu, rect)
-				var id: String = menu.selected_item()
-				_check(id == menu._rows[row][col] and id not in seen, "Select %s in %s" % [id, viewport])
+				var id := menu.selected_item()
+				_check(id == menu._pages[page][index] and id not in seen, "Select %s in %s" % [id, viewport])
 				seen.append(id)
+			await process_frame
 		for id in ItemCatalog.ITEMS:
 			var available: bool = id not in ItemCatalog.LEARNED and ItemCatalog.ITEMS[id].category != "Key"
 			_check((id in seen) == available, "Exclude learned spells and location-specific keys")
+		for slot in range(BAR, PlayerInventory.SLOTS):
+			var rect := menu._slot_rect(slot)
+			_check(not rect.intersects(list) and not rect.intersects(menu.REMOVE), "Belt remains clear of list and actions")
 
 
 func _run() -> void:
@@ -83,13 +90,19 @@ func _run() -> void:
 	root.add_child(player)
 	await process_frame
 	var ui := player.get_node("Inventory")
-	var menu: Control = ui.creative
+	var menu: Catalogue = ui.creative
 	var bag: PlayerInventory = ui.bag
 	var mouse := Input.mouse_mode
 	_key(KEY_P)
 	await process_frame
 	_check(menu.visible and paused and not player.can_process(), "P pauses play")
 	_check(menu.selected_item() == "spawn_knight", "Default command")
+	_key(KEY_TAB)
+	_check(menu.selected_item() == "knight_helm", "Tab opens Armour")
+	_key(KEY_TAB)
+	_check(menu.selected_item() == "longsword", "Tab opens Supplies")
+	_key(KEY_TAB)
+	_check(menu.selected_item() == "spawn_knight", "Tab wraps to Spawn")
 	_key(KEY_5)
 	_check(bag.is_spell(BAR + 4) and bag.quantity("spawn_knight") == 0, "Respect locked slots atomically")
 	_key(KEY_7)
@@ -166,20 +179,23 @@ func _run() -> void:
 		_check(bag.quantity(id) == 1, "Add " + id)
 		_key(KEY_DELETE)
 		_key(KEY_RIGHT)
+	_click(menu, menu.TAB_RECTS[Page.SUPPLIES])
 	for id in ["shortsword", "battleaxe", "bow"]:
-		_click(menu, menu._item_rect(2, menu._rows[2].find(id)))
+		_click(menu, menu._item_rect(Page.SUPPLIES, menu._pages[Page.SUPPLIES].find(id)))
 		_key(KEY_8)
 		_check(bag.item(BAR + 7) == id and bag.quantity(id) == 1, "Bind " + id)
 	await _layout(menu)
-	_click(menu, menu._item_rect(3, menu._rows[3].find("ice_storm")))
+	_click(menu, menu._item_rect(Page.SUPPLIES, menu._pages[Page.SUPPLIES].find("ice_storm")))
 	_click(menu, menu.REMOVE)
 	_check(bag.is_spell(BAR + 5) and bag.quantity("ice_storm") == 1, "Removal preserves spell slots")
 	# Only the knight command has been added to the initial pack.
+	_click(menu, menu.TAB_RECTS[Page.ARMOUR])
 	for i in PlayerInventory.PACK - ItemCatalog.STARTER.size() - 1:
-		_click(menu, menu._item_rect(1, i))
+		_click(menu, menu._item_rect(Page.ARMOUR, i))
 		_key(KEY_ENTER)
 		_check(bag.quantity(menu.selected_item()) == 1, "Each armor item can be added separately")
-	_click(menu, menu._item_rect(0, 1))
+	_click(menu, menu.TAB_RECTS[Page.SPAWN])
+	_click(menu, menu._item_rect(Page.SPAWN, 1))
 	_key(KEY_8)
 	_check(bag.item(BAR + 7) == "bow" and ui._message.contains("full"), "Reject new command in a full bag")
 	_key(KEY_LEFT)
@@ -187,6 +203,9 @@ func _run() -> void:
 	_check(bag.item(BAR + 9) == "spawn_knight", "Reassign owned command while full")
 	_click(menu, menu.CLEAR)
 	_check(menu._confirm_clear, "Confirm fighter removal")
+	_click(menu, menu.TAB_RECTS[Page.SUPPLIES])
+	_check(not menu._confirm_clear and menu.selected_item() == "ice_storm", "Switching pages cancels clear and restores selection")
+	_click(menu, menu.CLEAR)
 	_key(KEY_X)
 	_check(not menu._confirm_clear and not ui._message.is_empty(), "Clear gives feedback")
 	_click(menu, menu.INVENTORY)
@@ -199,5 +218,8 @@ func _run() -> void:
 	_check(paused and menu.visible and not ui.map.expanded, "Selector replaces map")
 	_key(KEY_ESCAPE)
 	_check(not paused and ui.panel.visible and Input.mouse_mode == mouse, "Esc restores gameplay")
+	_key(KEY_P)
+	_click(menu, menu.CLOSE)
+	_check(not paused and not menu.visible and Input.mouse_mode == mouse, "Close button restores gameplay")
 	print("Creative menu ", "failed" if _failed else "passed")
 	quit(1 if _failed else 0)
