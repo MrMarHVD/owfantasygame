@@ -220,7 +220,7 @@ func _check_wildflowers(scene: Node, clearance: Clearance) -> bool:
 ## Check the live material overrides, including the final tree LOD. Batch
 ## culling must leave room for the nearest plant to finish its own fade.
 func _check_foliage_range(scene: Node) -> bool:
-	const REACH := {"grass": 48.0, "sedge": 44.0, "chanterelle": 30.0, "buttercup": 56.0,
+	const REACH := {"grass": 120.0, "sedge": 120.0, "chanterelle": 30.0, "buttercup": 56.0,
 			"wood_sorrel": 34.0, "leaf_litter": 28.0, "plantain": 44.0, "bracken": 52.0,
 			"fern": 56.0, "bramble": 58.0}
 	var forest := scene.get_node("Forest")
@@ -235,12 +235,16 @@ func _check_foliage_range(scene: Node) -> bool:
 		var start: Variant = material.get_shader_parameter("fade_start")
 		if start != null and (start < REACH[kind] * .65 - .001 or start >= reach):
 			return false
+		if kind in ["grass", "sedge"] and not _check_grass_density(material):
+			return false
 
 	for species: String in HighroadForestFloor.FIELD_GRASSES:
 		var patch := scene.get_node("Meadow").find_child(species, true, false) as MultiMeshInstance3D
 		if not patch or not patch.multimesh.use_custom_data or patch.multimesh.instance_count == 0:
 			return false
-		if patch.visibility_range_end < HighroadForestFloor.GRASS_RANGE:
+		var material := patch.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+		var reach: float = material.get_shader_parameter("fade_end")
+		if reach < 120.0 or patch.visibility_range_end < reach or not _check_grass_density(material):
 			return false
 
 	var trees: Vector4 = forest.get_node("DistantTrees").get_instance_shader_parameter("lod_fade_range")
@@ -262,3 +266,9 @@ func _check_foliage_range(scene: Node) -> bool:
 	sample.free()
 	return padded and scene.get_node("Walls/ShrineGarden/Foliage").visibility_range_end >= 86.0 \
 			and scene.get_node("Town/StreetGardens/GateBorders/Foliage").visibility_range_end >= 112.0
+
+
+func _check_grass_density(material: ShaderMaterial) -> bool:
+	return material.get_shader_parameter("density_falloff_start") >= 24.0 \
+			and material.get_shader_parameter("density_falloff_end") >= 78.0 \
+			and material.get_shader_parameter("fade_start") >= 78.0

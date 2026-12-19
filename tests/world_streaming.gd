@@ -60,8 +60,11 @@ func _run() -> void:
 func _check_foliage_distance() -> void:
 	var grass: GrassField = _world.get_node("Grass")
 	var material := grass.material as ShaderMaterial
-	_check(grass.radius >= 120.0 and material.get_shader_parameter("fade_end") >= 116.0,
+	_check(grass.radius >= 144.0 and material.get_shader_parameter("fade_end") >= 142.0
+			and material.get_shader_parameter("fade_start") >= 106.0,
 			"Grass stream or shader ends too early")
+	_check(grass.density_at(24.0) == 1.0 and grass.density_at(32.0) > 0.85
+			and material.get_shader_parameter("density_falloff_start") >= 24.0, "Nearby grass thins too soon")
 	_check(is_equal_approx(grass.density_at(100.0), grass.far_density_fraction), "Grass missing in outer ring")
 	_check(_world.content_radius == 3 and _world.collision_radius == 1, "Unexpected extra content or collision")
 	var trees: DistantTrees = _vegetation._distant

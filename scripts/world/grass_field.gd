@@ -17,20 +17,19 @@ extends Node3D
 @export var material: Material
 @export var tile_size := 16.0
 ## Grass is drawn out to this distance; the shader fades it before this.
-@export var radius := 120.0
+@export var radius := 144.0
 ## Clumps per square metre at full density (close to the camera).
 @export var max_density := 8.0
 ## Fraction of max density kept at the far edge.
 @export var far_density_fraction := 0.1
 ## Distance where density starts dropping.
-@export var density_falloff_start := 10.0
+@export var density_falloff_start := 24.0
 ## Tiles closer than this retain every blade. The closest use curved blades.
 @export var high_detail_distance := 11.0
 @export var max_concurrent_builds := 3
 @export var max_tiles_applied_per_frame := 4
 
-# Keep the original thinning curve. The extra ring uses only low-detail
-# clumps at the far density, even before the final height fade.
+# The outer ring uses only low-detail clumps at the far density.
 const DENSITY_FALLOFF_END := 58.0
 const LOD_STEP := 0.5
 const FLOATS_PER_INSTANCE := 16  # 12 transform + 4 custom data.
@@ -143,7 +142,7 @@ func update_focus(focus: Vector3, player_position: Vector3) -> void:
 			shader.set_shader_parameter("density_falloff_start", density_falloff_start)
 			shader.set_shader_parameter("far_density_fraction", far_density_fraction)
 			shader.set_shader_parameter("density_falloff_end", DENSITY_FALLOFF_END)
-			shader.set_shader_parameter("fade_start", minf(84.0, (radius - 2.0) * 0.75))
+			shader.set_shader_parameter("fade_start", (radius - 2.0) * 0.75)
 			shader.set_shader_parameter("fade_end", radius - 2.0)
 
 	# Tile requests and LOD depend only on horizontal camera position. Wind
@@ -213,8 +212,8 @@ func density_at(distance: float) -> float:
 	if distance >= end:
 		return 0.0
 	var thinning := maxf(0.01, minf(end, DENSITY_FALLOFF_END) - density_falloff_start)
-	var t := clampf((distance - density_falloff_start) / thinning, 0.0, 1.0)
-	return lerpf(1.0, far_density_fraction, sqrt(t))
+	var t := smoothstep(0.0, thinning, distance - density_falloff_start)
+	return lerpf(1.0, far_density_fraction, t)
 
 
 func _update_tile_lod() -> void:

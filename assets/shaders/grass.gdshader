@@ -34,7 +34,7 @@ uniform vec3 player_position = vec3(0.0, -1000.0, 0.0);
 uniform float player_push_radius = 0.9;
 
 // Must match GrassField.density_at().
-uniform float density_falloff_start = 10.0;
+uniform float density_falloff_start = 24.0;
 uniform float far_density_fraction = 0.1;
 uniform float density_falloff_end = 1e9;
 uniform float fade_start = 84.0;
@@ -76,8 +76,8 @@ void vertex() {
 
 	// Distance-based thinning (by instance rank) and final fade-out by shrinking.
 	float thinning = max(0.01, min(density_falloff_end, fade_end) - density_falloff_start);
-	float t = clamp((distance_to_camera - density_falloff_start) / thinning, 0.0, 1.0);
-	float density = mix(1.0, far_density_fraction, sqrt(t));
+	float t = smoothstep(0.0, thinning, distance_to_camera - density_falloff_start);
+	float density = mix(1.0, far_density_fraction, t);
 	float rank = INSTANCE_CUSTOM.b;
 	float visibility = 1.0 - smoothstep(density - 0.06, density, rank);
 	visibility *= 1.0 - smoothstep(fade_start, fade_end, distance_to_camera);

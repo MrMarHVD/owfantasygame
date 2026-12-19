@@ -9,8 +9,7 @@ const GRASS_MATERIAL := preload("res://assets/shaders/grass_material.tres")
 const FLOWERS := ["knapweed", "campion", "buttercup", "cornflower"]
 const SHRUBS := ["hazel_a", "shrub_a"]
 const FIELD_GRASSES := ["fescue", "oat", "bent"]
-const GRASS_RANGE := 48.0
-const SEDGE_RANGE := 44.0
+const GRASS_RANGE := 120.0
 const FLOWER_RANGE := 56.0
 const FUNGI_RANGE := 30.0
 const SHRUB_FADE := Vector2(82, 108)
@@ -64,7 +63,7 @@ func emit_plants(library: VegetationLibrary) -> void:
 	# Shade favours short, arching blades. The same growth form is taller
 	# in open, damp meadow pockets.
 	meshes["sedge"] = _sedge()
-	var grass_material := _grass_material(GRASS_RANGE, .095)
+	var grass_material := _grass_material(.095)
 	for kind: String in FIELD_GRASSES:
 		var patch := GrassMeshBuilder.meadow_patch(kind)
 		patch.surface_set_material(0, grass_material)
@@ -350,15 +349,17 @@ func _sedge() -> ArrayMesh:
 	settings.blade_width = Vector2(.006, .012)
 	settings.blade_height = Vector2(.10, .23)
 	var mesh := GrassMeshBuilder.build_patch(settings)
-	var material := _grass_material(SEDGE_RANGE, .045)
+	var material := _grass_material(.045)
 	material.set_shader_parameter("color_lush", Color("547336"))
 	mesh.surface_set_material(0, material)
 	return mesh
 
 
-func _grass_material(reach: float, wind: float) -> ShaderMaterial:
-	var material := _fading_material(GRASS_MATERIAL, reach)
-	material.set_shader_parameter("density_falloff_end", reach * .5)
+func _grass_material(wind: float) -> ShaderMaterial:
+	var material := _fading_material(GRASS_MATERIAL, GRASS_RANGE)
+	# Keep nearby stands intact. Finish thinning before blades shrink away.
+	material.set_shader_parameter("density_falloff_start", 24.0)
+	material.set_shader_parameter("density_falloff_end", material.get_shader_parameter("fade_start"))
 	material.set_shader_parameter("far_density_fraction", .31)
 	material.set_shader_parameter("wind_strength", wind)
 	material.set_shader_parameter("color_root", Color("38401b"))
