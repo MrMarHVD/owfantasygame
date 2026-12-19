@@ -5,12 +5,18 @@ signal open_requested()
 signal close_requested()
 
 const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
-const MINI_SIZE := 164.0
-const CHART := Rect2(96, 118, 1088, 448)
-const CLOSE := Rect2(1028, 60, 156, 38)
-const HOME := Rect2(742, 60, 166, 38)
-const MINUS := Rect2(925, 60, 38, 38)
-const PLUS := Rect2(973, 60, 38, 38)
+const Icons := preload("res://scripts/ui/map/landmark_icons.gd")
+const MINI_SIZE := 138.0
+const MINI_MARGIN := Vector2(42, 40)
+const CHART := Rect2(Vector2.ZERO, BASE)
+const CLOSE := Rect2(1124, 38, 98, 40)
+const HOME := Rect2(1036, 634, 185, 40)
+const MINUS := Rect2(189, 634, 31, 40)
+const PLUS := Rect2(220, 634, 31, 40)
+const ROSE := Vector2(1144, 175)
+const COMPASS_AREA := Rect2(1085, 96, 120, 140)
+const TITLE_AREA := Rect2(0, 0, 480, 126)
+const NIGHT := Color("060c0e")
 const SCALES := [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
 const LEGEND := {
 	"Meadow": Atlas.MEADOW, "Forest": Atlas.FOREST, "Highland": Atlas.HIGHLAND,
@@ -20,15 +26,18 @@ const LEGEND := {
 @onready var _player: CharacterBody3D = get_parent().get_parent()
 var expanded := false
 var _atlas: Atlas
+var _paper := Control.new()
+var _lens := ShaderMaterial.new()
 var _title := "World map"
 var _legend := LEGEND
 var _scales := SCALES
 var _mini_units := 1.0
 var _center := Vector2.INF
 var _zoom := 1
-var _heading := Vector2.UP
+var _bearing := Vector2.UP
 var _aim := Vector2.UP
 var _seed := -1
+var _panned := false
 var _dragging := false
 var _grab := Vector2.ZERO
 var _hover := Rect2()
@@ -46,8 +55,20 @@ func configure(atlas: Atlas, title: String, legend: Dictionary, scales: Array, m
 func _ready() -> void:
 	if not _atlas:
 		_atlas = Atlas.new()
+		_atlas.has_ruins = _player.get_parent().has_node("Vegetation")
+		_atlas.has_caves = _player.get_parent().has_node("World/Caves")
+		_zoom = 2  # Frame the nearest sites in the opening world survey.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_atlas)
+	_lens.shader = preload("res://scripts/ui/map/paper.gdshader")
+	_paper.material = _lens
+	_paper.show_behind_parent = true
+	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_paper)
+	_paper.draw.connect(_draw_paper)
+	_atlas.changed.connect(_paper.queue_redraw)
 	_atlas.changed.connect(queue_redraw)
+	resized.connect(_resize_map)
 	set_process_input(false)
 	mouse_exited.connect(_clear_hover)
 
@@ -59,12 +80,28 @@ func _player_point() -> Vector2:
 
 func _mini_rect() -> Rect2:
 	var view := size / _scale_factor()
-	var inset := HINT_INSET if _player.opponent else 0
-	return Rect2(view - Vector2(MARGIN + MINI_SIZE, MARGIN + MINI_SIZE + inset), Vector2.ONE * MINI_SIZE)
+	return Rect2(view - MINI_MARGIN - Vector2.ONE * MINI_SIZE, Vector2.ONE * MINI_SIZE)
+
+
+## Extend the chart under the margins on wide and tall displays.
+func _frame() -> Rect2:
+	if not expanded:
+		return _mini_rect().grow(-4)
+	var view := size / _scale_factor()
+	return Rect2((BASE - view) * 0.5, view)
+
+
+func _resize_map() -> void:
+	if _center.is_finite():
+		_show_at(_center)
 
 
 func _has_point(point: Vector2) -> bool:
-	return expanded or (Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and _mini_rect().has_point(point / _scale_factor()))
+	if expanded:
+		return true
+	var delta := point / _scale_factor() - _mini_rect().get_center()
+	return Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and (delta.length() <= MINI_SIZE * 0.5
+			or Rect2(-15, 72, 30, 26).has_point(delta))
 
 
 func set_expanded(value: bool) -> void:
@@ -72,7 +109,8 @@ func set_expanded(value: bool) -> void:
 	_dragging = false
 	set_process_input(expanded)
 	_clear_hover()
-	_show_at(_player_point())
+	var player := _player_point()
+	_show_at(_atlas.opening_center(player) if expanded and _zoom == 1 else player)
 
 
 func _units() -> float:
@@ -82,8 +120,10 @@ func _units() -> float:
 func _show_at(point: Vector2) -> void:
 	_center = point
 	_seed = WorldGen.world_seed
-	var span := (CHART.size if expanded else Vector2.ONE * MINI_SIZE) * _units()
+	var span := _frame().size * _units()
+	_panned = expanded and not point.is_equal_approx(_atlas.opening_center(_player_point()))
 	_atlas.request(_center, span, maxf(1.0, _units()))
+	_paper.queue_redraw()
 	queue_redraw()
 
 
@@ -102,9 +142,9 @@ func _process(delta: float) -> void:
 	var body: Vector3 = _player.model.global_basis.z
 	var aim := Vector2(forward.x, forward.z).normalized()
 	var heading := aim if _player.first_person else Vector2(body.x, body.z).normalized()
-	if aim.distance_squared_to(_aim) > 0.0001 or heading.distance_squared_to(_heading) > 0.0001:
+	if aim.distance_squared_to(_aim) > 0.0001 or heading.distance_squared_to(_bearing) > 0.0001:
 		_aim = aim
-		_heading = heading
+		_bearing = heading
 		queue_redraw()
 
 
@@ -161,7 +201,7 @@ func _gui_input(event: InputEvent) -> void:
 	if _hover != hovered:
 		_hover = hovered
 		queue_redraw()
-	var on_map := CHART.has_point(point)
+	var on_map := not _hover.has_area() and _frame().has_point(point)
 	mouse_default_cursor_shape = CURSOR_DRAG if on_map else (CURSOR_POINTING_HAND if _hover.has_area() else CURSOR_ARROW)
 	if not event is InputEventMouseButton or not event.pressed:
 		return
@@ -183,96 +223,248 @@ func _gui_input(event: InputEvent) -> void:
 			_zoom_by(1, point)
 
 
+func _draw_paper() -> void:
+	if not _center.is_finite():
+		return
+	var rect := _frame()
+	_paper.draw_set_transform(_offset() if expanded else Vector2.ZERO, 0, Vector2.ONE * _scale_factor())
+	_lens.set_shader_parameter(&"frame", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+	_lens.set_shader_parameter(&"round_lens", not expanded)
+	_paper.draw_rect(rect, NIGHT)
+	_atlas.draw(_paper, rect, _center, rect.size * _units(), maxf(1.0, _units()))
+
+
 func _draw() -> void:
 	if not _center.is_finite():
 		return
-	if expanded:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("020e16ac"))
 	_begin_layout(expanded)
-	var rect := CHART if expanded else _mini_rect()
-	if expanded:
-		_draw_panel()
+	var rect := _frame()
+	var origin := rect.get_center()
+	if not expanded:
+		_landmarks(origin)
+		_draw_mini(origin)
+		return
+	var offset := (_player_point() - _center) / _units()
+	var bounds := rect.size * 0.5 - Vector2(32, 104)
+	var ratio := maxf(absf(offset.x / bounds.x), absf(offset.y / bounds.y))
+	var player := origin + offset / maxf(1.0, ratio)
+	if _panned and offset.length() > 28:
+		_crest(origin, 6, PAPER)
+	_landmarks(player)
+	if ratio > 1.0:
+		_pointer(player, offset.normalized(), GOLD)
 	else:
-		_box(rect.grow(7), INK, RULE, 9)
-	draw_rect(rect, EMPTY)
-	_atlas.draw(self, rect, _center, rect.size * _units(), maxf(1.0, _units()))
-	draw_rect(rect.grow(1), GOLD, false, 1)
-	for corner in [rect.position, rect.end, Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y)]:
-		_crest(corner, 5)
-	var north := Vector2(rect.get_center().x, rect.position.y)
-	_box(Rect2(north - Vector2(15, 5), Vector2(30, 24)), INK, RULE, 5)
-	_text("N", north.x - 15, north.y + 12, 30, CAPTION, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	if expanded:
-		_scale_bar()
-	else:
-		_box(Rect2(rect.end - Vector2(32, 22), Vector2(33, 23)), INK, RULE, 5)
-		_text("M", rect.end.x - 32, rect.end.y - 5, 33, CAPTION, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-	var offset := (_player_point() - _center) / _units() if expanded else Vector2.ZERO
-	if offset.length() > 22:
-		_crest(rect.get_center(), 6, PAPER)
-	var bound := rect.size * 0.5 - Vector2.ONE * 21
-	var t := maxf(absf(offset.x / bound.x), absf(offset.y / bound.y))
-	if t > 1.0:
-		# Indicate the way back when the player is outside the current map.
-		_pointer(rect.get_center() + offset / t, offset.normalized(), GOLD)
-	else:
-		var pos := rect.get_center() + offset
-		if not expanded:
-			var fan := PackedVector2Array([pos])
-			for i in 13:
-				fan.append(pos + _aim.rotated((i - 6) * 0.1) * 42)
-			draw_colored_polygon(fan, Color("fff7e757"))
-			draw_arc(pos, 42, _aim.angle() - 0.6, _aim.angle() + 0.6, 20, PAPER, 1, true)
-		_pointer(pos, _heading, PAPER)
+		_pointer(player, _bearing, PAPER)
+	_draw_panel()
 
 
-func _pointer(pos: Vector2, direction: Vector2, colour: Color) -> void:
+func _draw_mini(pos: Vector2) -> void:
+	draw_arc(pos, 67, 0, TAU, 96, NIGHT, 5, true)
+	draw_arc(pos, 69, 0, TAU, 96, Color(GOLD, .84), 1, true)
+	draw_arc(pos, 65, 0, TAU, 96, Color(GOLD, .56), 1, true)
+	for i in 4:
+		var direction := Vector2.UP.rotated(i * PI * 0.5)
+		draw_line(pos + direction * 65, pos + direction * 69, GOLD, 1, true)
+	_serif("N", pos.x - 14, pos.y - 73, 28, 15, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_key_hint("M", "", pos + Vector2.DOWN * 85, HORIZONTAL_ALIGNMENT_CENTER)
+	# Feather the camera fan towards its far edge.
+	var fan := PackedVector2Array([pos])
+	var tint := PackedColorArray([Color("fff7e792")])
+	for i in 17:
+		fan.append(pos + _aim.rotated((i - 8) * 0.075) * 64)
+		tint.append(Color("fff7e700"))
+	draw_polygon(fan, tint)
+	_pointer(pos, _bearing, PAPER, 0.58)
+
+
+func _pointer(pos: Vector2, direction: Vector2, colour: Color, factor := 1.0) -> void:
 	# A dark medallion and pale keyline keep the bearing legible over
 	# both sunlit grass and deep water. The point breaks the outer rim.
-	draw_circle(pos, 18, Color("09121775"))
-	draw_circle(pos, 15, INK)
-	draw_arc(pos, 15, 0, TAU, 48, GOLD, 1.5, true)
-	var side := direction.orthogonal() * 8
-	var tail := pos - direction * 8
-	var tip := pos + direction * 18
-	var notch := pos - direction * 3
-	var dart := PackedVector2Array([tip, tail + side, notch, tail - side])
-	draw_polyline(PackedVector2Array([tail - side, tip, tail + side]), INK, 4, true)
-	draw_colored_polygon(dart, colour)
-	draw_colored_polygon(PackedVector2Array([tip, notch, tail - side]), GOLD if colour == PAPER else Color("d69745"))
+	draw_circle(pos, 25 * factor, Color("06090b74"))
+	draw_circle(pos, 19 * factor, Color("101a1c"))
+	draw_arc(pos, 19 * factor, 0, TAU, 48, GOLD, 1.3, true)
+	if expanded:
+		draw_arc(pos, 23 * factor, 0, TAU, 48, Color(GOLD, .76), .8, true)
+	var side := direction.orthogonal() * (10 * factor)
+	var tail := pos - direction * (10 * factor)
+	var tip := pos + direction * (23 * factor)
+	var notch := pos - direction * (4 * factor)
+	draw_polyline(PackedVector2Array([tail - side, tip, tail + side]), NIGHT, 3 * factor, true)
+	draw_colored_polygon(PackedVector2Array([tip, tail + side, notch, tail - side]), colour)
+	draw_colored_polygon(PackedVector2Array([tip, notch, tail + side]), Color("efbd66") if colour == PAPER else Color("d69745"))
 
 
-func _button(rect: Rect2, label: String) -> void:
-	_box(rect, ACTIVE if rect == _hover else TILE, GOLD if rect == _hover else RULE)
-	_text(label, rect.position.x, rect.position.y + 25, rect.size.x, BODY, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+## One centre per grid cell. Adjacent cells can still overlap at a cell
+## boundary, so check the immediate neighbours before reserving a mark.
+static func _reserve_mark(pos: Vector2, diameter: float, cells: Dictionary[Vector2i, Vector2]) -> bool:
+	var cell := Vector2i((pos / diameter).floor())
+	if cells.has(cell):
+		return false
+	for z in range(cell.y - 1, cell.y + 2):
+		for x in range(cell.x - 1, cell.x + 2):
+			var other := Vector2i(x, z)
+			if cells.has(other) and cells[other].distance_squared_to(pos) < diameter * diameter:
+				return false
+	cells[cell] = pos
+	return true
+
+
+static func _place_mark(anchor: Vector2, diameter: float, cells: Dictionary[Vector2i, Vector2],
+		frame: Rect2, player: Vector2, full: bool) -> Vector2:
+	var radius := diameter * .5
+	# The full-screen terrain extends underneath the heading and legend.
+	var center := anchor
+	if full:
+		center.y = clampf(center.y, 90, 550 - radius)
+		if TITLE_AREA.grow(radius).has_point(center):
+			center.y = TITLE_AREA.end.y + radius
+	for ring in 4:
+		var count := maxi(1, ring * 8)
+		for i in count:
+			var point := center + Vector2.RIGHT.rotated(i * TAU / count) * (diameter + 1) * ring
+			if point.distance_to(player) < radius + (22 if full else 12):
+				continue
+			if full:
+				if not frame.grow(-radius).has_point(point) or point.y > 550 - radius or point.y < 90:
+					continue
+				if COMPASS_AREA.grow(radius).has_point(point) or TITLE_AREA.grow(radius).has_point(point):
+					continue
+			elif point.distance_to(player) > frame.size.x * .5 - radius:
+				continue
+			if _reserve_mark(point, diameter, cells):
+				return point
+	return center
+
+
+func _landmarks(player: Vector2) -> void:
+	var frame := _frame()
+	var sites := _atlas.visible_sites()
+	if sites.is_empty():
+		return
+	var kinds := _atlas.legend_kinds()
+	var diameter := clampf(60 / sqrt(_units()), 20, 46) if expanded else 24.0
+	if &"fountain" in kinds:
+		diameter = minf(diameter, maxf(20.0, 10 / _units()))
+	var occupied: Dictionary[Vector2i, Vector2] = {}
+	var labels: Dictionary[Vector2, String] = {}
+	var blocked: Array[Rect2] = [Rect2(player - Vector2.ONE * 26, Vector2.ONE * 52), COMPASS_AREA, TITLE_AREA]
+	for site in sites:
+		var pos := frame.get_center() + (site.position - _center) / _units()
+		if expanded:
+			if not frame.has_point(pos):
+				continue
+		elif pos.distance_to(player) > frame.size.x * .5:
+			continue
+		# Keep nearby symbols distinct, even when a town and its fountain
+		# share a centre. The leader points to the exact surveyed position.
+		var anchor := pos
+		pos = _place_mark(anchor, diameter, occupied, frame, player, expanded)
+		if pos != anchor:
+			draw_line(anchor, pos, NIGHT, 3, true)
+			draw_line(anchor, pos, GOLD, 1, true)
+		Icons.draw(self, site.kind, pos, diameter)
+		if expanded and _units() <= 2:
+			blocked.append(Rect2(pos - Vector2.ONE * diameter * .5, Vector2.ONE * diameter))
+			if site.label:
+				labels[pos] = site.label
+	# Reserve all symbols before fitting names. At overview scales the
+	# compact legend carries the names instead of repeated text.
+	for pos in labels:
+		_site_name(pos, labels[pos], diameter, blocked)
+
+
+func _site_name(pos: Vector2, label: String, diameter: float, blocked: Array[Rect2]) -> void:
+	var width := _measure(label, 22, true) + 6
+	var gap := 100.0 if label == "South Gate" else diameter * .5 + 9
+	for side in [1, -1]:
+		var x := pos.x + gap if side == 1 else pos.x - width - gap
+		var area := Rect2(x, pos.y - 15, width, 30)
+		if not _frame().grow(-28).encloses(area):
+			continue
+		if blocked.any(func(other: Rect2) -> bool: return other.intersects(area.grow(5))):
+			continue
+		if gap > 60:
+			var start := pos + Vector2(side * diameter * .5, 0)
+			var end := pos + Vector2(side * (gap - 5), 0)
+			draw_line(start, end, NIGHT, 2.6, true)
+			draw_line(start, end, GOLD, 1, true)
+		for i in 7:
+			_box(area.grow(i * 2.3), Color(NIGHT, .11), Color.TRANSPARENT, 22)
+		_serif(label, x + 1, pos.y + 8, width, 22, NIGHT)
+		_serif(label, x, pos.y + 7, width, 22, PAPER)
+		blocked.append(area)
+		break
+
+
+func _compass() -> void:
+	for r in range(36, 58, 3):
+		draw_circle(ROSE, r, Color(NIGHT, .09))
+	for r in [38, 35, 28]:
+		draw_arc(ROSE, r, 0, TAU, 96, Color(GOLD, .8), .7, true)
+	for i in 72:
+		var north := Vector2.UP.rotated(i * TAU / 72)
+		draw_line(ROSE + north * 35, ROSE + north * (30 if i % 3 == 0 else 32), GOLD, .6, true)
+	for i in 8:
+		var north := Vector2.UP.rotated(i * PI / 2 + (PI / 4 if i < 4 else 0.0))
+		var tip := ROSE + north * (32 if i < 4 else 51)
+		var side := north.orthogonal() * 5.8
+		draw_colored_polygon(PackedVector2Array([ROSE, tip, ROSE + side]), GOLD)
+		draw_colored_polygon(PackedVector2Array([ROSE, tip, ROSE - side]), NIGHT)
+		draw_polyline(PackedVector2Array([ROSE + side, tip, ROSE - side]), GOLD, .8, true)
+	draw_circle(ROSE, 5, NIGHT)
+	draw_arc(ROSE, 5, 0, TAU, 20, GOLD, .8, true)
+	draw_circle(ROSE, 2.4, GOLD)
+	_serif("N", ROSE.x - 20, ROSE.y - 55, 40, 18, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_panel() -> void:
-	_box(Rect2(72, 38, 1136, 644), INK, RULE, 18)
-	_crest(Vector2(112, 78), 15)
-	_text(_title, 143, 90, 218, 32, PAPER)
-	var coords := "X  %d     Z  %d" % [roundi(_center.x), roundi(_center.y)]
-	_text(coords, 364, 85, 354, BODY, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_button(HOME, "Home    Find me")
-	_button(MINUS, "−")
-	_button(PLUS, "+")
-	_button(CLOSE, "M / Esc    Close")
-	var x := 179
+	_heading(_title)
+	var here := _center if _panned else _player_point()
+	var x := 68.0
+	for axis in ["X", "Z"]:
+		_text(axis, x, 116, 16, 14, GOLD)
+		var number := str(roundi(here.x if axis == "X" else here.y))
+		_serif(number, x + 18, 116, 110, 17, PAPER)
+		x += 40 + _measure(number, 17, true)
+	_compass()
+	_scale_bar()
+	x = 75.0
+	var kinds := _atlas.legend_kinds()
 	for label: String in _legend:
-		_diamond(Vector2(x, 601), 8, _legend[label])
-		_text(label, x + 16, 607, 124, BODY, PAPER)
-		x += 164
-	draw_line(Vector2(96, 625), Vector2(1184, 625), RULE)
-	var hint := "Drag or WASD / arrows    Pan            Wheel or + / −    Zoom            Home    Centre on player"
-	_text(hint, 96, 658, CHART.size.x, BODY, SILVER, HORIZONTAL_ALIGNMENT_CENTER)
+		if StringName(label.to_lower()) in kinds:
+			continue
+		var center := Vector2(x, 579)
+		_diamond(center, 7.5, Color(PAPER, .55))
+		_diamond(center, 6.6, _legend[label])
+		_text(label, x + 14, 585, 110, 16, PAPER)
+		x += _measure(label, 16) + 43
+	for kind in kinds:
+		var name_text := Icons.title(kind)
+		Icons.draw(self, kind, Vector2(x + 6, 579), 32)
+		_text(name_text, x + 27, 585, 110, 16, PAPER)
+		x += _measure(name_text, 16) + 54
+	if _hover.has_area():
+		_box(_hover.grow(-2), Color(GOLD, .22), Color(GOLD, .35), 2)
+	_key_hint("ESC", "Close", Vector2(1215, 58), HORIZONTAL_ALIGNMENT_RIGHT)
+	_key_hint("W A S D", "Pan", Vector2(67, 654))
+	_key_hint("−", "", MINUS.get_center(), HORIZONTAL_ALIGNMENT_CENTER)
+	_key_hint("+", "", PLUS.get_center(), HORIZONTAL_ALIGNMENT_CENTER)
+	_text("Zoom", 258, 660, 74, 16, PAPER)
+	_key_hint("HOME", "Centre on player", Vector2(1215, 654), HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _scale_bar() -> void:
-	var length := 100.0 * _units()
-	var label := "%d m" % int(length) if length < 1000 else "%.1f km" % (length / 1000.0)
-	var pos := CHART.position + Vector2(16, CHART.size.y - 17)
-	_box(Rect2(pos - Vector2(10, 27), Vector2(120, 37)), INK, RULE, 5)
-	_text(label, pos.x, pos.y - 10, 100, CAPTION, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-	draw_line(pos, pos + Vector2.RIGHT * 100, GOLD, 2)
-	for x in [0, 50, 100]:
-		draw_line(pos + Vector2(x, 0), pos + Vector2(x, -6), GOLD, 2)
+	# Choose a round number of metres from the 1–2–5 sequence.
+	var limit := 150 * _units()
+	var distance := pow(10, floorf(log(limit) / log(10)))
+	if distance * 5 <= limit:
+		distance *= 5
+	elif distance * 2 <= limit:
+		distance *= 2
+	var width := distance / _units()
+	var label := "%d m" % int(distance) if distance < 1000 else "%.1f km" % (distance / 1000.0)
+	var pos := Vector2(1140 - width / 2, 584)
+	_serif(label, pos.x, pos.y - 14, width, 17, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+	draw_line(pos, pos + Vector2.RIGHT * width, GOLD, 1.3)
+	for x in [0, width / 2, width]:
+		draw_line(pos + Vector2(x, 0), pos + Vector2(x, -6), GOLD, 1.3)

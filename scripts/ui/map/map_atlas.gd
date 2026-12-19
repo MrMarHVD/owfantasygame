@@ -5,6 +5,7 @@ extends Node
 signal changed
 
 const Tile := preload("res://scripts/ui/map/map_cartography.gd")
+const Survey := preload("res://scripts/ui/map/landmark_survey.gd")
 const FOREST := Tile.FOREST
 const MEADOW := Tile.MEADOW
 const HIGHLAND := Tile.HIGHLAND
@@ -15,15 +16,37 @@ const CAPACITY := 256
 const PREVIEW := 4
 const COARSER := [2, PREVIEW]
 
+## Survey in the same worker job as the matching relief. Previews coarser
+## than any selectable scale need only the terrain, never a regional census.
+class SurveyedTile extends Tile:
+	var survey := Survey.new()
+
+	func paint(key: Vector3i) -> void:
+		super(key)
+		if key.z <= 16:
+			var span := Vector2.ONE * SIZE * key.z
+			survey.survey(Rect2(Vector2(key.x, key.y) * span, span))
+
+
+var landmarks: Array[Survey.Site] = []
+var has_caves := true
+var has_ruins := true
+var _surveys: Dictionary[Vector3i, Survey] = {}
+
 # A key stores horizontal tile coordinates and the sample spacing in metres.
 var _cache: Dictionary[Vector3i, Texture2D] = {}
 var _pending: Array[Vector3i] = []
 var _jobs: Dictionary[Vector3i, int] = {}
-var _tiles: Dictionary[Vector3i, Tile] = {}
+var _tiles: Dictionary[Vector3i, SurveyedTile] = {}
 var _seed := -1
 var _region := Rect2i()
 var _spacing := 0
 var _workers := 1
+
+
+## Local charts can frame a route on open. Home always centres the player.
+func opening_center(player: Vector2) -> Vector2:
+	return player
 
 
 func _ready() -> void:
@@ -66,6 +89,7 @@ func request(center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
 	if _spacing == 0 or _seed != WorldGen.world_seed:
 		_cancel()
 		_cache.clear()
+		_surveys.clear()
 		_seed = WorldGen.world_seed
 		WorldGen.get_height(center.x, center.y)
 	if region == _region and spacing == _spacing:
@@ -109,18 +133,54 @@ func _process(_delta: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 		_jobs.erase(key)
 		if _cache.size() >= CAPACITY:
-			_cache.erase(_cache.keys()[0])
+			var oldest: Vector3i = _cache.keys()[0]
+			_cache.erase(oldest)
+			_surveys.erase(oldest)
+		_surveys[key] = _tiles[key].survey
 		_cache[key] = ImageTexture.create_from_image(_tiles[key].image)
 		_tiles.erase(key)
 		dirty = true
 	while _jobs.size() < _workers and not _pending.is_empty():
 		var key: Vector3i = _pending.pop_back()
-		var tile := Tile.new()
+		var tile := SurveyedTile.new()
 		_tiles[key] = tile
 		_jobs[key] = WorkerThreadPool.add_task(tile.paint.bind(key), false, "Chart terrain")
 	set_process(has_pending())
 	if dirty:
 		changed.emit()
+
+
+## Report the actual type immediately, including dens outside loaded chunks.
+func visible_sites() -> Array[Survey.Site]:
+	if _spacing == 0:
+		return landmarks
+	var sites: Array[Survey.Site] = landmarks.duplicate()
+	for z in range(_region.position.y, _region.end.y):
+		for x in range(_region.position.x, _region.end.x):
+			var survey := _surveys.get(Vector3i(x, z, _spacing)) as Survey
+			if not survey:
+				continue
+			for site in survey.sites:
+				if site.kind == &"ruin" and not has_ruins:
+					continue
+				if site.kind in [&"cave", &"den"] and not has_caves:
+					continue
+				sites.append(site)
+	return sites
+
+
+func legend_kinds() -> Array[StringName]:
+	var kinds: Array[StringName] = []
+	if _spacing > 0:
+		if has_ruins:
+			kinds.append(&"ruin")
+		if has_caves:
+			kinds.append(&"cave")
+			kinds.append(&"den")
+	for mark in landmarks:
+		if mark.kind not in kinds:
+			kinds.append(mark.kind)
+	return kinds
 
 
 ## Clip texture regions to the exact map frame. Each detail tile temporarily

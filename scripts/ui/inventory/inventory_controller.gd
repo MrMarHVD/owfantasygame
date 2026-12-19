@@ -29,6 +29,9 @@ var _weapon := ""
 var _previous_mouse := Input.MOUSE_MODE_VISIBLE
 var _message := ""
 var _remaining := 0.0
+var _hint_delay := 0.0
+var _controls_visible := false
+var _showing_result := false
 
 
 func _ready() -> void:
@@ -52,12 +55,15 @@ func _ready() -> void:
 	bag.stock()
 	bag.changed.connect(_bag_changed)
 	panel.focused.connect(_focus)
+	panel.close_requested.connect(_show_menu.bind(null))
 	panel.clicked.connect(_click)
 	panel.activated.connect(_use.bind(MOUSE_BUTTON_RIGHT))
 	panel.moved.connect(_move)
 	panel.spellbook_requested.connect(_show_menu.bind(book))
 	book.close_requested.connect(_show_menu.bind(null))
-	book.inventory_requested.connect(_show_menu.bind(panel))
+	book.inventory_requested.connect(func(tab: int):
+		selected = PlayerInventory.PACK if tab == 1 else 0
+		_show_menu(panel))
 	book.bind_requested.connect(_bind_spell)
 	book.clear_requested.connect(_clear_spell)
 	map.open_requested.connect(_show_menu.bind(map))
@@ -73,8 +79,6 @@ func _start() -> void:
 	player.spells.notice.connect(_tell)
 	Loadout.watch(player.model, bag)
 	$Display.setup(player)
-	if player.opponent:
-		panel.set_bottom_inset(panel.HINT_INSET)
 	_refresh()
 
 
@@ -89,6 +93,22 @@ func _weapon_id() -> String:
 
 
 func _process(delta: float) -> void:
+	if not opened:
+		var result: bool = player.duel_over or player.combatant.action == &"death"
+		# Let scene-specific HUD toggles stand between result transitions.
+		if result != _showing_result:
+			_showing_result = result
+			panel.visible = not result
+			map.visible = not result
+		var hints: bool = player.opponent != null or player.bow != null
+		if hints != _controls_visible:
+			_controls_visible = hints
+			panel.set_bottom_inset(panel.HINT_INSET if hints else 0.0)
+		_hint_delay -= delta
+		if not result and _hint_delay <= 0.0 and not get_tree().paused:
+			_hint_delay = 0.20
+			var pickup := _nearest_pickup(false)
+			panel.set_pickup_hint(pickup.pickup_id() if pickup else "")
 	if _remaining > 0.0:
 		_remaining -= delta
 		if _remaining <= 0.0:
@@ -305,8 +325,8 @@ func _show_menu(menu: Control) -> void:
 	if creative:
 		inspector.visible = menu == inspector
 		creative.visible = menu == creative
-	panel.visible = not opened or menu == panel
-	map.visible = not opened or menu == map
+	panel.visible = (not opened and not _showing_result) or menu == panel
+	map.visible = (not opened and not _showing_result) or menu == map
 	map.set_expanded(menu == map)
 	get_tree().paused = opened
 	_message = ""
@@ -327,6 +347,28 @@ func _exit_tree() -> void:
 func _pick_up() -> void:
 	if player.duel_over or player.combatant.action == &"death":
 		return
+	var nearest := _nearest_pickup(true)
+	if not nearest:
+		_tell("Nothing in reach")
+		return
+	if nearest is OreicKeys:
+		return
+	if nearest is RuinChest:
+		_tell(nearest.collect(bag))
+		return
+	var id: String = nearest.pickup_id()
+	var count: int = nearest.pickup_count()
+	if bag.add(id, count):
+		nearest.collected()
+		panel.set_pickup_hint("")
+		_tell("+%d  %s" % [count, PlayerInventory.ITEMS[id].name])
+	else:
+		_tell("Pack full")
+
+
+## Sample the prompt at low frequency, then recheck on input. Special
+## interactions supply their own prompts and only execute on key-down.
+func _nearest_pickup(interact: bool) -> Node3D:
 	var nearest: Node3D
 	var best := 2.5 * 2.5
 	get_tree().call_group("pickup_sources", "prepare_pickup", player.global_position)
@@ -334,29 +376,19 @@ func _pick_up() -> void:
 		if candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
 			continue
 		if candidate is OreicKeys:
-			var message: String = candidate.interact()
-			if not message.is_empty():
-				_tell(message)
-				return
+			if interact:
+				var message: String = candidate.interact()
+				if not message.is_empty():
+					_tell(message)
+					return candidate
 			continue
 		var distance := player.global_position.distance_squared_to(candidate.global_position)
 		if candidate is RuinChest and distance <= RuinChest.REACH_SQUARED:
-			# Do not pick a flower underfoot instead of the prompted chest.
-			_tell(candidate.collect(bag))
-			return
+			return candidate if interact else null
 		if distance <= best:
 			best = distance
 			nearest = candidate
-	if not nearest:
-		_tell("Nothing in reach")
-		return
-	var id: String = nearest.pickup_id()
-	var count: int = nearest.pickup_count()
-	if bag.add(id, count):
-		nearest.collected()
-		_tell("+%d  %s" % [count, PlayerInventory.ITEMS[id].name])
-	else:
-		_tell("Pack full")
+	return nearest
 
 
 func _input(event: InputEvent) -> void:

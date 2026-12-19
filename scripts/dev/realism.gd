@@ -67,6 +67,7 @@ class GroveMap extends "res://scripts/ui/map/map_atlas.gd":
 	var _obstacles: Array[Rect2] = []
 
 	func _init(boxes: Array) -> void:
+		landmarks.append(Survey.Site.new(&"shrine", Vector2(-0.8, -5.6), "Shrine"))
 		for box: Array in boxes:
 			var bounds := Vector2(box[3], box[5])
 			_obstacles.append(Rect2(Vector2(box[0], box[2]) - bounds * 0.5, bounds))
@@ -82,6 +83,3 @@ class GroveMap extends "res://scripts/ui/map/map_atlas.gd":
 			var mark := Rect2(origin + obstacle.position * scale, obstacle.size * scale)
 			if mark.intersects(rect):
 				control.draw_rect(mark.intersection(rect), KEY.Obstacle)
-		var shrine := origin + Vector2(-0.8, -5.6) * scale
-		if rect.grow(-4.0).has_point(shrine):
-			control.draw_circle(shrine, 4.0, KEY.Shrine)

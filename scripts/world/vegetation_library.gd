@@ -16,6 +16,9 @@ const BARK_TEXTURES := {
 	"birch": "Bark007_1K-JPG",
 	"spruce": "Bark012_1K-JPG",
 }
+## Peak-to-valley relief in fractions of a bark tile. The birch depth is
+## for its cracked base. The shader attenuates it above the root flare.
+const BARK_DEPTH := {"oak": 0.016, "ash": 0.010, "birch": 0.009, "spruce": 0.013}
 const BARK_TINTS := {
 	"oak": Color(0.85, 0.82, 0.78),
 	"ash": Color(0.65, 0.78, 0.93),
@@ -155,6 +158,19 @@ func _shadow_mesh(data: Dictionary, material: Material) -> ArrayMesh:
 	return mesh
 
 
+## Trunks and terrain-fitted root shoulders share the same scan and depth.
+static func bark_material(species: String, shader: Shader) -> ShaderMaterial:
+	var prefix: String = TEXTURE_DIR + BARK_TEXTURES[species]
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
+	material.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
+	material.set_shader_parameter("bark_relief", load(prefix + "_Relief.png"))
+	material.set_shader_parameter("bark_depth", BARK_DEPTH[species])
+	material.set_shader_parameter("tint", BARK_TINTS[species])
+	return material
+
+
 func _create_materials() -> void:
 	var bark_shader: Shader = load("res://assets/shaders/bark.gdshader")
 	# Use the coarse fissures from oak for the weathering mask. Ash has
@@ -162,12 +178,8 @@ func _create_materials() -> void:
 	var weathering: Texture2D = load(TEXTURE_DIR + BARK_TEXTURES.oak + "_Color.jpg")
 	for bark_name: String in BARK_TEXTURES:
 		var prefix: String = TEXTURE_DIR + BARK_TEXTURES[bark_name]
-		var material := ShaderMaterial.new()
-		material.shader = bark_shader
-		material.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
-		material.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
+		var material := bark_material(bark_name, bark_shader)
 		material.set_shader_parameter("bark_roughness", load(prefix + "_Roughness.jpg"))
-		material.set_shader_parameter("tint", BARK_TINTS[bark_name])
 		material.set_shader_parameter("weathering", weathering)
 		if bark_name == "ash":
 			material.set_shader_parameter("weather_contrast", 0.8)

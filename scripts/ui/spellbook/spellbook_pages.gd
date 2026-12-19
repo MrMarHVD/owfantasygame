@@ -25,7 +25,9 @@ static func build(sheet: CharacterSheet, bag: PlayerInventory) -> Array:
 					continue
 				var reason := binding_error(sheet, bag, spell)
 				entries.append({"id": String(spell.id), "name": spell.get_display_name(),
-					"description": spell.description, "mana": int(spell.costs.get(&"mana", 0)),
+					"description": spell.description, "tier": LABELS[i],
+					"mana": int(spell.costs.get(&"mana", 0)),
+					"cast_time": spell.cast_time, "cooldown": spell.cooldown,
 					"available": reason.is_empty(), "reason": reason})
 				if reason.is_empty() and SpellRules.granted(spell.id):
 					status = "Starter spells" if spell.id in SpellRules.STARTERS else "Learned"

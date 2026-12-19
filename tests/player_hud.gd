@@ -15,8 +15,11 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _check_controls(hud: Control) -> void:
-	var width := ThemeDB.fallback_font.get_string_size(hud._controls(), HORIZONTAL_ALIGNMENT_LEFT, -1, hud.BODY).x
-	_check(width + 4 * hud.MARGIN <= hud.BASE.x, "Control hints fit the narrowest layout")
+	var hints: Dictionary = hud._controls()
+	var width: float = hud.MIN_COMMAND_GAP * (hints.size() - 1)
+	for key: String in hints:
+		width += hud._key_hint_width(key, hints[key])
+	_check(width + 2 * 180 <= hud.BASE.x + 0.01, "Control hints clear minimap at narrowest layout (%d)" % width)
 
 
 func _check_frame_rate(counter: Control, hud: Control, view: Vector2) -> void:
@@ -25,14 +28,13 @@ func _check_frame_rate(counter: Control, hud: Control, view: Vector2) -> void:
 	_check(counter._fps >= 0, "FPS sampled from the engine")
 	var rect: Rect2 = counter._readout_rect(view)
 	_check(Rect2(Vector2.ZERO, view).encloses(rect), "FPS fits the viewport")
-	_check(view.x - rect.end.x < 40 and rect.position.y <= hud.MARGIN, "FPS anchored top right")
-	var font := ThemeDB.fallback_font
-	var width := font.get_string_size("1000 FPS", HORIZONTAL_ALIGNMENT_LEFT, -1, hud.BODY).x
+	_check(view.x - rect.end.x == hud.HUD_MARGIN and rect.position.y <= 35, "FPS anchored top right")
+	var width: float = counter._measure("1000 FPS", counter.FONT_SIZE)
 	_check(width <= rect.size.x, "FPS fits four digits")
 	if not hud._opponents.is_empty():
 		var card: Rect2 = hud._card_rect(view, true, 2)
-		var title_width := font.get_string_size(hud._title, HORIZONTAL_ALIGNMENT_LEFT, -1, hud.CAPTION).x
-		_check(card.position.x + 39 + title_width < rect.position.x, "FPS clears the encounter title")
+		var title_width: float = hud._measure(hud._title, hud._title_size(card), true)
+		_check(card.position.x + title_width + 4 < rect.position.x, "FPS clears the encounter title")
 		_check(rect.end.y <= card.position.y + hud.TITLE_HEIGHT, "FPS clears the opponent bars")
 
 
@@ -41,6 +43,7 @@ func _check_aim(player: CharacterBody3D, hud: Control, view: Vector2, first_pers
 	player.target_locked = true
 	await process_frame
 	await process_frame
+	_check(hud._controls().MMB == "Unlock", "Lock command tracks the current target")
 	var camera: Camera3D = player.camera
 	var ray := camera.project_ray_normal(hud._aim_position(view) * hud._scale_factor())
 	var direction := camera.global_position.direction_to(player.spells.lock_point())
@@ -64,21 +67,28 @@ func _run() -> void:
 		_check(hud._opponents.size() == count, "Opponent list")
 		for member in hud._opponents:
 			_check(member.combatant.sheet.stats.stat_changed.is_connected(hud._refresh), "Live opponent stats")
-		_check(hud._controls().contains("X  Heavy"), "Orbit sword controls")
+		_check(hud._controls().X == "Heavy" and hud._controls()["LMB → X"] == "Spin", "Orbit sword controls")
 		_check_controls(hud)
+		if count:
+			player.target_locked = true
+			await process_frame
+			await process_frame
+			_check_controls(hud)
+			player.target_locked = false
 		player.set_first_person(true)
-		_check(not hud._controls().contains("Heavy"), "First person omits orbit-only moves")
+		_check(not hud._controls().has("X") and not hud._controls().has("LMB → X"), "First person omits orbit-only moves")
 		player.set_first_person(false)
 		_check(player.spells.changed.is_connected(hud.queue_redraw), "Live hand changes")
 		_check(player.equip_spell(&"fireball", true), "Equip left hand")
 		await process_frame
 		_check(player.equip_spell(&"ice_storm", false), "Equip right hand")
-		_check(hud._controls().contains("Left hand") and not hud._controls().contains("Guard"), "Spell controls replace sword hints")
+		_check(hud._controls().E == "Sword" and not hud._controls().has("RMB"), "Spell controls replace sword hints")
 		_check_controls(hud)
+		var hands_width: float = hud.COMMAND_GAP
 		for left_hand in [true, false]:
 			var spell: SpellDef = player.combatant.sheet.database.get_spell(player.spells.spell(left_hand))
-			var width := ThemeDB.fallback_font.get_string_size(spell.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, hud.CAPTION).x
-			_check(width <= hud.HAND_WIDTH - hud.BINDING_WIDTH, "Hand names fit beside mouse bindings")
+			hands_width += hud._key_hint_width("LMB" if left_hand else "RMB", spell.get_display_name())
+		_check(hands_width <= hud._card_rect(hud.BASE, false, 3).size.x, "Hand names fit beside mouse bindings")
 		for viewport in [Vector2(960, 540), Vector2(1024, 768), Vector2(1920, 1080), Vector2(2560, 1080)]:
 			root.size = Vector2i(viewport)
 			await process_frame
@@ -111,6 +121,15 @@ func _run() -> void:
 		_check(counter.is_visible_in_tree() and counter.can_process(), "FPS stays live in the inventory")
 		layer._toggle()
 		_check(hud.visible, "HUD must return")
+		if count:
+			var lost := count > 1
+			hud.show_result(&"death", lost)
+			player.duel_over = true
+			await process_frame
+			await process_frame
+			_check(hud._result == ("Defeat" if lost else "Victory"), "Encounter result matches winning side")
+			_check(hud._backdrop.visible and hud._backdrop.size == hud.size, "Result covers the world")
+			_check(not panel.visible and not layer.map.visible and counter.visible, "Results hide belt and map only")
 		for pool in [&"mana", &"stamina", &"hp"]:
 			var maximum := stats.get_value("max_" + pool)
 			for fraction in [1.0, 0.432125, 0.015, 0.0]:

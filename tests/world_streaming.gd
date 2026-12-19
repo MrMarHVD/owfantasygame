@@ -23,6 +23,7 @@ func _run() -> void:
 	root.add_child(_vegetation)
 	await _settle()
 	_check_lod_ranges()
+	_check_foliage_distance()
 	var first := _world.get_chunk_root(Vector2i.ZERO) as Node3D
 	for i in 3:
 		await process_frame
@@ -56,6 +57,29 @@ func _run() -> void:
 	quit(1 if _failures else 0)
 
 
+func _check_foliage_distance() -> void:
+	var grass: GrassField = _world.get_node("Grass")
+	var material := grass.material as ShaderMaterial
+	_check(grass.radius >= 120.0 and material.get_shader_parameter("fade_end") >= 116.0,
+			"Grass stream or shader ends too early")
+	_check(is_equal_approx(grass.density_at(100.0), grass.far_density_fraction), "Grass missing in outer ring")
+	_check(_world.content_radius == 3 and _world.collision_radius == 1, "Unexpected extra content or collision")
+	var trees: DistantTrees = _vegetation._distant
+	for axis in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var key: Vector2i = trees._center + axis * ceili(1400.0 / DistantTrees.TILE_SIZE)
+		var tile := trees._tiles.get(key) as MultiMeshInstance3D
+		_check(tile and tile.get_instance_shader_parameter("lod_fade_range").w >= 1400.0, "Missing distant tree ring")
+	var beyond_content := false
+	for tile: Node3D in _vegetation._shrubs._tiles.values():
+		for batch: ForestBatch in tile.get_children():
+			for index in batch._selected:
+				var point := batch.global_position + batch._roots[index]
+				var d := _camera.position.distance_to(point)
+				if d > 480.0 and d < 520.0 and not _world.get_chunk_root(WorldGen.chunk_coord_for(point)):
+					beyond_content = true
+	_check(beyond_content, "No distant shrubs outside interactive chunks")
+
+
 func _settle() -> void:
 	var terrain: TerrainStreamer = _world.get_node("Terrain")
 	var grass: GrassField = _world.get_node("Grass")
@@ -66,8 +90,7 @@ func _settle() -> void:
 	await process_frame
 	while not (terrain._building.is_empty() and terrain._desired_queue.is_empty() and terrain._finished.is_empty()
 			and grass._building.is_empty() and grass._tiles_current and _vegetation._chunks.is_empty()
-			and _world._collision_tasks.is_empty() and distant._task == -1
-			and distant._tiles.size() == 49 and distant._waiting_for_terrain.is_empty()):
+			and _world._collision_tasks.is_empty() and distant.is_settled() and _vegetation._shrubs.is_settled()):
 		if Time.get_ticks_msec() > deadline:
 			_check(false, "Streaming did not settle at %s" % _camera.position)
 			return

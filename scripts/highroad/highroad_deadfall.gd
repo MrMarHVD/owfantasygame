@@ -2,6 +2,7 @@ extends RefCounted
 ## Broken, partly buried boughs. Sample several points across each fall so
 ## a trunk can bridge a shallow hollow without hanging off a rock shelf.
 
+const SINK_RANGE := Vector2(44, 62)
 const WOOD := preload("res://assets/shaders/highroad_deadfall.gdshader")
 const Surface := TreeGenerator.SurfaceArrays
 var _rng := RandomNumberGenerator.new()
@@ -15,6 +16,7 @@ func build(host: Node3D, feet: PackedVector4Array, exclusion: RefCounted = null)
 	_feet = feet
 	var material := ShaderMaterial.new()
 	material.shader = WOOD
+	material.set_shader_parameter("sink_range", SINK_RANGE)
 	material.set_shader_parameter("bark", preload("res://assets/textures/vegetation/Bark007_1K-JPG_Color.jpg"))
 	material.set_shader_parameter("relief", preload("res://assets/textures/vegetation/Bark007_1K-JPG_NormalGL.jpg"))
 	material.set_shader_parameter("moss", preload("res://assets/textures/terrain/leafy_grass_diff_2k.jpg"))
@@ -36,7 +38,7 @@ func build(host: Node3D, feet: PackedVector4Array, exclusion: RefCounted = null)
 		var branch := MeshInstance3D.new()
 		branch.name = "Deadfall%d" % z
 		branch.mesh = mesh
-		branch.visibility_range_end = 48.0
+		branch.visibility_range_end = SINK_RANGE.y + mesh.get_aabb().size.length() * .5
 		host.add_child(branch)
 	_exclusion = null
 

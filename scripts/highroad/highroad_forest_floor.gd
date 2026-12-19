@@ -15,10 +15,11 @@ const DRIFTS := [
 ]
 const FLOWERS := ["knapweed", "campion", "buttercup", "cornflower"]
 const SHRUBS := ["hazel_a", "shrub_a"]
-const GRASS_RANGE := 24.0
-const SEDGE_RANGE := 22.0
-const FLOWER_RANGE := 28.0
-const FUNGI_RANGE := 15.0
+const GRASS_RANGE := 48.0
+const SEDGE_RANGE := 44.0
+const FLOWER_RANGE := 56.0
+const FUNGI_RANGE := 30.0
+const SHRUB_FADE := Vector2(82, 108)
 
 # Horizontal spread at full size, including outer fronds and tipped stalks.
 const SPREAD := {"hazel_a": 1.92, "shrub_a": 1.54, "bracken": 1.0, "bramble": .76,
@@ -61,37 +62,27 @@ func build(library: VegetationLibrary, feet := PackedVector4Array(), exclusion: 
 func emit_plants(library: VegetationLibrary) -> void:
 	_rng.seed = HighroadPlan.SEED + 83
 	var meshes := library.forest_plants.duplicate()
-	var ranges := ForestFlora.DISTANCES.duplicate()
 	var herbs := Herbs.new()
 	meshes.merge(herbs.build(), true)
-	for species: String in ["plantain", "bracken", "fern", "bramble"]:
-		ranges[species] = meshes[species].surface_get_material(0).get_shader_parameter("fade_end")
-	# Keep distant woodland clumps on the shared meshes, but limit the
-	# smallest foliage to a few metres beyond the banks.
-	const REACH := {"wood_sorrel": 17.0, "leaf_litter": 14.0}
+	# Use shorter fades for low cover without changing the lane and cliff meshes.
+	const REACH := {"wood_sorrel": 34.0, "leaf_litter": 28.0}
 	for species: String in REACH:
 		var mesh: ArrayMesh = meshes[species].duplicate()
 		var leaves: ShaderMaterial = mesh.surface_get_material(0).duplicate()
 		leaves.set_shader_parameter("fade_end", REACH[species])
 		mesh.surface_set_material(0, leaves)
 		meshes[species] = mesh
-		ranges[species] = REACH[species]
 	meshes["grass"] = _grass_patch()
 	meshes["sedge"] = _grass_patch(true)
-	ranges["sedge"] = SEDGE_RANGE
-	ranges["grass"] = GRASS_RANGE
 	meshes["chanterelle"] = _chanterelles(library.flower_material)
-	ranges["chanterelle"] = FUNGI_RANGE
 	var flower_material := _fading_material(library.flower_material, FLOWER_RANGE)
 	for flower: String in FLOWERS:
 		meshes[flower] = herbs.flower(flower, flower_material)
-		ranges[flower] = FLOWER_RANGE
 	for name_key in SHRUBS:
 		meshes[name_key] = library.bushes[name_key]["woods_far"]
-		ranges[name_key] = 54.0
 	for kind: String in _batches:
 		for transforms: Array in _batches[kind].values():
-			_emit(kind, meshes[kind], ranges[kind], transforms)
+			_emit(kind, meshes[kind], transforms)
 	_batches.clear()
 
 
@@ -278,10 +269,29 @@ func _choose(offset: float, z: float, shade: float, wet: float, bed: float, colo
 	return "bramble" if bed > .13 or distance > 18 else "plantain"
 
 
-func _emit(kind: String, mesh: Mesh, distance: float, transforms: Array) -> void:
+func _emit(kind: String, mesh: Mesh, transforms: Array) -> void:
+	var grass := kind in ["grass", "sedge"]
+	var fade := SHRUB_FADE if kind in SHRUBS else Vector2.ZERO
+	var instance := plant_batch(mesh, transforms, fade, grass)
+	instance.name = kind
+	if grass:
+		for i in transforms.size():
+			var tr: Transform3D = transforms[i]
+			var wet := HighroadPlan.moisture(tr.origin.x, tr.origin.z)
+			var flags := 0.25 if wet > 0.57 else 0.0
+			if _rng.randf() < 0.18:
+				flags += 0.5
+			instance.multimesh.set_instance_custom_data(i, Color(clampf(0.74 - wet, 0.02, 0.85),
+					_rng.randf(), _rng.randf(), flags))
+	add_child(instance)
+
+
+## Visibility tests use the batch centre. Keep the entire patch live until
+## its nearest plant completes the material fade or the woody LOD fade.
+static func plant_batch(mesh: Mesh, transforms: Array, fade := Vector2.ZERO, custom_data := false) -> MultiMeshInstance3D:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.use_custom_data = kind in ["grass", "sedge"]
+	batch.use_custom_data = custom_data
 	batch.mesh = mesh
 	batch.instance_count = transforms.size()
 	var local := mesh.get_aabb()
@@ -290,29 +300,22 @@ func _emit(kind: String, mesh: Mesh, distance: float, transforms: Array) -> void
 		var tr: Transform3D = transforms[i]
 		bounds = bounds.merge(tr * local)
 		batch.set_instance_transform(i, tr)
-		if batch.use_custom_data:
-			var wet := HighroadPlan.moisture(tr.origin.x, tr.origin.z)
-			var flags := 0.25 if wet > 0.57 else 0.0
-			if _rng.randf() < 0.18:
-				flags += 0.5
-			batch.set_instance_custom_data(i, Color(clampf(0.74 - wet, 0.02, 0.85),
-					_rng.randf(), _rng.randf(), flags))
 	batch.custom_aabb = bounds
 	var instance := MultiMeshInstance3D.new()
-	instance.name = kind
 	instance.multimesh = batch
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Visibility tests use the batch centre. Keep it live until the nearest
-	# individual plant has completed its own shader fade.
+	var distance := fade.y
+	if fade != Vector2.ZERO:
+		instance.set_instance_shader_parameter("lod_fade_range", Vector4(-2, -1, fade.x, fade.y))
+	else:
+		distance = mesh.surface_get_material(0).get_shader_parameter("fade_end")
 	var center := bounds.get_center()
 	var radius_sq := 0.0
 	for tr: Transform3D in transforms:
 		radius_sq = maxf(radius_sq, tr.origin.distance_squared_to(center))
 	instance.visibility_range_end = distance + sqrt(radius_sq)
 	instance.extra_cull_margin = 0.45
-	if kind in SHRUBS:
-		instance.set_instance_shader_parameter("lod_fade_range", Vector4(-2, -1, distance - 13.0, distance))
-	add_child(instance)
+	return instance
 
 
 func _grass_patch(sedge := false) -> ArrayMesh:
@@ -334,7 +337,10 @@ func _grass_patch(sedge := false) -> ArrayMesh:
 		settings.blade_width = Vector2(.006, .012)
 		settings.blade_height = Vector2(.10, .23)
 	var mesh := GrassMeshBuilder.build_patch(settings)
-	var material := _fading_material(GRASS_MATERIAL, SEDGE_RANGE if sedge else GRASS_RANGE)
+	var reach := SEDGE_RANGE if sedge else GRASS_RANGE
+	var material := _fading_material(GRASS_MATERIAL, reach)
+	# Preserve near-field density and use the sparse clumps for the outer half.
+	material.set_shader_parameter("density_falloff_end", reach * .5)
 	material.set_shader_parameter("far_density_fraction", .31)
 	# Gust amplitude is in metres. Short blades must stay above the bank.
 	material.set_shader_parameter("wind_strength", .045 if sedge else .095)

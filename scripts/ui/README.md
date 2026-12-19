@@ -12,11 +12,11 @@ menu pauses gameplay. Switching menus retains the original mouse mode.
   surface. Call `_begin_layout()` for edge-anchored HUD coordinates or
   `_begin_layout(true)` to center a 1280 × 720 menu. Use the same offset and
   scale for pointer conversion. Keep hit testing and drawing on one layout.
+  Use the shared text helpers for pixel snapping and font oversampling at the window scale.
 - `components/item_slots.gd` owns the icon atlas order and the appearance of
   armor, backpack and shortcut slots. Their capacities come from PlayerInventory.
-- `components/vitals.gd` owns cards, tracks and numeric pool readouts. Only
-  readouts round up. Fill geometry uses the live current-to-maximum fraction.
-  Health uses coral, low health uses red and stamina uses mint.
+- `components/vitals.gd` draws labelled bars using live pool fractions.
+  Health uses coral, low health uses red, stamina uses mint and mana uses blue.
 
 ## Composition
 
@@ -39,6 +39,11 @@ when neither hand holds that spell. Enforce shortcut locks in PlayerInventory.
 `map/world_map.gd` draws the minimap and full map. Both share the north-up
 `map_atlas.gd` texture cache. Workers paint images and the main thread handles
 texture creation. The map continues loading tiles while gameplay is paused.
+`map_cartography.gd` paints terrain from the seed at each zoom level.
+`landmark_survey.gd` resolves generated locations without loading their scenes.
+Keep point features in world coordinates and register new symbols in
+`landmark_icons.gd` and the corresponding sheet in `tools/cinematic/map_landmarks.cjs`.
+The debug map displays each site’s true type immediately, including Oreic Dens.
 
 Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
 and `tests/inventory.gd` when changing presentation or interaction. Check

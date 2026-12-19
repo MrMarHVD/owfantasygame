@@ -1,7 +1,7 @@
 class_name HighroadWalls
 extends Node3D
 ## Loose courses of stone follow the grade. Each run is one opaque surface
-## with a separate, shorter visibility range for the tangled growth.
+## with a separate batch for the tangled growth.
 
 # Side, first station, last station, courses, intact coping.
 const RUNS := [
@@ -106,7 +106,7 @@ func _run(side: float, lo: float, hi: float, count: int, dressed: bool) -> void:
 			_scree(center, axes)
 	var label := ("West" if side < 0.0 else "East") + str(int(lo))
 	_batch(_blocks, label, _stone, 96.0)
-	_batch(_vines, label + "Ivy", _detail, 48.0)
+	_batch(_vines, label + "Ivy", _detail, 96.0)
 
 
 func _batch(mesh: CityMesh, label: String, mat: Material, reach: float) -> void:
@@ -291,5 +291,5 @@ func _shrine() -> void:
 		_climber(base.translated_local(Vector3(0,0,.042)),rise)
 		_sprays(base.translated_local(Vector3(-side*.147,0,.176)),.62)
 		_scree(base.origin,site.basis)
-	_batch(_blocks,"ShrineAbutments",_stone,69)
-	_batch(_vines,"ShrineGarden",_detail,43)
+	_batch(_blocks, "ShrineAbutments", _stone, 86.0)
+	_batch(_vines, "ShrineGarden", _detail, 86.0)

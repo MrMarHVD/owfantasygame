@@ -18,6 +18,7 @@ extends Node3D
 ## Main-thread budget per frame for creating nodes, in milliseconds.
 @export var build_budget_ms := 2.0
 
+const FoliageTiles := preload("res://scripts/world/foliage_tiles.gd")
 const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZE * 0.5)
 
 ## Trees and bushes switch LOD per plant with a dithered cross-fade in the
@@ -29,8 +30,10 @@ const TREE_LOD_BAND := 16.0
 const TREE_FAR_END := 180.0
 const BUSH_LOD_DISTANCE := 38.0
 const BUSH_LOD_BAND := 10.0
-const BUSH_FAR_END := 260.0
-const FLOWER_END := 90.0
+# Meadow shrubs hand off to the distant tiles before content chunks unload.
+const BUSH_TILE_START := 180.0
+const BUSH_FAR_END := 520.0
+const FLOWER_END := 130.0 + WorldGen.CHUNK_SIZE
 const BOULDER_END := 400.0
 const STONE_END := 110.0
 const LOD_FADE_MARGIN := 12.0
@@ -54,6 +57,7 @@ var _forest_camera := Vector3.INF
 var _cuts := {}
 var _loot: Dictionary[Vector2i, Dictionary] = {}
 var _distant := DistantTrees.new()
+var _shrubs := FoliageTiles.new()
 var _terrain: TerrainStreamer
 var _library: VegetationLibrary
 ## coord -> { "root": Node3D, "state": "queued"|"computing"|"building", "task": int, "result": Dictionary }
@@ -107,6 +111,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_distant.stop()
+	_shrubs.stop()
 	for coord: Vector2i in _chunks:
 		var chunk: Dictionary = _chunks[coord]
 		if chunk["state"] == "computing" or chunk["state"] == "cancelled":
@@ -149,6 +154,7 @@ func _process(_delta: float) -> void:
 	if camera and _terrain:
 		_distant.update(self, _terrain, camera.global_position, _place_trees,
 			TREE_FAR_END - TREE_LOD_BAND, TREE_FAR_END)
+		_shrubs.stream(self, _terrain, camera.global_position, BUSH_FAR_END, _scatter_shrub_tile, _make_shrub_tile)
 	if camera and camera.global_position.distance_squared_to(_forest_camera) >= ForestBatch.STEP ** 2:
 		_update_forest(camera.global_position)
 	_collect_finished_jobs()
@@ -158,6 +164,9 @@ func _process(_delta: float) -> void:
 
 func _update_forest(camera: Vector3) -> void:
 	_forest_camera = camera
+	for tile: Node3D in _shrubs._tiles.values():
+		for batch: ForestBatch in tile.get_children():
+			batch.update_focus(camera)
 	for coord: Vector2i in _forest_batches:
 		var centre := WorldGen.chunk_origin(coord) + CHUNK_CENTER
 		var distance := Vector2(centre.x - camera.x, centre.z - camera.z)
@@ -254,14 +263,13 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 	if not ruin.is_empty():
 		var center: Vector2 = ruin.center - Vector2(origin.x, origin.z)
 		_clear_court(rocks, center, RuinSites.RADIUS)
-		_clear_court(bushes, center, 9.5)
 		_clear_court(flowers, center, 7.0)
 		_clear_court(plants, center, 7.0)
 		holder["ruin"] = ruin
 
 	var cave := CaveSites.site(coord)
 	if not cave.is_empty():
-		for batches in [rocks, bushes, flowers, plants]:
+		for batches in [rocks, flowers, plants]:
 			_clear_mouth(batches, cave.center - Vector2(origin.x, origin.z))
 
 	var forest := DistantTrees.forest_chunk(origin)
@@ -564,7 +572,58 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 			if local.y < sampler.shore(world.x, world.z) + 0.2:
 				continue
 			result.get_or_add(species, []).append(Transform3D(basis, local))
+	# Apply the same exclusions to both detailed and distant batches.
+	var ruin := RuinSites.site(coord)
+	if not ruin.is_empty():
+		_clear_court(result, ruin.center - Vector2(origin.x, origin.z), 9.5)
+	var cave := CaveSites.site(coord)
+	if not cave.is_empty():
+		_clear_mouth(result, cave.center - Vector2(origin.x, origin.z))
 	return result
+
+
+## Only meadow shrubs outlive their content chunk. Reuse the same seeded
+## placements, grouped into a single shadowless far draw per variant per tile.
+func _scatter_shrub_tile(tile: Vector2i, result: Dictionary) -> void:
+	var base := tile * FoliageTiles.TILE_CHUNKS
+	var centre := WorldGen.chunk_origin(base) + CHUNK_CENTER * FoliageTiles.TILE_CHUNKS
+	var grouped := {}
+	for z in FoliageTiles.TILE_CHUNKS:
+		for x in FoliageTiles.TILE_CHUNKS:
+			var coord := base + Vector2i(x, z)
+			var origin := WorldGen.chunk_origin(coord)
+			if DistantTrees.forest_chunk(origin):
+				continue
+			var bushes := _place_bushes(coord, origin, _place_trees(coord, origin))
+			for species: String in bushes:
+				var transforms: Array = grouped.get_or_add(species, [])
+				for bush: Transform3D in bushes[species]:
+					transforms.append(bush.translated(origin - centre))
+	for species: String in grouped:
+		result[species] = _transforms_to_buffer(grouped[species], Vector3.ZERO)
+
+
+func _make_shrub_tile(_tile: Vector2i, result: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var fade := Vector4(BUSH_TILE_START - BUSH_LOD_BAND, BUSH_TILE_START, BUSH_FAR_END - 40.0, BUSH_FAR_END)
+	for species: String in result:
+		var buffer: PackedFloat32Array = result[species]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = _library.bushes[species].woods_far
+		batch.instance_count = buffer.size() / ForestBatch.STRIDE
+		batch.buffer = buffer
+		var view := ForestBatch.new()
+		view.name = species
+		view.multimesh = batch
+		view.position = CHUNK_CENTER * FoliageTiles.TILE_CHUNKS
+		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		view.set_instance_shader_parameter("lod_fade_range", fade)
+		view.prepare(buffer, fade, FoliageTiles.TILE_SIZE)
+		root.add_child(view)
+		if _forest_camera.is_finite():
+			view.ready.connect(view.update_focus.bind(_forest_camera), CONNECT_ONE_SHOT)
+	return root
 
 
 ## Mark metre squares touched by each trunk, so each plant needs one lookup.
@@ -911,9 +970,9 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 			caster = bush.shadow
 			mesh = bush[item.mesh_key]
 			if forest:
-				plant_fade = _plant_fade_range(item["lod"], 18.0, 10.0, 68.0)
+				plant_fade = _plant_fade_range(item["lod"], 18.0, 10.0, 136.0)
 			else:
-				plant_fade = _plant_fade_range(item["lod"], BUSH_LOD_DISTANCE, BUSH_LOD_BAND, BUSH_FAR_END)
+				plant_fade = _plant_fade_range(item["lod"], BUSH_LOD_DISTANCE, BUSH_LOD_BAND, BUSH_TILE_START)
 		"flower":
 			mesh = _library.flowers[item["name"]]
 			range_end = FLOWER_END
@@ -960,10 +1019,10 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		instance.set_instance_shader_parameter("lod_fade_range", plant_fade)
 		instance.visibility_range_begin = maxf(0.0, plant_fade.x - reach)
 		instance.visibility_range_end = plant_fade.w + reach
-	elif kind == "forest_plant":
+	elif kind == "forest_plant" or kind == "flower":
 		instance.visibility_range_end = range_end
 	else:
-		# Flowers and rocks only fade out at the end of their range.
+		# Rocks use a batch fade. All plant fades are per root.
 		instance.visibility_range_end = range_end
 		instance.visibility_range_end_margin = LOD_FADE_MARGIN
 		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -1055,13 +1114,13 @@ func _restore(root: Node3D, shape: CollisionShape3D, data: Dictionary) -> Fellin
 
 ## Packs transforms (chunk-local) into a MultiMesh TRANSFORM_3D buffer,
 ## relative to the MultiMeshInstance3D placed at the chunk centre.
-func _transforms_to_buffer(transforms: Array) -> PackedFloat32Array:
+func _transforms_to_buffer(transforms: Array, center := CHUNK_CENTER) -> PackedFloat32Array:
 	var buffer := PackedFloat32Array()
 	buffer.resize(transforms.size() * 12)
 	var index := 0
 	for transform: Transform3D in transforms:
 		var basis := transform.basis
-		var position := transform.origin - CHUNK_CENTER
+		var position := transform.origin - center
 		buffer[index + 0] = basis.x.x
 		buffer[index + 1] = basis.y.x
 		buffer[index + 2] = basis.z.x

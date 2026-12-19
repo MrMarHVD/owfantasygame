@@ -3,6 +3,7 @@ extends ForestFlora
 ## Bake into strips along the bends, keeping individual stems instanced.
 
 const Surface := TreeGenerator.SurfaceArrays
+const SINK_RANGE := Vector2(48, 78)
 const ROOT := preload("res://assets/shaders/highroad_roots.gdshader")
 const SPECIES := ["oak", "ash", "birch"]
 
@@ -297,12 +298,8 @@ func _card(base: Vector3, axis: Vector3, across: Vector3, length: float, width: 
 func finish(host: Node3D) -> void:
 	var materials := {}
 	for species in SPECIES:
-		var bark := ShaderMaterial.new()
-		var prefix: String = VegetationLibrary.TEXTURE_DIR + VegetationLibrary.BARK_TEXTURES[species]
-		bark.shader = ROOT
-		bark.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
-		bark.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
-		bark.set_shader_parameter("tint", VegetationLibrary.BARK_TINTS[species])
+		var bark := VegetationLibrary.bark_material(species, ROOT)
+		bark.set_shader_parameter("sink_range", SINK_RANGE)
 		bark.set_shader_parameter("moss", HighroadTerrain.GROUND.get_shader_parameter("grass_albedo"))
 		bark.set_shader_parameter("duff", HighroadTerrain.GROUND.get_shader_parameter("dirt_albedo"))
 		materials[species] = bark
@@ -320,7 +317,7 @@ func finish(host: Node3D) -> void:
 		var roots := MeshInstance3D.new()
 		roots.name = "Buttresses%d_%d" % [key.x, key.y]
 		roots.mesh = mesh
-		roots.visibility_range_end = 48.0
+		roots.visibility_range_end = SINK_RANGE.y + mesh.get_aabb().size.length() * .5
 		host.add_child(roots)
 		var leaves: Surface = _debris[key]
 		if not leaves.vertices.is_empty():
@@ -330,5 +327,5 @@ func finish(host: Node3D) -> void:
 			litter.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaves.to_mesh_arrays())
 			litter.mesh.surface_set_material(0, debris)
 			litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			litter.visibility_range_end = 28.0
+			litter.visibility_range_end = 56.0
 			host.add_child(litter)

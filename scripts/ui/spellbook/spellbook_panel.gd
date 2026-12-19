@@ -1,18 +1,17 @@
 extends "res://scripts/ui/components/item_slots.gd"
 ## One page per chakra. The controller provides tier access and owns all
-## mutations. Keep both sides of the book and its belt on the inventory grid.
+## mutations. The pack, armour and book share navigation and the shortcut belt.
 signal bind_requested(id: String, index: int)
 signal clear_requested(index: int)
 signal close_requested()
-signal inventory_requested()
+signal inventory_requested(tab: int)
 
-const INVENTORY_RECT := Rect2(840, 58, 150, 38)
-const CLOSE_RECT := Rect2(1002, 58, 154, 38)
 const ACCENTS := [
 	Color("ff9386"), Color("ffb179"), Color("f8da86"), Color("8ddbb2"),
 	Color("81d8ea"), Color("a6b5ff"),
 ]
-const PER_ROW := 3
+const ROW_HEIGHT := 43
+const DETAIL_X := 957.0
 
 var _pages: Array = []
 var _slots: Array = []
@@ -21,6 +20,13 @@ var _page := 0
 var _selected := ""
 var _hover := Rect2()
 var _first := [0, 0, 0]
+var _rows_per_tier := 4
+var _status_font: SystemFont
+
+
+func _ready() -> void:
+	_status_font = _font(true).duplicate()
+	_status_font.font_italic = true
 
 
 func render(pages: Array, slots: Array, message: String) -> void:
@@ -39,10 +45,14 @@ func open_page(index: int) -> void:
 	_hover = Rect2()
 	if not _pages.is_empty():
 		_page = posmod(index, _pages.size())
+		# Share four rows between populated tiers. Page longer lists on navigation.
+		var populated := 0
 		for tier in _pages[_page].tiers:
 			if not tier.spells.is_empty():
-				_selected = tier.spells[0].id
-				break
+				populated += 1
+				if _selected.is_empty():
+					_selected = tier.spells[0].id
+		_rows_per_tier = floori(4.0 / maxi(populated, 1))
 	queue_redraw()
 
 
@@ -60,7 +70,7 @@ func _selection() -> Dictionary:
 
 func _select(tier: int, entry: int) -> void:
 	_selected = _pages[_page].tiers[tier].spells[entry].id
-	_first[tier] = entry - entry % PER_ROW
+	_first[tier] = entry - entry % _rows_per_tier
 	queue_redraw()
 
 
@@ -89,20 +99,30 @@ func assign(index: int) -> void:
 
 
 func _tab_rect(index: int) -> Rect2:
-	return Rect2(125 + index * 173, 112, 165, 46)
+	return Rect2(52 + index * 70, 157, 66, 77)
+
+
+func _rows(tier: int) -> int:
+	return mini(_rows_per_tier, _pages[_page].tiers[tier].spells.size() - _first[tier])
+
+
+func _tier_y(index: int) -> float:
+	var y := 264.0
+	for i in index:
+		var rows := _rows(i)
+		y += 52 if rows == 0 else 59 + rows * ROW_HEIGHT
+	return y
 
 
 func _spell_rect(tier: int, entry: int) -> Rect2:
-	var column: int = entry - _first[tier]
-	var columns := clampi(_pages[_page].tiers[tier].spells.size() - _first[tier], 1, PER_ROW)
-	if column < 0 or column >= columns:
+	var row: int = entry - _first[tier]
+	if row < 0 or row >= _rows(tier):
 		return Rect2()
-	var pitch := 630.0 / columns
-	return Rect2(125 + column * pitch, 208 + tier * 108, pitch - 10.0, 64)
+	return Rect2(20, _tier_y(tier) + 18 + row * ROW_HEIGHT, 432, ROW_HEIGHT)
 
 
 func _slot_rect(index: int) -> Rect2:
-	return Rect2(284 + (index - BAR) * 72, 632, 64, 64)
+	return _belt_rect(index)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -123,13 +143,15 @@ func _gui_input(event: InputEvent) -> void:
 
 func _hit(point: Vector2, button: MouseButton) -> Rect2:
 	var choose := button == MOUSE_BUTTON_LEFT
-	for rect in [INVENTORY_RECT, CLOSE_RECT]:
+	if INVENTORY_CLOSE_RECT.has_point(point):
+		if choose:
+			close_requested.emit()
+		return INVENTORY_CLOSE_RECT
+	for tab in 2:
+		var rect := _inventory_tab_rect(tab)
 		if rect.has_point(point):
 			if choose:
-				if rect == INVENTORY_RECT:
-					inventory_requested.emit()
-				else:
-					close_requested.emit()
+				inventory_requested.emit(tab)
 			return rect
 	for i in _pages.size():
 		var rect := _tab_rect(i)
@@ -139,7 +161,7 @@ func _hit(point: Vector2, button: MouseButton) -> Rect2:
 			return rect
 	var tiers: Array = _pages[_page].tiers
 	for i in tiers.size():
-		for j in range(_first[i], mini(_first[i] + PER_ROW, tiers[i].spells.size())):
+		for j in range(_first[i], _first[i] + _rows(i)):
 			var rect := _spell_rect(i, j)
 			if rect.has_point(point):
 				if choose:
@@ -159,125 +181,136 @@ func _hit(point: Vector2, button: MouseButton) -> Rect2:
 func _draw() -> void:
 	if _pages.is_empty() or _slots.size() != SLOTS:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("020e16ac"))
 	_begin_layout(true)
-	_box(Rect2(88, 38, 1104, 540), INK, RULE, 18)
-	_crest(Vector2(137, 79), 15, SPELL_RIM)
-	_text("Spellbook", 168, 91, 400, 34, PAPER)
-	_button(INVENTORY_RECT, "I    Inventory")
-	_button(CLOSE_RECT, "B / Esc    Close")
+	_menu_background()
+	_heading("Inventory")
+	_inventory_close(_hover == INVENTORY_CLOSE_RECT)
+	var hover_tab := -1
+	for i in 2:
+		if _inventory_tab_rect(i) == _hover:
+			hover_tab = i
+	_inventory_tabs(_slots, 2, hover_tab)
 	for i in _pages.size():
 		_tab(i)
 	var page: Dictionary = _pages[_page]
 	for i in page.tiers.size():
 		_tier(i, page.tiers[i])
-	draw_line(Vector2(765, 194), Vector2(765, 486), RULE)
-	for y in [182, 498]:
-		_crest(Vector2(765, y), 5)
 	_details(page)
-	draw_line(Vector2(125, 520), Vector2(1155, 520), RULE)
-	var hint := "← →   Chakra       ↑ ↓   Spell       Click slot or 1–0   Assign       Right click slot or Del   Unequip spell"
-	_text(hint if _message.is_empty() else _message, 115, 556, 1050, BODY, SILVER if _message.is_empty() else GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("QUICK ACCESS", 485, 611, 310, 15, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+	var hover_slot := -1
 	for i in range(BAR, SLOTS):
-		var rect := _slot_rect(i)
-		_slot(rect, i, _slots[i], rect == _hover, false, false)
+		if _slot_rect(i) == _hover:
+			hover_slot = i
+	_belt(_slots, hover_slot, -1)
+	_key_hint("1 – 9, 0", "Assign shortcut", Vector2(67, 655))
+	_key_hint("Del", "Clear shortcut", Vector2(1214, 655), HORIZONTAL_ALIGNMENT_RIGHT)
+	if not _message.is_empty():
+		_text(_message, 400, 602, 480, BODY, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func _button(rect: Rect2, label: String) -> void:
-	_box(rect, TILE, GOLD if rect == _hover else RULE)
-	_text(label, rect.position.x, rect.position.y + 25, rect.size.x, BODY, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-
-
-## Use the page's colour and a distinct number of petals at both scales.
+## Each chakra gains a petal. Trace the two quadratic arcs of each petal
+## from its root to the rim so the narrow brow petals stay distinct.
 func _seal(center: Vector2, radius: float, index: int) -> void:
 	var tint: Color = ACCENTS[index]
 	var petals := index + 4
-	draw_arc(center, radius, 0, TAU, 64, Color(tint, 0.45), 1, true)
+	var unit := radius / 23.0
+	draw_arc(center, radius, 0, TAU, 64, Color(tint, 0.6), maxf(unit, 0.8), true)
+	draw_circle(center, 3 * unit, tint, true, -1.0, true)
 	for i in petals:
-		var spoke := Vector2.UP.rotated(i * TAU / petals) * radius
-		var base := center + spoke * 0.42
-		var side := spoke.orthogonal() * (1.3 / petals)
-		draw_polyline(PackedVector2Array([
-			center + spoke * 0.16, base - side, center + spoke, base + side, center + spoke * 0.16,
-		]), tint, 1.3, true)
-	_diamond(center, radius * 0.14, PAPER)
+		var ray := Vector2.UP.rotated(i * TAU / petals) * unit
+		var side := ray.orthogonal() * (32.0 / petals)
+		var points := PackedVector2Array()
+		for j in 17:
+			var t := 1.0 - absf(j - 8) / 8.0
+			var mid := ray * 10 + (side if j < 8 else -side)
+			points.append(center + (ray * 4).lerp(mid, t).lerp(mid.lerp(ray * 23, t), t))
+		draw_polyline(points, tint, 1.55 * unit, true)
 
 
 func _tab(index: int) -> void:
 	var rect := _tab_rect(index)
-	var tint: Color = ACCENTS[index]
+	var center := Vector2(rect.get_center().x, 181)
 	var selected := _page == index
-	var outline := tint if selected or rect == _hover else RULE
-	_box(rect, Color(tint, 0.14) if selected else TILE, outline)
-	_seal(rect.position + Vector2(34, 23), 15, index)
-	_text(_pages[index].name, rect.position.x + 61, 141, 96, 18, PAPER if selected else SILVER)
+	var tint: Color = ACCENTS[index]
+	if selected or rect == _hover:
+		_glyph("glow", Rect2(center - Vector2(30, 30), Vector2(60, 60)), Color(tint, 0.48 if selected else 0.26))
+	_seal(center, 14.8 if selected else 13.1, index)
+	var color := GOLD if selected else (tint if rect == _hover else SILVER)
+	_text(_pages[index].name, rect.position.x, 216, rect.size.x, 14, color, HORIZONTAL_ALIGNMENT_CENTER)
 	if selected:
-		_diamond(Vector2(rect.get_center().x, rect.end.y), 5, tint)
+		_diamond(Vector2(center.x, 226), 3.2, GOLD)
 
 
 func _tier(index: int, tier: Dictionary) -> void:
-	var row := _spell_rect(index, _first[index])
-	var y := row.position.y - 10
-	_text(tier.label.to_upper(), 125, y, 128, CAPTION, GOLD)
-	var status: String = tier.status
-	if tier.spells.size() > PER_ROW:
-		status += "   ·   %d / %d" % [1 + int(_first[index] / PER_ROW), ceili(float(tier.spells.size()) / PER_ROW)]
-	_text(status, 253, y, 492, CAPTION, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
-	if tier.spells.is_empty():
-		_box(row, EMPTY, RULE)
-		_crest(row.position + Vector2(32, 32), 8, RULE)
-		_text("No spells", 185, y + 48, 200, BODY, SILVER)
-		return
-	for j in range(_first[index], mini(_first[index] + PER_ROW, tier.spells.size())):
-		_card(_spell_rect(index, j), tier.spells[j])
+	var y := _tier_y(index)
+	var empty: bool = tier.spells.is_empty()
+	_caps(tier.label, 67, y + 5, 64, 13, SILVER if empty else GOLD)
+	var start := 124.0 + index * 5
+	var end := 438.0
+	if empty:
+		var status: String = tier.status
+		end -= _status_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 26
+		if status != "Unlocked":
+			_glyph("lock", Rect2(end, y - 7, 14, 14), SILVER)
+		_line_text(_status_font, status, end + 24, y + 6, 416 - end, 17, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
+	elif tier.spells.size() > _rows_per_tier:
+		var range_text := "%d–%d / %d" % [_first[index] + 1, _first[index] + _rows(index), tier.spells.size()]
+		end -= 80
+		_text(range_text, end, y + 5, 80, CAPTION, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
+	_shade(Rect2(start, y, end - start, 1), Color(GOLD, 0.33))
+	for j in range(_first[index], _first[index] + _rows(index)):
+		_spell_row(_spell_rect(index, j), tier.spells[j])
 
 
-func _card(rect: Rect2, spell: Dictionary) -> void:
+func _spell_row(rect: Rect2, spell: Dictionary) -> void:
+	var y := rect.get_center().y
 	var chosen: bool = _selected == spell.id
-	_box(rect, Color("382855") if chosen else TILE, SPELL_RIM if chosen else (GOLD if rect == _hover else RULE))
-	_icon(ICONS.find(spell.id), Rect2(rect.position + Vector2(6, 6), Vector2(52, 52)))
-	var detail := "%d mana" % spell.mana if spell.available else "Locked"
-	var binding := ""
+	var color := VIOLET if spell.available else SILVER
+	if chosen:
+		_highlight(Rect2(rect.position, Vector2(478, ROW_HEIGHT)))
+		color = GOLD
+	elif rect == _hover:
+		_shade(rect, Color(VIOLET, 0.16))
+		color = PAPER
+	_glyph(spell.id if spell.available else "lock", Rect2(67, y - 12, 24, 24), color)
+	_serif(spell.name, 105, y + 6, 178, 19, color, HORIZONTAL_ALIGNMENT_LEFT, chosen)
 	for slot in range(BAR, SLOTS):
-		if _slots[slot].get("id") == spell.id:
-			binding = "Slot %d" % ((slot - BAR + 1) % 10)
-			break
-	var width := rect.size.x - 68
-	if rect.size.x >= 300:
-		width -= 112
-		var marker := rect.end - Vector2(102, 32)
-		_crest(marker, 6, SPELL_RIM if binding.is_empty() else GOLD)
-		_text("Unbound" if binding.is_empty() else binding, marker.x + 14, marker.y + 5, 82, CAPTION, SILVER)
-	elif not binding.is_empty():
-		detail += "  ·  " + binding
-	_text(spell.name, rect.position.x + 62, rect.position.y + 28, width, 17, PAPER)
-	_text(detail, rect.position.x + 62, rect.position.y + 49, width, CAPTION, SPELL_LIGHT if chosen else SILVER)
+		var item: Dictionary = _slots[slot]
+		if item.get("id") != spell.id:
+			continue
+		# A number key uses the default hand until the spell is equipped.
+		var hand := "Left hand" if item.default_left else "Right hand"
+		match item.hand:
+			"L": hand = "Left hand"
+			"R": hand = "Right hand"
+			"LR": hand = "Both hands"
+		_caps(hand, 288, y + 4, 113, 11, color, HORIZONTAL_ALIGNMENT_RIGHT)
+		_box(Rect2(416, y - 10.5, 22, 21), Color("071019b8"), Color(color, 0.7), 2)
+		_text(str((slot - BAR + 1) % 10), 416, y + 4, 22, 12, color, HORIZONTAL_ALIGNMENT_CENTER)
+		break
 
 
 func _details(page: Dictionary) -> void:
 	var spell := _selection()
-	var tint: Color = ACCENTS[_page]
-	var center := Vector2(970, 287)
-	_text(page.category.to_upper(), 785, 188, 370, CAPTION, tint, HORIZONTAL_ALIGNMENT_CENTER)
-	for radius in [79, 86]:
-		draw_arc(center, radius, 0, TAU, 96, Color(tint, 0.38), 1, true)
-	for side: int in [-1, 1]:
-		var ray := Vector2.RIGHT * side
-		draw_line(center + ray * 93, center + ray * 151, RULE)
-		_crest(center + ray * 151, 4, tint)
-	for i in 12:
-		var ray := Vector2.UP.rotated(i * TAU / 12)
-		_diamond(center + ray * 86, 5 if i % 3 == 0 else 2, GOLD)
 	if spell.is_empty():
-		_seal(center, 56, _page)
-	else:
-		_icon(ICONS.find(spell.id), Rect2(center - Vector2(68, 68), Vector2(136, 136)))
-	var title: String = page.name if spell.is_empty() else spell.name
-	_text(title, 785, 404, 370, 26, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-	var body := "No spells in this chakra yet."
-	if not spell.is_empty():
-		body = spell.description
-		if not spell.available:
-			body = spell.reason
-	draw_multiline_string(ThemeDB.fallback_font, Vector2(785, 434), body, HORIZONTAL_ALIGNMENT_CENTER, 370, BODY, 4, SILVER)
+		_seal(Vector2(DETAIL_X, 235), 95, _page)
+		_item_caption(page.category, page.name, "No spells in this chakra yet.")
+		return
+	_portrait(spell.id, Rect2(DETAIL_X - 230, 25, 460, 460))
+	var description: String = spell.description if spell.available else spell.reason
+	_item_caption("%s  ·  %s" % [page.name, spell.tier], spell.name, description)
+	var stats := [
+		"%d mana" % spell.mana,
+		"%s s cast" % String.num(spell.cast_time, 2),
+		"%s s cooldown" % String.num(spell.cooldown, 2),
+	]
+	var width := 52.0
+	for stat in stats:
+		width += _measure(stat, BODY)
+	var x := DETAIL_X - width / 2
+	for i in stats.size():
+		if i:
+			_diamond(Vector2(x + 13, 591), 2.5, GOLD)
+			x += 26
+		var span := _measure(stats[i], BODY)
+		_text(stats[i], x, 596, span + 2, BODY, Color("efdebe"))
+		x += span

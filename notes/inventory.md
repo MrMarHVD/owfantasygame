@@ -4,7 +4,9 @@ Open the inventory with **I**. Gameplay pauses and the cursor appears. **I** or 
 
 | Action | Control |
 |---|---|
-| Inspect a slot | Point, click or use arrow keys |
+| Browse the pack | Mouse wheel or Up and Down through the 14 visible rows |
+| Switch between Pack and Armour | Click a tab or use Right from the pack and Left from armour |
+| Open the spellbook | Click Spells or press B |
 | Use an item or toggle equipment | Enter, double-click or right-click |
 | Toggle a spell in the left or right hand | Left click or J for left, right click or K for right |
 | Move, swap, merge stacks or equip armour | Drag between slots |
@@ -21,9 +23,9 @@ The shortcut bar refers to item IDs. It shows the total count across stacks. Mov
 
 ## Extending the system
 
-- Define items in `scripts/inventory/item_catalog.gd`. The item ID links its definition, starter supply, shortcuts and icon. Add artwork in `assets/textures/inventory/items.svg` and the matching entry in `scripts/ui/components/item_slots.gd` in row-major cell order.
+- Define items in `scripts/inventory/item_catalog.gd`. The item ID links its definition, starter supply, shortcuts and icon. Add artwork in `assets/textures/inventory/items.svg` and the matching entry in `scripts/ui/components/item_slots.gd` in row-major cell order. Add a belt glyph to `glyphs.svg` and a matching portrait under `assets/textures/cinematic`.
 - Use `player.get_node("Inventory").bag.add(id, count)` to grant items atomically. Use `bag.remove(index, count)` for a single stack. Model indices 0–23 address the pack, 24–27 armour and 28–37 shortcuts.
-- A pickup is a visible Node3D in group `inventory_pickups`. Implement `pickup_id() -> String`, `pickup_count() -> int` and `collected() -> void`. The nearest pickup receives `collected()` only after a successful transfer. Remove it from the group or queue it for deletion. Batched scenery may expose a proxy through `prepare_pickup(player_position)` on group `pickup_sources`. This query runs only when G is pressed.
+- A pickup is a visible Node3D in group `inventory_pickups`. Implement `pickup_id() -> String`, `pickup_count() -> int` and `collected() -> void`. The nearest pickup receives `collected()` only after a successful transfer. Remove it from the group or queue it for deletion. Batched scenery may expose a proxy through `prepare_pickup(player_position)` on group `pickup_sources`. The HUD samples this query every 0.2 seconds during play and repeats it when G is pressed. Keep it free of collection side effects.
 
 ## Tests
 

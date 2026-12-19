@@ -3,7 +3,7 @@ extends RefCounted
 ## Small, non-pickable plants. A single cutout surface per species keeps
 ## each 64 m chunk to five draws. Card folds and frond arches catch the light.
 
-const DISTANCES := {"fern": 36.0, "wood_sorrel": 22.0, "leaf_litter": 18.0, "plantain": 27.0, "bramble": 34.0}
+const DISTANCES := {"fern": 72.0, "wood_sorrel": 44.0, "leaf_litter": 36.0, "plantain": 54.0, "bramble": 68.0}
 const ATLAS := preload("res://assets/textures/vegetation/forest_flora.png")
 const SHADER := preload("res://assets/shaders/forest_flora.gdshader")
 const FERN := Rect2(2, 0, 252, 1024)

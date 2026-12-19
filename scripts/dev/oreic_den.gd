@@ -2,6 +2,7 @@ extends Node3D
 ## Visit a real site using the normal player and streaming system. Only
 ## the timing, patrol odds and observer's neutrality are preview overrides.
 
+const DenClock := preload("res://scripts/ui/hud/den_clock.gd")
 const EVENING_SECONDS := 120.0
 const NIGHT_START := 19.0
 
@@ -10,7 +11,7 @@ const NIGHT_START := 19.0
 var site: Dictionary
 var _plan: CavePlan
 var _origin: Vector3
-var _clock_label: Label
+var _clock: DenClock
 var _minute := -1
 var _phase := -1
 
@@ -41,22 +42,16 @@ func _ready() -> void:
 	$Player.set_first_person(true)
 	if site.is_empty() or not occupied:
 		return
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	_clock_label = Label.new()
-	layer.add_child(_clock_label)
-	_clock_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_clock_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_clock_label.position.y = 15
-	_clock_label.add_theme_font_size_override("font_size", 15)
-	_clock_label.add_theme_constant_override("outline_size", 5)
-	_clock_label.add_theme_color_override("font_outline_color", Color(0.04, 0.025, 0.08, 0.94))
-	_clock_label.modulate = Color("decfeb")
+	_clock = DenClock.new()
+	$Player/Inventory/Display.add_child(_clock)
+	_clock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _process(_delta: float) -> void:
-	if not _clock_label:
+	if not _clock:
 		return
+	_clock.visible = $Player.combatant.action != &"death"
 	var minutes := int($World/DayNight.hour * 60)
 	var cave := $World/Caves.caves.get(WorldGen.chunk_coord_for(_origin)) as OreicDen
 	var phase := int(cave.visit.phase) if cave and cave.visit else -1
@@ -70,7 +65,7 @@ func _process(_delta: float) -> void:
 			stage = "Aptyne heading to the jail    ·    F4"
 		PrisonVisit.Phase.DRAIN, PrisonVisit.Phase.PAUSE:
 			stage = "Jail    ·    F4"
-	_clock_label.text = "OREIC DEN    ·    %02d:%02d    ·    %s" % [minutes / 60, minutes % 60, stage]
+	_clock.show_watch(minutes, stage)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

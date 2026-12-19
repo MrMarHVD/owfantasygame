@@ -6,8 +6,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 
-uniform float fade_start = 40.0;
-uniform float fade_end = 65.0;
+uniform float fade_start = 80.0;
+uniform float fade_end = 130.0;
 uniform float translucency : hint_range(0.0, 2.0) = 0.35;
 
 void vertex() {

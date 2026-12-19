@@ -1,0 +1,263 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Spell portrait renderer</title>
+<style>
+  body {
+    background: #1b2328;
+    color: white;
+  }
+  a {
+    color: white;
+    margin: 0.75em;
+  }
+  canvas {
+    display: block;
+    width: min(92vw, 680px);
+  }
+</style>
+<canvas width="1380" height="1380"></canvas>
+<script>
+  const palette = {
+    fireball: [255, 125, 36],
+    ice_storm: [78, 187, 255],
+    spark_lance: [255, 202, 47],
+    hush: [31, 234, 238],
+    second_sight: [132, 95, 255],
+    rally: [68, 245, 140],
+    mend: [255, 138, 107],
+    brace: [255, 151, 50],
+  }
+  const selected = location.hash.slice(1)
+  const id = Object.hasOwn(palette, selected) ? selected : 'fireball'
+  for (const name of Object.keys(palette)) {
+    const link = document.createElement('a')
+    link.href = '#' + name
+    link.textContent = name
+    document.body.append(link)
+  }
+  window.onhashchange = () => location.reload()
+  const c = document.querySelector('canvas'),
+    ctx = c.getContext('2d'),
+    w = c.width,
+    h = c.height
+  let seed = 4
+  function rand() {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  let a = Float32Array.from({ length: 65536 }, () => rand() - 0.5)
+  function noise(x, y) {
+    let X = Math.floor(x),
+      Y = Math.floor(y),
+      k = (X + Y * 256) & 65535
+    let u = x - X,
+      v = y - Y
+    u = u * u * (3 - 2 * u)
+    v = v * v * (3 - 2 * v)
+    return (
+      (a[k] * (1 - u) + a[(k + 1) & 65535] * u) * (1 - v) +
+      (a[(k + 256) & 65535] * (1 - u) + a[(k + 257) & 65535] * u) * v
+    )
+  }
+  function fb(x, y) {
+    let f = 0
+    for (let i = 0, d = 0.9; i < 7; i++, d *= 0.52) {
+      f += d * noise(x, y)
+      let t = 1.69 * x - 1.22 * y + 14
+      y = x * 1.22 + y * 1.69 + 23
+      x = t
+    }
+    return f
+  }
+  const { sin, cos, exp, abs, max, min, sqrt, PI } = Math
+  let img = ctx.createImageData(w, h),
+    data = img.data
+
+  // Field coordinates are in orb radii. Use turbulence at two scales to
+  // break luminous contours into a core, filaments and a translucent glow.
+  function arc(d, scale = 1) {
+    d = abs(d) * scale
+    return exp(-d * 94) + 0.62 * exp(-d * 23) + 0.22 * exp(-d * 7)
+  }
+  function field(x, y, r) {
+    const angle = Math.atan2(y, x)
+    const f = fb(x * 3, y * 3),
+      g = fb(y * 3 + 6, x * 3),
+      n = fb(x * 4 + 1.3 * g, y * 4 + 1.4 * f)
+    const ripple = 0.025 * f + 0.032 * n
+    const mist = exp(-1.32 * r * r) * (0.36 + f * 0.38 + g * 0.44)
+    const flare = exp(-4 * r * r) + exp(-abs(x * y) * 54) * exp(-1.7 * r * r)
+    let light = 0
+    switch (id) {
+      case 'ice_storm': {
+        // Project the six arms into one wedge and grow smaller facets on each.
+        const phase = angle + 0.27 + 0.08 * r
+        const a = Math.acos(cos(6 * phase)) / 6
+        const axis = r * cos(a),
+          side = r * sin(a)
+        const branch = min(
+          abs(side - axis * 0.68 + 0.29),
+          abs(side - axis * 0.68 + 0.56),
+          abs(side - axis * 0.68 + 0.74),
+        )
+        const d = min(side, branch + max(0, side - 0.28), abs(axis - 0.6 + side * 0.74))
+        const blizzard = fb(cos(angle + 4 * r) * 4, sin(angle + 4 * r) * 4)
+        light =
+          arc(d + ripple, 1.6) * (1.15 + g) * max(0, min(1, (1.44 - axis - 0.85 * side) * 4)) +
+          0.8 * arc(r - 1.1 + 0.26 * blizzard + 0.18 * n, 0.44) +
+          flare * 0.6
+        break
+      }
+      case 'spark_lance': {
+        const t = 0.76 * x - 0.65 * y,
+          u = 0.65 * x + 0.76 * y
+        for (let i = 0; i < 6; i++) {
+          let bolt = u + (i === 0 ? 0.35 : 0.98) * fb(t * 2.2, i * 12) + 0.1 * n
+          light +=
+            arc(bolt, i === 0 ? 0.82 : 1.75) *
+            (i === 0 ? 1.65 : 0.58) *
+            min(1, max(0, 1.9 - abs(t) - abs(u) * 0.59))
+        }
+        light += flare * 0.42 + arc(u, 0.22) * exp(-abs(t) * 1.1) * 0.33
+        break
+      }
+      case 'second_sight': {
+        const eyelid = abs(y) + 0.32 * x * x - 0.61
+        const iris = fb(8 * cos(angle), 8 * sin(angle) + r * 0.9)
+        const slit = abs(x) * 2.6 + y * y * 1.6 - 0.31
+        light =
+          arc(eyelid + ripple) * max(0, min(1, (1.52 - abs(x)) * 6)) +
+          arc(r - 0.55 + ripple) * 0.85 +
+          arc(slit + ripple) * 0.76 +
+          (0.85 + iris * 1.7 + n * 0.32) * min(1, max(0, (0.58 - r) * 21)) * min(1, max(0, slit * 24)) +
+          0.44 * arc(eyelid - 0.36 + f * 0.12) * exp(-abs(x))
+        break
+      }
+      case 'mend': {
+        const drop =
+          y > 0.1
+            ? sqrt(x * x + (y - 0.1) ** 2) - 0.68
+            : abs(x) - 0.68 * (1 - ((0.1 - y) / 1.36) ** 1.35)
+        light =
+          arc(drop + ripple) * 1.07 +
+          flare * 0.72 +
+          arc(r - 1.09 + 0.12 * n) * max(0, y) * 0.82 +
+          max(0, 1 - r) * (0.28 + f + 0.48 * g)
+        break
+      }
+      case 'rally': {
+        const wing = abs(x)
+        const heart = sqrt(x * x + (y + 0.38 * sqrt(wing)) ** 2) - 0.69
+        light = arc(heart + ripple) + flare * 0.98
+        for (let j = 0; j < 4; j++) {
+          const feather = y + 0.34 * wing ** 2 + 0.26 - j * 0.32
+          light +=
+            arc(feather + ripple * 2) * max(0, min(1, (wing - 0.45) * 3, (1.62 - wing - j * 0.13) * 5))
+        }
+        break
+      }
+      case 'hush': {
+        const cut = 0.7 * x + 0.72 * y
+        const wave = sqrt(x * x + 1.2 * y * y) + ripple
+        light =
+          (arc(wave - 0.78) + 0.6 * arc(wave - 1.05) + 0.4 * arc(wave - 1.25)) * min(1, abs(cut) * 4) +
+          arc(cut, 0.5) * max(0, min(1, (1.7 - r) * 2.5)) * (1.33 + g) +
+          flare * 0.52
+        break
+      }
+      case 'brace': {
+        const shield = max(
+          -y - 0.96 + 0.27 * abs(x),
+          abs(x) + 0.34 * max(0, y + 0.19) ** 2 - 0.95,
+          y + 0.71 * abs(x) - 1.25,
+        )
+        const facet = abs(x) * 1.8 + abs(y) - 0.82
+        light =
+          arc(shield + ripple) +
+          0.7 * arc(shield + 0.155 + ripple) +
+          arc(facet + ripple) +
+          max(0, min(1, -shield * 4)) * (0.27 + 0.5 * n) +
+          flare * 0.38
+        break
+      }
+    }
+    const luminosity = light * (1 + 0.48 * n + 0.36 * f) + mist
+    return max(0, luminosity) * min(1, max(0, (2.46 - r) * 2.2))
+  }
+  for (let i = 0; i < h; i++)
+    for (let j = 0; j < w; j++) {
+      let k = (i * w + j) * 4
+      let x = (j - w / 2) / 260,
+        y = (i - h / 2) / 260,
+        r = sqrt(x * x + y * y)
+      if (r > 2.64) continue
+      if (id !== 'fireball') {
+        const light = field(x, y, r)
+        for (let channel = 0; channel < 3; channel++)
+          data[k + channel] = palette[id][channel] * light + 62 * light ** 2
+        data[k + 3] = 255 * min(1, light * 1.6)
+        continue
+      }
+      const v = -y + 0.2 * x
+      let sw = 3.9 * r - 0.86 * r * r,
+        xx = x * cos(sw) + y * sin(sw),
+        yy = y * cos(sw) - x * sin(sw)
+      let f = fb(xx * 3.2, yy * 3.2),
+        g = fb(yy * 3.2 + 6, xx * 3.2)
+      let n = fb(xx * 2.9 + f * 1.1, yy * 2.9 + g * 1.1)
+      let d = r - 1 + 0.15 * n + 0.07 * f
+      let shell = exp(-abs(d) * 14) * (0.96 + f)
+      let swirl = fb(xx * 3 + f * 1.7, yy * 3 + g * 1.7)
+      let core = max(0, 1.03 - r) * 1.02 + 0.28
+      let power = core + shell + n * 0.88 + f * 0.65 + swirl * 0.56 + 0.64 * exp(-abs(swirl) * 26)
+      if (d > 0) power *= exp(-d * 13)
+      let u = (x - 0.26 * v) * 4.1,
+        b = v * 1.8
+      let displacement = fb(u * 0.71, b)
+      let fire = fb(u + displacement * 1.8, b + f * 1.1)
+      let weight = max(0.15, v)
+      let heat = fire * 0.87 + displacement * 0.3 + n * 0.22 + 0.38
+      let shape = r - 1.03 - 0.39 * max(0, v) + 0.2 * abs(x)
+      let tail =
+        max(0, heat - 0.8 * max(0, shape)) * min(1, max(0, 1 - abs(shape) * 1.45)) * min(1.2, weight)
+      power += tail * 1.65
+      let bloom = exp(-0.68 * r * r) * 0.72
+      let l = max(0, power) + bloom
+      let opacity = min(1, l * 1.86) * min(1, max(0, (2.54 - r) * 3))
+      data[k] = 255 * min(1, l * 1.87)
+      data[k + 1] = 255 * Math.pow(l * 0.69, 1.7)
+      data[k + 2] = 240 * Math.pow(l * 0.46, 3)
+      data[k + 3] = 255 * opacity
+    }
+  ctx.putImageData(img, 0, 0)
+  ctx.translate(w / 2, h / 2)
+  ctx.scale(2, 2)
+  seed = seed + Object.keys(palette).indexOf(id) * 131
+  ctx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 600; i++) {
+    let ang = rand() * 2 * PI,
+      r = 110 + rand() ** 1.5 * 213
+    let x = r * cos(ang),
+      y = r * sin(ang) * 0.82
+    let p = rand() ** 3
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(ang + 0.3 + rand() * 0.5)
+    ctx.fillStyle = 'rgba(255,' + (65 + rand() * 150) + ',60,' + rand() * (1 - r / 400) + ')'
+    ctx.shadowColor = '#ff4a00'
+    if (id !== 'fireball') {
+      ctx.fillStyle = 'rgba(' + palette[id].join(',') + ',' + rand() * (1 - r / 365) * 0.7 + ')'
+      ctx.shadowColor = 'rgb(' + palette[id].join(',') + ')'
+    }
+    ctx.shadowBlur = 10
+    ctx.beginPath()
+    ctx.ellipse(0, 0, 0.75 + 6 * p, 0.4 + 1.1 * p, 0, 0, PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+  const save = document.createElement('a')
+  save.href = c.toDataURL()
+  save.download = id + '.png'
+  save.textContent = 'Save PNG'
+  document.body.append(save)
+</script>

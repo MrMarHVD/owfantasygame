@@ -26,6 +26,10 @@ func _run() -> void:
 		push_error("Town verge missing or plant crown buried in solid terrain")
 		quit(1)
 		return
+	if not _check_foliage_range(scene):
+		push_error("Highroad foliage faded or culled too early")
+		quit(1)
+		return
 	var hud := player.get_node("Inventory/Display") as Control
 	for show_hud in [false, true]:
 		var toggle := InputEventKey.new()
@@ -139,3 +143,43 @@ func _check_planting(scene: Node) -> bool:
 			if verge.has_point(Vector2(p.x, p.z)):
 				herbs += 1
 	return stones >= 4 and herbs >= 20
+
+
+## Check the live material overrides, including the final tree LOD. Batch
+## culling must leave room for the nearest plant to finish its own fade.
+func _check_foliage_range(scene: Node) -> bool:
+	const REACH := {"grass": 48.0, "sedge": 44.0, "chanterelle": 30.0, "buttercup": 56.0,
+			"wood_sorrel": 34.0, "leaf_litter": 28.0, "plantain": 44.0, "bracken": 52.0,
+			"fern": 56.0, "bramble": 58.0}
+	var forest := scene.get_node("Forest")
+	for kind: String in REACH:
+		var patch := forest.find_child(kind, true, false) as MultiMeshInstance3D
+		if not patch:
+			return false
+		var material := patch.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+		var reach: float = material.get_shader_parameter("fade_end")
+		if reach < REACH[kind] or patch.visibility_range_end < reach:
+			return false
+		var start: Variant = material.get_shader_parameter("fade_start")
+		if start != null and (start < REACH[kind] * .65 - .001 or start >= reach):
+			return false
+
+	var trees: Vector4 = forest.get_node("DistantTrees").get_instance_shader_parameter("lod_fade_range")
+	if trees.x != HighroadForest.FAR.z or trees.y != HighroadForest.FAR.w or trees.z < 710 or trees.w < 820:
+		return false
+	const WOODY := {"shrub_a": 108.0, "hazel_a": 108.0, "CliffThickets": 316.0}
+	for kind: String in WOODY:
+		var bush := scene.find_child(kind, true, false) as MultiMeshInstance3D
+		if not bush:
+			return false
+		var fade: Vector4 = bush.get_instance_shader_parameter("lod_fade_range")
+		if fade.w < WOODY[kind] or bush.visibility_range_end < fade.w:
+			return false
+
+	var fern := forest.find_child("fern", true, false) as MultiMeshInstance3D
+	var poses := [Transform3D.IDENTITY, Transform3D(Basis.IDENTITY, Vector3(24, 0, 0))]
+	var sample := HighroadForestFloor.plant_batch(fern.multimesh.mesh, poses)
+	var padded := sample.visibility_range_end >= 56.0 + 12.0
+	sample.free()
+	return padded and scene.get_node("Walls/ShrineGarden/Foliage").visibility_range_end >= 86.0 \
+			and scene.get_node("Town/StreetGardens/GateBorders/Foliage").visibility_range_end >= 112.0

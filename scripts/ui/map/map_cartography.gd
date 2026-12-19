@@ -3,20 +3,28 @@ extends RefCounted
 ## One extra pixel on each edge supplies linear filtering across tile seams.
 ## Worker code only touches local buffers, never scene nodes or GPU resources.
 
-const FOREST := Color("396956")
-const MEADOW := Color("bec17d")
-const HIGHLAND := Color("aa8663")
-const BEACH := Color("efd89a")
-const LAKE := Color("49a7b1")
-const OCEAN := Color("295779")
-const SHOAL := Color("8cd0bf")
-const DEEP := Color("1b3658")
-const RIDGE := Color("dccea7")
-const DRY := Color("dcbb76")
+const FOREST := Color("596343")
+const MEADOW := Color("cbb27a")
+const HIGHLAND := Color("907b5d")
+const BEACH := Color("ead498")
+const LAKE := Color("638b93")
+const OCEAN := Color("395972")
+const SHOAL := Color("94b6aa")
+const DEEP := Color("273d52")
+const RIDGE := Color("dfcca5")
+const DRY := Color("d3b884")
 
 const SIZE := 96
 const EDGE := SIZE + 2
 const ROW := EDGE + 2
+
+# The workers share one immutable CPU copy of the symbol sheet.
+const TREE_ORIGIN := Vector2i(0, 768)
+const TREE_SIZE := Vector2i(16, 24)
+const PEAK_SIZE := Vector2i(192, 96)
+const PEAK_RISE := [7, 11, 17, 24, 32]
+const PEAK_SPACING := [72, 56, 44, 38]
+static var _ink: Image = preload("res://assets/textures/map/ink.png").get_image()
 
 var image: Image
 
@@ -26,14 +34,19 @@ func paint(key: Vector3i) -> void:
 	# Tile centre samples are at (n + 0.5) * step. Include a further
 	# one-pixel skirt of heights for central differences at all scales.
 	var start := (Vector2(key.x, key.y) * SIZE - Vector2.ONE * 1.5) * step
+	var sampler := WorldGen.HeightSampler.new()
 	var heights := PackedFloat32Array()
 	heights.resize(ROW * ROW)
 	for z in ROW:
 		for x in ROW:
-			heights[z * ROW + x] = WorldGen.get_height(start.x + x * step, start.y + z * step)
+			heights[z * ROW + x] = sampler.get_height(start.x + x * step, start.y + z * step)
 
 	var water := _water_planes(start, step)
+	var marks := _symbols(Vector2i(key.x, key.y) * SIZE - Vector2i.ONE, key.z)
 	var glades := WorldGen.ClearingSampler.new()
+	var wash := FastNoiseLite.new()
+	wash.seed = WorldGen.world_seed + 901
+	wash.frequency = 0.017 / step
 	var grain := FastNoiseLite.new()
 	grain.seed = WorldGen.world_seed + 902
 	grain.frequency = 0.23 / step
@@ -57,7 +70,8 @@ func paint(key: Vector3i) -> void:
 					cover *= 1.0 - glades.get_clearing_weight(wx, wz)
 				color = _land(h, WorldGen.get_moisture(wx, wz), cover)
 				var sand := TerrainSurface.LAKE_SAND if lake else TerrainSurface.OCEAN_SAND
-				color = BEACH.lerp(color, smoothstep(sand.x, sand.y, -depth))
+				var inland := smoothstep(sand.x, sand.y, -depth)
+				color = BEACH.lerp(color, inland)
 				# North-west illumination. Keep slopes legible without
 				# drowning the forest and glade boundary in shadows.
 				var rise := heights[i+1] - heights[i-1] + heights[i+ROW] - heights[i-ROW]
@@ -67,21 +81,88 @@ func paint(key: Vector3i) -> void:
 				if step <= 2.0:
 					var distance := absf(fposmod(h + 2.5, 5.0) - 2.5)
 					shade -= 0.10 * (1.0 - smoothstep(0.0, 0.20, distance))
-				color *= 1.0 + shade + grain.get_noise_2d(wx, wz) * (0.05 + cover * 0.15)
+				shade += grain.get_noise_2d(wx, wz) * 0.10 + wash.get_noise_2d(wx, wz) * 0.21
+				color *= 1.0 + shade
+				var mark := marks.get_pixel(x - 1, z - 1)
+				color = color.lerp(mark, mark.a * inland)
 			image.set_pixel(x - 1, z - 1, color)
+
+
+# Include neighbouring cells whose symbols can overlap the filtering skirt.
+static func _cells(area: Rect2i, spacing: Vector2) -> Rect2i:
+	var start := Vector2i((Vector2(area.position) / spacing).floor())
+	var end := Vector2i((Vector2(area.end) / spacing).ceil())
+	return Rect2i(start, end - start)
+
+
+static func _symbols(origin: Vector2i, step: int) -> Image:
+	var marks := Image.create_empty(EDGE, EDGE, false, Image.FORMAT_RGBA8)
+	var area := Rect2i(origin, Vector2i.ONE * EDGE)
+	# Only the roots need to be in forest, so the tips keep their silhouettes.
+	var trees := _cells(area.grow_individual(8, 4, 8, 20), Vector2(8, 6))
+	for z in range(trees.position.y, trees.end.y):
+		for x in range(trees.position.x, trees.end.x):
+			var bits := WorldGen.chunk_seed(Vector2i(x, z), 903)
+			var root := Vector2i(x * 8 + (bits & 7), z * 6 + ((bits >> 3) % 6))
+			var point := (Vector2(root) + Vector2.ONE * 0.5) * step
+			var density := 0.92 * WorldGen.get_canopy(point.x, point.y)
+			if density <= ((bits >> 8) & 255) / 255.0:
+				continue
+			if is_finite(WorldGen.get_water_level(point.x, point.y)):
+				continue
+			var tall := step <= 2 and ((bits >> 16) & 1) != 0
+			var frame := Vector2i((bits >> 17) & 7, int(tall))
+			var src := Rect2i(TREE_ORIGIN + frame * TREE_SIZE, TREE_SIZE)
+			marks.blend_rect(_ink, src, root - origin - Vector2i(8, 20))
+
+	var tier := mini(3, roundi(log(step) / log(2.0)))
+	var spacing: int = PEAK_SPACING[tier]
+	var peaks := _cells(area.grow(PEAK_SIZE.y), Vector2.ONE * spacing)
+	for z in range(peaks.position.y, peaks.end.y):
+		for x in range(peaks.position.x, peaks.end.x):
+			_peak(marks, origin, Vector2i(x, z), tier, step)
+	return marks
+
+
+# Search each block for a dry summit. Its elevation determines the snow
+# line independently of the symbol size, which shrinks on regional maps.
+static func _peak(marks: Image, origin: Vector2i, cell: Vector2i, tier: int, step: int) -> void:
+	var spacing: int = PEAK_SPACING[tier]
+	var bits := WorldGen.chunk_seed(cell, 904)
+	var jitter := Vector2((bits >> 8) & 255, (bits >> 16) & 255) / 255.0
+	var high := 10.0
+	var anchor := Vector2i.ZERO
+	for j in 3:
+		for i in 3:
+			var local := Vector2(0.16, 0.16) + (Vector2(i, j) + jitter) * 0.23
+			var pixel := cell * spacing + Vector2i(local * spacing)
+			var point := (Vector2(pixel) + Vector2.ONE * 0.5) * step
+			var h := WorldGen.get_height(point.x, point.y)
+			if h <= high or WorldGen.get_canopy(point.x, point.y) >= 0.4:
+				continue
+			if not is_finite(WorldGen.get_water_level_at_height(point.x, point.y, h)):
+				high = h
+				anchor = pixel
+	if high <= 10.0:
+		return
+	var size := clampi(floori((high - 10.0) / 3.0) + 1 - tier, 0, 4 - tier)
+	var row := size + 3 if high >= 16.0 else size
+	var src := Rect2i(Vector2i(bits & 7, row) * PEAK_SIZE, PEAK_SIZE)
+	var base := anchor + Vector2i(0, PEAK_RISE[size])
+	marks.blend_rect(_ink, src, base - origin - Vector2i(96, 92))
 
 
 static func _land(height: float, moisture: float, cover: float) -> Color:
 	var grass := DRY.lerp(MEADOW, smoothstep(0.12, 0.64, moisture))
 	var high := HIGHLAND.lerp(RIDGE, smoothstep(18.0, 32.0, height))
 	var base := grass.lerp(high, smoothstep(5.0, 19.0, height))
-	var trees := FOREST.lerp(Color("60905b"), 1.0 - moisture)
+	var trees := FOREST.lerp(Color("768154"), 1.0 - moisture)
 	return base.lerp(trees, smoothstep(0.0, 0.96, cover))
 
 
 static func _water(depth: float, lake: bool) -> Color:
 	if lake:
-		return SHOAL.lerp(LAKE, smoothstep(0.0, 2.0, depth)).lerp(Color("30788f"), smoothstep(2.0, 9.0, depth))
+		return SHOAL.lerp(LAKE, smoothstep(0.0, 2.0, depth)).lerp(Color("42647c"), smoothstep(2.0, 9.0, depth))
 	var sea := OCEAN.lerp(DEEP, smoothstep(6.0, 23.0, depth))
 	return SHOAL.lerp(sea, smoothstep(0.0, 8.0, depth))
 

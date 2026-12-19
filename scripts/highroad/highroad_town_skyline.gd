@@ -36,7 +36,8 @@ func build(city: City, index: int, finish: Material) -> void:
 	house.visibility_parent = house.get_path_to(distant)
 	var leaves := house.get_node_or_null("Foliage") as MeshInstance3D
 	if leaves:
-		leaves.visibility_parent = leaves.get_path_to(distant)
+		# Keep the climbing foliage on the simplified facade as well.
+		leaves.visibility_range_end = 2.0 * (CHANGEOVER + BLEND)
 
 
 func tri(a: Vector3, b: Vector3, c: Vector3, mat: StringName) -> void:

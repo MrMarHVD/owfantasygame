@@ -1,15 +1,19 @@
 extends "res://scripts/ui/components/item_slots.gd"
-## One logical coordinate system for the panel, hit testing and gameplay belt.
+## Pack, equipped armour and shortcuts share the inventory model's slot indices.
 signal spellbook_requested()
+signal close_requested()
 signal focused(index: int)
 signal clicked(index: int)
 signal activated(index: int)
 signal moved(source: int, dest: int)
 
-const GRID_TOP := 167
-const GRID_STEP := 83
-const TILE_SIZE := 74
-const BELT_GAP := 8
+const PACK_TAB := 0
+const ARMOUR_TAB := 1
+const BOOK_TAB := 2
+const CLOSE := 3
+const PAGE_SIZE := 14
+const ROW_HEIGHT := 46.0 / 1.5
+const LIST_TOP := 149.0
 
 var _slots: Array = []
 var _selected := 0
@@ -17,11 +21,23 @@ var _active := -1
 var _opened := false
 var _message := ""
 var _inset := 0.0
+var _tab := PACK_TAB
+var _order: Array[int] = []
+var _rows: Array[int] = []
+var _rects: Dictionary[int, Rect2] = {}
+var _scroll := 0
 var _source := -1
 var _origin: Vector2
 var _cursor: Vector2
 var _dragging := false
-var _book_down := false
+var _pressed := -1
+var _pickup := ""
+
+
+func set_pickup_hint(id: String) -> void:
+	if _pickup != id:
+		_pickup = id
+		queue_redraw()
 
 
 func render(slots: Array, selected: int, opened: bool, active: int, message: String) -> void:
@@ -31,10 +47,14 @@ func render(slots: Array, selected: int, opened: bool, active: int, message: Str
 	_opened = opened
 	_message = message
 	mouse_filter = MOUSE_FILTER_STOP if opened else MOUSE_FILTER_IGNORE
-	if not opened:
+	if opened:
+		if selected < BAR:
+			_tab = PACK_TAB if selected < PACK else ARMOUR_TAB
+		_layout_rows()
+	else:
 		_source = -1
 		_dragging = false
-		_book_down = false
+		_pressed = -1
 		_cursor = Vector2.ZERO
 		mouse_default_cursor_shape = CURSOR_ARROW
 	queue_redraw()
@@ -45,39 +65,94 @@ func set_bottom_inset(pixels: float) -> void:
 	queue_redraw()
 
 
+func _group(item: Dictionary) -> int:
+	if item.has("pool"):
+		return 1
+	if item.has("hand"):
+		return 3
+	if item.has("slot"):
+		return 4
+	if item.get("category") in ["Weapon", "Tool"]:
+		return 0
+	return 2
+
+
+## Group the initial loadout once. Re-sorting on refresh would undo manual
+## swaps. Reveal vacant destinations during a drag without moving filled rows.
+func _layout_rows() -> void:
+	if _order.is_empty():
+		var groups := [[], [], [], [], []]
+		for i in PACK:
+			groups[_group(_slots[i])].append(i)
+		for group in groups:
+			_order.append_array(group)
+	_rows.clear()
+	var empty: Array[int] = []
+	for i in _order:
+		if _slots[i].is_empty():
+			empty.append(i)
+		else:
+			_rows.append(i)
+	if _dragging:
+		_rows.append_array(empty)
+	elif _selected in empty:
+		_rows.append(_selected)
+	elif _rows.is_empty():
+		_rows.append(empty[0])
+	_scroll = mini(_scroll, maxi(0, _rows.size() - PAGE_SIZE))
+	if _selected < PACK:
+		var row := _rows.find(_selected)
+		_scroll = clampi(_scroll, row - PAGE_SIZE + 1, row)
+	_place_rows()
+
+
+func _place_rows() -> void:
+	_rects.clear()
+	var top := LIST_TOP
+	var gaps := 0
+	var previous := -1
+	for row in range(_scroll, mini(_scroll + PAGE_SIZE, _rows.size())):
+		var index := _rows[row]
+		var group := _group(_slots[index])
+		if previous != -1 and previous != group and gaps < 3:
+			top += 8
+			gaps += 1
+		_rects[index] = Rect2(20, top, 440, ROW_HEIGHT)
+		top += ROW_HEIGHT
+		previous = group
+
+
 func _spellbook_rect() -> Rect2:
-	return Rect2(630, 61, 170, 40)
+	return _inventory_tab_rect(BOOK_TAB)
+
+
+func _belt_inset() -> float:
+	return 0.0 if _opened else _inset - _offset().y / _scale_factor() - 5
 
 
 func _slot_rect(index: int) -> Rect2:
-	if index < PACK:
-		return Rect2(304 + GRID_STEP * (index % COLUMNS), GRID_TOP + GRID_STEP * floori(float(index) / COLUMNS), TILE_SIZE, TILE_SIZE)
-	if index < BAR:
-		return Rect2(125, GRID_TOP + GRID_STEP * (index - PACK), TILE_SIZE, TILE_SIZE)
-	var bottom := BASE.y if _opened else BASE.y + _offset().y / _scale_factor() - _inset
-	var pitch := 72 if _opened else 56
-	var left := (BASE.x - (SLOTS - BAR) * pitch + BELT_GAP) * 0.5
-	var side := pitch - BELT_GAP
-	return Rect2(left + (index - BAR) * pitch, bottom - side - MARGIN, side, side)
+	if index >= BAR:
+		return _belt_rect(index, _belt_inset())
+	if index >= PACK:
+		if _tab == ARMOUR_TAB:
+			return Rect2(20, 168 + (index - PACK) * 99.33, 490, 83)
+		return Rect2()
+	return _rects.get(index, Rect2()) if _tab == PACK_TAB else Rect2()
 
 
-## Armor occupies the left column. The bottom row leads to nearby belt slots.
 func neighbor(index: int, direction: Vector2i) -> int:
 	if index >= BAR:
 		if direction.y < 0:
-			return BAR - 1 if index == BAR else PACK - COLUMNS + mini(index - BAR - 1, COLUMNS - 1)
+			return BAR - 1 if _tab == ARMOUR_TAB else _rows.back()
 		return clampi(index + direction.x, BAR, SLOTS - 1)
 	if index >= PACK:
-		if direction.x > 0:
-			return (index - PACK) * COLUMNS
+		if direction.x < 0:
+			return _rows[_scroll]
 		return clampi(index + direction.y, PACK, BAR)
-	if direction.x < 0 and index % COLUMNS == 0:
-		return PACK + floori(float(index) / COLUMNS)
-	if direction.x > 0 and index % COLUMNS == COLUMNS - 1:
-		return index
-	if direction.y > 0 and index >= PACK - COLUMNS:
-		return BAR + 1 + index % COLUMNS
-	return index + direction.x + direction.y * COLUMNS if index >= COLUMNS or direction.y >= 0 else index
+	if direction.x > 0:
+		return _slots[index].get("slot", PACK)
+	var row := _rows.find(index) + direction.y
+	return BAR if row >= _rows.size() else _rows[maxi(row, 0)]
 
 
 func _hit(at: Vector2) -> int:
@@ -87,141 +162,237 @@ func _hit(at: Vector2) -> int:
 	return -1
 
 
+func _button_at(at: Vector2) -> int:
+	if INVENTORY_CLOSE_RECT.has_point(at):
+		return CLOSE
+	for tab in 3:
+		if _inventory_tab_rect(tab).has_point(at):
+			return tab
+	return -1
+
+
+func _switch_tab(tab: int) -> void:
+	match tab:
+		PACK_TAB:
+			focused.emit(_rows[_scroll])
+		ARMOUR_TAB:
+			focused.emit(PACK)
+		BOOK_TAB:
+			spellbook_requested.emit()
+		CLOSE:
+			close_requested.emit()
+
+
+## Hover a tab while carrying armour to choose a specific target, or release
+## on the tab itself for the matching equipment slot / first free pack row.
+func _drop_target(button: int) -> int:
+	if button == ARMOUR_TAB:
+		return _slots[_source].get("slot", -1)
+	if button == PACK_TAB and _source >= PACK:
+		return _slots.slice(0, PACK).find({})
+	return _hit(_cursor)
+
+
+func _wheel(step: int) -> void:
+	if _tab != PACK_TAB:
+		return
+	_scroll = clampi(_scroll + step, 0, maxi(0, _rows.size() - PAGE_SIZE))
+	_place_rows()
+	var index := _hit(_cursor)
+	if index < 0 or index >= PACK:
+		var row := clampi(_rows.find(_selected), _scroll, _scroll + PAGE_SIZE - 1)
+		index = _rows[mini(row, _rows.size() - 1)]
+	focused.emit(index)
+	queue_redraw()
+
+
+func _motion(button: int) -> void:
+	if _source >= 0 and not _dragging and not _slots[_source].is_empty() and _cursor.distance_to(_origin) > 5:
+		_dragging = true
+		_layout_rows()
+	var index := _hit(_cursor)
+	if _dragging and button in [PACK_TAB, ARMOUR_TAB] and button != _tab:
+		index = _drop_target(button)
+		if index < 0:
+			_switch_tab(button)
+	if index >= 0 and index != _selected:
+		focused.emit(index)
+	if _dragging:
+		queue_redraw()
+
+
+func _release(button: int) -> void:
+	var target := _drop_target(button) if _dragging else _hit(_cursor)
+	var source := _source
+	var pressed := _pressed
+	var dragged := _dragging
+	_pressed = -1
+	_source = -1
+	_dragging = false
+	_layout_rows()
+	queue_redraw()
+	if pressed >= 0 and pressed == button:
+		_switch_tab(button)
+	elif dragged and target >= 0 and target != source:
+		moved.emit(source, target)
+	elif not dragged and target >= 0 and target == source:
+		clicked.emit(target)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not _opened or not event is InputEventMouse:
 		return
-	var book := _spellbook_rect()
-	var was_over_book := book.has_point(_cursor)
+	var previous := _button_at(_cursor)
 	_cursor = (event.position - _offset()) / _scale_factor()
-	var over_book := book.has_point(_cursor)
-	if was_over_book != over_book:
-		mouse_default_cursor_shape = CURSOR_POINTING_HAND if over_book else CURSOR_ARROW
+	var button := _button_at(_cursor)
+	if button != previous:
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if button >= 0 else CURSOR_ARROW
 		queue_redraw()
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and over_book and _source < 0:
-			_book_down = true
-			queue_redraw()
-			return
-		if not event.pressed and _book_down:
-			_book_down = false
-			queue_redraw()
-			if over_book:
-				spellbook_requested.emit()
-			return
-	var index := _hit(_cursor)
 	if event is InputEventMouseMotion:
-		if _source >= 0 and not _slots[_source].is_empty() and _cursor.distance_to(_origin) > 5:
-			_dragging = true
-		if index >= 0 and index != _selected:
-			focused.emit(index)
-		if _dragging:
-			queue_redraw()
+		_motion(button)
 	elif event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			if _dragging and index >= 0 and index != _source:
-				moved.emit(_source, index)
-			elif not _dragging and index >= 0 and index == _source:
-				clicked.emit(index)
+		if not event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_release(button)
+			return
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_wheel(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+			return
+		if event.button_index == MOUSE_BUTTON_LEFT and button >= 0:
+			_pressed = button
+			return
+		var index := _hit(_cursor)
+		# A single click already toggles a spell.
+		if index < 0 or _dragging or (event.double_click and _slots[index].has("hand")):
+			return
+		if event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.double_click):
 			_source = -1
-			_dragging = false
-			queue_redraw()
-		elif index >= 0 and event.pressed:
-			# One click already toggles a spell. Ignore the second press of a double-click.
-			if _dragging or (event.double_click and _slots[index].has("hand")):
-				return
-			if event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.double_click):
-				_source = -1
-				_dragging = false
-				activated.emit(index)
-			elif event.button_index == MOUSE_BUTTON_LEFT:
-				_source = index
-				_origin = _cursor
+			focused.emit(index)
+			activated.emit(index)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_source = index
+			_origin = _cursor
+
+
+func _pack_list() -> void:
+	for index in _rects:
+		var item: Dictionary = _slots[index]
+		var rect := _rects[index]
+		var center := rect.get_center().y
+		var chosen := index == _selected
+		if chosen:
+			_highlight(rect)
+		if item.is_empty():
+			_diamond(Vector2(77, center), 3, RULE)
+			_serif("Empty", 103, center + 6, 280, 19, SILVER)
+			continue
+		var color := VIOLET if item.has("hand") else PAPER
+		if chosen:
+			color = GOLD
+		if _dragging and _source == index:
+			color.a = 0.4
+		_glyph(item.id, Rect2(67, center - 10, 20, 20), color)
+		_serif(item.name, 103, center + 6, 242, 19, color, HORIZONTAL_ALIGNMENT_LEFT, chosen)
+		var hand: String = item.get("hand", "")
+		if hand != "":
+			var label := "Both hands" if hand == "LR" else ("Left hand" if hand == "L" else "Right hand")
+			_caps(label, 285, center + 4, 122, 10, VIOLET, HORIZONTAL_ALIGNMENT_RIGHT)
+		elif item.equipped:
+			_caps("Equipped", 320, center + 4, 87, 10, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		elif item.count > 1:
+			_text("×  %d" % item.count, 351, center + 5, 56, 14, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
+	if _rows.size() > PAGE_SIZE:
+		var unit := 452.0 / _rows.size()
+		draw_rect(Rect2(449, LIST_TOP, 1, 452), RULE)
+		draw_rect(Rect2(448, LIST_TOP + _scroll * unit, 2, PAGE_SIZE * unit), Color(GOLD, 0.7))
+
+
+func _armour_list() -> void:
+	for index in range(PACK, BAR):
+		var item: Dictionary = _slots[index]
+		var rect := _slot_rect(index)
+		var center := rect.get_center().y
+		var chosen := index == _selected
+		if chosen:
+			_highlight(rect)
+		if item.is_empty():
+			_glyph(ICONS[ICONS.find("helm") + index - PACK], Rect2(78, center - 26, 52, 52), RULE)
+		else:
+			_portrait(item.id, Rect2(68, center - 35, 74, 70))
+		_caps(ARMOR[index - PACK], 160, center - 11, 270, 11, GOLD if chosen else SILVER)
+		_serif(item.get("name", "Empty"), 160, center + 17, 320, 23,
+				GOLD if chosen else PAPER, HORIZONTAL_ALIGNMENT_LEFT, chosen)
 
 
 func _details() -> void:
 	var item: Dictionary = _slots[_selected]
-	var empty := item.is_empty()
-	var center := Vector2(1002, 247)
-	for r in [82, 91]:
-		draw_arc(center, r, 0, TAU, 96, RULE, 1, true)
-	for direction in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		_diamond(center + direction * 91, 4, GOLD)
-	var category := "Empty slot"
-	var title := "Backpack"
-	var description := "Drag an item here to move it."
-	if not empty:
-		category = str(item.category).capitalize()
-		title = item.name
-		description = item.description
-		_icon(ICONS.find(item.id), Rect2(938, 183, 128, 128))
-	elif _selected >= BAR:
-		title = "Shortcut %d" % ((_selected - BAR + 1) % 10)
-		description = "Drag an item here or point at one and press its shortcut number."
+	if not item.is_empty():
+		_portrait(item.id, Rect2(695, 52, 524, 355))
+		_item_caption(item.category, item.name, item.description)
+		return
+	if _selected >= BAR:
+		var key := (_selected - BAR + 1) % 10
+		_item_caption("Empty slot", "Shortcut %d" % key, "Drag an item here or point at one and press its shortcut number.")
 	elif _selected >= PACK:
-		title = ARMOR[_selected - PACK]
-		description = "Equip matching armor here."
-		_icon(ICONS.find("helm") + _selected - PACK, Rect2(944, 189, 116, 116), 0.4)
+		_item_caption("Empty slot", ARMOR[_selected - PACK], "Equip matching armour from your pack.")
 	else:
-		_diamond(center, 12, RULE)
-	_text(category.to_upper(), 853, 371, 298, CAPTION, MINT, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(title, 853, 406, 298, 26, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-	draw_multiline_string(ThemeDB.fallback_font, Vector2(850, 436), description, HORIZONTAL_ALIGNMENT_CENTER, 304, BODY, 4, SILVER)
+		_item_caption("Empty slot", "Pack", "Drag an item here to move it.")
 
 
-func _spellbook_button() -> void:
-	var rect := _spellbook_rect()
-	var hover := rect.has_point(_cursor) and _source < 0
-	var fill := SPELL_INK
-	if hover:
-		fill = Color("39205e") if _book_down else Color("533082")
-	_box(rect, fill, GOLD if hover else SPELL_RIM)
-	var pos := rect.position + Vector2(10, 8)
-	_box(Rect2(pos, Vector2(24, 24)), SPELL_LIGHT, Color.TRANSPARENT, 5)
-	_text("B", pos.x, pos.y + 18, 24, BODY, SPELL_INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("Spellbook", pos.x + 35, pos.y + 18, 95, BODY, PAPER)
-	_crest(rect.end - Vector2(20, 20), 8, GOLD)
-
-
-func _panel() -> void:
-	_box(Rect2(88, 38, 1104, 540), INK, RULE, 18)
-	_box(Rect2(830, 115, 344, 397), Color("243e402e"), RULE, 12)
-	_crest(Vector2(137, 82), 15)
-	_text("Inventory", 168, 94, 400, 34, PAPER)
-	_spellbook_button()
-	_text("I  /  Esc     Close", 930, 89, 222, BODY, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(125, 112), Vector2(800, 112), RULE)
-	_text("ARMOR", 125, 148, 140, BODY, GOLD)
-	_text("BACKPACK", 304, 148, 150, BODY, GOLD)
-	var used := 0
-	for i in PACK:
-		if not _slots[i].is_empty():
-			used += 1
-	_text("%d / %d" % [used, PACK], 680, 148, 113, BODY, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in 4:
-		_text(ARMOR[i], 212, 210 + i * GRID_STEP, 82, BODY, SILVER)
-	_details()
-	draw_line(Vector2(125, 520), Vector2(1155, 520), RULE)
-	var hint := "Arrows   Navigate        Enter / Right click   Use or equip        Drag   Move        1–0   Assign        Del   Clear shortcut"
-	if _slots[_selected].has("hand"):
-		hint = "Left click / J   Toggle left hand        Right click / K   Toggle right hand        Drag   Move        1–0   Assign"
-		if _selected >= BAR:
-			hint += "        Del   Unequip spell"
-	_text(hint if _message.is_empty() else _message, 116, 556, 1048, BODY, SILVER if _message.is_empty() else GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("QUICK ACCESS", 485, 611, 310, 15, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+func _hints() -> void:
+	var item: Dictionary = _slots[_selected]
+	if _selected >= BAR and not item.is_empty():
+		_key_hint("Del", "Clear shortcut", Vector2(67, 655))
+	else:
+		_key_hint("1 – 9, 0", "Assign shortcut", Vector2(67, 655))
+	if item.has("hand"):
+		_key_hint("J", "Left hand", Vector2(1092, 655), HORIZONTAL_ALIGNMENT_RIGHT)
+		_key_hint("K", "Right hand", Vector2(1213, 655), HORIZONTAL_ALIGNMENT_RIGHT)
+	elif not item.is_empty():
+		var action := "Use"
+		if item.has("slot") or item.category in ["Weapon", "Tool"]:
+			action = "Unequip" if item.equipped else "Equip"
+		elif item.has("spawn"):
+			action = "Spawn"
+		_key_hint("Enter", action, Vector2(1213, 655), HORIZONTAL_ALIGNMENT_RIGHT)
+	if not _message.is_empty():
+		_text(_message, 594, 607, 660, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw() -> void:
 	if _slots.size() != SLOTS:
 		return
-	if _opened:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("020e16ac"))
 	_begin_layout(true)
 	if _opened:
-		_panel()
-	for i in range(0 if _opened else BAR, SLOTS):
-		_slot(_slot_rect(i), i, _slots[i], _opened and _selected == i, i == _active, _dragging and i == _source)
-	if _dragging:
-		_icon(ICONS.find(_slots[_source].id), Rect2(_cursor - Vector2(29, 29), Vector2(58, 58)))
-	elif not _opened and not _message.is_empty():
-		var top := _slot_rect(BAR).position.y - 52
-		_banner(Rect2(430, top, 420, 34), _message)
+		_menu_background()
+		_heading("Inventory")
+		_inventory_close(INVENTORY_CLOSE_RECT.has_point(_cursor))
+		_inventory_tabs(_slots, _tab, _button_at(_cursor))
+		if _tab == PACK_TAB:
+			_pack_list()
+		else:
+			_armour_list()
+		_details()
+		_hints()
+	else:
+		var margin := _offset() / _scale_factor()
+		var start := Vector2(40 - margin.x, 658 + margin.y)
+		var width := _key_hint("I", "Inventory", start)
+		_key_hint("B", "Spellbook", start + Vector2(width + 16, 0))
+		if not _message.is_empty():
+			var top := _slot_rect(BAR).position.y - 52
+			_banner(Rect2(430, top, 420, 34), _message)
+		elif ItemCatalog.ITEMS.has(_pickup):
+			var prompt: String = ("Gather " if _pickup == "flower" else "Take ") + ItemCatalog.ITEMS[_pickup].name
+			var width_px := _measure(prompt, 21, true)
+			var left := 640 - (width_px + 79) * .5
+			var shade := Color("080e12d7")
+			_shade(Rect2(left - 84, 461, 84, 46), shade, false, true)
+			draw_rect(Rect2(left, 461, width_px + 79, 46), shade)
+			_shade(Rect2(left + width_px + 79, 461, 84, 46), shade)
+			_key_hint("G", "", Vector2(left, 484))
+			_glyph(_pickup, Rect2(left + 35, 470, 28, 28), GOLD)
+			_serif(prompt, left + 79, 491, width_px + 2, 21, PAPER)
+	_belt(_slots, _selected if _opened else -1, _active, _belt_inset(), _source if _dragging else -1)
+	if _dragging and not _slots[_source].is_empty():
+		_glyph(_slots[_source].id, Rect2(_cursor - Vector2(23, 23), Vector2(46, 46)), GOLD)

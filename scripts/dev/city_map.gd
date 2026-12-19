@@ -2,24 +2,34 @@ extends "res://scripts/ui/map/map_atlas.gd"
 ## Paint the finite district once. The minimap and full map sample the same chart.
 
 const KEY := {
-	"House": Color("48657a"), "Street": Color("e0c9a1"), "Tree": Color("35664c"),
-	"Tower": Color("eca94a"), "Fountain": Color("5dbdd3"), "Garden": Color("97a770"),
+	"House": Color("496985"), "Street": Color("ffe4ac"), "Tree": Color("436044"),
+	"Tower": Color("e3a43c"), "Fountain": Color("5dbdd3"), "Garden": Color("bda869"),
 }
 const EXTENT := 72
 const RESOLUTION := 6
 const ORIGIN := Vector2.ONE * EXTENT
 const BOUNDS := Rect2(-ORIGIN, ORIGIN * 2.0)
-const OUTLINE := Color("2e3f47")
-const CURB := Color("ad936f")
+const OUTLINE := Color("322e23")
+const CURB := Color("6a492e")
 const SUN := Vector2(0.7071, 0.7071)
 
 var _texture: ImageTexture
 
 
 func _init(plan: Dictionary) -> void:
+	landmarks.append(Survey.Site.new(&"tower", _xz(plan.tower), "Tower"))
+	landmarks.append(Survey.Site.new(&"fountain", _xz(plan.plaza), "Fountain"))
 	var side := EXTENT * 2 * RESOLUTION
-	var chart := Image.create(side, side, false, Image.FORMAT_RGB8)
-	chart.fill(KEY.Garden)
+	var chart := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	# A circular gilt border encloses the district while leaving the
+	# surrounding terrain visible at the corners.
+	_disc(chart, Vector2.ZERO, 60.5, OUTLINE)
+	_disc(chart, Vector2.ZERO, 59.6, KEY.Street)
+	_disc(chart, Vector2.ZERO, 57.5, CURB)
+	_disc(chart, Vector2.ZERO, 56.8, KEY.Garden)
+	for index in 112:
+		var radius := Vector2.UP.rotated(index * TAU / 112)
+		_disc(chart, radius * 58.7, .43, CURB)
 	# Draw all the curbs first so they disappear inside junctions.
 	for border: float in [0.5, 0.0]:
 		var stone: Color = CURB if border else KEY.Street
@@ -42,6 +52,15 @@ func _init(plan: Dictionary) -> void:
 	_disc(chart, _xz(plan.tower), 3.6, OUTLINE)
 	_disc(chart, _xz(plan.tower), 3.0, KEY.Tower)
 	_disc(chart, _xz(plan.tower) + SUN * 0.6, 1.8, Color("ffe49e"))
+	# Give the polished stone and ink a little of the grain of the paper.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = plan.seed
+	for i in 22000:
+		var pos := Vector2i(rng.randi_range(0, side - 1), rng.randi_range(0, side - 1))
+		var pigment := chart.get_pixelv(pos)
+		if pigment.a > 0:
+			var speck := pigment.lerp(OUTLINE if i % 2 else KEY.Street, .23)
+			chart.fill_rect(Rect2i(pos, Vector2i(2, 2)), speck)
 	chart.generate_mipmaps()
 	_texture = ImageTexture.create_from_image(chart)
 
@@ -67,7 +86,7 @@ static func _roof(chart: Image, frame: Transform3D, footprint: Vector2) -> void:
 	var center := _xz(frame.origin) - front * half.y
 	var colors: Array[Color] = []
 	for normal: Vector2 in [right, -right, front, -front]:
-		colors.append(KEY.House.lightened(0.12 + SUN.dot(normal) * 0.14))
+		colors.append(KEY.House.lightened(0.09 - SUN.dot(normal) * 0.32))
 	var extent := right.abs() * half.x + front.abs() * half.y
 	var start := Vector2i(((center - extent + ORIGIN) * RESOLUTION).floor())
 	var end := Vector2i(((center + extent + ORIGIN) * RESOLUTION).ceil())

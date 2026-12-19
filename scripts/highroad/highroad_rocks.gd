@@ -424,17 +424,7 @@ func _root_mat(plant: ArrayMesh, radius: float) -> void:
 func _plant(kind: String, placements: Array[Transform3D]) -> void:
 	if placements.is_empty():
 		return
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = _plants[kind]
-	batch.instance_count = placements.size()
-	for i in placements.size():
-		batch.set_instance_transform(i, placements[i])
-	var view := MultiMeshInstance3D.new()
-	view.multimesh = batch
-	view.visibility_range_end = ForestFlora.DISTANCES[kind] + 3.0
-	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(view)
+	add_child(HighroadForestFloor.plant_batch(_plants[kind], placements))
 	placements.clear()
 
 

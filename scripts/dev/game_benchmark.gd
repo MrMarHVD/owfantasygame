@@ -39,7 +39,7 @@ func _settle() -> void:
 		await process_frame
 	while terrain._ready_nodes.size() != terrain._desired.size() or not terrain._building.is_empty() \
 			or not grass._building.is_empty() or not vegetation._chunks.is_empty() \
-			or distant._tiles.size() != 49 or distant._task != -1 or not distant._waiting_for_terrain.is_empty():
+			or not distant.is_settled() or not vegetation._shrubs.is_settled():
 		await process_frame
 	for i in 10:
 		await process_frame
