@@ -77,9 +77,15 @@ Blender is only used headless and only on files the generator wrote.
   the `layer_colliders` of every worn garment on a lower layer.
 - `wind_response`: scales the wind force on the garment's chains.
 - `materials`: keyed by Sculta material name. `shader` is `cloth` (double-sided,
-  `garment_cloth.gdshader`) or `solid` (`garment_solid.gdshader`); `textures` is a prefix in
+  `garment_cloth.gdshader`), `woven` (patterned cloth) or `solid` (`garment_solid.gdshader`); `textures` is a prefix in
   `assets/textures/clothing/` (`<prefix>_albedo.jpg`, `_normal.png`, `_roughness.jpg`);
   `params` are shader uniforms (`assets/shaders/garment.gdshaderinc`).
+
+The default tunic retains its `leather_tunic` equipment ID. Its `woven` material uses
+`weave` for the colour atlas in addition to the wool PBR maps. UV.x measures metres
+inward from the embroidery edge and UV.y measures metres along it. The atlas
+covers 768 × 192 mm. Regenerate it with headless Blender and
+`tools/blender/clothing/tunic_weave.py` before reimporting and baking.
 
 ## 3. Bake (`bake_garment.gd`)
 

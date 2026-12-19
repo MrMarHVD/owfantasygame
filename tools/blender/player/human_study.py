@@ -140,6 +140,82 @@ def paint(mesh, info, colors):
             link(strands.outputs[0], color.inputs['Scale'])
             link(color.outputs[0], inputs['Base Color'])
         return
+    if info['node'] == 'LeatherTunic' and name in ('belt', 'twill'):
+        # Approximate rest-space triplanar grain on the posed study.
+        fabric = 'wool' if name == 'twill' else 'leather'
+        grain = node('ShaderNodeTexImage')
+        grain.image = bpy.data.images.load(str(Path.cwd() / f'assets/textures/clothing/{fabric}_albedo.jpg'),
+                                           check_existing=True)
+        grain.projection = 'BOX'
+        grain.projection_blend = .37
+        size = node('ShaderNodeVectorMath')
+        size.operation = 'SCALE'
+        size.inputs['Scale'].default_value = 3.5 if name == 'twill' else 3
+        link(coord.outputs['Object'], size.inputs[0])
+        link(size.outputs[0], grain.inputs[0])
+        luminance = node('ShaderNodeRGBToBW')
+        link(grain.outputs[0], luminance.inputs[0])
+        shade = node('ShaderNodeVectorMath')
+        shade.operation = 'SCALE'
+        link(luminance.outputs[0], shade.inputs['Scale'])
+        link(shade.outputs[0], inputs['Base Color'])
+        if name == 'belt':
+            shade.inputs[0].default_value = (1.66, .65, .28)
+            # The leather stores edge distance and arc length in metres.
+            uv = node('ShaderNodeSeparateXYZ')
+            link(coord.outputs['UV'], uv.inputs[0])
+            stitch = node('ShaderNodeMath')
+            stitch.operation = 'COMPARE'
+            link(uv.outputs[0], stitch.inputs[0])
+            stitch.inputs[1].default_value = .0045
+            stitch.inputs[2].default_value = .00055
+            dash = node('ShaderNodeMath')
+            dash.operation = 'MODULO'
+            link(uv.outputs[1], dash.inputs[0])
+            dash.inputs[1].default_value = .0056
+            gap = node('ShaderNodeMath')
+            gap.operation = 'LESS_THAN'
+            link(dash.outputs[0], gap.inputs[0])
+            gap.inputs[1].default_value = .004
+            row = node('ShaderNodeMath')
+            row.operation = 'MULTIPLY'
+            link(stitch.outputs[0], row.inputs[0])
+            link(gap.outputs[0], row.inputs[1])
+            thread = node('ShaderNodeMixRGB')
+            link(row.outputs[0], thread.inputs[0])
+            link(shade.outputs[0], thread.inputs[1])
+            thread.inputs[2].default_value = (.26, .19, .10, 1)
+            link(thread.outputs[0], inputs['Base Color'])
+            inputs['Roughness'].default_value = .53
+            bump = node('ShaderNodeBump')
+            bump.inputs['Distance'].default_value = .004
+            bump.inputs['Strength'].default_value = .7
+            link(luminance.outputs[0], bump.inputs['Height'])
+            link(bump.outputs[0], inputs['Normal'])
+            return
+        # The game's chart is in metres. Undo the importer's V flip before scaling it.
+        chart = node('ShaderNodeVectorMath')
+        chart.operation = 'MULTIPLY_ADD'
+        chart.inputs[1].default_value = (1/.768, 1/.192, 1)
+        chart.inputs[2].default_value = (0, 1-1/.192, 0)
+        link(coord.outputs['UV'], chart.inputs[0])
+        weave = node('ShaderNodeTexImage')
+        weave.image = bpy.data.images.load(str(Path.cwd() / 'assets/textures/clothing/tunic_weave.png'),
+                                           check_existing=True)
+        link(chart.outputs[0], weave.inputs[0])
+        yarn = node('ShaderNodeVectorMath')
+        yarn.operation = 'SCALE'
+        yarn.inputs['Scale'].default_value = 1/.18157
+        link(weave.outputs[0], yarn.inputs[0])
+        link(yarn.outputs[0], shade.inputs[0])
+        inputs['Sheen Weight'].default_value = .12
+        inputs['Roughness'].default_value = .89
+        bump = node('ShaderNodeBump')
+        bump.inputs['Distance'].default_value = .0013
+        bump.inputs['Strength'].default_value = .62
+        link(shade.outputs[0], bump.inputs['Height'])
+        link(bump.outputs[0], inputs['Normal'])
+        return
     rgb = FABRIC.get(name, (.14, .078, .036))
     if name == 'wool' and info['node'] == 'WoolCape':
         rgb = (.16, .017, .011)
@@ -187,6 +263,8 @@ for obj in scene.objects:
     if obj.name.startswith("Plane"):
         obj.data.materials[0].node_tree.nodes['Principled BSDF'].inputs[0].default_value = (.22, .19, .17, 1)
 pieces = sheet.fighter('C', paint, include_beard=True)
+if 'tunic' in sys.argv:
+    render('tunic', (0, 1.174, .03), 1.42, .86, 1024, 1550)
 render('portrait', (.015, 1.657, .066), .386, 3.9, 900, 972)
 render('figure', (0, .92, .03), 1.98, .12, 610, 1250)
 if 'angles' in sys.argv:

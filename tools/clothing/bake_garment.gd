@@ -25,6 +25,7 @@ const NOISE_PATH := "res://assets/textures/player/detail_noise.tres"
 const TEXTURE_DIR := "res://assets/textures/clothing/"
 const SHADERS := {
 	"cloth": "res://assets/shaders/garment_cloth.gdshader",
+	"woven": "res://assets/shaders/garment_woven.gdshader",
 	"solid": "res://assets/shaders/garment_solid.gdshader",
 }
 const MAX_INFLUENCES := 4
@@ -518,6 +519,8 @@ func _build_materials(output_dir: String) -> Dictionary:
 		material.resource_name = material_name
 		material.shader = load(SHADERS[definition.get("shader", "cloth")])
 		material.set_shader_parameter("detail_noise", noise)
+		if definition.has("weave"):
+			material.set_shader_parameter("weave", load(TEXTURE_DIR + String(definition["weave"])))
 		if definition.has("textures"):
 			var prefix: String = TEXTURE_DIR + String(definition["textures"])
 			var albedo: Texture2D = load(prefix + "_albedo.jpg")

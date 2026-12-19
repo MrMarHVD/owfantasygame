@@ -1,0 +1,51 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/garment_woven.gdshader" id="1_dsy2f"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/wool_albedo.jpg" id="2_3jb7n"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="3_058go"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/wool_normal.png" id="4_pe4km"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/wool_roughness.jpg" id="5_m7h38"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/tunic_weave.png" id="6_qbqmy"]
+
+[resource]
+resource_name = "twill"
+render_priority = 0
+shader = ExtResource("1_dsy2f")
+shader_parameter/weave = ExtResource("6_qbqmy")
+shader_parameter/albedo = Color(1, 1, 1, 1)
+shader_parameter/use_lining = null
+shader_parameter/lining_albedo = null
+shader_parameter/albedo_texture = ExtResource("2_3jb7n")
+shader_parameter/normal_texture = ExtResource("4_pe4km")
+shader_parameter/roughness_texture = ExtResource("5_m7h38")
+shader_parameter/detail_noise = ExtResource("3_058go")
+shader_parameter/texture_scale = 3.5
+shader_parameter/texture_mean_luminance = 0.18156594233912618
+shader_parameter/texture_contrast = 1.05
+shader_parameter/normal_strength = 1.1
+shader_parameter/roughness = 0.89
+shader_parameter/roughness_texture_amount = 0.4
+shader_parameter/specular = 0.31
+shader_parameter/sheen = 0.17
+shader_parameter/metallic = null
+shader_parameter/sss_strength = null
+shader_parameter/dye_variation = 0.17
+shader_parameter/dye_scale = 3.3
+shader_parameter/piece_variation = 0.05
+shader_parameter/ao_strength = 0.74
+shader_parameter/wear_albedo = Color(0.38, 0.4, 0.43, 1)
+shader_parameter/wear_strength = 0.11
+shader_parameter/grime_albedo = Color(0.24, 0.19, 0.14, 1)
+shader_parameter/grime_strength = 0.17
+shader_parameter/binding_width = 0.002
+shader_parameter/binding_albedo = Color(0.14, 0.17, 0.2, 1)
+shader_parameter/binding_roughness = null
+shader_parameter/thread_albedo = Color(0.32, 0.33, 0.34, 1)
+shader_parameter/stitch_length = null
+shader_parameter/stitch_gap = null
+shader_parameter/stitch_width = null
+shader_parameter/stitch_inset = null
+shader_parameter/seam_stitch_offset = null
+shader_parameter/seam_groove_depth = null
+shader_parameter/edge_stitches = 0.0
+shader_parameter/seam_stitches = 0.65

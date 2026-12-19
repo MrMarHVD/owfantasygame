@@ -21,6 +21,12 @@ func _run() -> void:
 	var other := MODEL.instantiate() as PlayerAppearance
 	root.add_child(model)
 	root.add_child(other)
+	var tunic := model.get_equipped(PlayerAppearance.Slot.CHEST) as MeshInstance3D
+	var wool := (tunic.mesh as ArrayMesh).surface_find_by_name("twill")
+	_check(wool >= 0, "Missing tunic wool")
+	if wool >= 0:
+		var cloth := tunic.get_active_material(wool) as ShaderMaterial
+		_check(cloth.get_shader_parameter("weave") is Texture2D, "Missing tunic embroidery")
 	var rig := model.skeleton
 	var pose := LongswordPose.new(rig)
 	var head := rig.get_node("Head") as MeshInstance3D

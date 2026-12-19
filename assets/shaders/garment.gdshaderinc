@@ -144,6 +144,10 @@ void fragment() {
 	float blotch = triplanar_noise(rest_position * dye_scale, w);
 	float grime_noise = triplanar_noise(rest_position * 9.0 + vec3(3.1), w);
 	vec3 base = (use_lining && !FRONT_FACING) ? lining_albedo : albedo;
+	#ifdef WOVEN_BAND
+	// Physical repeat of tunic_weave.py. The yarns follow the garment through folds.
+	base *= texture(weave, edge_data / vec2(0.768, 0.192)).rgb;
+	#endif
 	vec3 color = base * detail;
 	color *= 1.0 + (blotch - 0.5) * 2.0 * dye_variation;
 	color *= 1.0 + (garment_data.b - 0.5) * 2.0 * piece_variation;

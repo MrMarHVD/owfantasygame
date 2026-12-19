@@ -20,3 +20,5 @@ Stitching, edge binding, wear, dye variation and seams are procedural
 
 `mage_chart.svg` is an original vector stitch mask drawn for the skeletal mage's stole.
 One SVG unit corresponds to one millimetre on the garment.
+
+`tunic_weave.png` is original CC0 work. Generate it with `tools/blender/clothing/tunic_weave.py` in headless Blender. It covers 768 by 192 mm of blue wool and gold embroidery.
