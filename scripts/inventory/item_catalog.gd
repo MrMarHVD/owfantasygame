@@ -8,7 +8,7 @@ const SPAWN_FACTIONS := {
 	&"knight": &"knight", &"knight_archer": &"knight", &"soldier": &"knight",
 	&"skeleton": &"skeleton", &"skeleton_archer": &"skeleton",
 	&"mage": &"skeleton", &"aptyne": &"skeleton", &"dragon": &"dragon",
-	&"villager": &"neutral",
+	&"villager": &"knight",
 }
 
 const ITEMS := {
@@ -66,7 +66,7 @@ const ITEMS := {
 	"spawn_dragon": {"name": "Red Dragon", "category": "Command", "spawn": &"dragon",
 		"description": "Call a fire-breathing dragon. Aim over open ground to summon it on foot, or look up to summon it in flight."},
 	"spawn_villager": {"name": "Spawn villager", "category": "Command", "spawn": &"villager",
-		"description": "Place a neutral villager who wanders the nearby ground."},
+		"description": "Place an unarmed villager allied with the knights. Oreum forces will attack them."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "A crested steel helm with a narrow sight slit and a pierced, pointed visor."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,

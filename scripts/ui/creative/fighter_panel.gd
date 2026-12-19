@@ -48,7 +48,7 @@ func inspect(player: CharacterBody3D) -> bool:
 	var fighter := hit.get("collider") as CharacterBody3D
 	if not fighter or fighter.is_queued_for_deletion() or not fighter.is_in_group(&"faction_fighters"):
 		return false
-	if not fighter.has_meta("inventory"):
+	if fighter is Villager or not fighter.has_meta("inventory"):
 		return false
 	var bag := fighter.get_meta("inventory") as PlayerInventory
 	if not bag:

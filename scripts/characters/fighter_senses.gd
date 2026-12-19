@@ -80,7 +80,7 @@ func update(delta: float, look_yaw := 0.0) -> CharacterBody3D:
 		# Verify the moving contact more often than searching the group.
 		_check_in = 0.06
 		var point := _tracked.global_position
-		if _within_arc(point - _actor.global_position) and _clear_view(point):
+		if _within_arc(point - _actor.global_position) and _clear_view(_tracked):
 			last_known = point
 		else:
 			searching = true
@@ -138,7 +138,7 @@ func _scan() -> void:
 				cost -= 3.0
 		if cost >= best_cost:
 			continue
-		if _clear_view(foe.global_position):
+		if _clear_view(foe):
 			best = foe
 			best_cost = cost
 		elif distance < hearing and foe.get_real_velocity().length_squared() > 4.0:
@@ -168,12 +168,16 @@ func _within_arc(offset: Vector3) -> bool:
 	return d2 <= SIGHT * SIGHT and _gaze.dot(offset.normalized()) >= PERIPHERAL_COS
 
 
-func _clear_view(point: Vector3) -> bool:
+func _clear_view(body: CharacterBody3D) -> bool:
+	var point := body.global_position
 	var space := _actor.get_world_3d().direct_space_state
 	_ray.from = _actor.global_position + EYES
 	_ray.to = point + Vector3.UP * 1.15
 	if space.intersect_ray(_ray).is_empty():
 		return true
 	# A low stone wall may hide the torso but leave the head visible.
-	_ray.to = point + EYES
+	var height := EYES.y
+	if body is Villager:
+		height = minf(height, body.current_height)
+	_ray.to = point + Vector3.UP * height
 	return space.intersect_ray(_ray).is_empty()

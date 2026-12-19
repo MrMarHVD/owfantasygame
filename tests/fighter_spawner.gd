@@ -150,7 +150,8 @@ func _run() -> void:
 	_check(result == "Villager spawned" and host.get_child_count() == 1, "Villager placement " + result)
 	if host.get_child_count():
 		var villager := host.get_child(0) as Villager
-		_check(villager and villager.combatant.weapon_kind == &"" and villager.combatant.faction == &"", "Villager is a civilian")
+		_check(villager and villager.combatant.weapon_kind == &"" and villager.combatant.faction == &"knight",
+				"Villager is an unarmed ally of the knights")
 		var bag: PlayerInventory = villager.get_meta("inventory")
 		_check(bag.item(PlayerInventory.PACK + 1) == "villager_tunic", "Villager wears the tunic")
 	FighterSpawner.clear(player)

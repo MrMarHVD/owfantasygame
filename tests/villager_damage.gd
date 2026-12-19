@@ -51,7 +51,7 @@ func _run() -> void:
 	target.set_guard(true)
 	_check(target.action == &"ready" and not target.request_parry(), "Civilian can block or parry")
 	_check(not target.can_harm(attacker) and not target.request_attack(), "Civilian can retaliate")
-	_check(target.faction == &"" and not civilian.is_in_group(FighterGrid.GROUP), "Civilian joined a faction")
+	_check(target.faction == &"knight" and civilian.is_in_group(FighterGrid.GROUP), "Missing knight allegiance")
 
 	var hp := target.sheet.get_stat(&"hp")
 	var origin := _source.global_position + Vector3.UP * 1.2

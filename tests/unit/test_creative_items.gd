@@ -20,12 +20,11 @@ func test_spawn_commands_bind_without_displacing_spells() -> void:
 
 
 func test_spawn_faction_labels() -> void:
-	for kind in [&"knight", &"knight_archer", &"soldier"]:
+	for kind in [&"knight", &"knight_archer", &"soldier", &"villager"]:
 		assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS[kind]), "Knight")
 	for kind in [&"skeleton", &"skeleton_archer", &"mage", &"aptyne"]:
 		assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS[kind]), "Oreum")
 	assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS.dragon), "Dragon")
-	assert_eq(ItemCatalog.faction_name(ItemCatalog.SPAWN_FACTIONS.villager), "Neutral")
 	assert_eq(ItemCatalog.faction_name(&"harbour_guard"), "Harbour Guard")
 
 

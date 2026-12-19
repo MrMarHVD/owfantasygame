@@ -1,5 +1,5 @@
 extends Combatant
-## Receive ordinary weapon and spell hits without registering a faction fighter.
+## Receive hostile weapon and spell hits without retaliating.
 ## The civilian controller only needs the source of danger and the death handoff.
 
 signal attacked(origin: Vector3, source: Node3D)
@@ -13,6 +13,7 @@ func attach(body: CharacterBody3D) -> void:
 	stats.name = "CharacterSheet"
 	body.add_child(stats)
 	name = "Combatant"
+	faction = body.faction
 	weapon_kind = &""
 	body.add_child(self)
 	setup(stats)

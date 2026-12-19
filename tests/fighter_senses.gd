@@ -112,5 +112,35 @@ func _run() -> void:
 	_check(eyes.update(0.01) == second, "Retarget promptly when the foe falls")
 	second.free()
 	_check(eyes.update(0.01) == null and not eyes.searching, "Discard a removed target")
+	# The same wall leaves a standing head exposed but screens a cowering civilian.
+	knight.free()
+	ally.free()
+	foe.free()
+	var sentry := _fighter(&"skeleton", 0, -6)
+	var villager := load("res://scenes/characters/villager.tscn").instantiate() as Villager
+	root.add_child(villager)
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	floor_shape.shape = WorldBoundaryShape3D.new()
+	floor_body.add_child(floor_shape)
+	root.add_child(floor_body)
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 2
+	var screen := CollisionShape3D.new()
+	screen.shape = box
+	wall.add_child(screen)
+	wall.position.z = -1.0
+	root.add_child(wall)
+	await physics_frame
+	await physics_frame
+	_check(sentry.senses.update(.4) == villager, "Oreum sees a standing villager above low cover")
+	villager.combatant.attacked.emit(sentry.position, sentry)
+	for frame in 30:
+		await physics_frame
+	_check(villager.fear.state == Villager.Fear.State.COWER and sentry.senses.update(.4) == null
+			and sentry.senses.searching, "A crouched villager should break sight behind the wall")
+	wall.free()
+	await physics_frame
+	_check(sentry.senses.update(.4) == villager, "Oreum can see an exposed cowering villager")
 	print("Fighter senses ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)

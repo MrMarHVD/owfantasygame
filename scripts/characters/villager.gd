@@ -1,11 +1,21 @@
 class_name Villager
 extends CharacterBody3D
-## An unarmed human who can take damage without joining either army.
+## An unarmed civilian allied with the knights.
 
 const Fear := preload("res://scripts/characters/villager_fear.gd")
 const Appearance := preload("res://scripts/characters/villager_appearance.gd")
 
 @export var appearance_seed := 0
+
+var faction: StringName = ItemCatalog.SPAWN_FACTIONS[&"villager"]
+var current_height: float:
+	get:
+		return _collider.position.y * 2.0
+
+# Allies check for a shared target when deciding whether to flank.
+var target: CharacterBody3D:
+	get:
+		return null
 
 # IdlePatrol uses this seed to vary the route and how long each stop lasts.
 var fighter_seed: int:
@@ -16,6 +26,7 @@ var combatant := preload("res://scripts/characters/villager_damage.gd").new()
 var fear := Fear.new()
 var _patrol := preload("res://scripts/characters/idle_patrol.gd").new()
 
+@onready var _fighter_grid := FighterGrid.new(self)
 @onready var _collider: CollisionShape3D = $CollisionShape3D
 @onready var model: Appearance = $Model
 @onready var animator: PlayerAnimator = $Model/AnimationTree
@@ -39,7 +50,13 @@ func _ready() -> void:
 	# Only the live hitbox follows this villager into a crouch.
 	_collider.shape = _collider.shape.duplicate()
 	combatant.attach(self)
+	add_to_group(FighterGrid.GROUP)
 	combatant.attacked.connect(_on_attacked)
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED) and _fighter_grid:
+		_fighter_grid.update()
 
 
 func _on_attacked(origin: Vector3, source: Node3D) -> void:
