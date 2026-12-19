@@ -3,6 +3,8 @@ extends RefCounted
 ## Finish the approach to the square, in the house-local frames of CityPlan.
 ## Only this district has the guild colours and these particular merchants.
 
+const Food := preload("res://scripts/city/city_food.gd")
+const Joinery := preload("res://scripts/city/city_joinery.gd")
 const Pottery := preload("res://scripts/city/city_pottery.gd")
 const Bays := preload("res://scripts/highroad/highroad_town_facade_bays.gd")
 
@@ -184,15 +186,19 @@ static func _counter(m: CityMesh) -> void:
 	for s: float in [-1.0, 1.0]:
 		for d: float in [-1.0, 1.0]:
 			var foot := Vector3(s * 0.63, 0, d * 0.214)
-			m.box(foot + Vector3.UP * 0.39, Vector3(0.095, 0.84, 0.095), &"wood")
-			m.box(foot + Vector3.UP * 0.105, Vector3(0.102, 0.062, 0.102), &"iron")
-			m.beam(foot + Vector3.UP * 0.41, foot + Vector3(-s * 0.31, 0.77, 0), 0.049, 0.055, &"oak")
-		m.box(Vector3(0.0, 0.745, s * 0.221), Vector3(1.376, 0.124, 0.076), &"walnut")
-		m.box(Vector3(0.63 * s, 0.25, 0), Vector3(0.075, 0.076, 0.49), &"oak")
-		m.cylinder(Vector3(0.63 * s, 0.743, 0.255), Vector3(0.63 * s, 0.743, 0.279), 0.024, 0.021, &"iron", 6)
-	m.box(Vector3(0, 0.26, 0), Vector3(1.27, 0.073, 0.069), &"wood")
+			# Iron ferrules wrap the lower swell of each turned oak leg.
+			m.lathe(foot, [Vector2(.041, -.03), Vector2(.045, .064), Vector2(.052, .072),
+					Vector2(.052, .125), Vector2(.043, .133), Vector2(.037, .184),
+					Vector2(.046, .26), Vector2(.038, .49), Vector2(.051, .575),
+					Vector2(.054, .611), Vector2(.045, .641), Vector2(.042, .79)],
+					&"wood", 16, {1: &"iron", 2: &"iron", 3: &"iron", 8: &"walnut"})
+			m.beam(foot + Vector3.UP * .41, foot + Vector3(-s * .31, .77, 0), .049, .055, &"oak")
+		Joinery.board(m, Vector3(0, .745, s * .221), Vector3(1.376, .124, .076), &"walnut")
+		Joinery.board(m, Vector3(.63 * s, .25, 0), Vector3(.075, .076, .49), &"oak")
+		m.cylinder(Vector3(.63 * s, .743, .255), Vector3(.63 * s, .743, .279), .024, .021, &"iron", 8)
+	Joinery.board(m, Vector3(0, .26, 0), Vector3(1.27, .073, .069), &"wood")
 	for i in 3:
-		m.box(Vector3(0, 0.837, (i - 1) * 0.2), Vector3(1.57, 0.074, 0.196), &"oak" if i else &"wood")
+		Joinery.board(m, Vector3(0, .837, (i - 1) * .2), Vector3(1.57, .074, .198), &"oak" if i else &"wood", .006)
 	m.collider(Vector3(0, 0.53, 0), Vector3(1.57, 1.06, 0.60))
 
 
@@ -228,20 +234,17 @@ static func _cloth(m: CityMesh) -> void:
 static func _fruit(m: CityMesh, rng: RandomNumberGenerator) -> void:
 	for i in 3:
 		var p := Vector3((i - 1) * 0.51, 0.895, 0)
-		m.box(p, Vector3(0.489, 0.042, 0.504), &"walnut")
+		Joinery.board(m, p, Vector3(.489, .042, .504), &"walnut", .005)
 		for s: float in [-1.0, 1.0]:
-			m.box(p + Vector3(0, 0.061, s * 0.237), Vector3(0.49, 0.121, 0.032), &"cedar")
-			m.box(p + Vector3(s * 0.225, 0.061, 0), Vector3(0.031, 0.121, 0.444), &"oak")
-		var tint: StringName = [&"rose", &"leaf_light", &"gold"][i]
+			Joinery.board(m, p + Vector3(0, .061, s * .237), Vector3(.49, .121, .032), &"cedar", .004)
+			Joinery.board(m, p + Vector3(s * .225, .061, 0), Vector3(.031, .121, .444), &"oak", .004)
+		var tint: StringName = [&"rose", &"leaf_light", &"pink"][i]
 		for layer in 2:
 			for row in 4 - layer:
 				for col in 4 - layer:
 					var center := 1.5 - layer * 0.5
-					var q := p + Vector3((col - center) * 0.106, 0.071 + layer * 0.074, (row - center) * 0.11)
-					q.y += rng.randf_range(-0.007, 0.007)
-					m.ball(q, Vector3(0.054, 0.056, 0.055), tint, 7, 4)
-					if layer and rng.randf() < 0.6:
-						m.beam(q, q + Vector3(0.011, 0.075, 0), 0.008, 0.008, &"bark")
+					var q := p + Vector3((col - center) * .103, .021 + layer * .065, (row - center) * .11)
+					Food.apple(m, q, .054, tint, rng.randi_range(0, 1000))
 
 
 ## On the pass, the end walls and rears of houses are often the principal
