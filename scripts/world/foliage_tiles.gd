@@ -32,12 +32,18 @@ func stream(parent: Node3D, terrain: TerrainStreamer, camera: Vector3,
 		end: float, build: Callable, finish: Callable) -> void:
 	var center := tile_for(camera)
 	if center != _center:
+		# Retain only on an adjacent crossing. Teleports should release the
+		# old neighbourhood immediately, including any previously parked strip.
+		var adjacent := _center != Vector2i.MAX and center.distance_squared_to(_center) <= 2
 		_center = center
 		var radius := ceili(end / TILE_SIZE)
 		for tile: Vector2i in _tiles.keys():
 			if not _in_range(tile, end):
-				_tiles[tile].visible = false
-				_spares[tile] = _tiles[tile]
+				if adjacent:
+					_tiles[tile].visible = false
+					_spares[tile] = _tiles[tile]
+				else:
+					_tiles[tile].queue_free()
 				_tiles.erase(tile)
 				_waiting_for_terrain.erase(tile)
 		for tile: Vector2i in _spares.keys():
@@ -45,7 +51,7 @@ func stream(parent: Node3D, terrain: TerrainStreamer, camera: Vector3,
 				_tiles[tile] = _spares[tile]
 				_waiting_for_terrain[tile] = true
 				_spares.erase(tile)
-			elif not _in_range(tile, end, 1):
+			elif not adjacent or not _in_range(tile, end, 1):
 				_spares[tile].queue_free()
 				_spares.erase(tile)
 		_pending.clear()
