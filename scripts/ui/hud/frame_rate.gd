@@ -2,7 +2,8 @@ extends "res://scripts/ui/components/surface.gd"
 ## Separate from the combat display so a new sample only redraws this text.
 ## In encounters the counter shares the opponent's title row.
 
-const WIDTH := 92.0
+const WIDTH := 76.0
+const FONT_SIZE := 13
 var _fps := -1
 
 
@@ -14,12 +15,11 @@ func _process(_delta: float) -> void:
 
 
 func _readout_rect(view: Vector2) -> Rect2:
-	return Rect2(view.x - MARGIN - 14 - WIDTH, MARGIN, WIDTH, 32)
+	return Rect2(view.x - 40 - WIDTH, 32, WIDTH, 24)
 
 
 func _draw() -> void:
 	var rect := _readout_rect(_begin_layout())
 	var value := "%d FPS" % _fps if _fps > 0 else "— FPS"
-	var baseline := rect.position + Vector2(0, 24)
-	draw_string_outline(ThemeDB.fallback_font, baseline, value, HORIZONTAL_ALIGNMENT_RIGHT, WIDTH, BODY, 4, INK)
-	_text(value, baseline.x, baseline.y, WIDTH, BODY, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(value, rect.position.x, rect.position.y + 17, WIDTH, FONT_SIZE, Color("010407bb"), HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(value, rect.position.x, rect.position.y + 16, WIDTH, FONT_SIZE, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
