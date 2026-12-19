@@ -1,5 +1,5 @@
 extends RefCounted
-## Run while the attacker is close. Approach a screened hiding place quietly,
+## Run on sight of an enemy. Approach a screened hiding place quietly,
 ## then stay down until the danger passes. Replan if the attacker comes round.
 
 enum State { CALM, RUN, SNEAK, COWER }
@@ -15,6 +15,8 @@ var _escape := preload("res://scripts/characters/villager_escape.gd").new()
 var _source: Node3D
 var _threat := Vector3.ZERO
 var _remaining := 0.0
+var _scan_in := 0.0
+var _in_sight := false
 var _course_check := 0.0
 var _cover_check := 0.0
 var _route := PackedVector3Array()
@@ -25,7 +27,34 @@ var _start := Vector3.ZERO
 func setup(actor: CharacterBody3D) -> void:
 	_actor = actor
 	_escape.setup(actor)
+	_scan_in = float(hash(actor.fighter_seed) % 10) / 60.0
 	_flight_distance = 9.0 + float(hash([actor.fighter_seed, &"flight"]) % 6)
+
+
+## Watch for the nearest visible enemy. Unaffiliated bystanders only trigger
+## an alarm through the hit signal. Repeated sightings preserve the escape route.
+func observe(delta: float) -> CharacterBody3D:
+	_scan_in -= delta
+	if _scan_in > 0.0:
+		return null
+	_scan_in = .18
+	var origin := _actor.global_position
+	var best := FighterSenses.SIGHT * FighterSenses.SIGHT
+	var enemy: CharacterBody3D
+	for body: CharacterBody3D in FighterGrid.nearby(_actor.get_tree(), origin, FighterSenses.SIGHT):
+		if body.faction == _actor.faction or body.faction == &"" or body.faction == &"neutral":
+			continue
+		if body.is_queued_for_deletion() or body.combatant.action == &"death":
+			continue
+		var distance := origin.distance_squared_to(body.global_position)
+		if distance <= best and _escape.can_see(body.global_position):
+			best = distance
+			enemy = body
+	_in_sight = enemy != null
+	if enemy and enemy == _source:
+		_remaining = maxf(_remaining, FighterSenses.MEMORY)
+		return null
+	return enemy
 
 
 func alarm(origin: Vector3, source: Node3D) -> void:
@@ -62,6 +91,8 @@ func motion(forward: Vector3, delta: float) -> Vector3:
 func _choose(forward: Vector3) -> void:
 	_course_check = .18
 	var tracked := is_instance_valid(_source) and _source.is_inside_tree()
+	if tracked and _source.is_in_group(FighterGrid.GROUP) and _source.combatant.action == &"death":
+		tracked = false
 	if tracked:
 		_threat = _source.global_position
 	var position := _actor.global_position
@@ -83,7 +114,7 @@ func _choose(forward: Vector3) -> void:
 		state = State.RUN if close else State.SNEAK
 		return
 	var far_enough := (_start - position).slide(Vector3.UP).length() >= _flight_distance
-	if not close and far_enough:
+	if not close and far_enough and not _in_sight:
 		_cower(forward)
 		return
 	facing = _escape.flee(_threat)

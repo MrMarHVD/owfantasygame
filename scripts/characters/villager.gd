@@ -51,7 +51,7 @@ func _ready() -> void:
 	_collider.shape = _collider.shape.duplicate()
 	combatant.attach(self)
 	add_to_group(FighterGrid.GROUP)
-	combatant.attacked.connect(_on_attacked)
+	combatant.attacked.connect(_flee)
 
 
 func _notification(what: int) -> void:
@@ -59,7 +59,7 @@ func _notification(what: int) -> void:
 		_fighter_grid.update()
 
 
-func _on_attacked(origin: Vector3, source: Node3D) -> void:
+func _flee(origin: Vector3, source: Node3D) -> void:
 	_patrol.interrupt()
 	fear.alarm(origin, source)
 
@@ -68,6 +68,9 @@ func _physics_process(delta: float) -> void:
 	if combatant.advance_victim(delta):
 		_pose.cancel()
 		return
+	var enemy := fear.observe(delta)
+	if enemy:
+		_flee(enemy.global_position, enemy)
 	var motion := Vector3.ZERO
 	var turn := 0.0
 	var alarmed := fear.state != Fear.State.CALM

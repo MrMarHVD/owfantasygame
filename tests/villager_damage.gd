@@ -42,8 +42,10 @@ func _run() -> void:
 	var civilian := VILLAGER.instantiate() as Villager
 	civilian.position.z = 1.5
 	arena.add_child(civilian)
-	await physics_frame
-	await physics_frame
+	for frame in 24:
+		await physics_frame
+	_check(attacker.faction == &"" and civilian.fear.state == Villager.Fear.State.CALM,
+			"An unaffiliated bystander should not trigger flight")
 	# Freeze locomotion while the three delivery methods share one target.
 	civilian.set_physics_process(false)
 	var target := civilian.combatant

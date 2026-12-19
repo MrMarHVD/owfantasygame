@@ -134,7 +134,6 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_check(sentry.senses.update(.4) == villager, "Oreum sees a standing villager above low cover")
-	villager.combatant.attacked.emit(sentry.position, sentry)
 	for frame in 30:
 		await physics_frame
 	_check(villager.fear.state == Villager.Fear.State.COWER and sentry.senses.update(.4) == null

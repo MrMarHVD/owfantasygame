@@ -59,10 +59,12 @@ func _spawn(kind: StringName, z: float) -> CharacterBody3D:
 
 func _encounter(kind: StringName) -> void:
 	var villager := _spawn(&"villager", 0.0) as Villager
-	var ranged := kind in [&"knight_archer", &"skeleton_archer", &"mage", &"aptyne"]
-	var actor := _spawn(kind, -12.0 if ranged else -2.0)
+	var actor := _spawn(kind, -8.0)
 	if not villager or not actor:
 		return
+	# Face the arrival across open ground, well outside melee range.
+	villager.model.rotation.y = PI
+	var start := villager.global_position
 	var civilian := villager.combatant
 	var fighter: Combatant = actor.combatant
 	var hp := civilian.sheet.get_stat(&"hp")
@@ -79,12 +81,9 @@ func _encounter(kind: StringName) -> void:
 				"Friendly fire hurt or alarmed the villager: " + kind)
 		return
 	_check(actor.target == villager, "Oreum did not spot the villager: " + kind)
-	if actor.target != villager:
-		return
-	for frame in 240:
-		if civilian.sheet.get_stat(&"hp") < hp:
-			break
+	_check(villager.fear.state == Villager.Fear.State.RUN and civilian.sheet.get_stat(&"hp") == hp,
+			"Villager should flee on sight before taking damage from " + kind)
+	for frame in 30:
 		await physics_frame
-	_check(civilian.sheet.get_stat(&"hp") < hp, "Oreum did not damage the villager: " + kind)
-	_check(villager.fear.state != Villager.Fear.State.CALM and not civilian.request_attack(),
-			"Villager should react defensively to " + kind)
+	_check(villager.global_position.z > start.z + .3 and not civilian.request_attack(),
+			"Villager should turn and run away from " + kind)

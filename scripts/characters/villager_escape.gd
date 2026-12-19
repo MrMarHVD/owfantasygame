@@ -50,6 +50,12 @@ func hidden(threat: Vector3) -> bool:
 	return _screened(_actor.global_position, threat)
 
 
+func can_see(threat: Vector3) -> bool:
+	_ray.from = _actor.global_position + Vector3.UP * minf(SIGHT, _actor.current_height)
+	_ray.to = threat + Vector3.UP * SIGHT
+	return _actor.get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+
+
 func _screened(at: Vector3, threat: Vector3) -> bool:
 	var space := _actor.get_world_3d().direct_space_state
 	var shoulder := (threat - at).cross(Vector3.UP).normalized() * 0.20
