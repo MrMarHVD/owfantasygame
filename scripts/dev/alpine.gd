@@ -59,6 +59,11 @@ func _ready() -> void:
 	player.set_first_person(true)
 	_visit(0)
 
+	var bears := Node3D.new()
+	bears.name = "Bears"
+	add_child(bears)
+	preload("res://scripts/world/alpine/bears.gd").new().build(bears, land)
+
 
 func _visit(index: int) -> void:
 	var bank := land.river_x(0) - land.width(0) - 2.0
@@ -69,7 +74,7 @@ func _visit(index: int) -> void:
 		3: _view(10, -32, 23, 29, 14, 57)
 		4: _view(land.river_x(-63) - 3, -63, 4.55, 21, 9, 57)
 		5: _view(-54, 87, 54, 17, -8, 55)
-		6: _view(-28.2, -4.5, 1.1, 1, -13, 60)
+		6: _view(-34.4, -9.7, 1.6, 28.5, -10, 60)
 
 
 func _view(x: float, z: float, elevation: float, yaw: float, pitch: float, fov: float) -> void:

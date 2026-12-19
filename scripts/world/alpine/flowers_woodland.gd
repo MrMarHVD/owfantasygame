@@ -167,8 +167,14 @@ func _plant(p: Vector2, kind: String, size: float, herb := false) -> void:
 	var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
 	# Keep a small glade around the old roots. Consume the yaw first so
 	# trimming one thicket leaves downstream planting deterministic.
-	if kind in WOODY and p.distance_squared_to(Vector2(-28.2, -5.5)) < 14.0:
-		return
+	if kind in WOODY:
+		# Keep the run between the old roots and the currants open. Young
+		# shrubs survive along its edges but stay below the fruiting canes.
+		var run := Geometry2D.get_closest_point_to_segment(p, Vector2(-28.2, -5.5), Vector2(-29, -20))
+		var margin := p.distance_to(run)
+		if margin < 3.7:
+			return
+		size *= lerpf(.28, 1.0, smoothstep(3.7, 6.3, margin))
 	var tr := Transform3D(frame.scaled(Vector3.ONE * size), root)
 	if herb:
 		_herbs.get_or_add(StringName(kind), []).append(tr)

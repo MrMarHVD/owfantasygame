@@ -36,6 +36,16 @@ func _check() -> void:
 				_fail("Shore misses water at z=%d" % z)
 				return
 	var player: CharacterBody3D = scene.player
+	var territories := scene.get_node("Bears")
+	var grove := territories.get_node("Range0")
+	if get_nodes_in_group("bears").is_empty() or get_nodes_in_group("bears").size() >= territories.get_child_count():
+		_fail("Expected both occupied and unoccupied bear territories")
+		return
+	for territory in territories.get_children():
+		var center: Vector3 = territory.global_position
+		if land.tree_cover(center.x, center.z) < .48 or land.water_level(center.x, center.z) != -INF:
+			_fail("Territory outside dry forest")
+			return
 	var ui := player.get_node("Inventory")
 	for frame in 24:
 		await physics_frame
@@ -90,6 +100,18 @@ func _check() -> void:
 				_fail("Unable to collect a wildflower into the pack")
 				return
 		previous = p
+	# Test actual travel among the trunks, including the F7 observation line.
+	var forager: HerdAnimal = grove.resident
+	for frame in 480:
+		if forager.state == &"eat":
+			break
+		await physics_frame
+	var target := forager.global_position + Vector3.UP * .85
+	var sight := PhysicsRayQueryParameters3D.create(player.camera.global_position, target, 3)
+	if forager.state != &"eat" or not player.camera.is_position_in_frustum(target) \
+			or not player.get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
+		_fail("Grove view lost the foraging bear")
+		return
 	_key(KEY_R)
 	for frame in 15:
 		await physics_frame
