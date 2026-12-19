@@ -58,7 +58,7 @@ func _finish(parent: Node3D) -> void:
 		if kind == Kind.CHIP:
 			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if kind == Kind.LEDGE:
-			_root_plants(view.mesh, placements, plants)
+			_root_plants(shell.triangles(), placements, plants)
 		parent.add_child(view)
 	_plant(parent, plants)
 	_batches.clear()
@@ -66,7 +66,7 @@ func _finish(parent: Node3D) -> void:
 
 ## A local joint direction ties the broken ribs, towers and talus together.
 ## Only span a pass if both feet of the arch can reach solid rock.
-func scatter(parent: Node3D, land: RefCounted, key: Vector2i) -> void:
+func scatter(parent: Node3D, land: RefCounted, key: Vector2i, close: bool) -> void:
 	_prepare(land, WorldGen.chunk_seed(key, land.seed + 827))
 	var area := Rect2(land.bounds(key))
 	var center := area.get_center()
@@ -92,6 +92,12 @@ func scatter(parent: Node3D, land: RefCounted, key: Vector2i) -> void:
 				for j in 5:
 					var point := site + Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU) * j * 1.35
 					_tower(point, _rng.randf_range(2.0, 6.2), h - 3 * j)
+	# Keep the landmark silhouette and trunk exclusions through the forest
+	# distance band. Smaller ledges and scree only need the walking mesh.
+	if not _batches.is_empty():
+		_finish(parent)
+	if not close:
+		return
 	var inner := area.grow(-11)
 	for i in 12:
 		var at := inner.position + inner.size * Vector2(_rng.randf(), _rng.randf())
@@ -163,7 +169,7 @@ func _bridge(parent: Node3D, frame: Transform3D) -> void:
 	parent.add_child(arch)
 
 	# Project the cap rocks onto the actual eroded ridge.
-	var surface := arch.mesh.generate_triangle_mesh()
+	var surface := shell.triangles()
 	for i in 72:
 		var x := _rng.randf_range(-29, 29)
 		var radius := _rng.randf_range(.9, 3.2)
@@ -412,6 +418,17 @@ class Shell:
 		for i in block._indices:
 			_indices.append(i + start)
 
+	## Project directly against the CPU vertices. Reading back an uploaded
+	## mesh can block on the render thread while it waits for this worker.
+	func triangles() -> TriangleMesh:
+		var faces := PackedVector3Array()
+		faces.resize(_indices.size())
+		for i in _indices.size():
+			faces[i] = _vertices[_indices[i]]
+		var surface := TriangleMesh.new()
+		surface.create_from_faces(faces)
+		return surface
+
 	func finish(material: ShaderMaterial) -> ArrayMesh:
 		if _sides > 0:
 			close()
@@ -478,8 +495,7 @@ func _terraces(frame: Transform3D) -> void:
 
 ## Root plants on the uppermost shelf along the probe ray, respecting
 ## weathered lips and the height of the glacial stream.
-func _root_plants(mesh: ArrayMesh, placements: Array, plants: Dictionary) -> void:
-	var surface := mesh.generate_triangle_mesh()
+func _root_plants(surface: TriangleMesh, placements: Array, plants: Dictionary) -> void:
 	for t: Transform3D in placements:
 		var w := t.basis.x.length()
 		if w < .28:

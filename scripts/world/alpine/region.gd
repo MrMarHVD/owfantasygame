@@ -3,6 +3,7 @@ extends RefCounted
 ## detached geometry. Only the main thread attaches nodes or arms gameplay.
 
 const Valley := preload("valley.gd")
+const Daylight := preload("daylight.gd")
 const Ground := preload("ground.gd")
 const Forest := preload("forest.gd")
 const River := preload("river.gd")
@@ -43,8 +44,8 @@ func generate(radii: PackedFloat32Array, rocks: Array[Mesh]) -> void:
 		_channel = _river.reach(land, key, step, rocks)
 	if step > 4:
 		return
+	Stone.new().scatter(_layer("Stone"), land, key, step == 1)
 	if step == 1:
-		Stone.new().scatter(_layer("Stone"), land, key)
 		_old_pine(area)
 	_tiles = Forest.new().scatter(land, radii, area)
 	if step == 1:
@@ -90,6 +91,7 @@ func enter(parent: Node3D, soil: ShaderMaterial, trees: Dictionary, plants: Flow
 	if _river:
 		_river.attach(_layer("River"), _channel, key.y, close)
 	if step <= 4:
+		Daylight.pocket(root, land, key)
 		Forest.new().attach(_layer("Forest"), trees, _tiles, close)
 	if close:
 		var collision := Collision.new()
