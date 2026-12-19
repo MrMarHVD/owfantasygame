@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_check_eight_binds()
 	var rig := Skeleton3D.new()
 	rig.add_bone("Root")
 	root.add_child(rig)
@@ -56,6 +57,18 @@ func _run() -> void:
 	rig.free()
 	other.free()
 	quit(1 if _failed else 0)
+
+
+## A mesh may skip early influences and still use the last slot.
+func _check_eight_binds() -> void:
+	var part := Wound.Surface.new()
+	part.vertices = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT])
+	part.poses = [Transform3D.IDENTITY, Transform3D(Basis.IDENTITY, Vector3.UP)]
+	part.bones = PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0])
+	part.weights = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 1, .5, .5, 0, 0, 0, 0, 0, 0])
+	part.point = Vector3(1, .5, 0)
+	_check(part.pose() == 0.0 and part.closest == 1 and part.posed[0] == Vector3.UP,
+			"Projection lost an influence on the eight-bind skin")
 
 
 func _triangle(mesh: ArrayMesh, x: float, flags := 0) -> void:

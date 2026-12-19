@@ -185,11 +185,22 @@ class Surface extends Part:
 		posed.resize(vertices.size())
 		for i in vertices.size():
 			var v := vertices[i]
+			# Four binds are standard. Keep their weighted sum in source order
+			# without setting up an inner loop for every vertex.
+			var k := i * influences
 			var p := Vector3.ZERO
-			for b in influences:
-				var k := i * influences + b
-				if weights[k] > 0.0:
-					p += (poses[bones[k]] * v) * weights[k]
+			if weights[k] > 0.0:
+				p += (poses[bones[k]] * v) * weights[k]
+			if weights[k + 1] > 0.0:
+				p += (poses[bones[k + 1]] * v) * weights[k + 1]
+			if weights[k + 2] > 0.0:
+				p += (poses[bones[k + 2]] * v) * weights[k + 2]
+			if weights[k + 3] > 0.0:
+				p += (poses[bones[k + 3]] * v) * weights[k + 3]
+			if influences == 8:
+				for j in range(k + 4, k + 8):
+					if weights[j] > 0.0:
+						p += (poses[bones[j]] * v) * weights[j]
 			posed[i] = p
 			var d := point.distance_squared_to(p)
 			if d < best:
