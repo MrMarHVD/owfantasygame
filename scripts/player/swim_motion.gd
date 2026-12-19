@@ -9,6 +9,8 @@ const FAST_SPEED := 3.45
 const ACCELERATION := 6.0
 const DRAG := 4.4
 
+## Standalone maps can supply a local water surface in world coordinates.
+var water_query: Callable = WorldGen.get_water_level
 var level := -INF
 var immersion := 0.0
 var swimming := false
@@ -20,7 +22,7 @@ var _splash_delay := 0.0
 
 func sample(body: CharacterBody3D, delta: float) -> void:
 	var feet := body.global_position
-	level = WorldGen.get_water_level(feet.x, feet.z)
+	level = water_query.call(feet.x, feet.z)
 	var previous := immersion
 	immersion = maxf(0.0, level - feet.y)
 	wade_speed = 1.0 - 0.45 * smoothstep(0.05, WATERLINE, immersion)

@@ -353,6 +353,13 @@ func _flight_tap() -> void:
 	if flying:
 		_stop_flight()
 		return
+	start_flight()
+
+
+## Also used by previews that place the player at an aerial viewpoint.
+func start_flight() -> void:
+	if not creative_mode or flying:
+		return
 	if is_sneaking:
 		_toggle_sneak()
 		if is_sneaking:
