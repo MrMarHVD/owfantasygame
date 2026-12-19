@@ -1,6 +1,7 @@
 """Render posed Godot geometry from tools/player/human_study.gd with Cycles.
 Run headless with -- draft for previews. Materials approximate the Godot shaders.
-Add -- npcs to both the Godot export and Blender render for six unhelmeted fighters.
+Pass -- npcs to both scripts for six fighters or -- women for the female study.
+After the women export, use -- women_fit for the three full-length views.
 """
 import json
 import sys
@@ -100,8 +101,9 @@ def paint(mesh, info, colors, profile=None):
     if len(colors):
         attr = mesh.color_attributes.new(name='Paint', type='FLOAT_COLOR', domain='POINT')
         if name == 'hair':
+            hair_file = (profile or {}).get('hair_file', 'hair.bin')
             colors = colors.copy()
-            colors[:, 3] = np.fromfile(sheet.OUT / 'hair.bin', '<f4').reshape(-1, 2)[:, 1]
+            colors[:, 3] = np.fromfile(sheet.OUT / hair_file, '<f4').reshape(-1, 2)[:, 1]
         attr.data.foreach_set('color', colors.ravel())
         vc = node('ShaderNodeVertexColor')
         vc.layer_name = attr.name
@@ -168,8 +170,14 @@ def paint(mesh, info, colors, profile=None):
             blend = node('ShaderNodeMixRGB')
             blend.blend_type = 'LINEAR_LIGHT'
             blend.use_clamp = True
-            blend.use_alpha = True
-            blend.inputs[0].default_value = .65
+            # Use the same portrait coverage as the albedo. The neck lives
+            # outside that tile and a clipped black normal darkens it.
+            coverage = next(n for n in tree.nodes if n.type == 'MAP_RANGE')
+            amount = node('ShaderNodeMath')
+            amount.operation = 'MULTIPLY'
+            amount.inputs[1].default_value = .65
+            link(coverage.outputs[0], amount.inputs[0])
+            link(amount.outputs[0], blend.inputs[0])
             link(detail, blend.inputs[1])
             link(folds.outputs[0], blend.inputs[2])
             detail = blend.outputs[0]
@@ -337,6 +345,55 @@ def render(label, center, span, yaw, width, height):
     bpy.ops.render.render(write_still=True)
 
 
+def frame_pixels():
+    # Read the saved PNG so each panel uses the same studio colour transform.
+    frame = bpy.data.images.load(scene.render.filepath)
+    width, height = frame.size
+    pixels = np.empty((height, width, 4), 'f')
+    frame.pixels.foreach_get(pixels.ravel())
+    bpy.data.images.remove(frame)
+    return pixels[::-1]
+
+
+def render_women():
+    profiles = json.loads((sheet.OUT / 'women.json').read_text())
+    portraits = []
+    for i, profile in enumerate(profiles):
+        label = f'woman{i}'
+        pieces = sheet.fighter(label, partial(paint, profile=profile))
+        if i == 0:
+            render('woman_figure', (0, .92, .03), 1.99, -.92, 610, 1320)
+            figure = frame_pixels()
+        # Turn the model about the head to hold the background and key light fixed.
+        views = [(label, (0, .59, -.45)[i])]
+        if i == 0:
+            views.append(('woman_profile', -1.53))
+        for panel, angle in views:
+            for obj in pieces:
+                obj.rotation_euler.y = angle
+                obj.location = -(obj.rotation_euler.to_matrix() @ Vector((.01, 0, .034)))
+            render(panel, (0, 1.654, 0), .391, 0, 660, 660)
+            portraits.append(frame_pixels())
+        for obj in pieces:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    grid = np.vstack((np.hstack(portraits[:2]), np.hstack(portraits[2:])))
+    write_png(sheet.OUT / 'women.png', np.hstack((figure, grid)))
+
+
+def render_women_fit():
+    profile = json.loads((sheet.OUT / 'women.json').read_text())[0]
+    pieces = sheet.fighter('woman0', partial(paint, profile=profile))
+    # Linked copies share the same pose and clothing. Turn each about the feet.
+    for i, yaw in enumerate((0, -.7854, -1.5708)):
+        for source in pieces:
+            obj = source.copy() if i else source
+            if i:
+                scene.collection.objects.link(obj)
+            obj.rotation_euler.y = yaw
+            obj.location.x = (i - 1) * .79
+    render('women_fit', (0, .91, 0), 2.37, 0, 1896, 1576)
+
+
 def render_npcs():
     profiles = json.loads((sheet.OUT / 'npcs.json').read_text())
     portraits = []
@@ -344,13 +401,7 @@ def render_npcs():
         label = f'npc{i}'
         pieces = sheet.fighter(label, partial(paint, profile=profile), include_beard=True)
         render(label, (.012, 1.657, .066), .386, .9, 560, 610)
-        # Separate renders give each portrait the same lighting and crop.
-        frame = bpy.data.images.load(scene.render.filepath)
-        width, height = frame.size
-        pixels = np.empty((height, width, 4), 'f')
-        frame.pixels.foreach_get(pixels.ravel())
-        portraits.append(pixels[::-1])
-        bpy.data.images.remove(frame)
+        portraits.append(frame_pixels())
         for obj in pieces:
             bpy.data.objects.remove(obj, do_unlink=True)
     rows = [np.hstack(portraits[i:i+3]) for i in range(0, len(portraits), 3)]
@@ -367,15 +418,21 @@ for obj in scene.objects:
         obj.data.energy *= .18
     if obj.name.startswith("Plane"):
         obj.data.materials[0].node_tree.nodes['Principled BSDF'].inputs[0].default_value = (.22, .19, .17, 1)
+presets = not {'npcs', 'women', 'women_fit'}.intersection(sys.argv)
 if 'npcs' in sys.argv:
     render_npcs()
+elif not presets:
+    if 'women' in sys.argv:
+        render_women()
+    if 'women_fit' in sys.argv:
+        render_women_fit()
 else:
     pieces = sheet.fighter('C', paint, include_beard=True)
     if 'tunic' in sys.argv:
         render('tunic', (0, 1.174, .03), 1.42, .86, 1024, 1550)
     render('portrait', (.015, 1.657, .066), .386, 3.9, 900, 972)
     render('figure', (0, .92, .03), 1.98, .12, 610, 1250)
-if 'angles' in sys.argv and 'npcs' not in sys.argv:
+if 'angles' in sys.argv and presets:
     # Rotate around each head centre rather than the model origin.
     copies = []
     for i, yaw in enumerate((0, 1.39, 2.65)):
@@ -389,7 +446,7 @@ if 'angles' in sys.argv and 'npcs' not in sys.argv:
     render('angles', (0, 1.679, .04), 1.04, 0, 1780, 600)
     for obj in copies:
         bpy.data.objects.remove(obj, do_unlink=True)
-if 'lineup' in sys.argv and 'npcs' not in sys.argv:
+if 'lineup' in sys.argv and presets:
     for obj in pieces:
         obj.rotation_euler.y = 0
         obj.location = (.68, 0, 0)

@@ -171,7 +171,7 @@ Human fighters fit their profile on entering the scene. The fighter seed
 determines appearance independently of weapons and armour. Fixed sparring
 partners use their scene path. Prisoners use their appearance seed and
 adjust the build and complexion. The inspection panel reuses the sculpted
-head and materials and copies the eye positions to its own rig.
+head and materials and fits the eye and shoulder positions before posing its own rig.
 
 `HumanFeatures.controls()` returns an ordered dictionary keyed by the saved
 resource properties. Each entry provides a group, label, type and default.
@@ -180,6 +180,12 @@ labels. The 18 shape sliders cover the jaw, chin, cheeks, brows, eye spacing
 and height, nose and mouth. Wrinkles and freckles use a shared mask. Skin,
 hair and iris colours and beard style complete the 24 facial controls.
 The five build sliders adjust the arms, legs, chest, shoulders and waist.
+The body selector switches between male and female bases. Female profiles
+use the tied-back hairstyle and disable beard geometry and stubble.
+`HumanFeatures.for_npc(seed_value)` gives each body type equal probability
+from a separate roll. `from_seed(seed_value)` keeps the original male default.
+Use `from_seed(seed_value, HumanFeatures.BodyType.FEMALE)` for a specific
+female character or load `res://data/characters/female.tres` for the preset.
 
 Use a new profile or duplicate the fitted profile for a designer preview.
 Apply the edits when the model is ready. Save the resource with
@@ -195,8 +201,9 @@ profile.fit(model)
 
 Each fit starts from the baked head. Positions are computed in millimetres
 relative to the 1.80 m human. Eyelids and lashes move with each eye pivot.
-The neck seam, limb reach and collisions stay fixed. Bone skin scales carry
-the build through to skinned equipment. The model keeps its own editable
+Shoulder sockets move inward and down on the female rig. Upper and lower
+arm lengths, wrist and boot seams, and collision shapes stay fixed. Bone
+skin scales carry the build through to skinned equipment. The model keeps its own editable
 `model.features` so changing a preset on one actor leaves others untouched.
 
 To compare two knights, soldiers and archers with their helmets removed,
@@ -210,3 +217,26 @@ godot --headless --fixed-fps 60 -s tools/player/human_study.gd -- npcs
 After rebaking the player or changing proportion ranges, run
 `godot --headless -s res://tests/human_features.gd`. Check the nose, cheeks
 and jaw against open helmets in a rendered build.
+
+## Female model and garment fit
+
+Rebuild after changes to the body, the tunic or the cape. The female bake
+reuses the existing player materials, rig, hand and foot meshes and the
+garment bindings. Rebuild those shared assets first if they have changed.
+
+```sh
+sh tools/sculta/player/build.sh --female
+godot --headless --path . -s res://tools/player/bake_player.gd -- --female
+godot --headless --fixed-fps 60 -s tools/player/human_study.gd -- women
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/human_study.py -- women women_fit
+```
+
+`female_base.py` registers the CC0 female morphs to the shared 1.80 m
+skeleton. `female_hair.py` builds the swept hair and coiled bun.
+`gen_female.py` creates the fitted linen layers and boots in Sculta and
+writes the UV mesh through the same pipeline as the male model.
+Intermediate files stay in `assets/models/player/.build/`.
+`fit_female_garments.gd` reshapes the tunic, belt and cape once during the
+bake. The meshes in `assets/models/player/baked/female/` use the existing
+garment physics. The preview sheets are `screenshots/humans/women.png`
+and `screenshots/humans/women_fit.png`.
