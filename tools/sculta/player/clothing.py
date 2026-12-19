@@ -337,7 +337,7 @@ def plane_section(positions, faces, axis, value, keep):
     return points
 
 
-def boot_lofts(skin_positions, skin_faces, lm, side):
+def boot_lofts(skin_positions, skin_faces, lm, side, tuck_ease=0.0):
     """Cross-sections (Sculta loft input) for a leather boot fitted to the foot and calf.
 
     Returns (foot_sections, shaft_sections, sole_outline): the foot loft runs heel to
@@ -380,20 +380,27 @@ def boot_lofts(skin_positions, skin_faces, lm, side):
         else:
             foot_sections.append((y + 0.008 * direction, cap))
 
-    leg = [p for p in skin_positions if p[0] * sign > 0.03 and p[2] < 0.45]
     shaft_sections = []
     top = 0.37
-    z = 0.095
-    while z <= top + 1e-6:
+    levels = [.095 + .015 * i for i in range(19)]
+    # Turned leather cuff with a rolled lower edge and a round binding.
+    cuff = {.329: .0005, .331: .0035, .334: .004, .361: .004, .367: .0035, .369: .001}
+    if tuck_ease:
+        levels = sorted(levels + list(cuff))
+    for z in levels:
         slice_points = [(p[0], p[1]) for p in plane_section(skin_positions, skin_faces, 2, z, lambda p: p[0] * sign > 0.03)]
         hull = convex_hull_2d(slice_points)
         cx = sum(q[0] for q in hull) / len(hull)
         cy = sum(q[1] for q in hull) / len(hull)
         flare = 0.012 * mo.smoothstep(top - 0.07, top, z)
+        if tuck_ease:
+            # Accommodate the tucked cloth from the first folds above the
+            # ankle, handing off part of that clearance to the flared rim.
+            flare = max(flare, tuck_ease * mo.smoothstep(.235, .296, z) * (1 - .3 * mo.smoothstep(.315, top, z)))
+            flare += cuff.get(z, .003 if .334 < z < .361 else 0)
         slouch = mo.smoothstep(0.14, 0.24, z) * (1 - mo.smoothstep(0.3, 0.36, z))
         wrinkle = lambda a, z=z, slouch=slouch: slouch * 0.0025 * math.sin(3 * a + 40 * z) * (0.5 + mo.fbm((math.cos(a) * 3, math.sin(a) * 3, z * 20), 2, 61))
         shaft_sections.append((z, ring_from_hull(hull, (cx, cy), count, 0.008 + flare, wrinkle)))
-        z += 0.015
     sole_points = [(p[0], p[1]) for p in foot if p[2] < 0.03]
     sole_hull = convex_hull_2d(sole_points)
     scx = sum(q[0] for q in sole_hull) / len(sole_hull)
