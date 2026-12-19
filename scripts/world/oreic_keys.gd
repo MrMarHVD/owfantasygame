@@ -12,7 +12,7 @@ var _player: Node3D
 var _bag: PlayerInventory
 var _seed: int
 var _ring: MeshInstance3D
-var _prompt := Label3D.new()
+var _prompt: Label3D
 
 
 func setup(lab: Node3D, jail: Node3D, site_seed: int) -> void:
@@ -26,6 +26,7 @@ func setup(lab: Node3D, jail: Node3D, site_seed: int) -> void:
 	global_transform = lab.global_transform.translated_local(DESK)
 	if not _bag.has_cell_keys(_seed):
 		_ring = _build_ring()
+	_prompt = Label3D.new()
 	_prompt.font_size = 25
 	_prompt.outline_size = 7
 	_prompt.modulate = Color("ffe1a2")
