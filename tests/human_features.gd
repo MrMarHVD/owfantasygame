@@ -30,6 +30,17 @@ func _run() -> void:
 	var builds := {}
 	var portraits := {}
 	var beards := {}
+	var hair := rig.get_node("Hair") as MeshInstance3D
+	var groom := hair.get_active_material(0) as ShaderMaterial
+	_check(groom.get_shader_parameter("strand_texture") is Texture2D, "Missing strand atlas")
+	_check(HumanFeatures.SKIN.get_shader_parameter("stubble_texture") is Texture2D, "Missing beard roots")
+	for preset in ["lean", "stocky"]:
+		var features := load("res://data/characters/" + preset + ".tres") as HumanFeatures
+		features.fit(model)
+		var scale_x := rig.get_bone_skin_scale(chest).x
+		_check(scale_x < 1.0 if preset == "lean" else scale_x > 1.0, "Unexpected build " + preset)
+		_check(_matches_bake(head.mesh, features.beard), "Preset changed eyes or LODs " + preset)
+		_check(_well_formed(_skin(head.mesh), original), "Broken portrait " + preset)
 	var start := Time.get_ticks_usec()
 	for i in 24:
 		var features := HumanFeatures.from_seed(i)
@@ -44,6 +55,8 @@ func _run() -> void:
 		_check(_well_formed(surface, original), "Broken collar, jaw or normal at seed %d" % i)
 		var skin := head.get_active_material(head.mesh.surface_find_by_name("skin")) as ShaderMaterial
 		_check(skin.get_shader_parameter("tint") == features.complexion, "Wrong complexion")
+		var roots: float = skin.get_shader_parameter("stubble_strength")
+		_check((roots == 0.0) == (features.beard == HumanFeatures.Beard.SHAVED), "Wrong stubble")
 		_check(skin == rig.get_node("Hands").get_active_material(0), "Hand complexion differs")
 		var build := rig.get_bone_skin_scale(chest)
 		pose.update(&"thrust", 0.45, Vector3.ZERO, true, 1.0 / 60.0)

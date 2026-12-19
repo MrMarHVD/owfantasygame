@@ -8,6 +8,8 @@ shader_type spatial;
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D stubble_texture : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float stubble_strength : hint_range(0.0, 1.0) = 1.0;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tint : source_color = vec3(1.0);
 // The photo texture is quite pink; under warm sun it reads sunburnt without this.
@@ -28,10 +30,12 @@ void fragment() {
 	vec2 dx = dFdx(face_uv);
 	vec2 dy = dFdy(face_uv);
 	float surface = 0.0;
+	float roots = 0.0;
 	if (coverage > 0.0) {
 		vec4 portrait = textureGrad(face_texture, face_uv, dx, dy);
 		photo = mix(photo, portrait.rgb, coverage);
 		surface = (portrait.a - 0.5) * coverage;
+		roots = textureGrad(stubble_texture, face_uv, dx, dy).r * coverage * stubble_strength;
 	}
 	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
 	vec3 skin = mix(vec3(luma), photo, saturation * 0.86) * tint * COLOR.rgb;
@@ -39,13 +43,14 @@ void fragment() {
 	// Use a second scale of the pore texture so pigment and relief differ.
 	vec2 pigment = texture(detail_normal, UV * (detail_scale * 0.19)).rg - 0.5;
 	skin *= vec3(0.89, 0.92, 0.84) + pigment.x * vec3(0.33, 0.51, 0.57);
-	ALBEDO = skin;
+	// Keep short hairs visible between the beard cards as the shells thin out.
+	ALBEDO = skin * (1.0 - 0.94 * roots);
 	float oiliness = 1.0 - COLOR.a;
 	// Use the two stored normal channels. GPU normal compression may drop
 	// blue entirely, so it cannot describe pore depth or skin darkness.
 	vec2 slope = texture(detail_normal, UV * detail_scale).rg * 2.0 - 1.0;
 	float crease = min(dot(slope, slope), 1.0);
-	float dry = clamp(0.5 + surface - 0.48 * oiliness + 0.27 * crease, 0.0, 1.0);
+	float dry = clamp(0.5 + surface + 0.22 * roots - 0.48 * oiliness + 0.27 * crease, 0.0, 1.0);
 	ROUGHNESS = clamp(roughness + 0.35 * (dry - 0.5) + 0.18 * pigment.y, 0.29, 0.76);
 	SPECULAR = specular * mix(1.10, 0.85, dry);
 	NORMAL_MAP = vec3(slope * 0.5 + 0.5, 1.0);

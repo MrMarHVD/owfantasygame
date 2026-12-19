@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="HumanFeatures" format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/human_features.gd" id="1_features"]
+
+[resource]
+script = ExtResource("1_features")
+shoulders = -0.62
+chest = -0.58
+waist = -0.72
+arms = -0.67
+legs = -0.52
+jaw_width = -0.78
+chin_length = 0.28
+cheekbones = 0.33
+brow = -0.41
+brow_arch = -0.48
+nose_width = -0.31
+nose_profile = 0.62
+mouth_width = -0.17
+complexion = Color(0.83, 0.73, 0.66, 1)
+hair = Color(0.24, 0.15, 0.1, 1)
+iris = Color(0.34, 0.31, 0.2, 1)
+beard = 1

@@ -21,7 +21,7 @@ enum Beard { SHAVED, SHORT, FULL }
 @export_range(-1, 1) var nose_width := 0.0
 @export_range(-1, 1) var nose_profile := 0.0
 @export_range(-1, 1) var mouth_width := 0.0
-@export var complexion := Color(0.88, 0.80, 0.75)
+@export var complexion := Color(0.82, 0.75, 0.70)
 @export var hair := Color(0.16, 0.105, 0.065)
 @export var iris := Color("825532")
 @export var beard := Beard.FULL
@@ -86,6 +86,8 @@ func fit(model: PlayerAppearance) -> void:
 
 	var skin := SKIN.duplicate() as ShaderMaterial
 	skin.set_shader_parameter("tint", complexion)
+	var stubble := 0.0 if beard == Beard.SHAVED else 1.0 - hair.get_luminance() * 0.75
+	skin.set_shader_parameter("stubble_strength", stubble)
 	var head := rig.get_node("Head") as MeshInstance3D
 	# Changing beard style can renumber the eye and skin surfaces.
 	for i in head.mesh.get_surface_count():
@@ -183,7 +185,6 @@ func _portrait() -> ArrayMesh:
 
 func _sculpt(arrays: Array, part: String) -> void:
 	var skin := part == "skin"
-	var facial_hair := part == "beard_shell" or part == "beard"
 	var trim := part == "beard_shell" and beard == Beard.SHORT
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2] if trim else PackedVector2Array()
@@ -197,10 +198,7 @@ func _sculpt(arrays: Array, part: String) -> void:
 			var root := Vector3(uv[i].x, uv[i].y, uv2[i].x)
 			positions[i] = root.lerp(positions[i], 0.38)
 		var p := positions[i] * 1000.0
-		if facial_hair and p.z > 120 and absf(p.x) < 45:
-			p = _fit_moustache(p)
-			positions[i] = p * 0.001
-		if skin and p.y > 1550 and p.y < 1726 and p.z > 20:
+		if skin and p.y > 1550 and p.y < 1685 and p.z > 35:
 			colors[i] = _stubble(p, colors[i])
 		var offset := _offset(p)
 		if offset == Vector3.ZERO:
@@ -224,38 +222,17 @@ func _sculpt(arrays: Array, part: String) -> void:
 	arrays[Mesh.ARRAY_TANGENT] = tangents
 
 
-## The baked beard follows the jaw marker. Lift its opening to the actual
-## lip line and follow the convex profile from the chin to the philtrum.
-func _fit_moustache(p: Vector3) -> Vector3:
-	var centre := (1.0 - smoothstep(16, 45, absf(p.x))) * smoothstep(120, 144, p.z)
-	var lift := smoothstep(1570, 1597, p.y) * (1.0 - smoothstep(1609, 1638, p.y))
-	var upper := smoothstep(1599, 1613, p.y)
-	return p + centre * lift * Vector3(0, 15, lerpf(0.0, 5.0, upper))
-
-
-## The base model has dark beard roots baked into the skin. Repaint the
-## mouth at its actual position and grade the shadow by cut and hair colour.
+## The baked roots already follow the lip opening. Lighten just the root
+## pigment when shaving or dyeing, preserving the underlying lip and cheek paint.
 func _stubble(p: Vector3, paint: Color) -> Color:
-	var side := smoothstep(48, 60, absf(p.x))
-	var zone := smoothstep(25, 55, p.z) * (1.0 - smoothstep(1655, 1680, p.y - 20 * side))
-	if p.y > 1695:
-		# Clear the old brow paint above the textured brow cards.
-		var brow_zone := smoothstep(1692, 1704, p.y) * (1.0 - smoothstep(1715, 1726, p.y))
-		return paint.lerp(Color(1.0, 0.95, 0.91, paint.a), 0.88 * brow_zone * smoothstep(120, 145, p.z))
-	if zone <= 0.0:
-		return paint
-	var lips := Vector2(p.x / 27.0, (p.y - 1618.0) / 10.5).length()
-	var lip := (1.0 - smoothstep(0.48, 1.05, lips)) * smoothstep(130, 149, p.z)
-	var bare := Color(0.99, 0.94, 0.92, paint.a).lerp(Color(0.91, 0.64, 0.64, paint.a), lip)
-	var slit := 1.0 - smoothstep(0.6, 2.3, absf(p.y - 1618))
-	bare = bare.darkened(0.58 * slit * lip)
-	var amount := 1.0 - smoothstep(0.21, 0.99, paint.r)
-	var chin := smoothstep(1572, 1587, p.y) * (1.0 - smoothstep(1599, 1614, p.y))
-	amount = maxf(amount, chin * (1.0 - smoothstep(20, 39, absf(p.x))))
-	var shadow := 0.065 if beard == Beard.SHAVED else (0.32 if beard == Beard.SHORT else 0.59)
-	var shaded := bare.lerp(hair, amount * shadow * (1.0 - lip))
-	shaded.a = paint.a
-	return paint.lerp(shaded, zone)
+	var zone := smoothstep(42, 70, p.z) * (1.0 - smoothstep(1662, 1684, p.y))
+	var mouth := Vector2(p.x / 26.0, (p.y - 1616.5) / 10.0).length()
+	zone *= smoothstep(0.75, 1.04, mouth)
+	var amount := clampf((1.0 - paint.r) / 0.61, 0.0, 1.0)
+	var strength: float = [0.06, 0.33, 0.61][beard]
+	var roots := Color(1.0, 0.97, 0.94).lerp(hair, strength * amount)
+	roots.a = paint.a
+	return paint.lerp(roots, zone * smoothstep(0.0, 0.2, amount))
 
 
 ## Reuse the decimated index buffers, including hand-picked beard card LODs.

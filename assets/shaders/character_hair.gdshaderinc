@@ -12,6 +12,7 @@ uniform vec3 hair_color : source_color = vec3(0.16, 0.105, 0.065);
 uniform vec3 tip_color : source_color = vec3(0.24, 0.17, 0.11);
 // true: strand_texture is a plain colour+alpha image (MakeHuman brows/lashes), not the atlas.
 uniform bool color_texture = false;
+uniform float opacity : hint_range(0.0, 1.0) = 1.0;
 uniform float alpha_threshold : hint_range(0.0, 1.0) = 0.5;
 // Boosts alpha in smaller mips so distant cards don't thin out (coverage loss).
 uniform float mip_alpha_boost : hint_range(0.0, 1.0) = 0.3;
@@ -68,7 +69,7 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	HairSample result;
 	result.occlusion = vertex_color.r * mix(0.7, 1.0, depth);
 	result.albedo = color;
-	result.alpha = alpha;
+	result.alpha = alpha * opacity;
 	result.shift = (strand_id - 0.5) * 0.38 + (card_random - 0.5) * 0.1
 			+ (along - 0.5) * 0.08;
 	return result;

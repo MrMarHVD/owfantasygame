@@ -40,7 +40,8 @@ KINDS = [
     dict(count=200, length=(0.8, 1.0), start=(0.0, 0.06), width=(1.1, 2.0), amp=(1.0, 3.0), freq=(0.5, 1.5), clumps=4, pull=0.5, spread=0.22),
     dict(count=34, length=(0.45, 1.0), start=(0.0, 0.3), width=(0.8, 1.4), amp=(3.0, 9.0), freq=(0.5, 2.0), clumps=0, pull=0.0, spread=0.22),
     dict(count=420, length=(0.45, 1.0), start=(0.0, 0.10), width=(1.3, 2.2), amp=(2.0, 5.0), freq=(2.0, 5.0), clumps=5, pull=0.3, spread=0.26),
-    dict(count=200, length=(0.4, 1.0), start=(0.0, 0.15), width=(1.1, 2.0), amp=(4.0, 10.0), freq=(3.0, 7.0), clumps=3, pull=0.35, spread=0.24),
+    # Short beard cards need individually separated, gently curved bristles.
+    dict(count=21, length=(0.55, 1.0), start=(0.0, 0.32), width=(1.6, 2.6), amp=(2.0, 7.0), freq=(0.4, 1.4), clumps=0, pull=0.0, spread=0.28),
 ]
 
 

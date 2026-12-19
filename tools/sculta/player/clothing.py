@@ -26,8 +26,8 @@ class Landmarks:
         side = [p for p in skin_positions if abs(p[2] - (self.eye_z - 0.02)) < 0.03 and abs(p[1] - joints["head"][1]) < 0.06]
         self.ear_x = max(abs(p[0]) for p in side)
         self.ear = (self.ear_x - 0.01, joints["head"][1] + 0.005, self.eye_z - 0.022)
-        self.mouth = (0.0, min(p[1] for p in skin_positions if abs(p[0]) < 0.005 and abs(p[2] - (self.eye_z - 0.085)) < 0.004),
-                      self.eye_z - 0.085)
+        self.mouth = (0.0, min(p[1] for p in skin_positions if abs(p[0]) < 0.005 and abs(p[2] - (self.eye_z - 0.070)) < 0.004),
+                      self.eye_z - 0.070)
         self.neck = joints["neck"]
 
 
@@ -428,15 +428,30 @@ class FaceFields:
         return min(p[2] - line, ear_gap if abs(p[0]) > 0.045 else 1.0, p[2] - (self.lm.neck[2] + 0.015))
 
     def beard(self, p):
-        e, m, ear = self.eye, self.mouth, self.ear
+        m, ear = self.mouth, self.ear
         x = abs(p[0])
-        upper_line = e[2] - 0.012 - 0.04 * mo.smoothstep(0.068, 0.045, x) - 0.008 * mo.smoothstep(0.038, 0.02, x)
-        rel_y = p[1] - self.hc[1]
-        jaw_back = mo.smoothstep(-0.075, -0.01, rel_y)  # 1 near the jaw angle, 0 at the chin
-        lower_line = self.lm.neck[2] - 0.004 + (e[2] - 0.08 - self.lm.neck[2]) * jaw_back
-        mouth = math.hypot(p[0] / 0.025, (p[2] - (m[2] - 0.003)) / 0.0078) - 1.0
-        behind = (ear[1] - 0.006) - p[1]
-        return min(upper_line - p[2], p[2] - lower_line, mouth, behind)
+        # Keep the moustache below the nostrils. The cheek line dips beside
+        # the mouth, climbing gradually to the sideburn above the jaw hinge.
+        cheek = m[2] + .009 + .033 * mo.smoothstep(.031, .077, x)
+        top = m[2] + .018 - .001 * math.exp(-(x / .004) ** 2)
+        upper = top + (cheek - top) * mo.smoothstep(.020, .036, x)
+        back = mo.smoothstep(-.135, -.064, p[1])
+        lower = self.lm.neck[2] + .007 + .047 * back
+        opening = .010 * (math.hypot(x / .026, (p[2] - m[2] + .002) / .0095) - 1.0)
+        # Bare patches to either side of the small central tuft under the lip.
+        patches = .009 * (math.hypot((x - .014) / .009, (p[2] - m[2] + .013) / .008) - 1)
+        return min(upper - p[2], p[2] - lower, opening, patches, ear[1] - .030 - p[1], .076 - x)
+
+    def density(self, p):
+        field = self.beard(p)
+        if field < -.005:
+            return 0.0
+        patch = mo.fbm(mo.mul(p, 110), 3, 73)
+        chin = mo.smoothstep(.045, .019, abs(p[0])) * mo.smoothstep(1.612, 1.595, p[2])
+        moustache = mo.smoothstep(1.620, 1.629, p[2]) * mo.smoothstep(.030, .016, abs(p[0]))
+        core = max(chin, moustache)
+        fade = mo.smoothstep(-.004, .012 - .009 * core, field + .005 * (patch - .5))
+        return fade * min(1.0, .44 + .47 * patch + .30 * core)
 
     def brow(self, p):
         e = self.eye

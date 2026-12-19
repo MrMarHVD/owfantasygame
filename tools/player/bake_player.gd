@@ -82,7 +82,8 @@ const MATERIALS := {
 ## strings ending in .png are texture paths below TEXTURE_DIR.
 const DETAIL_MATERIALS := {
 	"skin": {"shader": "res://assets/shaders/character_skin.gdshader", "albedo_texture": "skin_albedo.png",
-		"face_texture": "face_albedo.png", "detail_normal": "skin_detail_normal.png", "tint": Color(0.88, 0.80, 0.75), "saturation": 0.75, "roughness": 0.5,
+		"face_texture": "face_albedo.png", "stubble_texture": "stubble.png", "stubble_strength": 1.0,
+		"detail_normal": "skin_detail_normal.png", "tint": Color(0.82, 0.75, 0.70), "saturation": 0.75, "roughness": 0.5,
 		"detail_strength": 1.2, "detail_scale": 45.0, "sss_strength": 0.3, "specular": 0.4},
 	"eye": {"shader": "res://assets/shaders/character_eye.gdshader", "iris_texture": "eye_brownlight.png", "brightness": 0.75,
 		"iris_contrast": 1.6},
@@ -91,7 +92,7 @@ const DETAIL_MATERIALS := {
 		 "strand_texture": "hair_strands.png", "root_fade": 0.3,
 		"hair_color": Color(0.16, 0.105, 0.065), "tip_color": Color(0.24, 0.17, 0.11)},
 	"beard": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
-		 "strand_texture": "hair_strands.png",
+		 "strand_texture": "hair_strands.png", "root_fade": 0.24,
 		"hair_color": Color(0.17, 0.11, 0.07), "tip_color": Color(0.31, 0.21, 0.13)},
 	"beard_shell": {"shader": "res://assets/shaders/character_beard.gdshader",
 		"hair_color": Color(0.15, 0.10, 0.06), "tip_color": Color(0.32, 0.22, 0.13)},
@@ -99,7 +100,7 @@ const DETAIL_MATERIALS := {
 		 "strand_texture": "eyebrow009.png", "root_fade": 0.0,
 		"hair_color": Color(0.21, 0.14, 0.09), "tip_color": Color(0.21, 0.14, 0.09), "color_texture": true},
 	"lash": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
-		 "strand_texture": "eyelashes02.png", "root_fade": 0.0,
+		 "strand_texture": "eyelashes02.png", "root_fade": 0.0, "opacity": 0.57,
 		"hair_color": Color(0.05, 0.035, 0.025), "tip_color": Color(0.05, 0.035, 0.025), "color_texture": true},
 }
 ## Card materials: rigid per card (root weights), never decimated, hand-made LODs.

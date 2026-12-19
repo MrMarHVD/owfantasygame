@@ -119,6 +119,46 @@ def build_base():
     return mesh, positions, joints
 
 
+def sculpt_portrait(positions):
+    """C. Shape the facial planes in millimetres before fitting the eye and hair proxies.
+    Confine the sculpt to the front of the skull. Preserve the neck seam and rig.
+    """
+    for i, point in enumerate(positions):
+        sx, depth, z = (v * 1000 for v in point)
+        x = abs(sx)
+        front = mo.smoothstep(56, 122, -depth) * mo.smoothstep(1555, 1576, z)
+        if not front or z > 1760:
+            continue
+
+        def area(cx, cz, width, height):
+            return math.exp(-((x - cx) / width) ** 2 - ((z - cz) / height) ** 2)
+
+        # High zygomatic arch, hollow beneath, angular mandibular corner, projected chin.
+        cheek = area(49, 1664, 18, 15)
+        hollow = area(51, 1630, 15, 23)
+        chin = area(0, 1584, 31, 17)
+        dx = 2.4 * cheek - 2.1 * hollow + 3.0 * area(53, 1599, 20, 18)
+        forward = 3.2 * cheek - 3.6 * hollow + 4.8 * chin
+        dz = -3.1 * chin + 1.4 * area(41, 1588, 17, 16)
+        # Straight bridge, a narrower tip, slight lateral deviation.
+        dx -= 1.7 * area(12, 1653, 10, 14)
+        forward += 3.5 * area(0, 1671, 9, 20) + 2.1 * area(0, 1649, 8, 10)
+        dz -= 1.2 * area(0, 1648, 10, 9)
+        # A softer lip closure, more lower lip volume and a raised outer corner.
+        mouth = area(0, 1618, 31, 10)
+        dz += 1.7 * area(25, 1617, 10, 9) - 1.2 * math.tanh((z - 1618) / 2.4) * mouth
+        forward += 2.6 * area(0, 1612, 18, 6) - 1.1 * area(0, 1625, 20, 5)
+        dx += 1.5 * area(23, 1618, 13, 9)
+        # Firm brow with a shallow outer arch and a relaxed upper lid.
+        forward += 1.6 * area(22, 1703, 19, 8)
+        dz += 2.9 * area(43, 1705, 13, 9) - 3.4 * area(15, 1705, 14, 10)
+        dz -= 2.0 * area(31, 1692, 14, 5) * mo.smoothstep(125, 142, -depth)
+        dx *= mo.smoothstep(0, 12, x)
+        lateral = dx if sx >= 0 else -dx
+        lateral += .7 * area(0, 1651, 14, 17)
+        positions[i] = mo.add(point, mo.mul((lateral, -forward, dz), .001 * front))
+
+
 def shape_arms(positions, joints):
     """Refine the relaxed arm cross-section in its straightened local frame.
 
@@ -326,7 +366,7 @@ def write_skin_paint(positions, fields, landmarks):
     space. The bake transfers them to the subdivided skin as vertex colours: hair roots
     and stubble under the shells, lips, flushed cheeks/nose/ears, darker eye sockets."""
     hair_root = (0.42, 0.33, 0.28)
-    stubble = (0.2, 0.15, 0.12)
+    stubble = (0.39, 0.33, 0.31)
     lip = (0.92, 0.70, 0.68)
     flush = (1.03, 0.90, 0.86)
     socket = (0.74, 0.62, 0.6)
@@ -338,7 +378,7 @@ def write_skin_paint(positions, fields, landmarks):
             if p[2] > 1.5:
                 grain = mo.fbm(mo.mul(p, 220), 2, 51)
                 hair_amount = mo.smoothstep(-0.003, 0.014, fields.hair(p) + 0.008 * (grain - 0.5))
-                beard_amount = mo.smoothstep(-0.012, 0.008, fields.beard(p) + 0.01 * (grain - 0.5))
+                beard_amount = fields.density(p) * (0.88 + 0.12 * grain)
                 brow_amount = mo.smoothstep(-0.5, 0.4, fields.brow(p) + 0.4 * (grain - 0.5))
                 lip_amount = mo.smoothstep(0.0, 0.35, fields.lips(p))
                 x = abs(p[0])
@@ -354,7 +394,7 @@ def write_skin_paint(positions, fields, landmarks):
                 inner = mo.smoothstep(0.002, 0.006, p[1] - m[1]) * mo.smoothstep(0.0, 0.3, fields.lips(p) + 0.3)
                 colour = mix_colour(colour, (0.25, 0.12, 0.12), inner)
                 colour = mix_colour(colour, stubble, beard_amount)
-                colour = mix_colour(colour, hair_root, max(hair_amount, 0.9 * brow_amount))
+                colour = mix_colour(colour, hair_root, hair_amount)
             out.write("%.4f %.4f %.4f %.3f %.3f %.3f\n" % (p[0], p[2], -p[1], colour[0], colour[1], colour[2]))
 
 
@@ -362,13 +402,13 @@ def mix_colour(a, b, t):
     return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
-def write_detail(mesh, positions, joints, fields, coarse_skin):
+def write_detail(mesh, positions, joints, fields, coarse_skin, eye_fit):
     """Skin, eyes, brows, lashes, hair and beard (all with UVs) -> DETAIL_OUT.
     coarse_skin = (positions, faces, normals) of the unsubdivided skin (beard shells)."""
     skin, skin_positions, skin_faces, skin_normals = head_detail.subdivided_skin(mesh, positions)
     surface = hair_cards.Surface(skin_positions, skin_faces, skin_normals, min_z=1.40)
     coarse_surface = hair_cards.Surface(*coarse_skin, min_z=1.40)
-    eyeball, cornea = head_detail.eye_parts(mesh, positions, joints, [p for p in skin_positions if p[2] > 1.5])
+    eyeball, cornea = head_detail.eye_parts(mesh, eye_fit, joints, [p for p in skin_positions if p[2] > 1.5])
     parts = {
         "skin__body": skin,
         "eyes__eyeballs": eyeball,
@@ -387,6 +427,8 @@ def write_detail(mesh, positions, joints, fields, coarse_skin):
 def main():
     os.makedirs(BUILD, exist_ok=True)
     mesh, positions, joints = build_base()
+    eye_fit = positions.copy()
+    sculpt_portrait(positions)
     body_positions, body_faces = group_mesh(mesh, positions, "body")
     body_normals = mo.vertex_normals(body_positions, body_faces)
     skin = (body_positions, body_faces, body_normals)
@@ -400,7 +442,7 @@ def main():
     pieces["legs__underwear"] = clothing.underwear(skin, landmarks)
     fields = clothing.FaceFields(landmarks)
     write_skin_paint(body_positions, fields, landmarks)
-    write_detail(mesh, positions, joints, fields, skin)
+    write_detail(mesh, positions, joints, fields, skin, eye_fit)
     write_joints(joints)  # includes the fitted eyeball pivots
 
     materials = {
