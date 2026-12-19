@@ -10,6 +10,8 @@ const WIDTH := 2.50
 const FRONT := -1.95
 const TURN := -4.51
 const BACK := -5.76
+const SIDE_WALL := 0.09
+const BACK_WALL := 0.08
 const STEPS := 10
 
 
@@ -25,20 +27,21 @@ static func build(m: CityMesh, lot: Dictionary) -> void:
 		_slab(m, -right, left, rear, -0.25, y)
 		_slab(m, left, right, FRONT, -0.25, y)
 		_slab(m, left, right, rear, BACK, y)
-		_slab(m, left, right, BACK, TURN, y - HALF)
+		# Seat the landing inside the walls to prevent z-fighting with
+		# the plaster in the adjacent room.
+		_slab(m, left + SIDE_WALL * 0.5, right, BACK + BACK_WALL * 0.5, TURN, y - HALF)
 		_flight(m, left, y - HEIGHT, FRONT, TURN, wood)
 		_flight(m, left + WIDTH * 0.5, y - HALF, TURN, FRONT, wood)
 		_post(m, Vector3(left + WIDTH * 0.5, y - HALF, TURN), wood)
 
-	# The side partition closes off the underside of the stairs. The rear wall
-	# keeps each half landing safe even in the deepest houses.
+	# Butt the side partition into the rear wall so only one face covers the corner.
 	var spine := left + WIDTH * 0.5
-	var length := FRONT - BACK
-	_solid(m, Vector3(left + 0.045, height * 0.5, (FRONT + BACK) * 0.5),
-			Vector3(0.09, height, length), &"cream")
-	_solid(m, Vector3(spine, height * 0.5, BACK + 0.04),
-			Vector3(WIDTH, height, 0.08), &"limestone")
-	m.box(Vector3(left + 0.045, height * 0.5, FRONT), Vector3(0.11, height, 0.09), &"walnut")
+	var length := FRONT - BACK - BACK_WALL
+	_solid(m, Vector3(left + SIDE_WALL * 0.5, height * 0.5, FRONT - length * 0.5),
+			Vector3(SIDE_WALL, height, length), &"cream")
+	_solid(m, Vector3(spine, height * 0.5, BACK + BACK_WALL * 0.5),
+			Vector3(WIDTH, height, BACK_WALL), &"limestone")
+	m.box(Vector3(left + SIDE_WALL * 0.5, height * 0.5, FRONT), Vector3(0.11, height, 0.09), &"walnut")
 	m.collider(Vector3(spine, height * 0.5, (TURN + FRONT) * 0.5),
 			Vector3(0.11, height, FRONT - TURN + 0.08))
 	for i in lot.floors:
