@@ -48,7 +48,6 @@ func set_coat(seed_value: int) -> void:
 	AnimalGroom.configure(_rig, GROOM, _coat)
 	var groom: MeshInstance3D = _rig.get_node("Groom")
 	groom.visibility_range_end = 24
-	groom.material_override.set_shader_parameter("lock_fade", Vector2(16, 24))
 
 
 func head_position() -> Vector3:
@@ -129,9 +128,12 @@ func _head(sniff: float, eat: float, alert: float, recoil: float, beat: float, b
 	var sweep := .25 * sniff * sin(_time * 3.7) + .085 * eat * sin(_time * 2.1)
 	var look := (.125 * sin(_time * .84) + .052 * sin(_time * 1.65)) * (1 - maxf(alert, eat))
 	look += sweep + .11 * _turn - .23 * recoil
+	# Carry the muzzle below the withers while ambling. Sniffing, eating
+	# and alertness each require their own absolute reach.
+	var carry := (1.0 - maxf(sniff, maxf(eat, alert))) * (.09 + .06 * smoothstep(0, .85, _speed))
 	var nod := .012 * breath + .023 * beat + .026 * sniff * sin(_time * 12.2)
-	_rotate(_bones.Neck, .98 * sniff + (.28 + .14 * pluck) * eat - .26 * alert - .17 * recoil + nod, .43 * look)
-	_rotate(_bones.Head, -.19 * sniff + .035 * eat * chew + .11 * alert - .14 * recoil + nod, .57 * look)
+	_rotate(_bones.Neck, carry * .46 + .98 * sniff + (.28 + .14 * pluck) * eat - .26 * alert - .17 * recoil + nod, .43 * look)
+	_rotate(_bones.Head, carry * .9 - .19 * sniff + .035 * eat * chew + .11 * alert - .14 * recoil + nod, .57 * look)
 	_rotate(_bones.Jaw, eat * chew * (.13 + .13 * pluck) + .08 * recoil)
 	var left := pow(maxf(0, sin(_time * 2.13)), 26)
 	var right := pow(maxf(0, sin(_time * 1.64 + .8)), 24)
