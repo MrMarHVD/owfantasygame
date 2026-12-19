@@ -8,7 +8,7 @@ usage() {
     echo '--ruins starts at a generated forest sanctuary. Approach the chest and press G to loot.'
     echo '--dragon follows the red dragon. Drag to orbit, scroll to zoom, Space to resume the automatic camera, H to hide controls and R to restart.'
     echo '--aptyne previews an Aptyne against five knights. Press Space to skip the intro or R to restart.'
-    echo '--alpine flies over a glacial valley. Right-drag to look, WASD to fly, Q/E down/up, Shift for speed. F1–F6 visit the overlook, river, flowers, arch, rapids and pass. Add -- --survey to save pictures.'
+    echo '--alpine flies over a glacial valley. Right-drag to look, WASD to fly, Q/E down/up, Shift for speed. F1–F7 visit the overlook, river, flowers, arch, rapids, pass and grove. Add -- --survey to save pictures.'
     echo '--highroad follows the forest road to town. F1–F6 visit the trail, shrine, summit view, overlook, gate and street. Shift+F3 faces the catacomb. F7 crags, F9 oak, F10 wet lane, H HUD, R restart. Add -- --survey for screenshots.'
     echo '--city or --town starts a walkable district with creative flight. Try ./run --city -- --city-seed 42'
     echo 'With no scene flag, start normal exploration. --creative enables the item selector and double-Space flight. --wolves starts wolf combat. --axe opens the felling grove. --forest opens a woodland clearing. --lake and --sea start on the shore facing water. --duel starts longsword sparring.'

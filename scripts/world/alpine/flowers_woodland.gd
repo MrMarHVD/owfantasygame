@@ -165,6 +165,10 @@ func _plant(p: Vector2, kind: String, size: float, herb := false) -> void:
 		normal = normal.lerp(Vector3.UP, .18).normalized()
 	var root := Vector3(p.x, _land.height(p.x, p.y) - sink, p.y)
 	var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
+	# Keep a small glade around the old roots. Consume the yaw first so
+	# trimming one thicket leaves downstream planting deterministic.
+	if kind in WOODY and p.distance_squared_to(Vector2(-28.2, -5.5)) < 14.0:
+		return
 	var tr := Transform3D(frame.scaled(Vector3.ONE * size), root)
 	if herb:
 		_herbs.get_or_add(StringName(kind), []).append(tr)

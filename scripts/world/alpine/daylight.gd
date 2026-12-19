@@ -21,7 +21,7 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 	parent.add_child(sun)
 	var sky := Sky.new()
 	var air := ShaderMaterial.new()
-	air.shader = preload("res://assets/shaders/highroad_light_sky.gdshader")
+	air.shader = preload("res://scripts/world/alpine/sky.gdshader")
 	air.set_shader_parameter("weather", WEATHER)
 	sky.sky_material = air
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
@@ -29,12 +29,12 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.67
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.05
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
+	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.07
 	env.ssao_enabled = true
 	env.ssao_radius = 1.07
@@ -56,7 +56,7 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 	env.fog_aerial_perspective = 0.25
 	env.fog_sky_affect = 0.0
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0
+	env.volumetric_fog_density = 0.000105
 	env.volumetric_fog_length = 440
 	env.volumetric_fog_detail_spread = 1.5
 	env.volumetric_fog_ambient_inject = 0.35
@@ -71,7 +71,7 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 			Vector3(151, 72, -182), Vector3(-137, 83, -209), Vector3(65, 60, -296)]:
 		var cloud := FogVolume.new()
 		cloud.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
-		cloud.size = Vector3(144, 15, 61)
+		cloud.size = Vector3(155, 21, 69)
 		cloud.position = point
 		cloud.material = mist
 		parent.add_child(cloud)

@@ -1,18 +1,18 @@
 extends Node3D
-## Free flight across a self-contained alpine valley. F1–F6 recall viewpoints.
+## Free flight across a self-contained alpine valley. F1–F7 recall viewpoints.
 
 const Valley := preload("res://scripts/world/alpine/valley.gd")
 const LAYERS := {
 	"Daylight": preload("res://scripts/world/alpine/daylight.gd"),
-	"Ground": preload("res://scripts/world/alpine/ground.gd"),
 	"Pine": preload("res://scripts/world/alpine/pine.gd"),
 	"River": preload("res://scripts/world/alpine/river.gd"),
 	"Peaks": preload("res://scripts/world/alpine/peaks.gd"),
-	"Flowers": preload("res://scripts/world/alpine/flowers.gd"),
 	"Stone": preload("res://scripts/world/alpine/stone.gd"),
 	"Forest": preload("res://scripts/world/alpine/forest.gd"),
+	"Flowers": preload("res://scripts/world/alpine/flowers.gd"),
+	"Ground": preload("res://scripts/world/alpine/ground.gd"),
 }
-const VIEWS := ["overlook", "river", "wildflowers", "arch", "rapids", "pass"]
+const VIEWS := ["overlook", "river", "wildflowers", "arch", "rapids", "pass", "grove"]
 
 var land := Valley.new()
 @onready var camera: Camera3D = $Survey
@@ -23,9 +23,8 @@ func _ready() -> void:
 		var layer := Node3D.new()
 		layer.name = key
 		add_child(layer)
-		var start := Time.get_ticks_msec()
 		LAYERS[key].new().build(layer, land)
-		print(key, " ", Time.get_ticks_msec() - start, " ms")
+
 	var meadow := preload("res://scripts/world/alpine/sward.gd").new()
 	meadow.name = "Meadow"
 	meadow.plant(land)
@@ -46,6 +45,7 @@ func _visit(index: int) -> void:
 		3: _view(10, -32, 23, 29, 14, 57)
 		4: _view(land.river_x(-63) - 3, -63, 4.55, 21, 9, 57)
 		5: _view(-54, 87, 54, 17, -8, 55)
+		6: _view(-28.2, -4.5, 1.1, 1, -13, 60)
 
 
 func _view(x: float, z: float, elevation: float, yaw: float, pitch: float, fov: float) -> void:

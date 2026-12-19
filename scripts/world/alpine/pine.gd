@@ -22,6 +22,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	var tree := MeshInstance3D.new()
 	tree.name = "LookoutPine"
 	tree.position = Vector3(SITE.x, land.height(SITE.x, SITE.y), SITE.y)
+	land.register_tree(tree.position, 0.50)
 	_root_fan(land, tree.position)
 	_trunk()
 	_crown()

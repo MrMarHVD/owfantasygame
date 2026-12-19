@@ -52,6 +52,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	crown.material = material
 
 	var tiles := _scatter(land, meshes.radii)
+	preload("res://scripts/world/alpine/windfall.gd").new().scatter(parent, land)
 	for coord: Vector2i in tiles:
 		var tile: Tile = tiles[coord]
 		var center := _center(coord)
@@ -216,7 +217,7 @@ func _grow_trees() -> Dictionary:
 		shape.leaf_density = 13.0
 		shape.root_flare = 0.66
 		shape.leader_foliage = 0.17
-		shape.branch_start = 0.13
+		shape.branch_start = 0.24
 		if species == Species.FIR:
 			growth_seed = 808
 			shape.length_ratio[1] = 0.21
@@ -227,7 +228,7 @@ func _grow_trees() -> Dictionary:
 		elif species == Species.PINE:
 			growth_seed = 540
 			shape.height = Vector2(15.4, 18.0)
-			shape.branch_start = 0.27
+			shape.branch_start = 0.33
 			shape.children = [55, 8]
 			shape.whorl_size = 4
 			shape.angle_jitter = 1.0
@@ -238,7 +239,7 @@ func _grow_trees() -> Dictionary:
 			tint = Color(1.01, 1.03, 0.91)
 		if variant >= 3:
 			growth_seed += 341
-			shape.branch_start *= 0.74
+			shape.branch_start *= 0.84
 			shape.children[0] += 10
 			shape.trunk_lean *= 1.75
 			shape.down_angle[1] += 6.0

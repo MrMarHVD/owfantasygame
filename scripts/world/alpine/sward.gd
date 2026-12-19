@@ -9,14 +9,15 @@ var _land: RefCounted
 var _patches: Array[ArrayMesh] = []
 var _cells := {}
 var _last := Vector2i.MAX
+var _pending: Array[Vector2i] = []
 
 
 func plant(land: RefCounted) -> void:
 	_land = land
 	var grass := MATERIAL.duplicate() as ShaderMaterial
-	grass.set_shader_parameter("color_lush", Color("608234"))
-	grass.set_shader_parameter("color_dry", Color("a59e44"))
-	grass.set_shader_parameter("color_tip", Color("e4c16d"))
+	grass.set_shader_parameter("color_lush", Color("507332"))
+	grass.set_shader_parameter("color_dry", Color("8c853f"))
+	grass.set_shader_parameter("color_tip", Color("d5b965"))
 	grass.set_shader_parameter("wind_strength", 0.105)
 	grass.set_shader_parameter("fade_start", 14.0)
 	grass.set_shader_parameter("fade_end", 23.0)
@@ -27,11 +28,28 @@ func plant(land: RefCounted) -> void:
 
 
 func _process(_delta: float) -> void:
-	var eye := get_viewport().get_camera_3d().position
+	var eye := get_viewport().get_camera_3d().global_position
 	var key := Vector2i(floori(eye.x / CELL), floori(eye.z / CELL))
-	if key == _last:
-		return
-	_last = key
+	if key != _last:
+		var jump := _last == Vector2i.MAX or key.distance_squared_to(_last) > 2
+		_refresh(key)
+		_last = key
+		if jump:
+			while not _pending.is_empty():
+				_fill_cell()
+	# Regular flight exposes 7–13 new cells at a time. Spread the outer
+	# ring across frames while its new clumps are still beyond the fade.
+	if not _pending.is_empty():
+		_fill_cell()
+
+
+func _fill_cell() -> void:
+	var coord: Vector2i = _pending.pop_back()
+	_cells[coord] = _tufts(coord)
+
+
+func _refresh(key: Vector2i) -> void:
+	_pending.clear()
 	for coord: Vector2i in _cells.keys():
 		var offset := (coord - key).abs()
 		if maxi(offset.x, offset.y) > RADIUS:
@@ -42,14 +60,14 @@ func _process(_delta: float) -> void:
 		for x in range(key.x - RADIUS, key.x + RADIUS + 1):
 			var coord := Vector2i(x, z)
 			if not _cells.has(coord):
-				_cells[coord] = _tufts(coord)
+				_pending.append(coord)
 
 
 func _tufts(coord: Vector2i) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_land.seed, coord, 48])
 	var data := PackedFloat32Array()
-	for i in 310:
+	for i in 365:
 		var x := (coord.x + rng.randf()) * CELL
 		var z := (coord.y + rng.randf()) * CELL
 		var bank: float = absf(x - _land.river_x(z)) - _land.width(z)
@@ -57,7 +75,7 @@ func _tufts(coord: Vector2i) -> MultiMeshInstance3D:
 			continue
 		var y: float = _land.height(x, z)
 		var slope: float = _land.slope(x, z)
-		if slope > 0.86:
+		if slope > 0.86 or _land.blocked(x, z):
 			continue
 		var cover: float = _land.tree_cover(x, z)
 		var size := rng.randf_range(0.48, 1.36) * (1.0 - 0.53 * cover) * smoothstep(0.9, 2.5, bank)
