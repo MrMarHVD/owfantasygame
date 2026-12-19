@@ -7,6 +7,7 @@ extends RefCounted
 ## for doors and drawer fronts so their raised panels catch sidelight.
 static func board(m: CityMesh, center: Vector3, size: Vector3, wood: StringName,
 		bevel := 0.009, basis := Basis.IDENTITY) -> void:
+	var first := m.vertices.size()
 	var half := size * 0.5
 	var cut := minf(bevel, half[half.min_axis_index()] * 0.8)
 	var prev := PackedVector3Array()
@@ -34,6 +35,7 @@ static func board(m: CityMesh, center: Vector3, size: Vector3, wood: StringName,
 			m.quad(face[0], face[3], face[4], face[7], wood)
 			m.quad(face[4], face[5], face[6], face[7], wood)
 		prev = ring
+	m.finish_stock(first, center, size, wood, basis)
 
 
 ## A short foot, a tapering shaft, then the swell under the apron.

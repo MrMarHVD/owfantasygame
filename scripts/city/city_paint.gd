@@ -75,7 +75,14 @@ static func material() -> ShaderMaterial:
 	finish.set_shader_parameter(&"bark", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
 	finish.set_shader_parameter(&"bark_normal", preload("res://assets/textures/vegetation/Bark001_1K-JPG_NormalGL.jpg"))
 	finish.set_shader_parameter(&"bark_roughness", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Roughness.jpg"))
+	bind_timber(finish)
 	return finish
+
+
+static func bind_timber(material: ShaderMaterial) -> void:
+	material.set_shader_parameter(&"timber", preload("res://assets/textures/highroad_village/rough_wood_diff_1k.jpg"))
+	material.set_shader_parameter(&"timber_normal", preload("res://assets/textures/highroad_village/rough_wood_nor_gl_1k.jpg"))
+	material.set_shader_parameter(&"timber_rough", preload("res://assets/textures/highroad_village/rough_wood_rough_1k.jpg"))
 
 
 static func leaves() -> ShaderMaterial:

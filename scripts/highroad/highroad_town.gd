@@ -56,7 +56,5 @@ static func create_finish() -> ShaderMaterial:
 	material.set_shader_parameter(&"mineral_normal", preload("res://assets/textures/highroad_village/sandstone_cracks_nor_gl_1k.jpg"))
 	material.set_shader_parameter(&"mineral_rough", preload("res://assets/textures/highroad_village/sandstone_cracks_rough_1k.jpg"))
 	material.set_shader_parameter(&"stains", preload("res://assets/textures/highroad_village/worn_mossy_plasterwall_diff_1k.jpg"))
-	material.set_shader_parameter(&"timber", preload("res://assets/textures/highroad_village/rough_wood_diff_1k.jpg"))
-	material.set_shader_parameter(&"timber_normal", preload("res://assets/textures/highroad_village/rough_wood_nor_gl_1k.jpg"))
-	material.set_shader_parameter(&"timber_rough", preload("res://assets/textures/highroad_village/rough_wood_rough_1k.jpg"))
+	CityPaint.bind_timber(material)
 	return material

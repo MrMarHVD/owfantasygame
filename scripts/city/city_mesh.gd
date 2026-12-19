@@ -10,6 +10,7 @@ var colors := PackedColorArray()
 var indices := PackedInt32Array()
 var cards: CityMesh
 var uv := PackedVector2Array()
+var stock := PackedVector2Array()
 var _walls := PackedVector3Array()
 var solids: Array[Transform3D] = []
 static var _swatches: Dictionary[StringName, Color] = {}
@@ -118,7 +119,24 @@ func _face(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 	indices.append(start + 2)
 
 
+## All faces of a board share a cut from the timber scan. Pack a direction
+## and cut number in UV2, leaving UV free for banners and leaf cards.
+func finish_stock(first: int, center: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTITY) -> void:
+	if mat not in [&"cedar", &"wood", &"oak", &"walnut", &"blue"]:
+		return
+	var axis := frame.basis * basis[size.max_axis_index()]
+	if axis.y < 0:
+		axis = -axis
+	axis /= absf(axis.x) + absf(axis.y) + absf(axis.z)
+	var cut := 1 + (hash(frame * center) & 255)
+	var data := Vector2(axis.x + 4 * cut, axis.z)
+	stock.resize(vertices.size())
+	for i in range(first, vertices.size()):
+		stock[i] = data
+
+
 func box(center: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTITY) -> void:
+	var first := vertices.size()
 	var axes := frame.basis * basis
 	var x := axes.x * size.x
 	var y := axes.y * size.y
@@ -134,6 +152,7 @@ func box(center: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTIT
 	_face(b + z, b, c, c + z, col)
 	_face(d + z, c + z, c, d, col)
 	_face(a, b, b + z, a + z, col)
+	finish_stock(first, center, size, mat, basis)
 
 
 static func _axes(direction: Vector3) -> Basis:
@@ -274,6 +293,9 @@ func instantiate(parent: Node3D, label: String, material: Material, layer := 2) 
 	arrays[Mesh.ARRAY_INDEX] = indices
 	if not uv.is_empty():
 		arrays[Mesh.ARRAY_TEX_UV] = uv
+	if not stock.is_empty():
+		stock.resize(vertices.size())
+		arrays[Mesh.ARRAY_TEX_UV2] = stock
 	var surface := ArrayMesh.new()
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	node.mesh = surface

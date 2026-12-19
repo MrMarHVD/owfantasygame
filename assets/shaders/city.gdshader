@@ -38,6 +38,7 @@ const int HILL = 35;
 const int MOUNTAIN = 36;
 const int BARK = 37;
 #include "res://assets/shaders/city_pottery.gdshaderinc"
+#include "res://assets/shaders/city_timber.gdshaderinc"
 
 varying vec3 position_m;
 varying vec3 face;
@@ -66,6 +67,10 @@ void fragment() {
 	// Keep adjacent facets of a trunk on the same projection.
 	if (!top && id == BARK) {
 		u = abs(n.x) > abs(n.z) ? vec3(0, 0, 1) : vec3(1, 0, 0);
+	}
+	vec2 cut = vec2(0.0);
+	if (id >= CEDAR && id <= BLUE) {
+		cut = timber_frame(UV2, n, u, v);
 	}
 	vec2 p = vec2(dot(position_m, u), dot(position_m, v));
 	vec2 dx = dFdx(p);
@@ -154,24 +159,7 @@ void fragment() {
 		relief = (textureGrad(bark_normal, uv, dx * scale, dy * scale).rg * 2.0 - 1.0) * vec2(0.81, -0.81);
 		roughness = textureGrad(bark_roughness, uv, dx * scale, dy * scale).r;
 	} else if (id >= CEDAR && id <= BLUE) {
-		// A broad, mip-filtered field bends the growth rings and fine
-		// fibres together. Keep the grain attached to each timber course.
-		vec2 timber = p + float(id) * vec2(0.31, 0.79);
-		float bend = textureLod(stone, timber * vec2(0.49, 0.16), 6.0).g - 0.18;
-		timber.x += 0.13 * bend;
-		vec2 scale = vec2(1.73, 0.092);
-		float fibre = textureGrad(stone, timber * scale, dx * scale, dy * scale).g;
-		vec2 pores = textureGrad(grain, timber * scale, dx * scale, dy * scale).rg * 2.0 - 1.0;
-		float near_grain = 1.0 - smoothstep(0.003, 0.016, footprint);
-		float latewood = smoothstep(0.14, 0.94, sin(timber.x * 234.0)) * near_grain;
-		relief = pores * vec2(0.34, 0.064);
-		relief.x += 0.042 * latewood;
-		if (id == BLUE) {
-			float chip = smoothstep(0.29, 0.46, fibre + bend);
-			color = mix(color, vec3(0.29, 0.18, 0.09), chip);
-		}
-		color *= clamp(0.79 + 1.65 * fibre - 0.24 * latewood + bend, 0.46, 1.65);
-		roughness = clamp(0.71 - fibre * 0.78 + 0.09 * latewood - (top ? 0.1 : 0.0), 0.35, 0.82);
+		sawn_wood(p, dx, dy, cut, id == BLUE, false, color, roughness, relief);
 	} else if (id == GOLD || id == IRON || id == GLASS) {
 		vec3 marks = textureGrad(stone, p, dx, dy).rgb;
 		relief = textureGrad(grain, p, dx, dy).rg * 2.0 - 1.0;

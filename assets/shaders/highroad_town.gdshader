@@ -6,9 +6,6 @@ uniform sampler2D limestone : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D mineral_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mineral_rough : filter_linear_mipmap, repeat_enable;
 uniform sampler2D stains : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D timber : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D timber_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D timber_rough : filter_linear_mipmap, repeat_enable;
 instance uniform vec2 board_axis = vec2(1.0, 0.0);
 
 // CityPaint palette. Keep all opaque finishes in each building's existing batch.
@@ -18,6 +15,7 @@ const int LINEN = 19, POTTERY = 20, LEAF = 21, LAVENDER = 27, WATER = 28;
 const int COBBLE = 29, CURB = 32, SOIL = 34, BARK = 37;
 
 #include "res://assets/shaders/city_pottery.gdshaderinc"
+#include "res://assets/shaders/city_timber.gdshaderinc"
 
 varying vec3 local;
 varying vec3 face;
@@ -43,6 +41,10 @@ void fragment() {
 	bool top = abs(n.y) > .7071;
 	vec3 u = top ? vec3(board_axis.x, 0., board_axis.y) : normalize(vec3(n.z, 0., -n.x));
 	vec3 v = top ? vec3(-board_axis.y, 0., board_axis.x) : vec3(0., 1., 0.);
+	vec2 cut = vec2(0.0);
+	if (id >= CEDAR && id <= BLUE) {
+		cut = timber_frame(UV2, n, u, v);
+	}
 	vec2 p = vec2(dot(local, u), dot(local, v));
 	vec2 dx = dFdx(p), dy = dFdy(p);
 	vec2 relief = vec2(0.);
@@ -110,19 +112,15 @@ void fragment() {
 				cavity *= .55;
 			}
 		}
-	} else if ((id >= CEDAR && id <= BLUE) || id == BARK) {
+	} else if (id == BARK) {
 		vec2 scale = vec2(1.42, -.80);
 		vec2 uv = p * scale + float(id) * vec2(.29, .43);
 		vec3 rings = textureGrad(timber, uv, dx * scale, dy * scale).rgb;
 		relief = (textureGrad(timber_normal, uv, dx * scale, dy * scale).rg - .49) * 1.21;
-		rough = textureGrad(timber_rough, uv, dx * scale, dy * scale).r;
-		if (id == BLUE) {
-			float flakes = smoothstep(.62, .76, rough - rings.g * .26);
-			color = mix(color, vec3(.27, .16, .077), flakes);
-			relief *= .68;
-		}
+		rough = textureGrad(timber_rough, uv, dx * scale, dy * scale).r + .077;
 		color *= clamp(.48 + rings.g * 3.5, .38, 1.65);
-		rough += .077;
+	} else if (id >= CEDAR && id <= BLUE) {
+		sawn_wood(p, dx, dy, cut, id == BLUE, true, color, rough, relief);
 	} else if (id == GLASS || id == IRON || id == GOLD) {
 		float stain = textureGrad(stains, p, dx, dy).g;
 		relief = textureGrad(mineral_normal, p, dx, dy).rg - .54;
