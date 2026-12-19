@@ -45,6 +45,9 @@ class Tile extends MultiMeshInstance3D:
 	var clumps: PackedFloat32Array
 	var meshes: Array
 	var understory: Tile
+	# The first layer tracks the decision shared by the entire tile.
+	var lod_level := -1
+	var lod_density := -1.0
 
 	func select_mesh(patch: ArrayMesh) -> void:
 		var batch := MultiMesh.new()
@@ -224,9 +227,7 @@ func _update_tile_lod() -> void:
 			tile.queue_free()
 			_tiles.erase(coord)
 			continue
-		while tile:
-			_set_lod(tile, distance)
-			tile = tile.understory
+		_set_lod(tile, distance)
 
 
 func _set_lod(tile: Tile, distance: float) -> void:
@@ -236,13 +237,25 @@ func _set_lod(tile: Tile, distance: float) -> void:
 		level = 0
 	elif distance < high_detail_distance:
 		level = 1
+	# The outer ring has constant density. Revisit its sorted ranks only
+	# when the exact cutoff changes or a mesh switch creates a new batch.
+	var density := density_at(distance)
+	if tile.lod_level == level and tile.lod_density == density:
+		return
+	tile.lod_level = level
+	tile.lod_density = density
+	while tile:
+		_set_layer_lod(tile, level, density)
+		tile = tile.understory
+
+
+func _set_layer_lod(tile: Tile, level: int, density: float) -> void:
 	var mesh: ArrayMesh = tile.meshes[level]
 	if not tile.multimesh or tile.multimesh.mesh != mesh:
 		tile.select_mesh(mesh)
 	var batch := tile.multimesh
 	# Mixed tiles split a single stream. Ranks within a layer are sorted
 	# but uneven, so multiplying density by count can drop visible clumps.
-	var density := density_at(distance)
 	var wanted := batch.instance_count
 	if density == 0.0:
 		wanted = 0
