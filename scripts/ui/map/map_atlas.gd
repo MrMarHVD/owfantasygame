@@ -205,3 +205,13 @@ func draw(control: Control, rect: Rect2, center: Vector2, span: Vector2, metres_
 			var target := Rect2(rect.position + (area.position - visible.position) * scale, area.size * scale)
 			var source := Rect2(Vector2.ONE + (area.position - origin) / key.z, area.size / key.z)
 			control.draw_texture_rect_region(_cache[key], target, source, Color.WHITE, false, false)
+
+
+static func _layer(control: Control, rect: Rect2, view: Rect2, scale: Vector2, bounds: Rect2, texture: Texture2D) -> void:
+	var area := view.intersection(bounds)
+	if not area.has_area():
+		return
+	var pixels := texture.get_size() / bounds.size
+	var target := Rect2(rect.position + (area.position - view.position) * scale, area.size * scale)
+	var source := Rect2((area.position - bounds.position) * pixels, area.size * pixels)
+	control.draw_texture_rect_region(texture, target, source)

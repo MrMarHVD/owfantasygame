@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path . -s res://tests/alpine.gd
+## godot --headless --fixed-fps 60 --path . -s res://tests/alpine.gd
 
 func _initialize() -> void:
 	_check.call_deferred()
@@ -35,24 +35,68 @@ func _check() -> void:
 			if absf(land.height(x + side * radius, z) - level) > .001:
 				_fail("Shore misses water at z=%d" % z)
 				return
+	var player: CharacterBody3D = scene.player
+	var ui := player.get_node("Inventory")
+	for frame in 24:
+		await physics_frame
+	if not player.is_on_floor() or not player.first_person or not ui.panel.visible or not ui.get_node("Display").visible:
+		_fail("No grounded player with HUD and hotbar on arrival")
+		return
+	for key in [KEY_I, KEY_B, KEY_P, KEY_M]:
+		_key(key)
+		var opened := {KEY_I: ui.panel.visible, KEY_B: ui.book.visible, KEY_P: ui.creative.visible,
+				KEY_M: ui.get_node("Map").expanded}
+		if not paused or not opened[key]:
+			_fail("Could not open " + OS.get_keycode_string(key))
+			return
+		_key(KEY_ESCAPE)
+		if paused or not ui.panel.visible:
+			_fail("Closing menu did not resume exploration")
+			return
+	_key(KEY_SPACE)
+	_key(KEY_SPACE)
+	if not player.flying:
+		_fail("Double jump did not activate creative flight")
+		return
+	_key(KEY_V)
+	if player.first_person or root.get_camera_3d() != player.camera:
+		_fail("Third person camera not active")
+		return
+	_key(KEY_V)
 	var previous := Vector3.INF
 	for i in scene.VIEWS.size():
-		var key := InputEventKey.new()
-		key.keycode = KEY_F1 + i
-		key.pressed = true
-		scene._unhandled_input(key)
-		await process_frame
-		await process_frame
-		var p: Vector3 = scene.camera.global_position
-		if previous == p or p.y <= maxf(land.water(p.z), land.height(p.x, p.z)):
+		_key(KEY_F1 + i)
+		for frame in 24:
+			await physics_frame
+		var p := player.global_position
+		if previous == p or p.y < land.height(p.x, p.z) - 0.2 \
+				or player.flying != (i in [3, 4, 5]) or player.is_on_floor() == player.flying:
 			_fail("Invalid viewpoint " + scene.VIEWS[i])
 			return
 		previous = p
+	_key(KEY_R)
+	for frame in 15:
+		await physics_frame
+	previous = player.global_position
 	Input.action_press("move_forward")
-	scene._process(.1)
+	for frame in 30:
+		await physics_frame
 	Input.action_release("move_forward")
-	if scene.camera.global_position.distance_to(previous) < .4:
-		_fail("Free camera did not move")
+	if player.global_position.distance_to(previous) < .4:
+		_fail("Player did not walk")
+		return
+	player.velocity = Vector3.ZERO
+	player.position = Vector3(land.river_x(10), land.water(10) - 1.3, 10)
+	for frame in 8:
+		await physics_frame
+	if not player.is_swimming:
+		_fail("Player did not enter the river")
+		return
+	_key(KEY_R)
+	await physics_frame
+	await physics_frame
+	if player.is_swimming:
+		_fail("Water outside the river")
 		return
 	print("Alpine survey passed with %d trees, %d rock contacts and %d viewpoints." % [
 			land.tree_feet.size(), land.rock_feet.size(), scene.VIEWS.size()])
@@ -62,3 +106,13 @@ func _check() -> void:
 func _fail(message: String) -> void:
 	push_error(message)
 	quit(1)
+
+
+func _key(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()

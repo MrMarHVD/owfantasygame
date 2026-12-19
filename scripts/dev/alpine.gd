@@ -1,6 +1,9 @@
 extends Node3D
-## Free flight across a self-contained alpine valley. F1–F7 recall viewpoints.
+## Explore a self-contained alpine valley. F1–F7 recall viewpoints.
 
+const PLAYER := preload("res://scenes/player/player.tscn")
+const Chart := preload("res://scripts/world/alpine/chart.gd")
+const Collision := preload("res://scripts/world/alpine/collision.gd")
 const Valley := preload("res://scripts/world/alpine/valley.gd")
 const LAYERS := {
 	"Daylight": preload("res://scripts/world/alpine/daylight.gd"),
@@ -15,7 +18,8 @@ const LAYERS := {
 const VIEWS := ["overlook", "river", "wildflowers", "arch", "rapids", "pass", "grove"]
 
 var land := Valley.new()
-@onready var camera: Camera3D = $Survey
+var camera: Camera3D
+var player: CharacterBody3D
 
 
 func _ready() -> void:
@@ -29,11 +33,28 @@ func _ready() -> void:
 	meadow.name = "Meadow"
 	meadow.plant(land)
 	add_child(meadow)
-	_visit(0)
+
 	if "--survey" in OS.get_cmdline_user_args():
-		set_process(false)
-		set_process_unhandled_input(false)
+		camera = Camera3D.new()
+		camera.near = 0.065
+		camera.far = 3200
+		add_child(camera)
+		set_physics_process(false)
+		set_process_unhandled_key_input(false)
 		_survey.call_deferred()
+		return
+
+	Collision.new().build(self, land)
+	player = PLAYER.instantiate()
+	player.creative_mode = true
+	player._water.water_query = land.water_level
+	player.get_node("Inventory/Map").configure(Chart.new(land), "Alpine Valley", Chart.KEY, [0.18, 0.55, 1.0], 0.65)
+	player.get_node("CameraRig/Pitch/Eyes").fov = 65
+	player.get_node("CameraRig/Pitch/Eyes").far = 3200
+	player.get_node("CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D").far = 3200
+	add_child(player)
+	player.set_first_person(true)
+	_visit(0)
 
 
 func _visit(index: int) -> void:
@@ -49,33 +70,49 @@ func _visit(index: int) -> void:
 
 
 func _view(x: float, z: float, elevation: float, yaw: float, pitch: float, fov: float) -> void:
-	camera.position = Vector3(x, land.height(x, z) + elevation, z)
-	camera.rotation_degrees = Vector3(pitch, -yaw, 0)
-	camera.fov = fov
-	camera.reset_physics_interpolation()
+	var ground := Vector3(x, land.height(x, z), z)
+	if camera:
+		camera.position = ground + Vector3.UP * elevation
+		camera.rotation_degrees = Vector3(pitch, -yaw, 0)
+		camera.fov = fov
+		camera.reset_physics_interpolation()
+		return
+
+	var airborne := elevation > 2.0
+	player.position = ground + Vector3.UP * (elevation - 1.61 if airborne else 0.12)
+	if airborne:
+		player.start_flight()
+	else:
+		player._stop_flight()
+	player.velocity = Vector3.ZERO
+	player.rotate_camera(angle_difference(player._camera_yaw, deg_to_rad(-yaw)), deg_to_rad(pitch) - player._camera_pitch)
+	player.camera_rig.global_position = player.position + Vector3.UP * 1.61
+	player._update_camera(0.0)
+	player.reset_physics_interpolation()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode >= KEY_F1 and event.keycode < KEY_F1 + VIEWS.size():
 			_visit(event.keycode - KEY_F1)
-		elif event.keycode == KEY_R:
-			_visit(0)
-	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-		camera.rotation.y -= event.relative.x * 0.003
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.003, -1.55, 1.55)
+		elif event.keycode == KEY_H:
+			var show_hud: bool = not player.get_node("Inventory/Display").visible
+			for widget in ["Display", "Panel", "Map"]:
+				player.get_node("Inventory/" + widget).visible = show_hud
+		elif event.is_action_pressed("rematch"):
+			if player.combatant.action == &"death":
+				get_tree().reload_current_scene()
+			else:
+				_visit(0)
+		else:
+			return
+		get_viewport().set_input_as_handled()
 
 
-func _process(delta: float) -> void:
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var direction := camera.basis * Vector3(input.x, 0, input.y)
-	direction.y += float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q))
-	var speed := 32.0 if Input.is_key_pressed(KEY_SHIFT) else 5.0
-	var p := camera.position + direction.limit_length() * speed * delta
-	p.x = clampf(p.x, -320, 320)
-	p.z = clampf(p.z, -395, 165)
-	p.y = clampf(p.y, maxf(land.height(p.x, p.z), land.water(p.z)) + 0.22, 260.0)
-	camera.position = p
+func _physics_process(_delta: float) -> void:
+	var p := player.position
+	if p.y < -35 or absf(p.x) > 415 or p.z < -495 or p.z > 235:
+		_visit(0)
 
 
 func _survey() -> void:

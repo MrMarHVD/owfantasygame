@@ -34,6 +34,10 @@ func water(z: float) -> float:
 			+ 47.0 * smoothstep(150, 493, -z)
 
 
+func water_level(x: float, z: float) -> float:
+	return water(z) if absf(x - river_x(z)) <= width(z) else -INF
+
+
 func height(x: float, z: float) -> float:
 	var distance := absf(x - river_x(z))
 	var radius := width(z)
