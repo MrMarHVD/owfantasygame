@@ -3,6 +3,8 @@
 Third-person open-world fantasy game. GDScript only (no C#). Forward+ renderer, Jolt physics.
 Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 
+**Essential visual requirement.** Match the realism and detail of the best Highroad terrain throughout every scene, environment and asset. Apply the [visual standard](notes/consistency.md) from the start.
+
 Start with `docs/overview.md` (handoff overview of decisions, implemented systems, status and next steps).
 
 ## Tooling
