@@ -60,7 +60,7 @@ void vertex() {
 	float dryness = INSTANCE_CUSTOM.r;
 
 	// Seed stalks and weed rosettes only appear in flagged patches (clustered
-	// on the CPU by noise, see GrassField._write_clump_attributes()).
+	// on the CPU by noise, see GrassField._clump_attributes()).
 	float flags = INSTANCE_CUSTOM.a;
 	float stalks_on = step(0.49, flags);
 	float weeds_on = step(0.24, flags - stalks_on * 0.5);
@@ -116,7 +116,7 @@ void vertex() {
 		vec2 drift = (wind_dir * breeze + vec2(-wind_dir.y, wind_dir.x) * crosswind) * wind_strength;
 		vec3 wind_offset = vec3(drift.x, 0.0, drift.y);
 		// Low weed leaves barely move; tall stalks swing more.
-		wind_offset *= blade_type > 0.75 ? 0.15 : (blade_type > 0.25 ? 1.3 : 1.0);
+		wind_offset *= blade_type > 0.75 ? 0.15 : (blade_type > 0.25 ? 1.3 : 1.0 - UV2.y);
 
 		// Push grass away from the player.
 		vec2 away = root.xz - player_position.xz;
@@ -166,8 +166,14 @@ void fragment() {
 	// Sun-bleached, drier tips.
 	float tip = smoothstep(0.78 - COLOR.b * 0.36, 1.0, v_height) * tip_amount * (0.40 + COLOR.b);
 	albedo = mix(albedo, color_tip * mix(0.8, 1.05, COLOR.r), tip * (COLOR.g > 0.75 ? 0.0 : 1.0));
-	if (is_stalk && v_height > 0.76) {
-		albedo = color_seed * mix(0.8, 1.1, COLOR.r);
+	// Only resolve the blade fold and lighter margins at close range.
+	float fold = abs(UV.x * 2.0 - 1.0);
+	float detail = 1.0 - smoothstep(0.08, 0.52, fwidth(fold));
+	float ridge = 1.0 - smoothstep(0.0, 0.24, fold);
+	albedo *= 1.0 + detail * (0.16 * ridge + 0.12 * smoothstep(0.76, 1.0, fold) - 0.03);
+	if (is_stalk) {
+		vec3 grain = color_seed * mix(0.84, 1.25, COLOR.r) * (1.12 - 0.25 * fold);
+		albedo = mix(albedo, grain, smoothstep(0.72, 0.84, v_height));
 	}
 	albedo = mix(albedo, far_color, v_far * 0.6);
 	ALBEDO = albedo;

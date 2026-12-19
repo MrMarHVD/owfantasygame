@@ -44,7 +44,7 @@ const FLAG_WEEDS := 0.25
 ## in Godot 4.8 Forward+. Build the new LOD directly from the same clumps.
 class Tile extends MultiMeshInstance3D:
 	var clumps: PackedFloat32Array
-	var sedges := false
+	var meshes: Array
 	var understory: Tile
 
 	func select_mesh(patch: ArrayMesh) -> void:
@@ -64,9 +64,14 @@ static var _clump_hue_noise: FastNoiseLite
 static var _stalk_noise: FastNoiseLite
 static var _weed_noise: FastNoiseLite
 
-var _high_mesh: ArrayMesh
-var _middle_mesh: ArrayMesh
-var _low_mesh: ArrayMesh
+const MEADOW := ["bent", "fescue", "oat"]
+var _profiles := []
+var _high_mesh: ArrayMesh:
+	get: return _profiles[0][0]
+var _middle_mesh: ArrayMesh:
+	get: return _profiles[0][1]
+var _low_mesh: ArrayMesh:
+	get: return _profiles[0][2]
 var _sedge_high: ArrayMesh
 var _sedge_middle: ArrayMesh
 var _sedge_low: ArrayMesh
@@ -91,26 +96,12 @@ var _pending_tiles: Array[Vector2i] = []
 func _ready() -> void:
 	TerrainSurface.warm_up()
 	_ensure_clump_noises()
-	var high := GrassMeshBuilder.PatchSettings.new()
-	high.seed_value = 11
-	_high_mesh = GrassMeshBuilder.build_patch(high)
-	# Each 16 m tile chooses one mesh by its nearest point. Keep the same
-	# blade roots, tips, stalks and weeds across the first transition.
-	# A straight triangle has less area than the curved profile. The width
-	# factors match the original 3- and 2-segment profiles within 3%.
-	high.grass_segments = 1
-	high.blade_width *= 1.22
-	_middle_mesh = GrassMeshBuilder.build_patch(high)
-	# Far patches use fewer, broader blades.
-	var low := GrassMeshBuilder.PatchSettings.new()
-	low.grass_blades = 8
-	low.grass_segments = 1
-	low.stalks = 1
-	low.stalk_segments = 3
-	low.weed_leaves = 0
-	low.blade_width = Vector2(0.02, 0.032) * 1.16
-	low.seed_value = 12
-	_low_mesh = GrassMeshBuilder.build_patch(low)
+	_profiles.clear()
+	for kind: String in MEADOW:
+		var meshes: Array[ArrayMesh] = []
+		for level in 3:
+			meshes.append(GrassMeshBuilder.meadow_patch(kind, level, false))
+		_profiles.append(meshes)
 	# Short, broad, arching woodland sedges. No dormant stalk or rosette
 	# geometry. The wider distant blades need only a triangle apiece.
 	var sedge := GrassMeshBuilder.PatchSettings.new()
@@ -130,6 +121,7 @@ func _ready() -> void:
 	sedge.blade_height = Vector2(0.2, 0.34)
 	sedge.blade_width = Vector2(0.051, 0.071)
 	_sedge_low = GrassMeshBuilder.build_patch(sedge)
+	_profiles.append([_sedge_high, _sedge_middle, _sedge_low])
 
 
 func _exit_tree() -> void:
@@ -233,18 +225,19 @@ func _update_tile_lod() -> void:
 			tile.queue_free()
 			_tiles.erase(coord)
 			continue
-		_set_lod(tile, distance)
-		if tile.understory:
-			_set_lod(tile.understory, distance)
+		while tile:
+			_set_lod(tile, distance)
+			tile = tile.understory
 
 
 func _set_lod(tile: Tile, distance: float) -> void:
 	distance = maxf(0.0, distance - LOD_STEP)
-	var mesh := _sedge_low if tile.sedges else _low_mesh
+	var level := 2
 	if distance < minf(6.0, high_detail_distance):
-		mesh = _sedge_high if tile.sedges else _high_mesh
+		level = 0
 	elif distance < high_detail_distance:
-		mesh = _sedge_middle if tile.sedges else _middle_mesh
+		level = 1
+	var mesh: ArrayMesh = tile.meshes[level]
 	if not tile.multimesh or tile.multimesh.mesh != mesh:
 		tile.select_mesh(mesh)
 	var batch := tile.multimesh
@@ -266,10 +259,10 @@ func _set_lod(tile: Tile, distance: float) -> void:
 		batch.visible_instance_count = wanted
 
 
-func _make_layer(buffer: PackedFloat32Array, sedges: bool) -> Tile:
+func _make_layer(buffer: PackedFloat32Array, meshes: Array) -> Tile:
 	var tile := Tile.new()
 	tile.clumps = buffer
-	tile.sedges = sedges
+	tile.meshes = meshes
 	tile.material_override = material
 	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tile.extra_cull_margin = 1.5
@@ -293,14 +286,23 @@ func _apply_finished_tiles() -> bool:
 		var distance := _tile_distance(coord)
 		if distance > radius + tile_size:
 			continue
-		var meadow: PackedFloat32Array = layers[0]
-		var sedges: PackedFloat32Array = layers[1]
-		# Only mixed tiles need a second draw.
-		var tile := _make_layer(sedges, true) if meadow.is_empty() else _make_layer(meadow, false)
+		var tile: Tile
+		var last: Tile
+		for i in layers.size():
+			if layers[i].is_empty():
+				continue
+			var layer := _make_layer(layers[i], _profiles[i])
+			if not tile:
+				tile = layer
+			else:
+				last.understory = layer
+				tile.add_child(layer)
+			last = layer
+		# Keep an empty tile resident so the streamer does not repeatedly
+		# request dry cliffs or submerged terrain.
+		if not tile:
+			tile = _make_layer(layers[0], _profiles[0])
 		tile.name = "GrassTile_%d_%d" % [coord.x, coord.y]
-		if not meadow.is_empty() and not sedges.is_empty():
-			tile.understory = _make_layer(sedges, true)
-			tile.add_child(tile.understory)
 		tile.position = Vector3(coord.x * tile_size, 0.0, coord.y * tile_size)
 		add_child(tile)
 		_tiles[coord] = tile
@@ -311,9 +313,9 @@ func _apply_finished_tiles() -> bool:
 ## Runs on a worker thread: generates the instance buffer for one tile.
 func _build_tile_task(coord: Vector2i) -> void:
 	var sedges := PackedFloat32Array()
-	var buffer := build_tile_buffer(coord, tile_size, max_density, sedges)
+	var layers := _build_layers(coord, tile_size, max_density, sedges, true)
 	_finished_mutex.lock()
-	_finished[coord] = [buffer, sedges]
+	_finished[coord] = layers
 	_finished_mutex.unlock()
 
 
@@ -323,6 +325,14 @@ func _build_tile_task(coord: Vector2i) -> void:
 ## Returns meadow clumps and writes woodland clumps into sedges.
 static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 		sedges := PackedFloat32Array()) -> PackedFloat32Array:
+	return _build_layers(coord, size, density, sedges, false)[0]
+
+
+## A single ranked sample stream partitions directly into species on
+## workers. Surveys request the same stream in one combined meadow layer.
+static func _build_layers(coord: Vector2i, size: float, density: float,
+		sedges: PackedFloat32Array, split: bool) -> Array:
+	var layers := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), sedges]
 	var origin_x := coord.x * size
 	var origin_z := coord.y * size
 	var cells := int(size)
@@ -393,16 +403,15 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 
 	if not wooded and not has_meadow:
 		sedges.clear()
-		return PackedFloat32Array()
+		return layers
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([WorldGen.world_seed, coord.x, coord.y, 7717])
 	var candidate_count := int(size * size * density)
-	var buffer := PackedFloat32Array()
+	var counts := [0, 0, 0, 0]
 	if has_meadow:
-		buffer.resize(candidate_count * FLOATS_PER_INSTANCE)
-	var written := 0
-	var sedge_count := 0
+		for j in (MEADOW.size() if split else 1):
+			layers[j].resize(candidate_count * FLOATS_PER_INSTANCE)
 	if wooded:
 		sedges.resize(candidate_count * FLOATS_PER_INSTANCE)
 	for i in candidate_count:
@@ -426,7 +435,15 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 		var sedge_coverage := _bilinear(shade, grid_row, index, fx, fz) if wooded else 0.0
 		if keep_random >= sedge_coverage + grass_coverage * 1.15:
 			continue
-		var height := _bilinear(heights, row, (z + 1) * row + x + 1, fx, fz)
+		# Match TerrainMesher's alternating diagonals. A bilinear quad can
+		# leave a root suspended above the rendered triangle on a ridge.
+		var even := (x + z) % 2 == 0
+		var right := fx + fz > 1.0 if even else fx > fz
+		var bottom := right if even else not right
+		var h := (z + 1 + int(bottom)) * row + x + 1 + int(right)
+		var dx := (heights[h + 1 - int(right)] - heights[h - int(right)]) / spacing
+		var dz := (heights[h + row * (1 - int(bottom))] - heights[h - row * int(bottom)]) / spacing
+		var height := heights[h] + spacing * (dx * (fx - int(right)) + dz * (fz - int(bottom)))
 		if near_water:
 			# Test after interpolation so no grass leaks across a wet cell
 			# edge. Match the sediment fade without changing RNG consumption.
@@ -437,66 +454,56 @@ static func build_tile_buffer(coord: Vector2i, size: float, density: float,
 				continue
 			sedge_coverage *= coverage_scale
 		var local_moisture := _bilinear(moisture, grid_row, index, fx, fz)
+		var width: float
+		var rise: float
+		var species := 0
+		var attributes: Vector3
 		if keep_random < sedge_coverage:
-			# Broader tufts, shorter than the meadow grasses. Shear the
-			# patch base to sit on the local slope without tipping the blades.
-			var h := (z + 1) * row + x + 1
-			var dx := (heights[h + 1] - heights[h]) / spacing
-			var dz := (heights[h + row] - heights[h]) / spacing
-			var width := 0.94 + size_random * 0.36
-			var c := cos(yaw) * width
-			var s := sin(yaw) * width
-			var k := sedge_count * FLOATS_PER_INSTANCE
-			sedges[k] = c
-			sedges[k + 1] = 0.0
-			sedges[k + 2] = s
-			sedges[k + 3] = local_x
-			sedges[k + 4] = dx * c - dz * s
-			sedges[k + 5] = (0.38 + sedge_coverage) * (0.7 + 0.65 * size_random)
-			sedges[k + 6] = dx * s + dz * c
-			sedges[k + 7] = height - 0.012
-			sedges[k + 8] = -s
-			sedges[k + 9] = 0.0
-			sedges[k + 10] = c
-			sedges[k + 11] = local_z
-			sedges[k + 12] = clampf(0.78 - local_moisture + colour_random * 0.32, 0.0, 1.0)
-			sedges[k + 13] = colour_random
-			sedges[k + 14] = float(i) / candidate_count
-			sedges[k + 15] = 0.0
-			sedge_count += 1
-			continue
-		var local_dirt := _bilinear(dirt, grid_row, index, fx, fz)
-		var world_x := origin_x + local_x
-		var world_z := origin_z + local_z
-		var offset := written * FLOATS_PER_INSTANCE
-		var clump_height := _write_clump_attributes(buffer, offset, world_x, world_z, local_moisture, local_dirt, colour_random)
-		var scale := lerpf(0.8, 1.15, size_random) * lerpf(0.85, 1.1, local_moisture) * lerpf(0.55, 1.0, grass_coverage)
-		var height_scale := scale * clump_height
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, height_scale, scale))
-		buffer[offset + 0] = basis.x.x
-		buffer[offset + 1] = basis.y.x
-		buffer[offset + 2] = basis.z.x
-		buffer[offset + 3] = local_x
-		buffer[offset + 4] = basis.x.y
-		buffer[offset + 5] = basis.y.y
-		buffer[offset + 6] = basis.z.y
-		buffer[offset + 7] = height
-		buffer[offset + 8] = basis.x.z
-		buffer[offset + 9] = basis.y.z
-		buffer[offset + 10] = basis.z.z
-		buffer[offset + 11] = local_z
-		buffer[offset + 13] = colour_random
-		buffer[offset + 14] = float(i) / candidate_count
-		written += 1
-	buffer.resize(written * FLOATS_PER_INSTANCE)
-	sedges.resize(sedge_count * FLOATS_PER_INSTANCE)
-	return buffer
+			species = MEADOW.size()
+			width = .94 + size_random * .36
+			rise = (.38 + sedge_coverage) * (.7 + .65 * size_random)
+			attributes = Vector3(1, clampf(.78 - local_moisture + colour_random * .32, 0.0, 1.0), 0)
+		else:
+			var local_dirt := _bilinear(dirt, grid_row, index, fx, fz)
+			attributes = _clump_attributes(origin_x + local_x, origin_z + local_z, local_moisture, local_dirt, colour_random)
+			# Oats grow in seeding stands. Fescue takes the dry breaks,
+			# with scattered neighbours mixed in at the edges.
+			if split:
+				if attributes.z >= FLAG_STALKS:
+					species = 2
+				elif attributes.y > .47 + colour_random * .18:
+					species = 1
+			width = lerpf(.8, 1.15, size_random) * lerpf(.85, 1.1, local_moisture) * lerpf(.55, 1.0, grass_coverage)
+			rise = width * attributes.x
+		# Shear the crown along the terrain without tipping the blades.
+		var c := cos(yaw) * width
+		var s := sin(yaw) * width
+		var k: int = counts[species] * FLOATS_PER_INSTANCE
+		var buffer: PackedFloat32Array = layers[species]
+		buffer[k] = c
+		buffer[k + 1] = 0.0
+		buffer[k + 2] = s
+		buffer[k + 3] = local_x
+		buffer[k + 4] = dx * c - dz * s
+		buffer[k + 5] = rise
+		buffer[k + 6] = dx * s + dz * c
+		buffer[k + 7] = height - .012
+		buffer[k + 8] = -s
+		buffer[k + 9] = 0.0
+		buffer[k + 10] = c
+		buffer[k + 11] = local_z
+		buffer[k + 12] = attributes.y
+		buffer[k + 13] = colour_random
+		buffer[k + 14] = float(i) / candidate_count
+		buffer[k + 15] = attributes.z
+		counts[species] += 1
+	for j in layers.size():
+		layers[j].resize(counts[j] * FLOATS_PER_INSTANCE)
+	return layers
 
 
-## Write the dryness and flags directly and return the height multiplier,
-## avoiding a temporary Dictionary per clump.
-static func _write_clump_attributes(buffer: PackedFloat32Array, offset: int, world_x: float,
-		world_z: float, moisture: float, dirt: float, random_value: float) -> float:
+## Returns height multiplier, dryness and flags without per-clump allocations.
+static func _clump_attributes(world_x: float, world_z: float, moisture: float, dirt: float, random_value: float) -> Vector3:
 	var clump_height := _clump_height_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var clump_hue := _clump_hue_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5
 	var height_scale := lerpf(0.75, 1.3, smoothstep(0.25, 0.75, clump_height)) * lerpf(0.9, 1.1, random_value)
@@ -504,14 +511,12 @@ static func _write_clump_attributes(buffer: PackedFloat32Array, offset: int, wor
 	dryness = clampf(dryness + (clump_hue - 0.5) * 1.1 + dirt * 0.4, 0.0, 1.0)
 	var flags := 0.0
 	var stalk_value := (_stalk_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5) * 0.75 + random_value * 0.25 + dryness * 0.15
-	if stalk_value > 0.58:
+	if stalk_value > 0.68:
 		flags += FLAG_STALKS
 	var weed_value := (_weed_noise.get_noise_2d(world_x, world_z) * 0.5 + 0.5) * 0.85 + random_value * 0.15
 	if weed_value > 0.62:
 		flags += FLAG_WEEDS
-	buffer[offset + 12] = dryness
-	buffer[offset + 15] = flags
-	return height_scale
+	return Vector3(height_scale, dryness, flags)
 
 
 static func _ensure_clump_noises() -> void:
