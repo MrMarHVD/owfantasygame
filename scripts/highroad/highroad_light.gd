@@ -11,6 +11,7 @@ const WEATHER := preload("res://assets/shaders/daylight_noise.tres")
 
 var environment := Environment.new()
 var sun := DirectionalLight3D.new()
+var _depth := 0.0
 var _air := Node3D.new()
 var _materials: Array[ShaderMaterial] = []
 
@@ -151,6 +152,27 @@ func _cloud(label: String, count: int, pollen: bool) -> void:
 	_air.add_child(drift)
 
 
+## Ease from daylight into soft cold fill. Keep the outside visible up
+## the stair while extinguishing the sun and open-sky reflections below.
+func shelter(depth: float) -> void:
+	if _depth == depth:
+		return
+	_depth = depth
+	sun.light_energy = 3.28 * (1.0 - depth)
+	sun.visible = depth < 1.0
+	environment.ambient_light_energy = lerpf(.84, .185, depth)
+	environment.ambient_light_sky_contribution = 1.0 - depth
+	environment.ambient_light_color = Color("8399b3")
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if depth == 1.0 else Environment.REFLECTION_SOURCE_SKY
+	environment.fog_light_color = Color("b0c6e5").lerp(Color("354154"), depth)
+	environment.fog_depth_begin = lerpf(10, 2, depth)
+	environment.fog_depth_end = lerpf(475, 48, depth)
+	environment.fog_depth_curve = lerpf(1.45, 1.02, depth)
+	environment.fog_aerial_perspective = .51 * (1.0 - depth)
+	environment.fog_sun_scatter = .25 * (1.0 - depth)
+	environment.volumetric_fog_length = lerpf(45., 19., depth)
+
+
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not camera:
@@ -158,14 +180,15 @@ func _process(_delta: float) -> void:
 	var eye := camera.global_position
 	var canopy := HighroadPlan.canopy(eye.x, eye.z)
 	var height := eye.y - HighroadPlan.height(eye.x, eye.z)
-	var woodland := canopy * (1.0 - smoothstep(13.0, 27.0, height))
+	var woodland := (1.0 - _depth) * canopy * (1.0 - smoothstep(13.0, 27.0, height))
 	_air.visible = woodland > 0.01
-	# Disable the volumetric pass once outside the forest, in particular
-	# for interiors, the open summit and the full market quarter.
-	if environment.volumetric_fog_enabled != _air.visible:
-		environment.volumetric_fog_enabled = _air.visible
+	# Shorten the scattering volume below ground to resolve the shafts.
+	var scatter := _air.visible or _depth > .01
+	if environment.volumetric_fog_enabled != scatter:
+		environment.volumetric_fog_enabled = scatter
+	if scatter:
+		environment.volumetric_fog_density = .0019 * woodland + .011 * _depth
 	if _air.visible:
-		environment.volumetric_fog_density = 0.0019 * woodland
 		_air.global_position = eye
 		for material in _materials:
 			material.set_shader_parameter("woodland", woodland)

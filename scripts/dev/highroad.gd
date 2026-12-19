@@ -23,6 +23,11 @@ const VIEWS := [
 # F8 remains the global render resolution control.
 const KEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
 
+const BARROW_SEED := HighroadPlan.SEED + 99
+
+var catacomb := Catacomb.new()
+var light := HighroadLight.new()
+var _chart: HighroadChart
 var player: CharacterBody3D
 var town := HighroadTown.new()
 var _previous_culling: bool
@@ -35,7 +40,7 @@ func _ready() -> void:
 	var terrain := HighroadTerrain.new()
 	var lane := HighroadLane.new()
 	var walls := HighroadWalls.new()
-	for part in [HighroadLight.new(), terrain, lane, walls]:
+	for part in [light, terrain, lane, walls]:
 		_attach(part)
 		part.build()
 	var forest := HighroadForest.new()
@@ -64,11 +69,21 @@ func _ready() -> void:
 	for material: ShaderMaterial in [terrain.surface, lane.soil, lane.paving, rocks.surface, town.finish]:
 		material.set_shader_parameter(&"contact_map", contact)
 
+	var mouth := Node3D.new()
+	mouth.name = "Barrow"
+	mouth.transform = CatacombMouth.frame()
+	add_child(mouth)
+	CatacombMouth.build(mouth, BARROW_SEED)
+	catacomb.name = "Catacomb"
+	catacomb.transform = mouth.transform
+	add_child(catacomb)
+	catacomb.build(BARROW_SEED)
+
 	player = PLAYER.instantiate()
 	player.creative_mode = true
 	player.position = _position_at(HighroadPlan.START)
-	player.get_node("Inventory/Map").configure(HighroadChart.new(town.city.plan),
-			"The Highroad", HighroadChart.KEY, [0.15, 0.68, 0.8], 0.65)
+	_chart = HighroadChart.new(town.city.plan)
+	_chart.bind_depth(player.get_node("Inventory/Map"), catacomb.plan)
 	player.get_node("CameraRig/Pitch/Eyes").fov = 65
 	add_child(player)
 	player.set_first_person(true)
@@ -148,8 +163,11 @@ func _position_at(z: float) -> Vector3:
 	return Vector3(x, HighroadPlan.height(x, z) + 0.12, z)
 
 
-func _visit(index: int) -> void:
+func _visit(index: int, entrance := false) -> void:
 	var view: Vector4 = VIEWS[index]
+	if entrance:
+		var lip := catacomb.position
+		view = Vector4(lip.z, lip.x, lip.z, -7)
 	if player.flying:
 		player._stop_flight()
 	player.velocity = Vector3.ZERO
@@ -169,7 +187,7 @@ func _visit(index: int) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in KEYS:
-			_visit(KEYS.find(event.keycode))
+			_visit(KEYS.find(event.keycode), event.keycode == KEY_F3 and event.shift_pressed)
 		elif event.keycode == KEY_H:
 			# The inventory restores these widgets when a menu closes.
 			var hud := player.get_node("Inventory/Display") as Control
@@ -185,5 +203,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _physics_process(_delta: float) -> void:
 	var p := player.position
+	var depth := catacomb.visit(p)
+	light.shelter(depth)
+	_chart.underground(depth > .45)
 	if not player.flying and (p.y < -45 or absf(p.x) > 180 or p.z < -215 or p.z > 390):
 		_visit(0)

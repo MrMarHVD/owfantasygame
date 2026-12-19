@@ -3,6 +3,7 @@ extends "res://scripts/ui/map/map_atlas.gd"
 ## The illustrated pass spans a fixed survey. The district, trees along the
 ## road, stone outcrops, gate and road follow their gameplay plans at all zooms.
 
+const Underground := preload("res://scripts/highroad/catacomb_chart.gd")
 const TERRAIN := preload("res://assets/textures/map/highroad.webp")
 const District := preload("res://scripts/dev/city_map.gd")
 const Gate := preload("res://scripts/highroad/highroad_town_gate.gd")
@@ -14,6 +15,10 @@ const RANGE := Rect2(-456, -608, 912, 1216)
 const TOWN := Rect2(-62, -62, 124, 124)
 const ROAD := Rect2(-36, 45, 72, HighroadLane.END - 45)
 
+var _floor: Underground
+var _below := false
+var _surface_marks: Array[Survey.Site]
+var _map: Control
 var _district: District
 var _road: ImageTexture
 
@@ -28,10 +33,37 @@ func _init(plan: Dictionary) -> void:
 	var shrine := HighroadWalls._bed(212, 1)
 	landmarks.append(Survey.Site.new(&"shrine", Vector2(shrine.x, shrine.z), "Sun Shrine"))
 
+	var lip := CatacombMouth.frame().origin
+	landmarks.append(Survey.Site.new(&"cave", Vector2(lip.x, lip.z), "Highroad Catacomb"))
+
+
+func bind_depth(display: Control, plan: CatacombPlan) -> void:
+	_map = display
+	_floor = Underground.new(plan)
+	_surface_marks = landmarks.duplicate()
+	_map.configure(self, "The Highroad", KEY, [0.15, 0.68, 0.8], 0.65)
+
+
+func underground(value: bool) -> void:
+	if _below == value:
+		return
+	_below = value
+	if value:
+		landmarks.clear()
+		var lip := CatacombMouth.frame().origin
+		landmarks.append(Survey.Site.new(&"cave", Vector2(lip.x, lip.z), "To the Highroad"))
+		_map.configure(self, "Highroad Catacomb", Underground.KEY, [.09, .21, .34], .32)
+	else:
+		landmarks.assign(_surface_marks)
+		_map.configure(self, "The Highroad", KEY, [0.15, 0.68, 0.8], 0.65)
+	changed.emit()
+
 
 ## Show both ends of the pass at the default scale. Follow the player out
 ## of this framing when flying past either end or over the mountains.
 func opening_center(player: Vector2) -> Vector2:
+	if _below:
+		return _floor.bounds.get_center() + Vector2(0, 7)
 	if absf(player.x) <= 120 and player.y >= -45 and player.y <= 310:
 		return Vector2(0, 147)
 	return player
@@ -74,6 +106,9 @@ func request(_center: Vector2, _span: Vector2, _metres_per_pixel: float) -> void
 func draw(control: Control, rect: Rect2, center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
 	var view := Rect2(center - span * 0.5, span)
 	var scale := rect.size / span
+	if _below:
+		_layer(control, rect, view, scale, _floor.bounds, _floor.texture)
+		return
 	_layer(control, rect, view, scale, RANGE, TERRAIN)
 	var town := view.intersection(TOWN)
 	if town.has_area():
