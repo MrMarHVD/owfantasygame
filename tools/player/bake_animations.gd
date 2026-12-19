@@ -13,7 +13,7 @@ extends SceneTree
 ## - Locomotion cycles are generated from foot trajectories: during stance the
 ##   foot moves backwards at exactly the movement speed (no sliding), with heel
 ##   strike -> flat foot -> roll over the ball; during swing it follows a
-##   C1-continuous Hermite curve with a lift arc. The pelvis height is a gait
+##   Hermite curve with a lift arc. The pelvis height is a gait
 ##   bob soft-limited by what the legs can reach.
 ##
 ## Every locomotion clip is exactly 1 s long and covers ONE gait cycle (left
@@ -97,12 +97,14 @@ func _initialize() -> void:
 ## where the foot lands, as a fraction of the stance distance ahead of the hip.
 const GAITS := {
 	"walk": {
-		"stride": 1.36, "stance": 0.60, "flat": 0.10, "heel_off": 0.40, "strike": -16.0, "toe_off": 45.0,
-		"strike_ahead": 0.50, "lift": 0.055, "lift_peak": 0.45, "width": 0.095, "toe_out": 6.0,
-		"hip_height": 0.925, "bob": 0.010, "bob_phase": 0.30, "reach": 0.985, "sway": 0.022,
-		"yaw": 5.0, "roll": 3.5, "pelvis_pitch": 2.0, "lean": 2.0, "twist": 1.4,
-		"arm_lower": 39.0, "arm_swing": 17.0, "arm_forward": 2.0, "elbow": 14.0, "elbow_swing": 10.0,
-		"head_bob": 1.0,
+		"stride": 1.36, "stance": 0.60, "flat": 0.10, "heel_off": 0.41, "strike": -16.0, "toe_off": 50.0,
+		"strike_ahead": 0.40, "width": 0.062, "toe_out": 5.0, "roll_power": 2.0,
+		# Measured on FeetCloth. The sole rolls ahead of the anatomical ball.
+		"sole": 0.005, "pivot": Vector3(0.0, 0.0, 0.150),
+		"hip_height": 0.912, "bob": 0.025, "bob_phase": 0.265, "reach": 0.9980, "sway": 0.033,
+		"yaw": 5.5, "roll": 3.0, "pelvis_pitch": 2.0, "lean": 1.5, "twist": 1.6,
+		"arm_lower": 36.5, "arm_swing": 16.0, "arm_forward": -6.0, "elbow": 10.0, "elbow_swing": 13.0,
+		"arm_lag": 0.035, "elbow_lag": 0.09, "head_bob": 0.65, "walk": true,
 	},
 	"run": {
 		"stride": 2.70, "stance": 0.34, "flat": 0.06, "heel_off": 0.15, "strike": -6.0, "toe_off": 50.0,
@@ -146,7 +148,7 @@ func _gait_sampler(params: Dictionary) -> Callable:
 func _gait_pose(phase: float, g: Dictionary) -> Pose:
 	var pose := Pose.new()
 	var tau := TAU
-	var stride: float = g["stride"]
+	var walk: bool = g.get("walk", false)
 
 	# --- pelvis
 	var yaw := deg_to_rad(g["yaw"]) * -cos(tau * phase)  # left hip forward at left heel strike
@@ -179,11 +181,11 @@ func _gait_pose(phase: float, g: Dictionary) -> Pose:
 		var horizontal := Vector2(ankle.x - (sway + hip_offset.x), ankle.z - hip_offset.z).length()
 		var reach: float = (_thigh_length + _shin_length) * g["reach"]
 		var limit := ankle.y - hip_offset.y + sqrt(maxf(reach * reach - horizontal * horizontal, 0.0))
-		# Only feet on (or about to touch) the ground constrain the pelvis; a swinging
-		# foot that cannot be reached just stays slightly short of its target.
-		limit += (1.0 - float(pose.feet[side]["planted"])) * 0.6
-		# limit is the hip-joint height measured at the hips origin.
-		height = _soft_min(height, limit, 0.012)
+		# Let the walking pelvis descend with the swinging foot before contact.
+		# Other gaits permit a short reach in flight.
+		if not walk:
+			limit += (1.0 - float(pose.feet[side]["planted"])) * 0.6
+		height = _soft_min(height, limit, 0.002 if walk else 0.012)
 	pose.hips_offset = Vector3(sway, height - rest_hips.y, 0.0)
 
 	# --- spine: counter-rotate the chest against the pelvis, lean forward.
@@ -202,11 +204,16 @@ func _gait_pose(phase: float, g: Dictionary) -> Pose:
 	for side in ["Left", "Right"]:
 		var sign := 1.0 if side == "Left" else -1.0
 		var arm_phase := phase + (0.0 if side == "Left" else 0.5)
-		var forward_amount := -cos(tau * arm_phase)  # 1 = fully forward (left arm at right heel strike)
+		# The arm follows the opposite heel, then the forearm catches up.
+		var forward_amount := -cos(tau * (arm_phase - float(g.get("arm_lag", 0.0))))
 		var swing: float = -deg_to_rad(g["arm_swing"] * forward_amount + g["arm_forward"])
 		var lower := deg_to_rad(g["arm_lower"] - _arm_angle_offset)
+		if walk:
+			# Let the hand arc around the tunic before returning in front.
+			lower -= deg_to_rad(3.1) * (1.0 - _smoothstep(0.15, 0.95, forward_amount))
 		pose.rotate(side + "UpperArm", Basis(Vector3.RIGHT, swing) * Basis(Vector3.BACK, -sign * lower))
-		var elbow: float = g["elbow"] + g["elbow_swing"] * (forward_amount * 0.5 + 0.5)
+		var flex := -cos(tau * (arm_phase - float(g.get("elbow_lag", 0.0))))
+		var elbow: float = g["elbow"] + g["elbow_swing"] * (flex * 0.5 + 0.5)
 		pose.rotate(side + "LowerArm", _elbow_rotation(side, deg_to_rad(elbow)))
 		pose.rotate(side + "Hand", Basis(Vector3.RIGHT, deg_to_rad(-6.0)))
 		pose.rotate(side + "Shoulder", Basis(Vector3.UP, sign * deg_to_rad(3.0) * forward_amount))
@@ -233,9 +240,12 @@ func _gait_foot(foot_phase: float, side: String, g: Dictionary) -> Dictionary:
 	start_velocity.z *= 0.35
 	end_velocity.z *= 0.6
 	var ankle := _hermite_v(lift_off["ankle"], start_velocity, strike["ankle"], end_velocity, s)
-	var peak: float = g["lift_peak"]
-	var lift_shape := sin(PI * pow(s, log(0.5) / log(peak)))
-	ankle.y += g["lift"] * lift_shape
+	if g.get("walk", false):
+		ankle.y = _walk_ankle_height(s, lift_off["ankle"].y, strike["ankle"].y)
+	else:
+		var peak: float = g["lift_peak"]
+		var lift_shape := sin(PI * pow(s, log(0.5) / log(peak)))
+		ankle.y += g["lift"] * lift_shape
 
 	var pitch_start: float = lift_off["pitch"]
 	var pitch_end: float = strike["pitch"]
@@ -248,13 +258,25 @@ func _gait_foot(foot_phase: float, side: String, g: Dictionary) -> Dictionary:
 	return {"ankle": ankle, "foot": _foot_basis(side, pitch, g), "toe": toe, "pitch": pitch, "planted": planted}
 
 
+## Lift the heel early, then let the boot pass low as the toes turn up.
+## The tangents at the passing pose share a slope scaled by each interval.
+func _walk_ankle_height(s: float, lift_off: float, strike: float) -> float:
+	const PEAK := 0.222
+	const PASSING := 0.146
+	if s < 0.20:
+		return _hermite(lift_off, 0.064, PEAK, 0.0, s / 0.20)
+	if s < 0.52:
+		return _hermite(PEAK, 0.0, PASSING, -0.042, (s - 0.20) / 0.32)
+	return _hermite(PASSING, -0.063, strike, -0.080, (s - 0.52) / 0.48)
+
+
 func _stance_foot(q: float, side: String, g: Dictionary) -> Dictionary:
 	var stance: float = g["stance"]
 	var stride: float = g["stride"]
 	var sign := 1.0 if side == "Left" else -1.0
 	var stance_distance := stride * stance
 	var ground_z: float = stance_distance * g["strike_ahead"] - stride * q
-	var ground := Vector3(sign * g["width"], 0.0, ground_z + ANKLE_Z)
+	var ground := Vector3(sign * g["width"], g.get("sole", 0.0), ground_z + ANKLE_Z)
 
 	var strike := deg_to_rad(g["strike"])
 	var toe_off := deg_to_rad(g["toe_off"])
@@ -267,12 +289,14 @@ func _stance_foot(q: float, side: String, g: Dictionary) -> Dictionary:
 		pitch = 0.0
 	else:
 		var u := clampf((q - heel_off) / (stance - heel_off), 0.0, 1.0)
-		pitch = toe_off * pow(u, 1.7)
+		pitch = toe_off * pow(u, g.get("roll_power", 1.7))
 	if flat_end <= 0.0 and q < heel_off:
 		# Fore-foot strike: settle from the strike angle to flat by heel_off.
 		pitch = strike * (1.0 - _smoothstep(0.0, maxf(heel_off, 0.01), q))
 	var foot := _foot_basis(side, pitch, g)
 	var pivot := HEEL_PIVOT if pitch < 0.0 else BALL_PIVOT
+	if pitch > 0.0:
+		pivot = g.get("pivot", BALL_PIVOT)
 	var yaw_only := Basis(Vector3.UP, sign * deg_to_rad(g["toe_out"]))
 	var pivot_world := ground + yaw_only * pivot
 	var ankle := pivot_world + foot * (Vector3(0.0, ANKLE_ABOVE_GROUND, 0.0) - pivot)
@@ -463,6 +487,9 @@ func _bake(clip_name: String, length: float, sampler: Callable) -> Animation:
 	var animation := Animation.new()
 	animation.length = length
 	var frame_count := int(round(length * FPS))
+	if clip_name == "walk":
+		# Resolve heel contact and toe-off at the physics tick rate.
+		frame_count *= 2
 	var rotation_tracks := {}
 	for bone_name in PlayerRig.BONE_ORDER:
 		if bone_name.ends_with("Eye"):
