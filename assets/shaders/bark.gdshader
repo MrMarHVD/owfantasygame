@@ -94,26 +94,32 @@ void vertex() {
 	lod_fade_in = lod_fade.x;
 	lod_fade_out = lod_fade.y;
 
-	// A mature tree can be 1.6 times the generated size. Add whole repeats
-	// around the stem, keeping the UV seam closed and scan detail at scale.
-	float scale = length(MODEL_MATRIX[1].xyz);
-	float repeats = max(CUSTOM0.x, 1.0);
-	float around = UV.x / repeats;
-	float density = max(1.0, scale);
-	// Scale and branch phase survive LOD changes, chopping and hinge motion.
-	// Using the world position here would slide the grain on a falling log.
-	vec2 offset = fract(vec2(5.7, 11.3) * scale + COLOR.b);
-	birch_coords = vec3(around + offset.x, UV.y * CUSTOM0.y * scale + offset.y, repeats * CUSTOM0.y * scale);
-	UV = vec2(around * round(repeats * density), UV.y * density) + offset;
-	height_above_ground = VERTEX.y * scale;
-	// A sheltered flank stays damp farther up the tree. Object space keeps
-	// patches fixed to the bark when a tree rotates during felling.
-	float shelter = smoothstep(0.12, 0.9, NORMAL.z) * (1.0 - smoothstep(0.45, 2.35, height_above_ground));
-	moss_up = smoothstep(0.35, 0.9, NORMAL.y) + 1.16 * shelter;
-	VERTEX = apply_tree_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-	// Wind has consumed UV2. Reuse it for a coarser layer of fissures.
-	float wide_repeats = max(1.0, round(repeats * density * 0.4));
-	UV2 = vec2(around * wide_repeats, UV.y * 0.23) + offset.yx;
+	if (lod_fade.x <= 0.0 || lod_fade.y >= 1.0) {
+		// Match the leaves in the CPU movement margin. The entire instance
+		// shares this fade, so no triangle can contribute at either endpoint.
+		VERTEX = vec3(0.0);
+	} else {
+		// A mature tree can be 1.6 times the generated size. Add whole repeats
+		// around the stem, keeping the UV seam closed and scan detail at scale.
+		float scale = length(MODEL_MATRIX[1].xyz);
+		float repeats = max(CUSTOM0.x, 1.0);
+		float around = UV.x / repeats;
+		float density = max(1.0, scale);
+		// Scale and branch phase survive LOD changes, chopping and hinge motion.
+		// Using the world position here would slide the grain on a falling log.
+		vec2 offset = fract(vec2(5.7, 11.3) * scale + COLOR.b);
+		birch_coords = vec3(around + offset.x, UV.y * CUSTOM0.y * scale + offset.y, repeats * CUSTOM0.y * scale);
+		UV = vec2(around * round(repeats * density), UV.y * density) + offset;
+		height_above_ground = VERTEX.y * scale;
+		// A sheltered flank stays damp farther up the tree. Object space keeps
+		// patches fixed to the bark when a tree rotates during felling.
+		float shelter = smoothstep(0.12, 0.9, NORMAL.z) * (1.0 - smoothstep(0.45, 2.35, height_above_ground));
+		moss_up = smoothstep(0.35, 0.9, NORMAL.y) + 1.16 * shelter;
+		VERTEX = apply_tree_wind(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, TIME, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+		// Wind has consumed UV2. Reuse it for a coarser layer of fissures.
+		float wide_repeats = max(1.0, round(repeats * density * 0.4));
+		UV2 = vec2(around * wide_repeats, UV.y * 0.23) + offset.yx;
+	}
 }
 
 void fragment() {

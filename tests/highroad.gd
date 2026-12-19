@@ -18,6 +18,10 @@ func _run() -> void:
 		push_error("Incomplete town or forest")
 		quit(1)
 		return
+	if scene.town.city.has_node("Ground") or scene.town.city.has_node("Gardens"):
+		push_error("Standalone city surroundings overlap the mountain district")
+		quit(1)
+		return
 	# The town replaces exterior finishes after construction. The fountain
 	# must keep the same transparent shader and flow data as the city preview.
 	var flow := scene.town.city.get_node_or_null("Market/FountainWater") as MeshInstance3D

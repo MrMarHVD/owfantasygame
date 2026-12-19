@@ -13,12 +13,12 @@ func generate(seed_value: int) -> void:
 
 
 ## A story district can reserve space in its plan before constructing the city.
-func generate_plan(layout: Dictionary) -> void:
+func generate_plan(layout: Dictionary, include_surroundings := true) -> void:
 	for child in get_children():
 		child.free()
 	_material = CityPaint.material()
 	plan = layout
-	build(plan, _add_batch, true)
+	build(plan, _add_batch, true, include_surroundings)
 	for i in plan.houses.size():
 		var lot: Dictionary = plan.houses[i]
 		var rooms := get_node("Rooms%02d" % i) as MeshInstance3D
@@ -50,12 +50,13 @@ func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
 		batch.visibility_range_end_margin = 2.0
 
 
-static func build(layout: Dictionary, emit: Callable, interactive := false) -> void:
-	var ground := CityMesh.new()
-	ground.quad(Vector3(-330, -0.06, 330), Vector3(330, -0.06, 330),
-			Vector3(330, -0.06, -330), Vector3(-330, -0.06, -330), &"grass")
-	ground.collider(Vector3(0, -0.5, 0), Vector3(136, 1, 136))
-	emit.call(ground, "Ground", 1)
+static func build(layout: Dictionary, emit: Callable, interactive := false, include_surroundings := true) -> void:
+	if include_surroundings:
+		var ground := CityMesh.new()
+		ground.quad(Vector3(-330, -0.06, 330), Vector3(330, -0.06, 330),
+				Vector3(330, -0.06, -330), Vector3(-330, -0.06, -330), &"grass")
+		ground.collider(Vector3(0, -0.5, 0), Vector3(136, 1, 136))
+		emit.call(ground, "Ground", 1)
 
 	var road := CityMesh.new()
 	CityStreets.build(road, layout)
@@ -70,9 +71,10 @@ static func build(layout: Dictionary, emit: Callable, interactive := false) -> v
 	water.frame.origin = layout.plaza
 	CityProps.fountain_flow(water)
 	emit.call(water, "FountainWater", 0)
-	var outskirts := CityMesh.new()
-	CityBackdrop.build(outskirts, layout)
-	emit.call(outskirts, "Gardens", 2)
+	if include_surroundings:
+		var outskirts := CityMesh.new()
+		CityBackdrop.build(outskirts, layout)
+		emit.call(outskirts, "Gardens", 2)
 
 	for i in layout.houses.size():
 		var lot: Dictionary = layout.houses[i]
