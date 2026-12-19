@@ -20,17 +20,25 @@ var _rng := RandomNumberGenerator.new()
 var _wall := CityMesh.new()
 var _floor := CityMesh.new()
 var _rise: float
+var _seams := PackedVector3Array()
 
 
 static func material() -> ShaderMaterial:
 	if not _finish:
 		_finish = ShaderMaterial.new()
 		_finish.shader = preload("res://assets/shaders/catacomb_vault.gdshader")
-		_finish.set_shader_parameter(&"stone", preload("res://assets/textures/highroad_village/sandstone_cracks_diff_1k.jpg"))
-		_finish.set_shader_parameter(&"cut", preload("res://assets/textures/highroad_village/sandstone_cracks_nor_gl_1k.jpg"))
-		_finish.set_shader_parameter(&"grit", preload("res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg"))
-		_finish.set_shader_parameter(&"noise_field", preload("res://assets/textures/player/detail_noise.tres"))
+		bind_stone(_finish)
+		_finish.set_shader_parameter(&"gravel", preload("res://assets/textures/highroad_lane/rocky_trail_02_diff_2k.jpg"))
 	return _finish
+
+
+static func bind_stone(finish: ShaderMaterial) -> void:
+	finish.set_shader_parameter(&"sandstone", preload("res://assets/textures/highroad_village/sandstone_cracks_diff_1k.jpg"))
+	finish.set_shader_parameter(&"cut", preload("res://assets/textures/highroad_village/sandstone_cracks_nor_gl_1k.jpg"))
+	finish.set_shader_parameter(&"rock", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
+	finish.set_shader_parameter(&"grit", preload("res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg"))
+	finish.set_shader_parameter(&"fracture", preload("res://assets/textures/highroad/fracture.png"))
+	finish.set_shader_parameter(&"noise_field", preload("res://assets/textures/player/detail_noise.tres"))
 
 
 static func crown_height(seed_value: int, kind: StringName) -> float:
@@ -49,6 +57,7 @@ static func build(room: Node3D, seed_value: int, kind: StringName, doors: int) -
 
 func _construct(room: Node3D, doors: int, kind: StringName) -> void:
 	_pave(12.0, 12.0)
+	room.set_meta(&"floor_seams", _seams)
 	for i in 4:
 		var direction := Basis(Vector3.UP, -PI * 0.5 * i)
 		_wall.frame = Transform3D(direction, Vector3.ZERO)
@@ -62,16 +71,38 @@ func _construct(room: Node3D, doors: int, kind: StringName) -> void:
 			_recesses()
 	_wall.frame = Transform3D.IDENTITY
 	_wall.collider(Vector3(0, SPRING + _rise + 0.06, 0), Vector3(12, 0.12, 12))
-	_wall.instantiate(room, "Vault", material())
+	var shell := _wall.instantiate(room, "Vault", material())
+	shell.set_instance_shader_parameter(&"passages", doors)
 	_floor.instantiate(room, "Flagstones", material(), 1)
 
 
-## Slightly sunken joints continue under the chipped arrises. The front
-## is one octagon with an individually broken corner on each diagonal.
+## A strip of weathered stone. Shared vertices soften the transition
+## between exposed bedding planes while keeping the silhouettes chipped.
+static func skin(m: CityMesh, rings: Array[PackedVector3Array], tint: StringName) -> void:
+	var size := rings[0].size()
+	var color := CityMesh._swatches[tint]
+	for j in rings.size():
+		var row := rings[j]
+		var start := m.vertices.size()
+		var before := rings[maxi(j - 1, 0)]
+		var after := rings[mini(j + 1, rings.size() - 1)]
+		for i in size:
+			var along := row[(i + 1) % size] - row[i - 1]
+			var across := after[i] - before[i]
+			var n := along.cross(across).normalized()
+			m.vertices.append(m.frame * row[i])
+			m.normals.append(m.frame.basis * n)
+			m.colors.append(color)
+		if j:
+			m.join_rings(start, start - size, size)
+
+
+## Long edges spall in short flakes. A recessed shoulder and a narrower
+## chipped rim catch light from different directions on the same block.
 func _slab(m: CityMesh, p: Vector3, w: float, h: float, depth: float, tint: StringName) -> void:
 	var u := w * 0.5 - 0.008
 	var v := h * 0.5 - 0.008
-	var chip := minf(minf(u, v) * 0.82, 0.48)
+	var chip := minf(minf(u, v) * 0.76, 0.33)
 	var a := _rng.randf_range(0.024, chip)
 	var b := _rng.randf_range(0.024, chip)
 	var c := _rng.randf_range(0.024, chip)
@@ -79,64 +110,81 @@ func _slab(m: CityMesh, p: Vector3, w: float, h: float, depth: float, tint: Stri
 	var edge := PackedVector3Array([
 		Vector3(-u + a, -v, 0), Vector3(u - b, -v, 0), Vector3(u, -v + b, 0), Vector3(u, v - c, 0),
 		Vector3(u - c, v, 0), Vector3(-u + d, v, 0), Vector3(-u, v - d, 0), Vector3(-u, -v + a, 0)])
-	var top := p + Vector3.BACK * depth
-	# Displace each split slightly without dislodging its footing.
-	top.x += _rng.randf_range(-0.14, 0.14) * u
-	top.y += _rng.randf_range(-0.16, 0.16) * v
-	var cut := minf(minf(u, v) * 0.29, minf(0.113, depth * 0.98)) if m == _wall else 0.057
-	var scale := Vector3(1.0 - cut / u, 1.0 - cut / v, 1.0)
-	# Crooked edges on individual stones interrupt the regular courses.
-	var bevel := PackedVector3Array()
-	for corner in edge:
-		var wear := _rng.randf_range(0.17, 1.0)
-		bevel.append(p + Vector3.BACK * depth + corner.lerp(corner * scale, wear) - Vector3.BACK * (1.0 - wear) * cut)
+	var foot := PackedVector3Array()
+	var shoulder := PackedVector3Array()
+	var rim := PackedVector3Array()
+	var cut := minf(minf(u, v) * 0.31, 0.149 if m == _wall else 0.085)
+	var scale := Vector3(cut / u, cut / v, 0)
+	var relief := minf(depth * 0.66, cut)
+	var tip := Vector3.BACK * depth
+	# Matching subdivision counts on opposite sides let a fault travel
+	# across a slab from any edge without threading through a corner.
 	for i in 8:
-		var front := bevel[i]
-		var last := bevel[i - 1]
-		m.quad(p + edge[i - 1], p + edge[i], front, last, tint)
-	if minf(w, h) > 0.53 and _rng.randf() < 0.57:
-		_fracture(m, top, bevel, tint)
+		var parts := 1
+		if i % 2 == 0:
+			parts = clampi(ceili((u if i % 4 == 0 else v) * 3.2), 1, 6)
+		for step in parts:
+			var t := (step + _rng.randf_range(-0.21, 0.21)) / parts if step else 0.0
+			var point := edge[i].lerp(edge[(i + 1) % 8], t)
+			var retreat := point * scale
+			var flake := _rng.randf_range(0.18, 1.38)
+			var loss := _rng.randf_range(0.05, 0.42)
+			foot.append(p + point - retreat * (flake * 0.13))
+			shoulder.append(p + point - retreat * (flake * 0.37) + tip - Vector3.BACK * relief * (loss + 0.53))
+			rim.append(p + point - retreat * flake + tip - Vector3.BACK * relief * loss)
+	if m == _floor and _wall.frame == Transform3D.IDENTITY:
+		_seams.append_array(m.frame * foot)
+	skin(m, [foot, shoulder, rim], tint)
+	if minf(w, h) > 0.5 and _rng.randf() < 0.42:
+		_fracture(m, rim, tint, relief)
 	else:
-		for i in 8:
-			m.tri(top, bevel[i - 1], bevel[i], tint)
+		var top := p + tip + Vector3.BACK * relief * _rng.randf_range(-0.23, 0.25)
+		for i in rim.size():
+			m.tri(top, rim[i - 1], rim[i], tint)
 
 
-## Each half of a split stone fans out from a different side of the break.
-## The V cut is continuous and catches grazing light from either direction.
-func _fracture(m: CityMesh, top: Vector3, edge: PackedVector3Array, tint: StringName) -> void:
-	var i := _rng.randi_range(0, 3)
-	var a := edge[i]
-	var b := edge[i + 4]
-	var axis := a.direction_to(b)
-	var sideways := Vector3.BACK.cross(axis)
-	var cut := PackedVector3Array([a])
-	for j in range(1, 6):
-		var p := a.lerp(b, j / 6.0)
-		p.z = lerpf(p.z, top.z, sin(j * PI / 6.0))
-		cut.append(p + sideways * _rng.randf_range(-0.056, 0.056))
-	cut.append(b)
-	var half_width := _rng.randf_range(0.008, 0.027)
-	for side in 2:
-		var start := i + side * 4
-		var last := a
-		var low := a
-		var border := edge[(start + 2) % 8]
-		var delta := sideways * half_width * (-1 if side == 0 else 1)
-		m.tri(border, edge[start], edge[(start + 1) % 8], tint)
-		m.tri(border, edge[(start + 3) % 8], edge[(start + 4) % 8], tint)
-		for j in range(1, cut.size()):
-			var point := cut[j] + delta if j < 6 else b
-			var deep := cut[j] - Vector3.BACK * half_width * 1.5 if j < 6 else b
-			if side == 0:
-				m.tri(border, point, last, tint)
+## Fracture the upper surface into two ragged faces separated by a
+## continuous V-cut. Both sides of the split share its deepest points.
+func _fracture(m: CityMesh, rim: PackedVector3Array, tint: StringName, relief: float) -> void:
+	var count := rim.size()
+	var half := count >> 1
+	var start := _rng.randi_range(0, half - 1)
+	var a := rim[start]
+	var b := rim[start + half]
+	var sideways := Vector3.BACK.cross(a.direction_to(b))
+	var width := _rng.randf_range(0.004, 0.021)
+	var extent := _rng.randf_range(0.34, 1.38)
+	var low := a
+	var lips := PackedVector3Array([a, a])
+	for i in range(1, half + 1):
+		var t := float(i) / half
+		var split := a.lerp(b, t) + sideways * _rng.randf_range(-0.093, 0.093)
+		var half_width := width * _rng.randf_range(0.48, 1.5) * smoothstep(0.0, 0.3, extent - t)
+		var cut := minf(half_width * _rng.randf_range(1.1, 2.7), relief)
+		var deep := split - Vector3.BACK * cut if i < half else b
+		for side in 2:
+			var signum := 1 if side == 0 else -1
+			var point := split - sideways * half_width * signum if i < half else b
+			var last := lips[side]
+			var j := (start + signum * i) % count
+			var u := rim[(j - signum) % count]
+			var v := rim[j]
+			if side:
+				if i > 1:
+					m.tri(u, last, v, tint)
+					m.tri(last, low, deep, &"slate")
+				if i < half:
+					m.tri(last, point, v, tint)
+					m.tri(last, deep, point, &"slate")
 			else:
-				m.tri(border, last, point, tint)
-			if j > 1:
-				m.tri(last, point, low, &"slate")
-			if j < 6:
-				m.tri(low, point, deep, &"slate")
-			last = point
-			low = deep
+				if i > 1:
+					m.tri(u, v, last, tint)
+					m.tri(low, last, deep, &"slate")
+				if i < half:
+					m.tri(last, v, point, tint)
+					m.tri(last, point, deep, &"slate")
+			lips[side] = point
+		low = deep
 
 
 func _stone() -> StringName:
@@ -159,10 +207,18 @@ func _stack(x: float, y: float, width: float, height: float, relief: float) -> v
 			var b := a + _rng.randf_range(0.59, 2.29)
 			if b > right - 0.43:
 				b = right
-			var center := Vector3((a + b) * 0.5, (lo + hi) * 0.5, 0)
+			var center := Vector3((a + b) * 0.5, (lo + hi) * 0.5, -0.016)
+			var h := hi - lo
+			if h > 0.53 and _rng.randf() < 0.27:
+				var split := _rng.randf_range(0.29, 0.72) * h
+				var lower := center - Vector3.UP * (h - split) * 0.5
+				_wall.frame = old.translated_local(lower).rotated_local(Vector3.BACK, _rng.randf_range(-0.14, 0.14))
+				_slab(_wall, Vector3.ZERO, b - a, split, _rng.randf_range(0.092, relief), _stone())
+				center.y += split * 0.5
+				h -= split
 			var drift := _rng.randf_range(-0.084, 0.084)
 			_wall.frame = old.translated_local(center).rotated_local(Vector3.BACK, drift)
-			_slab(_wall, Vector3.ZERO, b - a, hi - lo, _rng.randf_range(0.068, relief), _stone())
+			_slab(_wall, Vector3.ZERO, b - a, h + 0.034, _rng.randf_range(0.068, relief), _stone())
 			a = b
 		lo = hi
 	_wall.frame = old
@@ -219,15 +275,18 @@ func _recesses() -> void:
 			_recess(center, Vector2(1.225, 0.285), 1.55, edges[j], edges[j + 1], false)
 		_wall.box(Vector3(side * 5.5, 2.33, -0.5), Vector3(1, 4.68, 1), &"shadow")
 		_stack(side * 5.5, 0, 1.0, SPRING, 0.28)
-		# Vertical faults detach a battered strip of rock between niches.
-		var split := _rng.randf_range(0.7, 2.45)
-		_slab(_wall, Vector3(side * 1.47, split * 0.5, 0.016), 0.721, split, 0.284, &"cobble_dark")
-		if _rng.randf() > 0.18:
-			_slab(_wall, Vector3(side * 1.53, (3.37 + split) * 0.5, 0.016), 0.606, 3.37 - split, 0.243, &"slate_light")
-		# Broken overburden at the crown. Roll it away from the opening.
+		# Partially detached strata between adjacent excavations. Leave
+		# gaps and slide individual fragments down their bedding plane.
 		var old := _wall.frame
-		_wall.frame = old.translated_local(Vector3(0.68 * side, 3.22, 0.031)).rotated_local(Vector3.BACK, -0.544 * side)
-		_slab(_wall, Vector3.ZERO, _rng.randf_range(1.0, 1.68), 0.476, _rng.randf_range(0.24, 0.39), _stone())
+		var y := _rng.randf_range(-0.21, 0.19)
+		var slope := _rng.randf_range(-0.28, 0.28)
+		while y < 3.15:
+			var h := _rng.randf_range(0.19, 0.84)
+			if _rng.randf() < 0.74:
+				var center := Vector3(side * _rng.randf_range(1.23, 1.62), y + h * 0.5, -0.027)
+				_wall.frame = old.translated_local(center).rotated_local(Vector3.BACK, slope)
+				_slab(_wall, Vector3.ZERO, _rng.randf_range(0.43, 0.91), h, _rng.randf_range(0.19, 0.314), _stone())
+			y += h * 0.88
 		_wall.frame = old
 	_recess(Vector3(0, 1.54, 0), Vector2(0.75, 1.13), 1.9, 0.0, 3.31, true)
 	_wall.box(Vector3(0, 3.98, -0.5), Vector3(10, 1.34, 1), &"shadow")
@@ -235,45 +294,49 @@ func _recesses() -> void:
 
 
 func _recess(center: Vector3, half: Vector2, width: float, base: float, cap: float, upright: bool) -> void:
-	var previous := PackedVector3Array()
-	var first := PackedVector3Array()
-	const COUNT := 32
-	for i in COUNT + 1:
-		var angle := TAU * i / COUNT
+	var rows: Array[PackedVector3Array] = []
+	for j in 8:
+		rows.append(PackedVector3Array())
+	var count := 64 if upright else 40
+	var power := _rng.randf_range(2.85, 5.14) if upright else _rng.randf_range(4.5, 8.3)
+	var peak := _rng.randf_range(0.18, 0.55)
+	var drift := _rng.randf_range(-0.12, 0.12)
+	var phase := _rng.randf_range(0, TAU)
+	var reach := _rng.randf_range(0.01, 0.067)
+	for i in count:
+		var angle := TAU * i / count
 		var d := Vector2(cos(angle), sin(angle))
 		var to_edge := d / maxf(absf(d.x), absf(d.y))
 		var boundary := Vector3(center.x + width * to_edge.x, lerpf(base, cap, 0.5 + 0.5 * to_edge.y), 0)
-		# A superellipse rounds off the chisel marks in the corners.
-		var arc := d / pow(pow(absf(d.x), 5.0) + pow(absf(d.y), 5.0), 0.2)
+		# Keep the beds level where the remains rest. Above the bed the
+		# surviving arch and the softer bands of its lip weather separately.
+		var arc := d / pow(pow(absf(d.x), power) + pow(absf(d.y), power), 1.0 / power)
 		var x := arc.x * half.x
 		var y := arc.y * half.y
-		if upright and y > 0.0:
-			y += 0.55 * (1.0 - absf(arc.x))
-		var throat := center + Vector3(x, y, 0)
-		var chips := _rng.randf_range(0.013, 0.135)
-		var lip := throat + Vector3(d.x, maxf(d.y, 0.0), 0) * chips
-		if upright and d.y > 0.0:
-			lip.y = minf(lip.y, cap - 0.032)
-		var ring := PackedVector3Array([
-			throat + Vector3.FORWARD * 1.024,
-			throat + Vector3.FORWARD * _rng.randf_range(0.25, 0.59),
-			lip + Vector3.BACK * _rng.randf_range(-0.052, 0.061),
-			lip.lerp(boundary, 0.23) + Vector3.BACK * _rng.randf_range(0.067, 0.151),
-			lip.lerp(boundary, 0.65) + Vector3.BACK * _rng.randf_range(0.057, 0.196),
-			boundary])
-		# A few deep chips run from the lip to the edge of the cutting.
-		if _rng.randf() < 0.135:
-			ring[3].z -= 0.103
-			ring[4].z -= 0.152
-		if i == COUNT:
-			ring = first
-		elif i == 0:
-			first = ring
-		if i > 0:
-			for j in range(1, ring.size()):
-				var tint := &"slate" if j < 3 else &"cobble_dark"
-				_wall.quad(previous[j - 1], previous[j], ring[j], ring[j - 1], tint)
-		previous = ring
+		var wave := sin(angle * 4.0 + phase) + 0.6 * sin(angle * 9.0 - phase)
+		var weather := Vector3(d.x, maxf(d.y, 0.0), 0)
+		if upright:
+			y += peak * maxf(0, 1.0 - absf(arc.x)) if y > 0 else 0.0
+			x += drift * arc.y
+		var throat := center + Vector3(x, y, 0) + weather * (0.039 * wave + reach)
+		var lip := throat + weather * _rng.randf_range(0.012, 0.093)
+		if d.y > 0:
+			throat.y = minf(throat.y, cap - 0.068)
+			lip.y = minf(lip.y, cap - 0.039)
+		var ridge := _rng.randf_range(0.14, 0.228) + wave * 0.036
+		# Splintered chips and shelves of harder rock interrupt the course.
+		var notch := _rng.randf_range(0.109, 0.232) if _rng.randf() < 0.136 else 0.0
+		var bank := smoothstep(0.1, 0.7, absf(d.x)) if upright else 0.0
+		var forward := ridge + 0.073 * bank - notch
+		rows[0].append(boundary)
+		rows[1].append(lip.lerp(boundary, 0.82) + Vector3.BACK * (forward - 0.042))
+		rows[2].append(lip.lerp(boundary, 0.53) + Vector3.BACK * (forward + _rng.randf_range(-0.1, 0.05)))
+		rows[3].append(lip.lerp(boundary, 0.31) + Vector3.BACK * (ridge - notch * 0.72))
+		rows[4].append(lip.lerp(boundary, 0.1) + Vector3.BACK * (ridge - 0.055))
+		rows[5].append(lip + Vector3.BACK * _rng.randf_range(-0.078, 0.034))
+		rows[6].append(throat + Vector3.FORWARD * _rng.randf_range(0.31, 0.65))
+		rows[7].append(throat + Vector3.FORWARD * 1.024)
+	skin(_wall, rows, &"cobble_dark")
 
 
 func _pave(width: float, length: float) -> void:
@@ -399,7 +462,21 @@ func _arch() -> void:
 		var r := p + a * _rng.randf_range(0.34, 0.57)
 		var s := q + b * _rng.randf_range(0.34, 0.57)
 		var color := &"cobble_dark" if i % 3 else &"slate_light"
-		_block([p, r, s, q], Vector3.BACK, depth, color)
+		var edge := PackedVector3Array([p, r, s, q])
+		var foot := PackedVector3Array()
+		var shoulder := PackedVector3Array()
+		var rim := PackedVector3Array()
+		var center := (p + q + r + s) * 0.25
+		for j in 4:
+			for step in 3:
+				var corner := edge[j].lerp(edge[(j + 1) % 4], step / 3.0)
+				var retreat := (center - corner) * _rng.randf_range(0.12, 0.54)
+				foot.append(corner)
+				shoulder.append(corner + retreat * 0.37 + Vector3.BACK * depth * _rng.randf_range(0.32, 0.62))
+				rim.append(corner + retreat + Vector3.BACK * depth * _rng.randf_range(0.71, 0.98))
+		skin(_wall, [foot, shoulder, rim], color)
+		for j in rim.size():
+			_wall.tri(rim[j - 1], rim[j], center + Vector3.BACK * depth, color)
 
 
 ## Taper the sides of a roughly quadrilateral stone. Irregular lips catch

@@ -33,6 +33,9 @@ static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) ->
 			batch.frame = batch.frame.translated_local(Vector3(-side * .23, 0, -.58))
 			_candles(batch, rng, 6 if kind in [&"chapel", &"sanctum"] else 3)
 		_haze(room, vents)
+		var wall := room.get_node_or_null("Vault") as MeshInstance3D
+		if wall:
+			wall.set_instance_shader_parameter(&"fires", Vector4(vents[0].x, vents[0].z, vents[1].x, vents[1].z))
 
 	# Each connecting passage belongs to its south or west chamber.
 	for i in 2:
