@@ -17,5 +17,16 @@ world_path = NodePath("../World")
 
 [node name="Player" parent="." instance=ExtResource("4")]
 
+[node name="PlayerBounce" type="OmniLight3D" parent="."]
+visible = false
+light_color = Color(1, 0.946, 0.895, 1)
+light_energy = 0.0
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.0
+light_size = 0.32
+light_specular = 0.55
+omni_range = 3.0
+omni_attenuation = 1.65
+
 [node name="Wildlife" type="Node" parent="."]
 script = ExtResource("5")

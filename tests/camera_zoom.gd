@@ -41,10 +41,38 @@ func _run() -> void:
 			await process_frame
 		_key(KEY_EQUAL, false)
 		_check(absf(player.spring_arm.spring_length - player.ZOOM_MIN) < 0.01, "Near limit " + path)
+		if path == "main":
+			_check_portrait_light(player)
 		_key(KEY_KP_SUBTRACT, true)
 		for i in 135:
 			await process_frame
 		_key(KEY_KP_SUBTRACT, false)
 		_check(absf(player.spring_arm.spring_length - player.ZOOM_MAX) < 0.01, "Far limit " + path)
+		if path == "main":
+			_check(not current_scene.get_node("PlayerBounce").visible, "Fill at long range")
 		print(path, " camera zoom tested")
 	quit(1 if failed else 0)
+
+
+func _check_portrait_light(player: Node) -> void:
+	var bounce := current_scene.get_node("PlayerBounce") as OmniLight3D
+	var clock := current_scene.get_node("World/DayNight")
+	var mask := PlayerAppearance.HEAD_LAYER | PlayerAppearance.BODY_LAYER | PlayerAppearance.HAND_LAYER
+	_check(bounce.light_cull_mask == mask and not bounce.shadow_enabled, "Fill affects scenery or shadows")
+	_check(bounce.visible and bounce.light_energy > 0.0, "No daylight fill in close orbit")
+	player.set_first_person(true)
+	current_scene._process(0.0)
+	_check(not bounce.visible, "Fill in first person")
+	player.set_first_person(false)
+	clock.hour = 0.0
+	current_scene._process(0.0)
+	_check(not bounce.visible, "Daylight fill at midnight")
+	clock.hour = 12.0
+	clock.set_underground(1.0)
+	clock._process(1.0)
+	current_scene._process(0.0)
+	_check(not bounce.visible, "Daylight fill underground")
+	clock.set_underground(0.0)
+	clock._process(1.0)
+	current_scene._process(0.0)
+	_check(bounce.visible, "No fill on returning outdoors")
