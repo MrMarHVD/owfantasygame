@@ -12,6 +12,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 #include "res://assets/shaders/vegetation_lod_fade.gdshaderinc"
+#include "res://assets/shaders/bark_relief.gdshaderinc"
 
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -117,7 +118,16 @@ void vertex() {
 
 void fragment() {
 	lod_fade_fragment(FRAGCOORD.xy);
-	vec3 texture_albedo = texture(bark_albedo, UV).rgb;
+	float mature = smoothstep(0.18, 0.72, birch_coords.z);
+	// The white paper above a birch's fissured foot has very little depth.
+	float detail = bark_detail(VERTEX) * mature
+			* (1.0 - 0.86 * birch_markings * smoothstep(0.22, 0.94, height_above_ground));
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	vec2 grain_uv = UV;
+	vec2 ray = bark_ray(VIEW, NORMAL, TANGENT, BINORMAL);
+	vec3 relief = bark_surface(grain_uv, dx, dy, ray, detail);
+	vec3 texture_albedo = textureGrad(bark_albedo, grain_uv, dx, dy).rgb;
 	float weather = texture(weathering, UV2).g;
 	vec3 albedo = texture_albedo * tint;
 	float bumpiness = 1.0;
@@ -129,7 +139,6 @@ void fragment() {
 	}
 	// Couple the coarse weathering scan to the fine grain. Lichen likes
 	// exposed ridges on older stems, moss fills damp root creases.
-	float mature = smoothstep(0.18, 0.72, birch_coords.z);
 	float ridge = weather + 0.28 * texture_albedo.g;
 	float lichen = mature * smoothstep(0.42, 0.56, ridge) * (1.0 - 0.7 * birch_markings);
 	albedo *= 1.0 + weather_contrast * (smoothstep(0.0, 0.38, weather) - 0.66);
@@ -142,9 +151,11 @@ void fragment() {
 	albedo *= 1.0 - 0.35 * damp;
 
 	ALBEDO = albedo;
-	NORMAL_MAP = texture(bark_normal, UV).rgb;
+	vec3 fine = textureGrad(bark_normal, grain_uv, dx, dy).rgb;
+	NORMAL_MAP = vec3(clamp(fine.rg + relief.xy, vec2(0.0), vec2(1.0)), fine.b);
 	NORMAL_MAP_DEPTH = normal_strength * bumpiness * (1.0 - 0.32 * moss);
-	ROUGHNESS = clamp(texture(bark_roughness, UV).r * 0.3 + 0.7 - 0.14 * damp + 0.2 * moss, 0.0, 1.0);
+	ROUGHNESS = clamp(textureGrad(bark_roughness, grain_uv, dx, dy).r * 0.3 + 0.7 - 0.14 * damp + 0.2 * moss, 0.0, 1.0);
 	SPECULAR = 0.3;
-	AO = mix(1.0, COLOR.a, 0.7);
+	AO = mix(1.0, COLOR.a, 0.7) * mix(relief.z, 1.0, moss);
+	AO_LIGHT_AFFECT = 0.48 * detail;
 }

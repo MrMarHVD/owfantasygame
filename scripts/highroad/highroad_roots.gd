@@ -298,13 +298,8 @@ func _card(base: Vector3, axis: Vector3, across: Vector3, length: float, width: 
 func finish(host: Node3D) -> void:
 	var materials := {}
 	for species in SPECIES:
-		var bark := ShaderMaterial.new()
-		var prefix: String = VegetationLibrary.TEXTURE_DIR + VegetationLibrary.BARK_TEXTURES[species]
-		bark.shader = ROOT
+		var bark := VegetationLibrary.bark_material(species, ROOT)
 		bark.set_shader_parameter("sink_range", SINK_RANGE)
-		bark.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
-		bark.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
-		bark.set_shader_parameter("tint", VegetationLibrary.BARK_TINTS[species])
 		bark.set_shader_parameter("moss", HighroadTerrain.GROUND.get_shader_parameter("grass_albedo"))
 		bark.set_shader_parameter("duff", HighroadTerrain.GROUND.get_shader_parameter("dirt_albedo"))
 		materials[species] = bark
