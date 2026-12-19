@@ -61,8 +61,20 @@ func _check_catalogue(book: Control, bag: PlayerInventory) -> void:
 		_click(_center(book, tab))
 		var page: Dictionary = book._pages[book._page]
 		_check(page.id == CHAKRAS[i] and page.tiers.size() == 3, "Chakra and tiers for %s" % CHAKRAS[i])
-		for tier in page.tiers:
+		var bottom := tab.end.y
+		for t in page.tiers.size():
+			var tier: Dictionary = page.tiers[t]
 			_check(not tier.label.is_empty(), "Missing tier label on %s" % page.name)
+			_check(book._tier_y(t) > bottom, "Overlapping tiers on %s" % page.name)
+			bottom = book._tier_y(t)
+			for j in book._rows(t):
+				var row: Rect2 = book._spell_rect(t, j)
+				_check(row.position.y >= bottom and row.end.y < book._slot_rect(BAR).position.y,
+					"Overlapping spell rows on %s" % page.name)
+				_click(_center(book, row))
+				await process_frame
+				_check(book.selected_spell() == tier.spells[j].id, "Select %s" % tier.spells[j].name)
+				bottom = row.end.y
 		if book.selected_spell().is_empty():
 			_key(KEY_1)
 			_check(bag.item(BAR) == "longsword", "Empty page must not bind a stale selection")
@@ -71,6 +83,13 @@ func _check_catalogue(book: Control, bag: PlayerInventory) -> void:
 	_check(book._page == 1, "Previous chakra")
 	_key(KEY_RIGHT)
 	_check(book._page == 2, "Next chakra")
+	var fire: Dictionary = book._selection()
+	_check(fire.id == "fireball" and fire.mana == 20 and is_equal_approx(fire.cast_time, 0.36)
+		and is_equal_approx(fire.cooldown, 0.7), "Fireball details")
+	_click(_center(book, book._spell_rect(0, 0)), MOUSE_BUTTON_WHEEL_DOWN)
+	_check(book.selected_spell() == "ice_storm", "Scroll down to next spell")
+	_click(_center(book, book._spell_rect(0, 0)), MOUSE_BUTTON_WHEEL_UP)
+	_check(book.selected_spell() == "fireball", "Scroll up to previous spell")
 
 
 func _select(book: Control, id: String, key: Key) -> void:
@@ -161,13 +180,18 @@ func _run() -> void:
 		_check(paused and layer.opened and book.visible and not player.can_process(), "Book pauses gameplay")
 		_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not layer.get_node("Display").visible, "Book takes focus")
 		_check(book.size == Vector2(root.size), "Book fills viewport")
-		_check_catalogue(book, bag)
+		await _check_catalogue(book, bag)
 		_check_bindings(book, bag, duel)
+		_click(_center(book, book._inventory_tab_rect(1)))
+		_check(paused and panel.visible and panel._tab == 1 and not book.visible, "Book to Armour")
+		_click(_center(panel, panel._spellbook_rect()))
+		_check(paused and book.visible and not panel.visible, "Armour to book")
+		_click(_center(book, book._inventory_tab_rect(0)))
+		_check(paused and panel.visible and panel._tab == 0 and not book.visible, "Book to Pack")
 		if duel:
+			_key(KEY_B)
 			_key(KEY_I)
-		else:
-			_click(_center(book, book.INVENTORY_RECT))
-		_check(paused and panel.visible and not book.visible, "Book to inventory")
+			_check(paused and panel.visible and not book.visible, "Book to inventory via I")
 		_check_lock(panel, bag)
 		_click(_center(panel, panel._spellbook_rect()))
 		_check(paused and book.visible, "Inventory to book")
@@ -189,7 +213,7 @@ func _run() -> void:
 		if duel:
 			_key(KEY_B)
 		else:
-			_click(_center(book, book.CLOSE_RECT))
+			_click(_center(book, book.INVENTORY_CLOSE_RECT))
 		_check(not paused, "Close book and resume play")
 		for frame in 3:
 			await process_frame
