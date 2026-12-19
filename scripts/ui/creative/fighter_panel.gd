@@ -168,8 +168,8 @@ func _equipped(index: int) -> bool:
 func _draw() -> void:
 	if not _bag:
 		return
-	_menu_background()
 	_begin_layout(true)
+	_menu_background()
 	_heading("Fighter inspection")
 	var tint := GOLD if _hover == CLOSE else PAPER
 	var width := _key_hint("Esc", "Close", Vector2(1214, 58), HORIZONTAL_ALIGNMENT_RIGHT, tint)

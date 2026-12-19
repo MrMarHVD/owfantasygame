@@ -31,6 +31,13 @@ var _origin: Vector2
 var _cursor: Vector2
 var _dragging := false
 var _pressed := -1
+var _pickup := ""
+
+
+func set_pickup_hint(id: String) -> void:
+	if _pickup != id:
+		_pickup = id
+		queue_redraw()
 
 
 func render(slots: Array, selected: int, opened: bool, active: int, message: String) -> void:
@@ -375,6 +382,17 @@ func _draw() -> void:
 		if not _message.is_empty():
 			var top := _slot_rect(BAR).position.y - 52
 			_banner(Rect2(430, top, 420, 34), _message)
+		elif ItemCatalog.ITEMS.has(_pickup):
+			var prompt: String = ("Gather " if _pickup == "flower" else "Take ") + ItemCatalog.ITEMS[_pickup].name
+			var width_px := _measure(prompt, 21, true)
+			var left := 640 - (width_px + 79) * .5
+			var shade := Color("080e12d7")
+			_shade(Rect2(left - 84, 461, 84, 46), shade, false, true)
+			draw_rect(Rect2(left, 461, width_px + 79, 46), shade)
+			_shade(Rect2(left + width_px + 79, 461, 84, 46), shade)
+			_key_hint("G", "", Vector2(left, 484))
+			_glyph(_pickup, Rect2(left + 35, 470, 28, 28), GOLD)
+			_serif(prompt, left + 79, 491, width_px + 2, 21, PAPER)
 	_belt(_slots, _selected if _opened else -1, _active, _belt_inset(), _source if _dragging else -1)
 	if _dragging and not _slots[_source].is_empty():
 		_glyph(_slots[_source].id, Rect2(_cursor - Vector2(23, 23), Vector2(46, 46)), GOLD)
