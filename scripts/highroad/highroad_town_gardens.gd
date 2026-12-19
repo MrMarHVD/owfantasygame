@@ -7,15 +7,17 @@ const YARD_TREES := ["ash_a", "birch_a", "birch_b", "ash_b"]
 const STONES := [&"limestone", &"cream", &"sand"]
 
 var _flora := CityFlora.new()
-var _finish := CityPaint.material()
+var _finish: Material
 
 
-static func build(host: Node3D, plan: Dictionary, library: VegetationLibrary) -> void:
+static func build(host: Node3D, plan: Dictionary, library: VegetationLibrary, finish: Material) -> void:
 	var garden := HighroadTownGardens.new()
+	garden._finish = finish
 	var beds := Node3D.new()
 	beds.name = "StreetGardens"
 	host.add_child(beds)
 	garden._forecourt(beds, plan)
+	garden._gutters(beds, plan)
 	for i in plan.trees.size():
 		var foot: Vector3 = plan.trees[i]
 		if foot.z <= 47.0:
@@ -274,9 +276,22 @@ func _gate_border(m: CityMesh, side: float) -> void:
 		var corner := center + out * s * 0.51 - axis * span * 0.5
 		for i in 11:
 			var p := corner + axis * span * (i + 0.5) / 11.0
-			var size := Vector3(span / 11.0 - 0.008, rng.randf_range(0.31, 0.38), 0.19)
+			var size := Vector3(span / 11.0 - 0.015, rng.randf_range(0.31, 0.38), 0.19)
 			m.box(p + Vector3.UP * 0.106, size, STONES[rng.randi() % 3], basis)
+			# Worn overhanging coping stones and trailing growth soften the
+			# line where the dry stone bed meets the apron of the gate.
+			var edge := axis * size.x * 0.5
+			var band := out * 0.116
+			var top := p + Vector3.UP * (0.096 + size.y * 0.5)
+			CityStreets._stone(m, rng, top - edge - band, top - edge + band,
+					top + edge + band, top + edge - band, &"sand", .055)
+			if s > 0 and rng.randf() < .42:
+				_flora._fan(top + Vector3.UP * .041, .25, 8, &"bramble", true)
+				_flora._fan(p + out * .163 - Vector3.UP * .059, .25, 9, &"fern")
 		var cap := center + axis * s * (span * 0.5 + 0.082)
+		for j in 6:
+			var toe := cap + axis * s * .14 + out * rng.randf_range(-.67, .67)
+			_flora._fan(toe - Vector3.UP * .06, rng.randf_range(.17, .34), 7, &"sorrel")
 		m.box(cap + Vector3.UP * 0.116, Vector3(0.154, 0.37, 1.21), &"trim", basis)
 	for i in 33:
 		var t := (i + rng.randf()) / 33.0
@@ -292,3 +307,61 @@ func _gate_border(m: CityMesh, side: float) -> void:
 		p += out * (0.67 + pow(rng.randf(), 2) * 2.44)
 		_flora._fan(p - Vector3.UP * 0.055, rng.randf_range(0.12, 0.32), 6,
 				&"plantain" if i % 3 else &"fern")
+
+
+## The market sweepers keep the centre clear. Petals, moss and small chips
+## collect on the sheltered side of the kerb, especially under the arch.
+func _gutters(host: Node3D, plan: Dictionary) -> void:
+	var m := CityMesh.new()
+	_flora._m = m
+	var rng := _flora._rng
+	rng.seed = plan.seed ^ 0xD7A11
+	var path: PackedVector3Array = plan.streets[0]
+	var district := CityPlan.new()
+	for side: float in [-1.0, 1.0]:
+		# The formal gutter breaks up among the verges outside the gate.
+		var z := 47.7
+		while z < 60.5:
+			var next := z + rng.randf_range(.38, .73)
+			var erosion := smoothstep(54., 60.5, z)
+			var x := HighroadPlan.road_x(z)
+			var inner := x + (2.39 + rng.randf_range(-.025, .025)) * side
+			var outer := x + (2.76 + rng.randf_range(-.08, .05)) * side
+			if rng.randf() > erosion * .69:
+				var stone: StringName = CityStreets.FLAGS[rng.randi() % CityStreets.FLAGS.size()]
+				CityStreets._stone(m, rng, Vector3(inner, 0., z), Vector3(outer, 0., z),
+						Vector3(outer, 0., next), Vector3(inner, 0., next), stone, .043 - .032 * erosion)
+			if rng.randf() < .62 + erosion * .25:
+				var p := Vector3(outer, -.045, z)
+				_flora._fan(p, rng.randf_range(.14, .32), 8, &"sorrel" if rng.randf() < .6 else &"plantain")
+				_sweepings(m, p + Vector3(.075 * side, .0, .07), &"white" if side < 0 else &"rose")
+			z = next
+		var along := 5.4
+		while along < 33.:
+			var center := district._sample(path, along)
+			var right := center.direction_to(district._sample(path, along + .12)).cross(Vector3.UP)
+			var foot := center + right * (side * 2.08)
+			if rng.randf() < .55:
+				_flora._fan(foot - Vector3.UP * .011, rng.randf_range(.076, .16), 6, &"sorrel")
+			_sweepings(m, foot, &"pink" if along < 22. else &"white")
+			along += rng.randf_range(.42, 1.74)
+	var node := m.instantiate(host, "Gutters", _finish)
+	_limit_detail(node, 46.)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _sweepings(m: CityMesh, foot: Vector3, petals: StringName) -> void:
+	var rng := _flora._rng
+	var drift := rng.randf() < .38
+	for i in rng.randi_range(5, 13):
+		var p := foot + Vector3(rng.randfn(0, .054), -.003, rng.randfn(0, .25))
+		var w := rng.randf_range(.009, .032)
+		if drift and rng.randf() < .76:
+			var radial := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * w
+			var axis := radial.cross(Vector3.UP)
+			var mid := p + Vector3.UP * .014
+			var rise := Vector3.UP * (.35 * w)
+			m.tri(mid - axis, mid + radial + rise, mid + axis, petals)
+			m.tri(mid + axis, mid - radial + rise, mid - axis, petals)
+		else:
+			m.ball(p, Vector3(w, w * .62, w * .84), &"soil" if i % 2 else &"slate_light", 5, 2)

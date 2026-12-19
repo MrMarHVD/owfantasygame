@@ -4,11 +4,14 @@ extends Node3D
 ## Coordinates match the terrain grid, even where the road bends.
 
 const TRACK := preload("res://assets/shaders/highroad_lane.gdshader")
+const TRAIL := preload("res://assets/textures/highroad_lane/rocky_trail_02_diff_2k.jpg")
+const TRAIL_NORMAL := preload("res://assets/textures/highroad_lane/rocky_trail_02_nor_gl_2k.jpg")
+const TRAIL_ARM := preload("res://assets/textures/highroad_lane/rocky_trail_02_arm_1k.jpg")
 const SOIL := preload("res://assets/textures/terrain/forest_ground_04_diff_2k.jpg")
 const SOIL_NORMAL := preload("res://assets/textures/terrain/forest_ground_04_nor_gl_2k.jpg")
 const TURF := preload("res://assets/textures/terrain/leafy_grass_diff_2k.jpg")
 const TURF_NORMAL := preload("res://assets/textures/terrain/leafy_grass_nor_gl_2k.jpg")
-const GRAIN := preload("res://assets/textures/player/detail_noise.tres")
+const GROUND := preload("res://assets/shaders/terrain_material.tres")
 const HALF_ROW := 15
 const ROW := 2 * HALF_ROW + 1
 const START := 45.25
@@ -16,15 +19,36 @@ const END := 335.0
 const SECTOR := 29.0
 const SHINGLE := [&"cobble", &"cobble_dark", &"slate", &"sand", &"cobble_dark"]
 
+# Wheel hollows measured from the centreline (X, Z, half-width, half-length).
+# Short, cross-slope pockets on the ascent, longer pools on level ground.
+const HOLLOWS := [
+	Vector4(-1.68, 69.25, 0.46, 0.54), Vector4(0.92, 72.0, 0.51, 0.35),
+	Vector4(-0.91, 91.75, 0.49, 0.34), Vector4(1.28, 115.5, 0.46, 0.37),
+	Vector4(-1.20, 132.5, 0.60, 0.69), Vector4(-0.84, 134.25, 0.36, 0.53),
+	Vector4(1.45, 186.75, 0.46, 0.29), Vector4(-1.17, 198.25, 0.56, 0.32),
+	Vector4(1.11, 210.25, 0.72, 0.42), Vector4(-0.75, 225.5, 0.54, 0.31),
+	Vector4(1.17, 228.0, 0.75, 0.43), Vector4(-0.93, 229.0, 0.88, 0.48),
+	Vector4(-1.25, 229.75, 0.43, 0.42), Vector4(1.00, 231.75, 0.33, 0.36),
+	Vector4(-1.60, 248.75, 0.57, 0.39), Vector4(-1.16, 260.5, 0.53, 0.39),
+	Vector4(0.91, 261.0, 0.89, 0.44), Vector4(1.42, 261.5, 0.58, 0.42),
+	Vector4(-1.02, 263.75, 0.42, 0.54), Vector4(0.86, 277.25, 0.50, 0.54),
+	Vector4(-0.92, 283.25, 0.82, 0.48), Vector4(0.83, 294.5, 0.50, 0.75),
+]
+
+var soil := ShaderMaterial.new()
+var paving := HighroadTown.create_finish()
+
 
 func build() -> void:
-	var soil := ShaderMaterial.new()
 	soil.shader = TRACK
+	soil.set_shader_parameter("trail", TRAIL)
+	soil.set_shader_parameter("trail_normal", TRAIL_NORMAL)
+	soil.set_shader_parameter("trail_arm", TRAIL_ARM)
 	soil.set_shader_parameter("soil", SOIL)
 	soil.set_shader_parameter("soil_normal", SOIL_NORMAL)
 	soil.set_shader_parameter("verge", TURF)
 	soil.set_shader_parameter("verge_normal", TURF_NORMAL)
-	soil.set_shader_parameter("grain", GRAIN)
+	soil.set_shader_parameter("grain", GROUND.get_shader_parameter("macro_noise"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = HighroadPlan.SEED ^ 0xAC4E
 	var flora := ForestFlora.new().build_clumps()
@@ -33,7 +57,7 @@ func build() -> void:
 	while z < END:
 		var stop := minf(z + SECTOR, END)
 		_dirt(z, stop, soil)
-		_paving(z, stop, rng, stone)
+		_paving(z, stop, rng, paving)
 		_scatter(z, stop, rng, stone, flora)
 		z = stop
 
@@ -57,16 +81,35 @@ func _dirt(start: float, stop: float, material: Material) -> void:
 		var column := roundi(center * 4.0)
 		var slope := absf(HighroadPlan.grade(z+0.5) - HighroadPlan.grade(z-0.5))
 		var shade := HighroadPlan.canopy(center, z)
-		var drainage := (0.23 + 0.77 * shade) * (1.0 - smoothstep(0.035, 0.136, slope))
+		var drainage := (0.26 + 0.74 * shade) * (1.0 - smoothstep(0.04, 0.19, slope))
+		var hollows: Array[Vector4] = []
+		for pool: Vector4 in HOLLOWS:
+			if absf(z - pool.y) <= pool.w * 1.94:
+				hollows.append(pool)
 		var base := m.vertices.size()
 		for i in ROW:
 			var x := 0.25 * (column + i - HALF_ROW)
 			var dx := x - center
 			var ground := HighroadTerrain.visual_ground(x, z)
 			var retention := drainage * (0.80 + 0.20 * sin(0.89 * z + dx * 0.95))
-			m.vertices.append(Vector3(x, ground.w + _lift(dx, z), z))
+			var hollow := 0.0
+			var bed := ground.w + _lift(dx, z)
+			var level := bed
+			for pool in hollows:
+				# Scour asymmetrically across the crown. Let adjacent pockets
+				# drain into one another through narrow channels in the rut.
+				var uv := Vector2((dx - pool.x) / pool.z, (z - pool.y) / pool.w)
+				uv.y += uv.x * sin(pool.y) * 0.50
+				uv.x += uv.y * sin(4.7 * uv.y + pool.y) * 0.31
+				var basin := 0.94 - 0.56 * uv.length_squared() + 0.18 * sin(x * 7.8 + z * 14.6)
+				var channel := 0.69 - 0.13 * uv.y * uv.y - 1.92 * absf(dx - signf(pool.x))
+				if maxf(basin, channel) > hollow:
+					hollow = minf(1.0, maxf(basin, channel))
+					level = _point(pool.x, pool.y).y
+			bed += clampf(level - bed, -0.006, 0.011) * smoothstep(0.0, 0.65, hollow)
+			m.vertices.append(Vector3(x, bed, z))
 			m.normals.append(Vector3(ground.x, ground.y, ground.z))
-			m.colors.append(Color(retention, shade, 0))
+			m.colors.append(Color(retention, shade, hollow))
 			m.uv.append(Vector2(dx, z))
 		if j > 0:
 			# Join equal X columns. Repeat the terrain's +X to +Z diagonal
@@ -107,12 +150,31 @@ func _paving(start: float, stop: float, rng: RandomNumberGenerator, material: Ma
 		var left := -2.25 + 0.12 * sin(z * 1.35)
 		while left < 2.1 and intact + remnant > 0.0:
 			var right := minf(left + rng.randf_range(0.29, 0.49), 2.31)
+			if 2.31 - right < 0.16:
+				right = 2.31
 			var wear := 0.18 * sin(3.11 * left + z) * sin(1.14 * z)
 			if rng.randf() < intact + remnant + wear * smoothstep(51.0, 70.0, z):
-				var up := Vector3.UP * lerpf(0.009, 0.020, intact)
+				var lift := lerpf(rng.randf_range(-0.003, 0.015), 0.020, intact)
+				# Worn stones settle askew under wagon traffic, letting the
+				# track bury a corner or whole edge.
+				var tilt := Vector3.UP * (1.0 - intact) * sin(4.3 * left + 2.1 * z) * 0.011
+				var up := Vector3.UP * lift
+				var first := m.vertices.size()
 				var swatch: StringName = CityStreets.STONES[rng.randi() % CityStreets.STONES.size()]
-				CityStreets._stone(m, rng, _point(left, z) + up, _point(left, next) + up,
-						_point(right, next) + up, _point(right, z) + up, swatch, 0.0)
+				CityStreets._stone(m, rng, _point(left, z) + up - tilt, _point(left, next) + up,
+						_point(right, next) + up + tilt, _point(right, z) + up, swatch, 0.0)
+				# Stain joints, carry the soil onto low edges and break up the
+				# bright, rectangular footprints of old half-buried setts.
+				var weathering := smoothstep(48.0, 68.0, z)
+				var wet := HighroadPlan.moisture(HighroadPlan.road_x(z) + left, z)
+				var tint := Color("695742").lerp(Color("676742"), rng.randf())
+				var patina := weathering * rng.randf_range(0.27, 0.77) * (0.59 + wet)
+				var crown := smoothstep(0.001, 0.018, lift)
+				for j in range(first, m.vertices.size()):
+					var exposure := smoothstep(0.64, 0.995, m.normals[j].y) * crown
+					var col := m.colors[j]
+					tint.a = col.a
+					m.colors[j] = col.lerp(tint, minf(0.94, patina + 0.46 * weathering * (1.0 - exposure)))
 			left = right
 		z = next
 	if not m.vertices.is_empty():
@@ -135,10 +197,10 @@ func _scatter(start: float, stop: float, rng: RandomNumberGenerator, material: M
 		var roll := rng.randf()
 		if roll < 0.42:
 			for k in rng.randi_range(2, 6):
-				var size := rng.randf_range(0.016, 0.066) * (1.5 if k == 0 else 0.76)
+				var size := rng.randf_range(0.016, 0.055) * (1.5 if k == 0 else 0.76)
 				var p := _point(dx + rng.randfn(0, 0.12), z + rng.randfn(0, 0.21))
 				var mat: StringName = SHINGLE[rng.randi() % SHINGLE.size()]
-				m.ball(p, Vector3(size, size * 0.42, size * rng.randf_range(0.52, 1.32)), mat, 5, 2)
+				_chip(m, rng, p, size, mat)
 		elif roll < 0.61:
 			CityStreets._tuft(m, rng, root + Vector3.DOWN * 0.038)
 		else:
@@ -150,6 +212,17 @@ func _scatter(start: float, stop: float, rng: RandomNumberGenerator, material: M
 			var frame := Basis(tilt) * Basis(Vector3.UP, rng.randf() * TAU)
 			frame = frame.scaled(Vector3.ONE * rng.randf_range(0.55, 1.11))
 			plants[kind].append(Transform3D(frame, root))
+	# A wash of dark gravel collects in deltas along the lower lips.
+	for pool: Vector4 in HOLLOWS:
+		if pool.y < start or pool.y >= stop:
+			continue
+		var bank := signf(HighroadPlan.grade(pool.y - 0.5) - HighroadPlan.grade(pool.y + 0.5))
+		var offset := rng.randf_range(-0.52, 0.52) * pool.z
+		for i in rng.randi_range(10, 19):
+			var dx := pool.x + offset + rng.randfn(0.0, pool.z * 0.33)
+			var z := pool.y + bank * pool.w * rng.randfn(0.85, 0.18)
+			var mat := &"slate" if rng.randf() < 0.6 else &"cobble_dark"
+			_chip(m, rng, _point(dx, z), rng.randf_range(0.016, 0.063), mat)
 	if not m.vertices.is_empty():
 		var node := m.instantiate(self, "Shingle%d" % start, material)
 		node.visibility_range_end = 48.0
@@ -170,3 +243,23 @@ func _scatter(start: float, stop: float, rng: RandomNumberGenerator, material: M
 		node.visibility_range_end = ForestFlora.DISTANCES[kind] + SECTOR
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
+
+
+## Broken shale and gravel. Set the skirt below the ground on all sides.
+## Short facets run into a low, offset crown.
+static func _chip(m: CityMesh, rng: RandomNumberGenerator, p: Vector3, size: float, mat: StringName) -> void:
+	var axes := Basis(Vector3.UP, rng.randf() * TAU)
+	var span := size * rng.randf_range(0.44, 0.95)
+	var h := size * rng.randf_range(0.20, 0.47)
+	var center := p + axes.x * size * rng.randf_range(-0.27, 0.27) + Vector3.UP * h
+	var sides := rng.randi_range(4, 7)
+	var rim := PackedVector3Array()
+	var low := PackedVector3Array()
+	for i in sides:
+		var angle := TAU * (i + rng.randf_range(-0.20, 0.20)) / sides
+		var edge := axes.x * size * cos(angle) + axes.z * span * sin(angle)
+		rim.append(p + edge * rng.randf_range(0.62, 0.96) + Vector3.UP * h * rng.randf_range(0.28, 1.04))
+		low.append(p + edge + Vector3.DOWN * (0.008 + 0.25 * size))
+	for i in sides:
+		m.tri(center, rim[i], rim[i - 1], mat)
+		m.quad(rim[i - 1], rim[i], low[i], low[i - 1], mat)

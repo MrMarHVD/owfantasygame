@@ -230,11 +230,11 @@ func _site(z: float, side: float) -> Transform3D:
 	return Transform3D(_face(_bed(z-.5, side), _bed(z+.5, side), side), _bed(z, side))
 
 
-func _lamp(frame: Transform3D, pos: Vector3) -> void:
+func _lamp(frame: Transform3D, pos: Vector3, energy := 1.45) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = frame * pos
 	lamp.light_color = Color("ffb35e")
-	lamp.light_energy = 1.45
+	lamp.light_energy = energy
 	lamp.omni_range = 3.6
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 16.0
@@ -269,52 +269,27 @@ func _beacon(side: float) -> void:
 	_lamp(pier.frame, Vector3(0,2.24,.35))
 
 
-## A sun carved into a roofed niche, with an offering of beeswax tapers.
 func _shrine() -> void:
-	var altar := CityMesh.new()
-	altar.frame = _site(212, 1)
-	altar.collider(Vector3(0,1.13,0), Vector3(1.81,2.63,.93))
-	altar.box(Vector3.ZERO, Vector3(2.14,.38,1.28), &"mortar")
-	altar.box(Vector3(0,.46,0), Vector3(1.8,.54,.91), &"sand")
-	altar.box(Vector3(0,.78,.023), Vector3(2,.135,1.13), &"trim")
-	altar.box(Vector3(0,1.52,-.21), Vector3(1.8,1.35,.52), &"limestone")
-	altar.tri(Vector3(-.9,2.19,.05), Vector3(.9,2.19,.05), Vector3(0,2.88,.05), &"sand")
-	altar.tri(Vector3(.9,2.19,-.47), Vector3(-.9,2.19,-.47), Vector3(0,2.88,-.47), &"sand")
+	var altar := preload("res://scripts/highroad/highroad_shrine.gd").new()
+	var site := _site(212, 1)
+	var paint := altar.build(site)
+	_batch(altar, "SunShrine", paint, 80)
+	_lamp(site, Vector3(0,1.177,.47), .63)
+	# Key the shrine into the uneven ends of the original wall. Reuse its
+	# damp lower courses, rough coping, wildflowers and creeping brambles.
+	_blocks = CityMesh.new()
+	_vines = CityMesh.new()
 	for side: float in SIDES:
-		var foot := Vector3(side*.737,.84,.29)
-		altar.cylinder(foot, foot+Vector3.UP*.18, .181,.131, &"sand", 8)
-		altar.cylinder(foot+Vector3.UP*.165, foot+Vector3.UP*1.17, .125,.097, &"cream", 12)
-		altar.cylinder(foot+Vector3.UP*1.17, foot+Vector3.UP*1.28, .112,.17, &"sand", 8)
-		altar.box(foot+Vector3.UP*1.305, Vector3(.352,.086,.352), &"trim")
-		var tilt := Basis(Vector3.BACK, -side*.65)
-		altar.box(Vector3(side*.56,2.55,0), Vector3(1.51,.146,1.27), &"trim", tilt)
-		for i in 8:
-			var p := Vector3(side*.52,2.656,0) + tilt * Vector3(side*(i-3.5)*.189,0,0)
-			altar.box(p, Vector3(.21,.084,1.36), &"slate" if i%2 else &"slate_blue", tilt)
-		altar.cylinder(Vector3(side*1.15,2.22,-.72), Vector3(side*1.15,2.22,.72), .056,.056, &"gold")
-	altar.cylinder(Vector3(0,3.064,-.737), Vector3(0,3.064,.737), .087,.087, &"slate_light")
-	var hub := Vector3(0,1.68,.068)
-	altar.cylinder(hub-Vector3.BACK*.026, hub+Vector3.BACK*.032, .578,.554, &"trim", 32)
-	altar.cylinder(hub+Vector3.BACK*.03, hub+Vector3.BACK*.06, .514,.504, &"navy", 32)
-	for i in 16:
-		var radial := Vector3(cos(i*PI/8),sin(i*PI/8),0)
-		var tangent := radial.cross(Vector3.BACK) * .044
-		var tip := hub + radial * (.34 if i%2 else .47) + Vector3.BACK*.068
-		var root := hub + radial * .107 + Vector3.BACK*.068
-		var spine := root + Vector3.BACK*.072
-		altar.tri(root+tangent,tip,spine,&"gold")
-		altar.tri(spine,tip,root-tangent,&"gold")
-	altar.ball(hub+Vector3.BACK*.078, Vector3(.166,.166,.108), &"gold", 16)
-	var flames := CityMesh.new()
-	flames.frame = altar.frame
-	for i in 11:
-		var base := Vector3(.082*(i-5) + _rng.randf_range(-.008,.008), .84, _rng.randf_range(.16,.47))
-		var wick := base + Vector3.UP*_rng.randf_range(.065,.227)
-		altar.cylinder(base, wick, .031,.028, &"linen", 8)
-		flames.ball(wick+Vector3.UP*.036, Vector3(.014,.031,.014), &"white", 6, 4)
-	_vines = altar
-	for side: float in SIDES:
-		_climber(altar.frame.translated_local(Vector3(side*.93,0,.118)), .84)
-	_batch(altar, "SunShrine", _detail, 98)
-	_batch(flames, "Offerings", _light, 54)
-	_lamp(altar.frame, Vector3(0,1.21,.573))
+		var rows := 4 if side < 0 else 6
+		var base := site.translated_local(Vector3(side*1.222,-side*.136,.08))
+		for j in rows:
+			var bed := base.translated_local(Vector3(0.,.218*j-.052,0))
+			var width := .602 + _rng.randf_range(-.037,.043)
+			_block(bed,Vector3(width,.24,.82-j*.019),-.09,j < 2,j == rows-1)
+		var rise := rows*.218-.18
+		_blocks.collider(base.origin+Vector3.UP*(rise*.5-.07),Vector3(.52,rise+.16,.68),site.basis)
+		_climber(base.translated_local(Vector3(0,0,.042)),rise)
+		_sprays(base.translated_local(Vector3(-side*.147,0,.176)),.62)
+		_scree(base.origin,site.basis)
+	_batch(_blocks,"ShrineAbutments",_stone,69)
+	_batch(_vines,"ShrineGarden",_detail,43)

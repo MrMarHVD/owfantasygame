@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://assets/shaders/highroad_contact.gdshaderinc"
+
 // Reuse the live terrain scans. R is overhead canopy, G is concavity of the
-// height field (0.5 on a plane). Both interpolate across patch boundaries.
+// height field (0.5 on a plane), B baked cavity and A zero on exposed cliffs.
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_roughness : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -12,6 +14,7 @@ uniform sampler2D dirt_roughness : filter_linear_mipmap_anisotropic, repeat_enab
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_roughness : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D fracture : filter_linear_mipmap, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 
 varying vec3 point;
@@ -31,105 +34,153 @@ float value(vec3 pigment) {
 	return dot(pigment, vec3(0.25, 0.65, 0.10));
 }
 
-// Match the slope with a triplanar projection so the same size of flake
-// appears on the steep headwall as on paths across a talus fan.
+// A single projection convention keeps all scales of stone relief aligned.
 vec3 granite(sampler2D map, vec3 p, vec3 w, vec3 dx, vec3 dy) {
 	return textureGrad(map, p.zy, dx.zy, dy.zy).rgb * w.x
 		+ textureGrad(map, p.xz, dx.xz, dy.xz).rgb * w.y
 		+ textureGrad(map, p.xy, dx.xy, dy.xy).rgb * w.z;
 }
 
+vec3 projected(vec2 x, vec2 y, vec2 z, vec3 w) {
+	return vec3(0.0, x.yx) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z, 0.0) * w.z;
+}
+
 void fragment() {
 	vec3 n = normalize(face);
 	vec2 uv = point.xz;
+	// The footprint map describes the ground below the projecting cliff faces.
+	vec4 imprint = highroad_contact(uv) * COLOR.a * (1.0 - smoothstep(18.0, 32.0, point.y));
 	vec2 oblique = uv + point.y * vec2(0.71, -0.42);
 	float region = texture(macro_noise, oblique * 0.0074).r;
 	float stain = texture(macro_noise, oblique * 0.0453 + 0.51).r;
 	float grain = texture(macro_noise, oblique * 0.31).r;
-	float far = distance(CAMERA_POSITION_WORLD, point);
-	float detail = 1.0 - smoothstep(20.0, 78.0, far);
+	float range_m = distance(CAMERA_POSITION_WORLD, point);
+	float detail = 1.0 - smoothstep(20.0, 78.0, range_m);
 	float canopy = COLOR.r;
 	float hollow = COLOR.g - 0.5;
-	float wet = clamp(0.6 * canopy + 0.46 * hollow + stain - 0.36, 0.0, 1.0);
 	float height = point.y + (region - 0.5) * 27.0 + (stain - 0.5) * 7.0;
-
-	// Alternate rotated swatches at the edges of duff patches. Let bright
-	// fallen leaves cross an edge before blending to bare grass.
-	const mat2 twist = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6));
-	vec2 soil_uv = uv * 0.244;
-	vec2 grass_uv = twist * uv * 0.316;
-	vec3 turf = texture(grass_albedo, grass_uv).rgb;
-	vec3 litter = texture(dirt_albedo, soil_uv).rgb;
-	vec3 litter2 = texture(dirt_albedo, grass_uv + 0.42).rgb;
-	float swatch = smoothstep(0.38, 0.64, region + 0.24 * (grain - 0.5) + value(litter2 - litter));
-	litter = mix(litter, litter2, swatch);
-	float duff = smoothstep(0.35, 0.73, 0.51 * canopy + 0.61 * (1.0 - stain)
-			+ 0.32 * (region - grain) + value(litter - turf) + (1.0 - n.y) * 0.54);
-	turf *= mix(vec3(0.63, 0.89, 0.42), vec3(0.33, 0.73, 0.29), wet);
-	litter *= mix(vec3(0.83, 0.69, 0.51), vec3(0.59, 0.54, 0.41), wet);
-	vec3 color = mix(turf, litter, duff);
-	color *= 0.71 + 0.53 * region + 0.25 * (grain - 0.5);
-	float roughness = 0.9;
-	vec3 gradient = vec3(0.0);
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
-	vec2 dx2 = twist * dx * 0.316;
-	vec2 dy2 = twist * dy * 0.316;
-	if (detail > 0.0) {
-		vec2 a = relief(textureGrad(grass_normal, grass_uv, dx2, dy2).rgb) * twist;
-		vec2 b = relief(textureGrad(dirt_normal, soil_uv, dx * 0.244, dy * 0.244).rgb);
-		vec2 c = relief(textureGrad(dirt_normal, grass_uv + 0.42, dx2, dy2).rgb) * twist;
-		gradient.xz = mix(a, mix(b, c, swatch), duff);
-		float rough_grass = textureGrad(grass_roughness, grass_uv, dx2, dy2).r;
-		float rough_soil = textureGrad(dirt_roughness, soil_uv, dx * 0.244, dy * 0.244).r;
-		roughness = mix(roughness, mix(rough_grass, rough_soil, duff) - 0.11 * wet, detail);
-	}
-
 	float slope = 1.0 - n.y + (grain - 0.5) * 0.19 + (stain - 0.5) * 0.21;
-	float rock = max(smoothstep(0.12, 0.31, slope), smoothstep(24.0, 44.0, height));
-	float bed = point.y * 0.14 - point.x * 0.021 + point.z * 0.034
-			+ 0.7 * (region - 0.5) + 0.18 * (stain - 0.5) + 0.047 * grain;
-	float joint = abs(fract(bed + 0.5) - 0.5);
-	float cleft = 1.0 - smoothstep(0.0, 0.03 + fwidth(bed), joint);
-	cleft *= 1.0 - smoothstep(0.07, 0.26, fwidth(bed));
-	vec3 p = point * 0.213;
-	vec3 dp = dFdx(p);
-	vec3 dq = dFdy(p);
-	if (rock > 0.0) {
-		vec3 weights = pow(abs(n), vec3(5.0));
-		weights /= dot(weights, vec3(1.0));
-		vec3 stone = granite(rock_albedo, p, weights, dp, dq);
-		float bare = smoothstep(13.0, 41.0, height);
-		float mineral = value(stone) * (0.76 + 0.48 * stain);
-		vec3 slate = mix(vec3(0.67, 0.78, 0.93), vec3(1.18, 1.04, 0.94), region);
-		float oxide = smoothstep(0.55, 0.8, stain + sin(bed * 2.6) * 0.18);
-		slate *= mix(vec3(1.0), vec3(1.14, 0.85, 0.67), oxide);
-		stone = mix(stone, mineral * slate, 0.56 + 0.44 * bare);
-		stone *= (1.0 - 0.4 * cleft) * (0.87 + 0.13 * cos(bed * 5.4));
-		float moss = smoothstep(0.76, 1.17, n.y + wet * 0.27 + grain * 0.28 + stain - 0.56);
-		stone = mix(stone, vec3(0.35, 0.55, 0.16) * (0.06 + mineral), moss * (1.0 - bare));
-		float rough_stone = 0.82;
+	float rock = max(1.0 - COLOR.a, max(smoothstep(0.14, 0.36, slope), smoothstep(24.0, 44.0, height)));
+	float wet = clamp(0.19 * canopy + 0.68 * hollow + 0.80 * imprint.a
+			+ 0.67 * (stain - 0.5) + 0.32 * (grain - 0.5), 0.0, 1.0);
+	float earth = max(imprint.g, imprint.b);
+	float contact = clamp(imprint.r + (grain - 0.5) * earth * 0.36, 0.0, 1.0);
+	float occlusion = clamp(1.0 - 0.48 * max(hollow, 0.0) - 0.62 * COLOR.b, 0.32, 1.0);
+	occlusion *= 1.0 - 0.52 * contact;
+	float bed = point.y * 0.14 - point.x * 0.021 + point.z * 0.034;
+	float bed_width = fwidth(bed);
+	vec3 dp = dFdx(point);
+	vec3 dq = dFdy(point);
+	vec3 gradient = vec3(0.0);
+	float roughness = 0.89;
+	vec3 color = vec3(0.0);
+	if (rock < 1.0) {
+		// Patchwork of two differently oriented scans. Raised leaves and
+		// small stones break through both the turf edge and the wet film.
+		const mat2 twist = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6));
+		vec2 soil_uv = uv * 0.244;
+		vec2 grass_uv = twist * uv * 0.316;
+		vec2 dx = dp.xz * 0.244;
+		vec2 dy = dq.xz * 0.244;
+		vec2 dx2 = twist * dp.xz * 0.316;
+		vec2 dy2 = twist * dq.xz * 0.316;
+		vec3 turf = textureGrad(grass_albedo, grass_uv, dx2, dy2).rgb;
+		vec3 litter = textureGrad(dirt_albedo, soil_uv, dx, dy).rgb;
+		vec3 litter2 = textureGrad(dirt_albedo, grass_uv + 0.42, dx2, dy2).rgb;
+		float swatch = smoothstep(0.38, 0.64, region + 0.24 * (grain - 0.5) + value(litter2 - litter));
+		litter = mix(litter, litter2, swatch);
+		float duff = smoothstep(0.40, 0.76, 0.48 * canopy + 0.61 * (1.0 - stain)
+				+ 0.32 * (region - grain) + value(litter - turf) + slope * 0.54 + 0.42 * earth);
+		float moss = smoothstep(0.50, 0.78, wet * 0.56 + earth * 0.41 + grain * 0.32 + stain * 0.18);
+		turf *= mix(vec3(0.62, 0.89, 0.45), vec3(0.32, 0.73, 0.29), wet);
+		litter *= mix(vec3(0.94, 0.80, 0.66), vec3(0.64, 0.53, 0.43), imprint.g);
+		litter *= mix(vec3(1.0), vec3(1.14, 1.22, 1.33), imprint.b);
+		color = mix(turf, litter, duff);
+		color = mix(color, turf * vec3(0.72, 0.91, 0.53), moss * 0.86);
+		color *= 0.77 + 0.48 * region + 0.23 * (grain - 0.5);
+		float film = smoothstep(0.62, 0.91, wet + (0.12 - value(litter)) * 1.42);
+		film *= smoothstep(0.74, 0.98, n.y) * duff * (1.0 - moss);
+		color *= (1.0 - 0.29 * wet) * (1.0 - 0.34 * film);
+		roughness -= 0.10 * wet;
 		if (detail > 0.0) {
-			vec2 x = relief(textureGrad(rock_normal, p.zy, dp.zy, dq.zy).rgb);
-			vec2 y = relief(textureGrad(rock_normal, p.xz, dp.xz, dq.xz).rgb);
-			vec2 z = relief(textureGrad(rock_normal, p.xy, dp.xy, dq.xy).rgb);
-			vec3 g = vec3(0.0, x.yx) * weights.x + vec3(y.x, 0.0, y.y) * weights.y + vec3(z, 0.0) * weights.z;
-			gradient = mix(gradient, g, rock);
-			rough_stone = mix(rough_stone, granite(rock_roughness, p, weights, dp, dq).r, detail);
+			vec2 a = relief(textureGrad(grass_normal, grass_uv, dx2, dy2).rgb) * twist;
+			vec2 b = relief(textureGrad(dirt_normal, soil_uv, dx, dy).rgb);
+			vec2 c = relief(textureGrad(dirt_normal, grass_uv + 0.42, dx2, dy2).rgb) * twist;
+			float grass_r = textureGrad(grass_roughness, grass_uv, dx2, dy2).r;
+			float soil_r = mix(textureGrad(dirt_roughness, soil_uv, dx, dy).r,
+					textureGrad(dirt_roughness, grass_uv + 0.42, dx2, dy2).r, swatch);
+			float soil = duff * (1.0 - moss * 0.86);
+			gradient.xz = mix(a, mix(b, c, swatch), soil) * detail * (1.08 - 0.65 * film);
+			roughness = mix(roughness, mix(grass_r, soil_r, soil) - 0.13 * wet, detail);
 		}
-		// Snow survives lower on ledges and in shaded gullies. The exposed
-		// steep ribs remain dark even at the crest of the summit.
-		float snow = smoothstep(64.0, 102.0, height + 17.0 * hollow - 9.0 * n.z);
-		snow *= smoothstep(0.43, 0.69, n.y + 0.15 * grain + 0.26 * hollow);
-		stone = mix(stone, vec3(0.71, 0.79, 0.86) * (0.88 + 0.17 * grain), snow);
-		color = mix(color, stone, rock);
-		roughness = mix(roughness, mix(rough_stone, 0.77, snow), rock);
+		roughness = mix(roughness, 0.24, film);
 	}
 
-	float occlusion = clamp(1.0 - 0.53 * max(hollow, 0.0) - 0.12 * wet, 0.6, 1.0);
-	ALBEDO = color * occlusion;
-	ROUGHNESS = clamp(roughness, 0.4, 1.0);
-	SPECULAR = 0.32;
-	vec3 mapped = normalize(n + detail * (gradient - n * dot(n, gradient)));
+	if (rock > 0.0) {
+		vec3 w = n * n;
+		w *= w * abs(n);
+		w /= dot(w, vec3(1.0));
+		// Shear the fracture field to match the dip cut into the mesh.
+		// Each 32 m tile holds seven interrupted sedimentary beds. World
+		// space warping prevents seams lining up across successive tiles.
+		const vec3 dip = vec3(-0.15, 1.0, 0.243);
+		vec3 q = vec3(point.x, dot(point, dip), point.z);
+		q += vec3(3.4, 1.5, -2.7) * (region - 0.5) + vec3(-0.49, 0.32, 0.72) * (stain - 0.5);
+		q /= 32.0;
+		vec3 sx = vec3(dp.x, dot(dp, dip), dp.z) / 32.0;
+		vec3 sy = vec3(dq.x, dot(dq, dip), dq.z) / 32.0;
+		vec4 x = textureGrad(fracture, q.zy, sx.zy, sy.zy);
+		vec4 y = textureGrad(fracture, q.xz, sx.xz, sy.xz);
+		vec4 z = textureGrad(fracture, q.xy, sx.xy, sy.xy);
+		vec2 strata = x.ba * w.x + y.ba * w.y + z.ba * w.z;
+		vec3 joint = projected(x.rg * 2.0 - 1.0, y.rg * 2.0 - 1.0, z.rg * 2.0 - 1.0, w);
+		joint.xz += dip.xz * joint.y;
+		vec3 p = point * 0.213 + vec3(0.51, 0.33, -0.43) * (region - 0.5);
+		vec3 dx = dp * 0.213;
+		vec3 dy = dq * 0.213;
+		vec3 scan = granite(rock_albedo, p, w, dx, dy);
+		float bare = smoothstep(10.0, 48.0, height);
+		// Suppress the scan's repeating lichen patches above the tree line.
+		float mineral = mix(value(scan), 0.146, 0.46 * bare);
+		float cleft = abs(fract(bed + 0.5 + 0.15 * (stain - 0.5) + 0.062 * (grain - 0.5)) - 0.5);
+		float seam = (1.0 - smoothstep(0.004, 0.055 + bed_width, cleft))
+				* (1.0 - smoothstep(0.04, 0.22, bed_width)) * smoothstep(0.24, 0.72, region);
+		// Let the same iron-rich bands run through several adjacent
+		// formations. Exposed shoulders weather warmer than recesses.
+		float band = sin(bed * 2.56 + region * 4.2);
+		float exposure = smoothstep(0.15, 0.84, region + (strata.y - 0.5) * 0.44 + 0.13 * n.y + 0.09 * band);
+		float rust = smoothstep(0.52, 0.88, stain * 0.45 + region * 0.44 + strata.y * 0.31 + 0.14 * band);
+		vec3 slate = mix(vec3(0.67, 0.73, 0.84), vec3(1.41, 1.19, 1.06), exposure);
+		slate *= mix(vec3(1.0), vec3(1.17, 0.80, 0.61), rust);
+		vec3 stone = mix(scan, slate * mineral, 0.67 + 0.33 * bare);
+		stone *= 0.55 + 0.77 * strata.y + 0.24 * stain;
+		float seep = smoothstep(0.29, 0.89, wet + (1.0 - strata.x) * 0.58 + 0.24 * COLOR.b);
+		stone *= mix(vec3(1.0), vec3(0.52, 0.61, 0.70), seep);
+		float moss = smoothstep(0.65, 1.00, n.y + wet * 0.38 + grain * 0.39 + stain - 0.63);
+		moss *= (1.0 - bare) * smoothstep(0.25, 0.83, strata.x);
+		stone = mix(stone, vec3(0.38, 0.54, 0.17) * (0.048 + mineral), moss);
+		float stone_r = 0.81 - seep * 0.24;
+		vec3 g = joint * (0.45 + 0.22 * bare);
+		if (detail > 0.0) {
+			vec2 a = relief(textureGrad(rock_normal, p.zy, dx.zy, dy.zy).rgb);
+			vec2 b = relief(textureGrad(rock_normal, p.xz, dx.xz, dy.xz).rgb);
+			vec2 c = relief(textureGrad(rock_normal, p.xy, dx.xy, dy.xy).rgb);
+			g += projected(a, b, c, w) * detail;
+			stone_r = mix(stone_r, granite(rock_roughness, p, w, dx, dy).r - 0.25 * seep, detail);
+		}
+		float snow = smoothstep(84.0, 127.0, height + 17.0 * hollow - 9.0 * n.z);
+		snow *= smoothstep(0.57, 0.80, n.y + 0.15 * grain + 0.26 * hollow);
+		stone = mix(stone, vec3(0.66, 0.74, 0.83) * (0.88 + 0.17 * grain), snow);
+		occlusion *= mix(1.0, (1.0 - 0.40 * seam) * strata.x, rock);
+		gradient = mix(gradient, g * (1.0 - 0.63 * snow), rock);
+		color = mix(color, stone, rock);
+		roughness = mix(roughness, mix(stone_r, 0.84, max(moss, snow)), rock);
+	}
+
+	ALBEDO = color * mix(0.40, 1.0, occlusion);
+	AO = occlusion;
+	ROUGHNESS = clamp(roughness, 0.24, 1.0);
+	SPECULAR = 0.35;
+	vec3 mapped = normalize(n + gradient - n * dot(n, gradient));
 	NORMAL = normalize((VIEW_MATRIX * vec4(mapped, 0.0)).xyz);
 }

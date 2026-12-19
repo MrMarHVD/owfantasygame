@@ -69,3 +69,14 @@ static func canopy(x: float, z: float) -> float:
 	var glade := Vector2(dx + 15.0, z - 232.0).length()
 	density *= lerpf(0.09, 1.0, smoothstep(4.0, 21.0, glade))
 	return density
+
+
+## Retained water after a shower. Sheltered hollows stay damp as the
+## exposed saddle dries. Coordinate the vegetation, road and soil in metres.
+static func moisture(x: float, z: float) -> float:
+	var shade := canopy(x, z)
+	var low := 1.0 - smoothstep(0.0, 9.0, grade(z))
+	var hollow := maxf(1.0 - smoothstep(2.0, 15.0, absf(z - 229.0)),
+			1.0 - smoothstep(1.0, 11.0, absf(z - 261.0)))
+	var pockets := sin(0.43 * x + 0.18 * z + sin(0.31 * z)) * cos(0.49 * z - 0.17 * x)
+	return clampf(0.14 + 0.15 * low + shade * (0.21 + 0.29 * hollow) + pockets * 0.15, 0.0, 1.0)
