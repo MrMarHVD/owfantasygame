@@ -72,6 +72,9 @@ func build(exclusion: RefCounted = null) -> void:
 	_sites.clear()
 	_root_samples.clear()
 	_foot_rings.clear()
+	if exclusion:
+		exclusion.add_roots(tree_feet)
+		exclusion.add_roots(root_feet)
 	var floor_cover := HighroadForestFloor.new()
 	add_child(floor_cover)
 	floor_cover.build(library, tree_feet, exclusion)

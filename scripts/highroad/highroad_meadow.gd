@@ -41,6 +41,10 @@ func build(library: VegetationLibrary, plan: Dictionary, exclusion: RefCounted) 
 		if center.y < 69 and _drifts.get_noise_2d(center.x, center.y) < 0.13:
 			_talus(center, _rng.randf_range(0.22, 0.73))
 	_emit_stones(library)
+
+
+## Wait for trunks and roots in the overlapping forest margin.
+func plant(library: VegetationLibrary) -> void:
 	add_child(_cover)
 	for z in range(-LIMIT, 80, CELL):
 		for x in range(-LIMIT, LIMIT, CELL):

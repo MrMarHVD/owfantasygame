@@ -2,6 +2,10 @@ extends SceneTree
 ## Walk the pass with normal player input, including the terrain/cobbles seam.
 ## godot --headless --fixed-fps 60 -s res://tests/highroad.gd
 
+const Clearance := preload("res://scripts/highroad/highroad_clearance.gd")
+const Contact := preload("res://scripts/highroad/highroad_contact.gd")
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -16,6 +20,10 @@ func _run() -> void:
 		return
 	if not _check_ground(scene):
 		push_error("Incomplete contact or moisture coverage")
+		quit(1)
+		return
+	if not _check_planting(scene):
+		push_error("Town verge missing or plant crown buried in solid terrain")
 		quit(1)
 		return
 	var hud := player.get_node("Inventory/Display") as Control
@@ -103,5 +111,31 @@ func _check_ground(scene: Node) -> bool:
 
 
 func _sample(map: Image, x: float, z: float) -> Color:
-	var pixel := Vector2i((Vector2(x, z) + Vector2(64, 48)) * 8.0)
+	var pixel := Vector2i((Vector2(x, z) + Contact.OFFSET) * Contact.SCALE)
 	return map.get_pixelv(pixel)
+
+## The view from the south gate once had a barren strip all the way to
+## the first forest tile. Check actual plant positions and cliff clearance.
+func _check_planting(scene: Node) -> bool:
+	var meadow := scene.get_node("Meadow")
+	var forest := scene.get_node("Forest") as HighroadForest
+	var clearance := Clearance.new()
+	clearance.index_cliffs(scene.get_node("Rocks"), scene.get_node("Terrain"))
+	clearance.add_roots(forest.tree_feet)
+	clearance.add_roots(forest.root_feet)
+	var verge := Rect2(-24, 57.5, 20, 10)
+	var stones := 0
+	var herbs := 0
+	for p: Vector4 in meadow.stone_feet:
+		clearance.add_stone(Vector3(p.x, p.y, p.z), p.w * 1.08)
+		if verge.has_point(Vector2(p.x, p.z)):
+			stones += 1
+	for group: PackedVector4Array in [meadow.plant_feet, forest.plant_feet]:
+		for p in group:
+			if absf(HighroadTerrain.visual_height(p.x, p.z) - p.y) > .005:
+				return false
+			if clearance.blocked(Vector3(p.x, p.y, p.z), .0):
+				return false
+			if verge.has_point(Vector2(p.x, p.z)):
+				herbs += 1
+	return stones >= 4 and herbs >= 20
