@@ -51,6 +51,14 @@ static func _rock(exterior: bool) -> ShaderMaterial:
 func generate(origin: Vector3, site_seed: int) -> void:
 	_rng.seed = hash([site_seed, "throat"])
 	_origin = origin
+	_generate_throat()
+	_generate_ramp(_descent)
+	_finish(_descent)
+	_finish(_scree)
+
+
+## The Highroad stair shares the entrance but adds its own masonry and scree.
+func _generate_throat() -> void:
 	_tilt = _rng.randf_range(-0.24, 0.24)
 	_beds.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_scree.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -60,10 +68,18 @@ func generate(origin: Vector3, site_seed: int) -> void:
 	var lip := _tunnel(_shell)
 	_cap.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_outcrop(_cap, lip)
-	_ramp(_descent)
-	for surface: SurfaceTool in [_shell, _cap, _beds, _descent, _scree]:
-		surface.generate_normals()
-		surface.index()
+	_finish(_shell)
+	_finish(_cap)
+	_finish(_beds)
+
+
+static func _finish(surface: SurfaceTool) -> void:
+	surface.generate_normals()
+	surface.index()
+
+
+func _ramp(parent: Node3D) -> void:
+	_attach(parent, "Descent", _descent, _stone, 1)
 
 
 func install(parent: Node3D, den: bool) -> void:
@@ -74,7 +90,7 @@ func install(parent: Node3D, den: bool) -> void:
 	_attach(parent, "Throat", _shell, _stone, 2)
 	_attach(parent, "Outcrop", _cap, _moss, 2)
 	_attach(parent, "Bedding", _beds, _moss, 2)
-	_attach(parent, "Descent", _descent, _stone, 1)
+	_ramp(parent)
 	_attach(parent, "Talus", _scree, _stone, 0)
 	_plant(parent)
 	if den:
@@ -127,7 +143,7 @@ func _height(x: float, z: float) -> float:
 
 ## Keep feet on a single plane. The apron meets original terrain outside
 ## the cut. Its lip finishes just below the soil to avoid a visible step.
-func _ramp(floor_mesh: SurfaceTool) -> void:
+func _generate_ramp(floor_mesh: SurfaceTool) -> void:
 	floor_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	floor_mesh.set_color(Color(0.82, 0, 0))
 	var prev := PackedVector3Array()
