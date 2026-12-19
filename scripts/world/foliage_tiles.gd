@@ -24,9 +24,13 @@ func stop() -> void:
 		_task = -1
 
 
+static func tile_for(point: Vector3) -> Vector2i:
+	return Vector2i(floori(point.x / TILE_SIZE), floori(point.z / TILE_SIZE))
+
+
 func stream(parent: Node3D, terrain: TerrainStreamer, camera: Vector3,
 		end: float, build: Callable, finish: Callable) -> void:
-	var center := Vector2i(floori(camera.x / TILE_SIZE), floori(camera.z / TILE_SIZE))
+	var center := tile_for(camera)
 	if center != _center:
 		_center = center
 		var radius := ceili(end / TILE_SIZE)

@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercise the production worker queue with cheap stand-ins for generated plants.
 ## godot --headless --path . --fixed-fps 60 -s res://tests/foliage_stream.gd
 
+const Vegetation := preload("res://scripts/world/vegetation.gd")
 const Tiles := preload("res://scripts/world/foliage_tiles.gd")
 
 class Ground extends TerrainStreamer:
@@ -23,9 +24,50 @@ func _initialize() -> void:
 func _run() -> void:
 	root.add_child(_parent)
 	await _cross(DistantTrees.END, 145, 13)
-	await _cross(preload("res://scripts/world/vegetation.gd").BUSH_FAR_END, 37, 7)
+	await _cross(Vegetation.BUSH_FAR_END, 37, 7)
 	_ground.free()
+	await _check_placements()
 	quit(1 if _failed else 0)
+
+
+func _check_placements() -> void:
+	var world := preload("res://scenes/world/world.tscn").instantiate()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(world)
+	var plants := Vegetation.new()
+	plants.world_path = world.get_path()
+	root.add_child(plants)
+	plants.set_process(false)
+	while not plants._library.is_ready():
+		await process_frame
+	plants._snapshot_plant_info()
+	var key := Vector2i(-1, 0)
+	var origin := WorldGen.chunk_origin(key)
+	var before := {}
+	plants._compute_chunk(key, before)
+	plants._focus_tree_tiles(Vector2i.ZERO)
+	var trees := plants._shared_trees(key, origin)
+	var after := {}
+	plants._compute_chunk(key, after)
+	_check(var_to_bytes(before) == var_to_bytes(after), "Shared placements changed detailed batches or collisions")
+	var raw := {}
+	var shared := {}
+	plants._distant._build_tile(key, raw, plants._place_trees)
+	plants._distant._build_tile(key, shared, plants._shared_trees)
+	_check(raw.buffer == shared.buffer, "Shared placements changed distant tree buffers")
+	plants._focus_tree_tiles(key)
+	_check(is_same(trees, plants._shared_trees(key, origin)), "Overlapping placement was regenerated")
+	plants._focus_tree_tiles(key * 50)
+	_check(not plants._tree_tiles.has(key), "Old placement retained after teleport")
+	plants._focus_tree_tiles(key)
+	var previous := plants._shared_trees(key, origin)
+	var old_seed := WorldGen.world_seed
+	WorldGen.world_seed = old_seed + 1
+	plants._focus_tree_tiles(key)
+	_check(not is_same(previous, plants._shared_trees(key, origin)), "Reused placements from another seed")
+	WorldGen.world_seed = old_seed
+	plants.free()
+	world.free()
 
 
 func _cross(reach: float, count: int, strip: int) -> void:

@@ -100,7 +100,7 @@ func _build_tile(tile: Vector2i, result: Dictionary, place: Callable) -> void:
 
 
 func remove_tree(position: Vector3) -> void:
-	var tile := Vector2i(floori(position.x / TILE_SIZE), floori(position.z / TILE_SIZE))
+	var tile := tile_for(position)
 	if not _removed.has(tile):
 		_removed[tile] = []
 	_removed[tile].append(position)
