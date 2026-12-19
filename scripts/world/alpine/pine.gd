@@ -6,8 +6,27 @@ const SITE := Vector2(-37.75, 59.0)
 const BARK := preload("res://assets/shaders/bark.gdshader")
 const NEEDLES := preload("res://scripts/world/alpine/pine_needles.gdshader")
 
+static var _bark: ShaderMaterial
+static var _needles: ShaderMaterial
+
 var _wood := SurfaceArrays.new()
 var _sprays := SurfaceArrays.new()
+
+
+## Share immutable pine materials. Workers only build the branch geometry.
+static func _static_init() -> void:
+	_bark = VegetationLibrary.bark_material("spruce", BARK)
+	_bark.set_shader_parameter("bark_roughness", preload("res://assets/textures/vegetation/Bark012_1K-JPG_Roughness.jpg"))
+	_bark.set_shader_parameter("weathering", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
+	_bark.set_shader_parameter("tint", Color(0.82, 0.84, 0.9))
+	_bark.set_shader_parameter("weather_contrast", 0.89)
+	_bark.set_shader_parameter("moss_amount", 0.53)
+	_bark.set_shader_parameter("normal_strength", 1.68)
+	_bark.set_shader_parameter("bark_depth", 0.022)
+	_needles = ShaderMaterial.new()
+	_needles.shader = NEEDLES
+	_needles.set_shader_parameter("wind_strength", 0.34)
+	_bark.set_shader_parameter("wind_strength", 0.34)
 
 
 func build(parent: Node3D, land: RefCounted, site := SITE) -> void:
@@ -26,19 +45,7 @@ func build(parent: Node3D, land: RefCounted, site := SITE) -> void:
 	_root_fan(land, tree.position)
 	_trunk()
 	_crown()
-	var bark := VegetationLibrary.bark_material("spruce", BARK)
-	bark.set_shader_parameter("bark_roughness", preload("res://assets/textures/vegetation/Bark012_1K-JPG_Roughness.jpg"))
-	bark.set_shader_parameter("weathering", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
-	bark.set_shader_parameter("tint", Color(0.82, 0.84, 0.9))
-	bark.set_shader_parameter("weather_contrast", 0.89)
-	bark.set_shader_parameter("moss_amount", 0.53)
-	bark.set_shader_parameter("normal_strength", 1.68)
-	bark.set_shader_parameter("bark_depth", 0.022)
-	var needles := ShaderMaterial.new()
-	needles.shader = NEEDLES
-	needles.set_shader_parameter("wind_strength", 0.34)
-	bark.set_shader_parameter("wind_strength", 0.34)
-	tree.mesh = build_mesh({"bark": _wood.to_mesh_arrays(), "leaves": _sprays.to_mesh_arrays()}, bark, needles)
+	tree.mesh = build_mesh({"bark": _wood.to_mesh_arrays(), "leaves": _sprays.to_mesh_arrays()}, _bark, _needles)
 	parent.add_child(tree)
 
 
