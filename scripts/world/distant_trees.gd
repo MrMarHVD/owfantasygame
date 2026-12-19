@@ -100,12 +100,14 @@ func _build_tile(tile: Vector2i, result: Dictionary, place: Callable) -> void:
 
 
 func remove_tree(position: Vector3) -> void:
-	var tile := Vector2i(floori(position.x / TILE_SIZE), floori(position.z / TILE_SIZE))
+	var tile := tile_for(position)
 	if not _removed.has(tile):
 		_removed[tile] = []
 	_removed[tile].append(position)
 	if _tiles.has(tile):
 		_hide(_tiles[tile], position)
+	elif _spares.has(tile):
+		_hide(_spares[tile], position)
 
 
 func _hide(instance: MultiMeshInstance3D, position: Vector3) -> void:
