@@ -55,6 +55,8 @@ func _check() -> void:
 			return
 	_key(KEY_SPACE)
 	_key(KEY_SPACE)
+	await physics_frame
+	await physics_frame
 	if not player.flying:
 		_fail("Double jump did not activate creative flight")
 		return
@@ -71,8 +73,14 @@ func _check() -> void:
 		var p := player.global_position
 		if previous == p or p.y < land.height(p.x, p.z) - 0.2 \
 				or player.flying != (i in [3, 4, 5]) or player.is_on_floor() == player.flying:
-			_fail("Invalid viewpoint " + scene.VIEWS[i])
+			_fail("Invalid viewpoint %s at %s, floor %s, flying %s" % [scene.VIEWS[i], p, player.is_on_floor(), player.flying])
 			return
+		if i == 2:
+			var before: int = ui.bag.quantity("flower")
+			_key(KEY_G)
+			if ui.bag.quantity("flower") != before + 1:
+				_fail("Unable to collect a wildflower into the pack")
+				return
 		previous = p
 	_key(KEY_R)
 	for frame in 15:

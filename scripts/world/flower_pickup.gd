@@ -14,9 +14,14 @@ func _ready() -> void:
 	add_to_group("inventory_pickups")
 
 
-static func _origin(buffer: PackedFloat32Array, index: int) -> Vector3:
-	var start := index * 12
+static func _origin(buffer: PackedFloat32Array, index: int, stride: int) -> Vector3:
+	var start := index * stride
 	return Vector3(buffer[start + 3], buffer[start + 7], buffer[start + 11])
+
+
+static func _stride(batch: MultiMeshInstance3D) -> int:
+	# Alpine clumps carry an RGBA tint alongside the three transform rows.
+	return 16 if batch.multimesh.use_colors else 12
 
 
 func register_batch(batch: MultiMeshInstance3D, buffer: PackedFloat32Array) -> void:
@@ -28,7 +33,7 @@ func register_batch(batch: MultiMeshInstance3D, buffer: PackedFloat32Array) -> v
 		return
 	# Remove in reverse order so a swapped-in survivor is never skipped.
 	for index in range(batch.multimesh.instance_count - 1, -1, -1):
-		if _harvested[coord].has(batch.global_position + _origin(buffer, index)):
+		if _harvested[coord].has(batch.global_position + _origin(buffer, index, _stride(batch))):
 			_remove(batch, index)
 
 
@@ -44,8 +49,9 @@ func prepare_pickup(player_position: Vector3) -> void:
 		if not batch.is_visible_in_tree() or batch.get_parent().is_queued_for_deletion():
 			continue
 		var buffer: PackedFloat32Array = batch.get_meta("flower_buffer")
+		var stride := _stride(batch)
 		for index in batch.multimesh.visible_instance_count:
-			var point := center + _origin(buffer, index)
+			var point := center + _origin(buffer, index, stride)
 			var distance := player_position.distance_squared_to(point)
 			if distance <= best:
 				best = distance
@@ -80,8 +86,9 @@ func _remove(batch: MultiMeshInstance3D, index: int) -> void:
 	var tail := mesh.visible_instance_count - 1
 	if index != tail:
 		var buffer: PackedFloat32Array = batch.get_meta("flower_buffer")
-		for i in 12:
-			buffer[index * 12 + i] = buffer[tail * 12 + i]
+		var stride := _stride(batch)
+		for i in stride:
+			buffer[index * stride + i] = buffer[tail * stride + i]
 		batch.set_meta("flower_buffer", buffer)
 		mesh.buffer = buffer
 	mesh.visible_instance_count = tail

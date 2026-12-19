@@ -13,6 +13,7 @@ const REACH := 36.0
 
 var _rng := RandomNumberGenerator.new()
 var _land: RefCounted
+var _pickup := FlowerPickup.new()
 var _tiles := {}
 var _roots := {}
 
@@ -31,12 +32,13 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	var woodland := Woodland.new()
 	meshes.merge(woodland.meshes())
 
+	parent.add_child(_pickup)
 	_lookout()
 	_banks()
 	_catchment()
 	for tile: Vector2i in _tiles:
 		for kind: String in _tiles[tile]:
-			_batch(parent, kind, meshes[kind], _tiles[tile][kind])
+			_batch(parent, kind, meshes[kind], _tiles[tile][kind], tile)
 	woodland.build(parent, land, meshes)
 	_tiles.clear()
 	_roots.clear()
@@ -128,20 +130,28 @@ func _reserve(p: Vector2, radius: float) -> bool:
 	return true
 
 
-func _batch(parent: Node3D, kind: String, mesh: Mesh, transforms: Array) -> void:
+func _batch(parent: Node3D, kind: String, mesh: Mesh, transforms: Array, tile: Vector2i) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
 	batch.use_colors = true
 	batch.instance_count = transforms.size()
-	for i in transforms.size():
-		batch.set_instance_transform(i, transforms[i])
+	var center := Vector3(tile.x + 0.5, 0, tile.y + 0.5) * TILE
+	var buffer := PackedFloat32Array()
+	for transform: Transform3D in transforms:
+		var b := transform.basis
+		var p := transform.origin - center
 		var tint := Color(.78, .91, 1).lerp(Color(1, .92, .78), _rng.randf())
-		batch.set_instance_color(i, tint)
+		buffer.append_array([b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y,
+				b.x.z, b.y.z, b.z.z, p.z, tint.r, tint.g, tint.b, tint.a])
+	batch.buffer = buffer
 	var plants := MultiMeshInstance3D.new()
 	plants.name = kind.capitalize()
+	plants.position = center
 	plants.multimesh = batch
 	plants.extra_cull_margin = .26
 	var fade: float = mesh.surface_get_material(0).get_shader_parameter("fade_end")
 	plants.visibility_range_end = fade + TILE
 	parent.add_child(plants)
+	if kind in ["lupine", "daisy", "buttercup", "rose", "campion"]:
+		_pickup.register_batch(plants, buffer)
