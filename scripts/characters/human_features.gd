@@ -3,9 +3,15 @@ extends Resource
 ## Reproducible proportions for characters built on PlayerRig. Morph controls
 ## use -1..1 around the baked human. Skin scales never change joint reach.
 
+enum BodyType { MALE, FEMALE }
 enum Beard { SHAVED, SHORT, FULL }
 
 @export_group("Build")
+@export var body_type := BodyType.MALE:
+	set(value):
+		body_type = value
+		if value == BodyType.FEMALE:
+			beard = Beard.SHAVED
 @export_range(-1, 1, 0.01) var shoulders := 0.0
 @export_range(-1, 1, 0.01) var chest := 0.0
 @export_range(-1, 1, 0.01) var waist := 0.0
@@ -46,9 +52,30 @@ enum Beard { SHAVED, SHORT, FULL }
 
 @export_group("Hair")
 @export var hair := Color(0.16, 0.105, 0.065)
-@export var beard := Beard.FULL
+@export var beard := Beard.FULL:
+	set(value):
+		beard = Beard.SHAVED if body_type == BodyType.FEMALE else value
 
 const HEAD := preload("res://assets/models/player/baked/head.res")
+const FEMALE_HEAD := preload("res://assets/models/player/baked/female/head.res")
+const FEMALE_CLOTHES := {
+	&"leather_tunic": preload("res://assets/models/player/baked/female/leather_tunic.res"),
+	&"wool_cape": preload("res://assets/models/player/baked/female/wool_cape.res"),
+}
+const BODY_REGIONS := [
+	{
+		"Hair": preload("res://assets/models/player/baked/hair.res"),
+		"Torso": preload("res://assets/models/player/baked/torso.res"),
+		"Legs": preload("res://assets/models/player/baked/legs.res"),
+		"FeetCloth": preload("res://assets/models/player/baked/feet_cloth.res"),
+	},
+	{
+		"Hair": preload("res://assets/models/player/baked/female/hair.res"),
+		"Torso": preload("res://assets/models/player/baked/female/torso.res"),
+		"Legs": preload("res://assets/models/player/baked/female/legs.res"),
+		"FeetCloth": preload("res://assets/models/player/baked/female/feet_cloth.res"),
+	},
+]
 const SKIN := preload("res://assets/models/player/baked/mat_skin.tres")
 const IRIS := [
 	Color("593723"), Color("825532"), Color("966134"), Color("68633d"),
@@ -107,6 +134,8 @@ func set_control(key: String, value: Variant) -> bool:
 		TYPE_INT:
 			if not value is int or not control.options.has(value):
 				return false
+			if key == "beard" and body_type == BodyType.FEMALE and value != Beard.SHAVED:
+				return false
 		_:
 			return false
 	set(key, value)
@@ -117,10 +146,17 @@ static func apply(model: PlayerAppearance, seed_value: int) -> void:
 	from_seed(seed_value).fit(model)
 
 
-static func from_seed(seed_value: int) -> HumanFeatures:
+## Separate roll, independent of facial features, role and kit.
+static func for_npc(seed_value: int) -> HumanFeatures:
+	var female := (hash([seed_value, &"body"]) & 1) != 0
+	return from_seed(seed_value, BodyType.FEMALE if female else BodyType.MALE)
+
+
+static func from_seed(seed_value: int, body: BodyType = BodyType.MALE) -> HumanFeatures:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var result := HumanFeatures.new()
+	result.body_type = body
 	# Correlated muscle groups, with room for a lean waist on a broad frame.
 	var build := rng.randf_range(-1, 1)
 	result.shoulders = build * 0.65 + rng.randf_range(-0.35, 0.35)
@@ -157,16 +193,24 @@ func fit(model: PlayerAppearance) -> void:
 	if model.features != self:
 		model.features = duplicate() as HumanFeatures
 	var rig := model.skeleton
-	fit_eyes(rig)
-	_scale(rig, "UpperChest", shoulders * 0.13, chest * 0.14)
-	_scale(rig, "Chest", chest * 0.13, chest * 0.15)
-	_scale(rig, "Spine", waist * 0.14, waist * 0.16)
-	_scale(rig, "Hips", waist * 0.07, waist * 0.08)
-	_scale(rig, "Neck", arms * 0.08, arms * 0.08)
+	fit_rig(rig)
+	# Shape the common wardrobe along with the body. Preserve joint reach.
+	var female := body_type == BodyType.FEMALE
+	var taper := 0.105 if female else 0.0
+	_scale(rig, "UpperChest", shoulders * 0.13 - taper, chest * 0.14)
+	_scale(rig, "Chest", chest * 0.13 - taper, chest * 0.15)
+	_scale(rig, "Spine", waist * 0.14 - taper, waist * 0.16 - taper * 0.7)
+	_scale(rig, "Hips", waist * 0.07 + taper * 0.65, waist * 0.08)
+	_scale(rig, "Neck", arms * 0.08 - taper, arms * 0.08 - taper)
 	for side in ["Left", "Right"]:
-		_scale(rig, side + "Shoulder", arms * 0.12, shoulders * 0.17)
-		_scale(rig, side + "UpperArm", arms * 0.18, arms * 0.18)
-		_scale(rig, side + "LowerArm", arms * 0.10, arms * 0.10)
+		var clavicle := rig.find_bone(side + "Shoulder")
+		var span := rig.get_bone_rest(rig.find_bone(side + "UpperArm")).origin.length()
+		var ratio := span / PlayerRig.rest_local(side + "UpperArm").origin.length() if female else 1.0
+		rig.set_bone_skin_scale(clavicle, Vector3(1.0 + arms * 0.12 - taper, ratio,
+				1.0 + shoulders * 0.17 - taper))
+		_scale(rig, side + "UpperArm", arms * 0.18 - 1.45 * taper, arms * 0.18 - 1.45 * taper)
+		_scale(rig, side + "LowerArm", arms * 0.10 - taper, arms * 0.10 - taper)
+		rig.set_bone_skin_scale(rig.find_bone(side + "Hand"), Vector3.ONE * (1.0 - .65 * taper))
 		_scale(rig, side + "UpperLeg", legs * 0.13, legs * 0.13)
 		_scale(rig, side + "LowerLeg", legs * 0.09, legs * 0.09)
 
@@ -213,11 +257,30 @@ func _dyed(material: ShaderMaterial) -> ShaderMaterial:
 	return copy
 
 
-## Translate each eye around its own pivot. Preserve rotations for gaze and
-## update the local rest so reset_bone_poses() keeps the fitted eye positions.
-func fit_eyes(rig: Skeleton3D) -> void:
+func fit_garment(piece: MeshInstance3D) -> void:
+	var garment := piece.get_meta("garment_def") as GarmentDef
+	if FEMALE_CLOTHES.has(garment.garment_id):
+		piece.mesh = FEMALE_CLOTHES[garment.garment_id] if body_type == BodyType.FEMALE else garment.mesh
+
+
+## Also used by the inspector. Preserve the existing local rotations for
+## gaze, locomotion and combat and offset sockets from the canonical rest.
+func fit_rig(rig: Skeleton3D) -> void:
+	for region in BODY_REGIONS[body_type]:
+		var part := rig.get_node(region) as MeshInstance3D
+		part.mesh = BODY_REGIONS[body_type][region]
+	for piece in rig.get_children():
+		if piece is MeshInstance3D and piece.has_meta("garment_def"):
+			fit_garment(piece)
 	var to_head := PlayerRig.rest_global("Head").basis.inverse()
 	for side in ["Left", "Right"]:
+		var arm := rig.find_bone(side + "UpperArm")
+		var socket := PlayerRig.rest_local(side + "UpperArm")
+		if body_type == BodyType.FEMALE:
+			var shift := Vector3(-.039 if side == "Left" else .039, -.011, 0.0)
+			socket.origin += PlayerRig.rest_global(side + "Shoulder").basis.inverse() * shift
+		rig.set_bone_rest(arm, socket)
+		rig.set_bone_pose_position(arm, socket.origin)
 		var bone := rig.find_bone(side + "Eye")
 		var rest := PlayerRig.rest_local(side + "Eye")
 		rest.origin += to_head * _eye_shift(1.0 if side == "Left" else -1.0) * 0.001
@@ -288,19 +351,21 @@ func _offset(p: Vector3) -> Vector3:
 
 # Read back the baked mesh only once. Each spawn copies the outer array,
 # then duplicates only the packed channels it actually writes to.
-static var _base_arrays := {}
-static var _lod_cache := {}
+static var _base_arrays := [{}, {}]
+static var _lod_cache := [{}, {}]
 
 
 func _portrait() -> ArrayMesh:
 	var result := ArrayMesh.new()
-	for i in HEAD.get_surface_count():
-		var part := HEAD.surface_get_name(i)
+	var source := FEMALE_HEAD if body_type == BodyType.FEMALE else HEAD
+	var base: Dictionary = _base_arrays[body_type]
+	for i in source.get_surface_count():
+		var part := source.surface_get_name(i)
 		if (part == "beard" and beard != Beard.FULL) or (part == "beard_shell" and beard == Beard.SHAVED):
 			continue
-		if not _base_arrays.has(i):
-			_base_arrays[i] = HEAD.surface_get_arrays(i)
-		var arrays: Array = _base_arrays[i].duplicate()
+		if not base.has(i):
+			base[i] = source.surface_get_arrays(i)
+		var arrays: Array = base[i].duplicate()
 		if part in ["skin", "beard", "beard_shell", "brow"]:
 			_sculpt(arrays, part)
 		elif part == "lash" and (eye_spacing != 0.0 or eye_height != 0.0):
@@ -308,10 +373,10 @@ func _portrait() -> ArrayMesh:
 			for j in lashes.size():
 				lashes[j] += _eye_shift(signf(lashes[j].x)) * 0.001
 			arrays[Mesh.ARRAY_VERTEX] = lashes
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], _lods(i))
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], _lods(source, i))
 		var index := result.get_surface_count() - 1
 		result.surface_set_name(index, part)
-		result.surface_set_material(index, HEAD.surface_get_material(i))
+		result.surface_set_material(index, source.surface_get_material(i))
 	return result
 
 
@@ -330,7 +395,7 @@ func _sculpt(arrays: Array, part: String) -> void:
 			var root := Vector3(uv[i].x, uv[i].y, uv2[i].x)
 			positions[i] = root.lerp(positions[i], 0.38)
 		var p := positions[i] * 1000.0
-		if skin and p.y > 1550 and p.y < 1685 and p.z > 35:
+		if skin and body_type == BodyType.MALE and p.y > 1550 and p.y < 1685 and p.z > 35:
 			colors[i] = _stubble(p, colors[i])
 		var offset := _offset(p)
 		if offset == Vector3.ZERO:
@@ -369,10 +434,11 @@ func _stubble(p: Vector3, paint: Color) -> Color:
 
 ## Reuse the decimated index buffers, including hand-picked beard card LODs.
 ## RenderingServer exposes their indices as unsigned 16-bit for small meshes.
-static func _lods(surface: int) -> Dictionary:
-	if not _lod_cache.has(surface):
+func _lods(head: ArrayMesh, surface: int) -> Dictionary:
+	var cache: Dictionary = _lod_cache[body_type]
+	if not cache.has(surface):
 		var lods := {}
-		var source := RenderingServer.mesh_get_surface(HEAD.get_rid(), surface)
+		var source := RenderingServer.mesh_get_surface(head.get_rid(), surface)
 		for level in source.get("lods", []):
 			var bytes: PackedByteArray = level.index_data
 			var indices := PackedInt32Array()
@@ -383,5 +449,5 @@ static func _lods(surface: int) -> Dictionary:
 			else:
 				indices = bytes.to_int32_array()
 			lods[level.edge_length] = indices
-		_lod_cache[surface] = lods
-	return _lod_cache[surface]
+		cache[surface] = lods
+	return cache[surface]

@@ -124,7 +124,7 @@ func _click(panel: Control, rect: Rect2) -> void:
 
 func _check_preview(viewer: Viewer, panel: Control) -> void:
 	for kind in [&"soldier", &"knight", &"skeleton", &"skeleton_archer", &"mage"]:
-		var fighter := FighterSpawner.make_fighter(kind, 477, 0) as FactionFighter
+		var fighter := FighterSpawner.make_fighter(kind, 0 if kind == &"soldier" else 477, 0) as FactionFighter
 		fighter.faction = ItemCatalog.SPAWN_FACTIONS[kind]
 		if kind == &"knight":
 			fighter.weapon_kind = &"longsword"
@@ -157,10 +157,10 @@ func _check_preview(viewer: Viewer, panel: Control) -> void:
 				"Preview uses the inspected fighter’s body")
 		if fighter.faction == &"knight":
 			_check(model.features != null and model.features != fighter.model.features, "Local face profile")
-			for eye in ["LeftEye", "RightEye"]:
-				var index := model.skeleton.find_bone(eye)
+			for joint in ["LeftEye", "RightEye", "LeftUpperArm", "RightUpperArm"]:
+				var index := model.skeleton.find_bone(joint)
 				_check(model.skeleton.get_bone_rest(index) == fighter.model.skeleton.get_bone_rest(index),
-						"Inspected eye pivot " + eye)
+						"Inspected joint " + joint)
 		if kind == &"soldier":
 			var socket: BoneAttachment3D = model.skeleton.get_node("ShieldHand")
 			var hand := model.skeleton.find_bone("LeftHand")

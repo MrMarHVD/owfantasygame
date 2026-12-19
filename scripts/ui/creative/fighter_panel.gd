@@ -250,6 +250,9 @@ func _show_preview() -> void:
 	var model: PlayerAppearance = load("res://scenes/player/player_model.tscn").instantiate()
 	_preview.add_child(model)
 	model.rotation.y = deg_to_rad(-28)
+	# Solve weapon grips from the fitted shoulder sockets.
+	if _fighter.faction != &"skeleton":
+		_copy_features(_fighter.get_node("Model"), model)
 	match _weapon:
 		"bow":
 			BowPose.new(model.skeleton).update(0.4, Vector3.ZERO, true, &"ready", 0.0, Vector3.BACK)
@@ -260,8 +263,6 @@ func _show_preview() -> void:
 			LongswordPose.new(model.skeleton, _weapon).update(&"ready", 0.4, Vector3.ZERO, true, 0.4)
 	if _fighter.faction == &"skeleton":
 		load("res://scripts/characters/skeleton_body.gd").apply(model, _fighter.is_mage)
-	else:
-		_copy_features(_fighter.get_node("Model"), model)
 	ArmorLoadout.watch(model, _bag)
 	_bag.changed.connect(_refresh_preview)
 	_refresh_preview()
@@ -274,7 +275,7 @@ func _copy_features(actor: PlayerAppearance, preview: PlayerAppearance) -> void:
 	var rig := preview.skeleton
 	if actor.features:
 		preview.features = actor.features.duplicate()
-		preview.features.fit_eyes(rig)
+		preview.features.fit_rig(rig)
 	for bone in PlayerRig.BONE_ORDER:
 		rig.set_bone_skin_scale(rig.find_bone(bone), source.get_bone_skin_scale(source.find_bone(bone)))
 	for region in ["Head", "Hands", "Torso", "Legs", "Feet", "Hair"]:

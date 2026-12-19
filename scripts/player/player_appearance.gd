@@ -69,6 +69,8 @@ func _ready() -> void:
 ## Equips a baked garment (adds its bones and physics to this skeleton).
 func equip_garment(garment: GarmentDef) -> MeshInstance3D:
 	var item := GarmentEquipper.instantiate(skeleton, garment)
+	if features:
+		features.fit_garment(item)
 	equip(garment.slot, item)
 	return item
 

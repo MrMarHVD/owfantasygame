@@ -86,6 +86,7 @@ func _run() -> void:
 		_check(left.origin.distance_to(right.origin) < 0.001, "Grip detached")
 		HumanFeatures.apply(model, i)
 		_check(fingerprint == hash(_skin(head.mesh)[Mesh.ARRAY_VERTEX]), "Fitting twice drifted")
+	_check_female(model, pose)
 	_check(untouched.mesh == HumanFeatures.HEAD and _skin(untouched.mesh) == original, "Shared head changed")
 	_check(other.skeleton.get_bone_skin_scale(chest) == Vector3.ONE, "Shared build changed")
 	_check(builds.size() == 24 and portraits.size() == 24 and beards.size() == 3, "Missing variation")
@@ -100,18 +101,19 @@ func _skin(mesh: ArrayMesh) -> Array:
 	return mesh.surface_get_arrays(mesh.surface_find_by_name("skin"))
 
 
-func _matches_bake(mesh: ArrayMesh, beard: HumanFeatures.Beard) -> bool:
+func _matches_bake(mesh: ArrayMesh, beard: HumanFeatures.Beard,
+		source: ArrayMesh = HumanFeatures.HEAD) -> bool:
 	if mesh.get_surface_count() != 5 + beard:
 		return false
 	for i in mesh.get_surface_count():
 		var part := mesh.surface_get_name(i)
-		var base := HumanFeatures.HEAD.surface_find_by_name(part)
-		var before := RenderingServer.mesh_get_surface(HumanFeatures.HEAD.get_rid(), base)
+		var base := source.surface_find_by_name(part)
+		var before := RenderingServer.mesh_get_surface(source.get_rid(), base)
 		var after := RenderingServer.mesh_get_surface(mesh.get_rid(), i)
 		if before.get("lods", []) != after.get("lods", []):
 			return false
 		if part in ["eye", "cornea"]:
-			var eyes := HumanFeatures.HEAD.surface_get_arrays(base)
+			var eyes := source.surface_get_arrays(base)
 			if eyes[Mesh.ARRAY_VERTEX] != mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
 				return false
 	return true
@@ -181,10 +183,56 @@ func _eyes_aligned(model: PlayerAppearance, mesh: ArrayMesh) -> bool:
 		if shift.distance_to(expected) > 0.000001:
 			return false
 		shifts[sign_x] = shift
-	var base := HumanFeatures.HEAD
+	var base := HumanFeatures.FEMALE_HEAD if model.features.body_type == HumanFeatures.BodyType.FEMALE else HumanFeatures.HEAD
 	var original: PackedVector3Array = base.surface_get_arrays(base.surface_find_by_name("lash"))[Mesh.ARRAY_VERTEX]
 	var lashes: PackedVector3Array = mesh.surface_get_arrays(mesh.surface_find_by_name("lash"))[Mesh.ARRAY_VERTEX]
 	for i in lashes.size():
 		if (lashes[i] - original[i]).distance_to(shifts[signf(original[i].x)]) > 0.000001:
 			return false
 	return true
+
+
+func _check_female(model: PlayerAppearance, pose: LongswordPose) -> void:
+	var preset := load("res://data/characters/female.tres") as HumanFeatures
+	var rig := model.skeleton
+	var head := rig.get_node("Head") as MeshInstance3D
+	var male := {}
+	for region in ["Hair", "Torso", "Legs", "FeetCloth", "LeatherTunic", "WoolCape"]:
+		male[region] = rig.get_node(region).mesh
+	preset.fit(model)
+	var original := _skin(HumanFeatures.FEMALE_HEAD)
+	_check(model.features.body_type == HumanFeatures.BodyType.FEMALE, "Female preset missing")
+	_check(not model.features.set_control("beard", HumanFeatures.Beard.FULL), "Unavailable beard accepted")
+	for region in male:
+		var fitted := rig.get_node(region).mesh as ArrayMesh
+		_check(fitted != male[region], "Missing female region " + region)
+		if region in ["Torso", "Legs"]:
+			_check(fitted.surface_find_by_name("underwear") >= 0, "Missing linen layer " + region)
+	var shoulder := rig.find_bone("LeftUpperArm")
+	var joint := rig.get_bone_global_rest(shoulder).origin
+	var base := PlayerRig.rest_global("LeftUpperArm").origin
+	_check(joint.x < base.x - .03 and joint.y < base.y, "Female shoulder sockets too broad")
+	var faces := {}
+	for i in 12:
+		var features := HumanFeatures.from_seed(i, HumanFeatures.BodyType.FEMALE)
+		features.fit(model)
+		var surface := _skin(head.mesh)
+		faces[hash(surface[Mesh.ARRAY_VERTEX])] = true
+		_check(features.beard == HumanFeatures.Beard.SHAVED, "Female beard roll")
+		_check(_matches_bake(head.mesh, features.beard, HumanFeatures.FEMALE_HEAD), "Female LOD or eyes changed")
+		_check(_well_formed(surface, original), "Female neck seam or shading")
+		var skin := head.get_active_material(head.mesh.surface_find_by_name("skin")) as ShaderMaterial
+		_check(skin.get_shader_parameter("stubble_strength") == 0.0, "Visible stubble")
+		pose.update(&"thrust", 0.45, Vector3.ZERO, true, 1.0 / 60.0)
+		_check(_eyes_aligned(model, head.mesh), "Female gaze drift")
+		var left := rig.get_bone_global_pose(rig.find_bone("LeftHand")) * pose.wrist_in_sword(true).affine_inverse()
+		var right := rig.get_bone_global_pose(rig.find_bone("RightHand")) * pose.wrist_in_sword(false).affine_inverse()
+		_check(left.origin.distance_to(right.origin) < .001, "Shoulder fit detached sword grip")
+	_check(faces.size() == 12, "Missing female face variation")
+	_check(model.features.set_control("body_type", HumanFeatures.BodyType.MALE), "Cannot change body")
+	model.features.fit(model)
+	for region in male:
+		_check(rig.get_node(region).mesh == male[region], "Failed to restore " + region)
+	_check(rig.get_bone_global_rest(shoulder).origin.is_equal_approx(base), "Shoulder reset failed")
+	_check(_matches_bake(head.mesh, HumanFeatures.Beard.SHAVED), "Mixed body caches")
+	print("Verified ", faces.size(), " female portraits and live body switching")

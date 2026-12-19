@@ -112,8 +112,9 @@ func _test_faces() -> void:
 	partner.free()
 
 	var faces := {}
+	var bodies := {}
 	for kind: StringName in [&"knight", &"soldier", &"knight_archer"]:
-		for identity in [0, 1]:
+		for identity in [0, 1, 8]:
 			var actor := FighterSpawner.make_fighter(kind, identity, hash(kind)) as FactionFighter
 			actor.faction = ItemCatalog.SPAWN_FACTIONS[kind]
 			root.add_child(actor)
@@ -128,7 +129,10 @@ func _test_faces() -> void:
 			var bag := ArmorLoadout.outfit(actor)
 			_check(bag.toggle_armour(PACK) and bag.toggle_armour(1), "Toggle helmet " + kind)
 			_check(model.features == profile and head.mesh == mesh, "Equipment rerolled face")
-			_check(profile != null and profile.beard == HumanFeatures.from_seed(identity).beard,
-					"Role overrode beard " + kind)
+			var expected := HumanFeatures.for_npc(identity)
+			bodies[profile.body_type] = true
+			_check(profile.body_type == expected.body_type and profile.beard == expected.beard,
+					"Role overrode appearance " + kind)
 			actor.free()
+	_check(bodies.size() == 2, "Missing NPC body variation")
 	_check(faces[0] != faces[1], "Distinct fighters share the same face")

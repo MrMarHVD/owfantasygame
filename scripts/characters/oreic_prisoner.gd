@@ -54,7 +54,7 @@ func _ready() -> void:
 	model.name = "Model"
 	add_child(model)
 	_rig = model.skeleton
-	var features := HumanFeatures.from_seed(appearance_seed)
+	var features := HumanFeatures.for_npc(appearance_seed)
 	features.chest = rng.randf_range(-0.95, -0.4)
 	features.waist = rng.randf_range(-1.0, -0.55)
 	features.arms = rng.randf_range(-0.95, -0.4)

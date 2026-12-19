@@ -8,4 +8,4 @@ func _ready() -> void:
 	if actor.get("faction") == &"skeleton":
 		return
 	var identity: Variant = actor.get("fighter_seed")
-	HumanFeatures.apply(self, int(identity) if identity != null else hash(actor.get_path()))
+	HumanFeatures.for_npc(int(identity) if identity != null else hash(actor.get_path())).fit(self)
