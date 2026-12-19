@@ -22,9 +22,11 @@ func _init(plan: Dictionary) -> void:
 	_district = District.new(plan)
 	add_child(_district)
 	_road = ImageTexture.create_from_image(_trace())
-	landmarks.append(Landmark.new("South Gate", Vector2(HighroadPlan.road_x(53), 53)))
+	landmarks.append(Survey.Site.new(&"gate", Vector2(HighroadPlan.road_x(53), 53), "South Gate"))
+	landmarks.append(Survey.Site.new(&"town", District._xz(plan.plaza)))
+	landmarks.append_array(_district.landmarks)
 	var shrine := HighroadWalls._bed(212, 1)
-	landmarks.append(Landmark.new("Sun Shrine", Vector2(shrine.x, shrine.z), true))
+	landmarks.append(Survey.Site.new(&"shrine", Vector2(shrine.x, shrine.z), "Sun Shrine"))
 
 
 ## Show both ends of the pass at the default scale. Follow the player out
