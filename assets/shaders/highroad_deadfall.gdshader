@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
+uniform vec2 sink_range;
 uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D moss : source_color, filter_linear_mipmap, repeat_enable;
@@ -8,7 +9,7 @@ varying vec3 site;
 
 void vertex() {
 	site = vec3(VERTEX.xz, NORMAL.y);
-	VERTEX.y -= 1.28 * smoothstep(22., 31., distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, VERTEX));
+	VERTEX.y -= 1.28 * smoothstep(sink_range.x, sink_range.y, distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, VERTEX));
 }
 
 void fragment() {

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+uniform vec2 sink_range;
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -14,7 +15,7 @@ void vertex() {
 	top = NORMAL.y;
 	// Sink the tips first, leaving the main buttress until the last few metres.
 	float distance_to_eye = distance(VERTEX, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-	VERTEX.y -= 1.9 * smoothstep(24.0, 39.0, distance_to_eye);
+	VERTEX.y -= 1.9 * smoothstep(sink_range.x, sink_range.y, distance_to_eye);
 }
 
 void fragment() {
