@@ -13,6 +13,20 @@ Godot 4.8 stable 6b1d9928d on Apple silicon, seed 1337. Compared the same harnes
 
 Three paired main-scene runs used 600 idle and 600 sprint steps with physics and player animation. All ended at the same feet position. Five paired world runs measured the two process callbacks alone, with 600 stationary samples then 1,200 moving samples from (0, 0) to (160, 96) m. Worker scheduling varied. Moving p50 ranged from 205–305 µs before and 109–247 µs after. Startup excludes project and resource loading.
 
+## Measuring full iterations
+
+Run these commands from an imported checkout. Use the same Godot build, seed and benchmark scripts for both revisions.
+
+```sh
+godot --headless --path . --fixed-fps 60 res://scenes/dev/world_benchmark.tscn -- --forest
+godot --headless --path . --fixed-fps 60 -s res://scripts/dev/game_benchmark.gd -- --forest
+godot --headless --path . --fixed-fps 60 -s res://scripts/dev/game_benchmark.gd -- --den
+```
+
+- The camera route reports `moving_tick_us` for World and Vegetation callbacks and `moving_headless_loop_us` for the same 1,200 steps including child systems, physics and cleanup. Geometry diagnostics and checkpoint holds are outside those samples.
+- The game route measures `loop_us` between consecutive process frames with the player, animation, wildlife and minimap active. Omit `-- --forest` to sprint from the main spawn. The den route flies from 225 m away across the nearest occupied cave and checks that its patrol is active. Compare the ending positions and confirm 600 physics steps in each phase. Check `max` and the one-based `worst_step` for occasional hitches that p99 can miss.
+- Headless times are elapsed microseconds with rendering disabled. For GPU time, use the manual render check below. F8 and `--native` also change shadow filters, ambient occlusion and indirect lighting, so the difference cannot isolate resolution cost.
+
 ## What changed
 
 - Settled streaming skips redundant scans. Terrain replacement and billboard readiness share missing bounds. Serial generation of 25 samples per workload took 139→111 ms for terrain, 53→49 ms for collision, 95→73 ms for grass and 40→32 ms for vegetation. SHA-256 matched across revisions for all four outputs, excluding the new culling metadata.

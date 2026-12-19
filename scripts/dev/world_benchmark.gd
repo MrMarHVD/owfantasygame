@@ -1,7 +1,8 @@
 extends Node
 ## Measure the real World and Vegetation updates on the same meadow-to-grove
 ## route. With no player, World uses the camera for content and collision too.
-## Headless: 60 fixed samples per simulated second, no renderer measurements.
+## Headless: 60 fixed samples per simulated second. Measure the two callbacks
+## and complete moving iterations separately. No renderer measurements.
 ## Add -- --forest to track +Z from the preview glade under the canopy.
 ## Windowed: real time, uncapped, GPU / CPU render times and work counters.
 
@@ -21,6 +22,8 @@ var _startup := 0
 var _elapsed := 0.0
 var _started := false
 var _ticks: Array[float] = []
+var _loop_start := -1
+var _loops: Array[float] = []
 var _frames: Array[float] = []
 var _gpu: Array[float] = []
 var _cpu: Array[float] = []
@@ -88,6 +91,24 @@ func _settled() -> bool:
 
 
 func _process(delta: float) -> void:
+	# Close a movement sample on the following frame, after the
+	# children and physics ran, before any checkpoint diagnostics or holds.
+	if _loop_start >= 0:
+		if _headless:
+			_loops.append(float(Time.get_ticks_usec() - _loop_start))
+		else:
+			_sample_render()
+			if _hold:
+				_report_render("moving_")
+		_loop_start = -1
+		if not _forest:
+			var done := _elapsed + 0.000001 >= _duration
+			if _headless and (_ticks.size() == 480 or done):
+				_measure_plants()
+			if done:
+				_finish()
+				return
+
 	if not _started:
 		_ticks.append(_tick())
 		if not _settled():
@@ -107,24 +128,14 @@ func _process(delta: float) -> void:
 		_hold_camera(delta)
 		return
 
+	_loop_start = Time.get_ticks_usec()
 	var previous := _elapsed
 	_elapsed += DELTA if _headless else delta
 	_move_camera()
 	_ticks.append(_tick())
-	if not _headless:
-		_sample_render()
 	var checkpoint := previous + 0.000001 < 8.0 and _elapsed + 0.000001 >= 8.0
 	if _forest and (_elapsed + 0.000001 >= _duration or checkpoint):
-		if not _headless:
-			_report_render("moving_")
 		_hold = true
-	elif not _forest:
-		if _headless and _ticks.size() == 480:
-			_measure_plants()
-		if _elapsed + 0.000001 >= _duration:
-			if _headless:
-				_measure_plants()
-			_finish()
 
 
 ## Settle the stream at each forest checkpoint. Otherwise movement at
@@ -161,7 +172,9 @@ func _measure_idle() -> void:
 
 func _finish() -> void:
 	_report("moving_tick_us", _ticks)
-	if not _headless and not _forest:
+	if _headless:
+		_report("moving_headless_loop_us", _loops)
+	elif not _forest:
 		_report_render("")
 	get_tree().quit()
 
