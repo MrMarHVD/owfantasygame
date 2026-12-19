@@ -15,6 +15,19 @@ const CAPACITY := 256
 const PREVIEW := 4
 const COARSER := [2, PREVIEW]
 
+class Landmark:
+	var label: String
+	var position: Vector2
+	var sun: bool
+
+	func _init(title: String, point: Vector2, show_sun := false) -> void:
+		label = title
+		position = point
+		sun = show_sun
+
+
+var landmarks: Array[Landmark] = []
+
 # A key stores horizontal tile coordinates and the sample spacing in metres.
 var _cache: Dictionary[Vector3i, Texture2D] = {}
 var _pending: Array[Vector3i] = []
@@ -24,6 +37,11 @@ var _seed := -1
 var _region := Rect2i()
 var _spacing := 0
 var _workers := 1
+
+
+## Local charts can frame a route on open. Home always centres the player.
+func opening_center(player: Vector2) -> Vector2:
+	return player
 
 
 func _ready() -> void:

@@ -60,19 +60,22 @@ func _run() -> void:
 			var mini: Rect2 = map._mini_rect()
 			var view := Vector2(size) / scale
 			var belt: Rect2 = ui.panel._slot_rect(37)
-			_check(mini.end.x == view.x - map.MARGIN, "Mini anchors at right edge")
-			_check(mini.end.y <= view.y - map.MARGIN and mini.end.y >= view.y - 90, "Bottom margin")
+			_check(is_equal_approx(mini.end.x, view.x - map.MINI_MARGIN.x), "Mini anchors at right edge")
+			_check(is_equal_approx(mini.end.y, view.y - map.MINI_MARGIN.y), "Bottom margin")
 			_check(mini.position.x > belt.end.x + map._offset().x / scale, "Clear belt")
 			if player.opponent:
-				_check(mini.end.y < view.y - map.HINT_INSET, "Clear combat controls")
+				_check(mini.position.x >= view.x - 180, "Clear combat controls")
 			var here := Vector2(player.position.x, player.position.z)
 			_check(map._center.distance_to(here) <= 0.26, "Map follows player")
-			_check(map._heading.is_normalized() and map._aim.is_normalized(), "Direction marks")
+			_check(map._bearing.is_normalized() and map._aim.is_normalized(), "Direction marks")
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_check(not map._has_point((mini.position + Vector2.ONE) * scale), "Corners pass through circular map")
+			_check(map._has_point((mini.get_center() + Vector2(0, 85)) * scale), "Minimap key opens map")
 			_click(mini.get_center() * scale)
 			await process_frame
 			_check(paused and map.expanded and not ui.panel.visible and not player.can_process(), "Open via minimap")
 			var offset: Vector2 = map._offset()
+			_check(map._frame().size.is_equal_approx(view), "Chart fills viewport")
 			var mid: Vector2 = offset + map.CHART.get_center() * scale
 			var old_center: Vector2 = map._center
 			var drag := Vector2(31, 54)
@@ -90,6 +93,10 @@ func _run() -> void:
 			_check(anchor.distance_to(map._center + drag * map._units()) < 0.01, "Zoom holds cursor")
 			_key(KEY_EQUAL)
 			_check(units == map._units(), "Keyboard zoom")
+			_click(offset + map.MINUS.get_center() * scale)
+			_check(units * 2 == map._units(), "Minus button")
+			_click(offset + map.PLUS.get_center() * scale)
+			_check(units == map._units(), "Plus button")
 			_key(KEY_HOME)
 			_check(map._center.distance_to(here) < 0.01, "Find player")
 			Input.action_press("move_left")

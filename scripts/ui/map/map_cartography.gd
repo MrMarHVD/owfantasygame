@@ -3,20 +3,25 @@ extends RefCounted
 ## One extra pixel on each edge supplies linear filtering across tile seams.
 ## Worker code only touches local buffers, never scene nodes or GPU resources.
 
-const FOREST := Color("396956")
-const MEADOW := Color("bec17d")
-const HIGHLAND := Color("aa8663")
-const BEACH := Color("efd89a")
-const LAKE := Color("49a7b1")
-const OCEAN := Color("295779")
-const SHOAL := Color("8cd0bf")
-const DEEP := Color("1b3658")
-const RIDGE := Color("dccea7")
-const DRY := Color("dcbb76")
+const FOREST := Color("596343")
+const MEADOW := Color("cbb27a")
+const HIGHLAND := Color("907b5d")
+const BEACH := Color("ead498")
+const LAKE := Color("638b93")
+const OCEAN := Color("395972")
+const SHOAL := Color("94b6aa")
+const DEEP := Color("273d52")
+const RIDGE := Color("dfcca5")
+const DRY := Color("d3b884")
 
 const SIZE := 96
 const EDGE := SIZE + 2
 const ROW := EDGE + 2
+
+# One immutable CPU copy for the workers. Both halves repeat, with the same
+# world pixel origin as the relief grid so filtering skirts match exactly.
+const PLATE := 384
+static var _ink: Image = preload("res://assets/textures/map/ink.png").get_image()
 
 var image: Image
 
@@ -26,14 +31,18 @@ func paint(key: Vector3i) -> void:
 	# Tile centre samples are at (n + 0.5) * step. Include a further
 	# one-pixel skirt of heights for central differences at all scales.
 	var start := (Vector2(key.x, key.y) * SIZE - Vector2.ONE * 1.5) * step
+	var sampler := WorldGen.HeightSampler.new()
 	var heights := PackedFloat32Array()
 	heights.resize(ROW * ROW)
 	for z in ROW:
 		for x in ROW:
-			heights[z * ROW + x] = WorldGen.get_height(start.x + x * step, start.y + z * step)
+			heights[z * ROW + x] = sampler.get_height(start.x + x * step, start.y + z * step)
 
 	var water := _water_planes(start, step)
 	var glades := WorldGen.ClearingSampler.new()
+	var wash := FastNoiseLite.new()
+	wash.seed = WorldGen.world_seed + 901
+	wash.frequency = 0.017 / step
 	var grain := FastNoiseLite.new()
 	grain.seed = WorldGen.world_seed + 902
 	grain.frequency = 0.23 / step
@@ -56,6 +65,14 @@ func paint(key: Vector3i) -> void:
 				if cover > 0.0:
 					cover *= 1.0 - glades.get_clearing_weight(wx, wz)
 				color = _land(h, WorldGen.get_moisture(wx, wz), cover)
+				var u := posmod(key.x * SIZE + x - 1, PLATE)
+				var v := posmod(key.y * SIZE + z - 1, PLATE)
+				if cover > 0.0:
+					var trees := _ink.get_pixel(u, v)
+					color = color.lerp(trees, trees.a * cover)
+				elif h > 9.0:
+					var peaks := _ink.get_pixel(u + PLATE, v)
+					color = color.lerp(peaks, peaks.a * smoothstep(9.0, 19.0, h))
 				var sand := TerrainSurface.LAKE_SAND if lake else TerrainSurface.OCEAN_SAND
 				color = BEACH.lerp(color, smoothstep(sand.x, sand.y, -depth))
 				# North-west illumination. Keep slopes legible without
@@ -67,7 +84,8 @@ func paint(key: Vector3i) -> void:
 				if step <= 2.0:
 					var distance := absf(fposmod(h + 2.5, 5.0) - 2.5)
 					shade -= 0.10 * (1.0 - smoothstep(0.0, 0.20, distance))
-				color *= 1.0 + shade + grain.get_noise_2d(wx, wz) * (0.05 + cover * 0.15)
+				shade += grain.get_noise_2d(wx, wz) * 0.14 + wash.get_noise_2d(wx, wz) * 0.23
+				color *= 1.0 + shade
 			image.set_pixel(x - 1, z - 1, color)
 
 
@@ -75,13 +93,13 @@ static func _land(height: float, moisture: float, cover: float) -> Color:
 	var grass := DRY.lerp(MEADOW, smoothstep(0.12, 0.64, moisture))
 	var high := HIGHLAND.lerp(RIDGE, smoothstep(18.0, 32.0, height))
 	var base := grass.lerp(high, smoothstep(5.0, 19.0, height))
-	var trees := FOREST.lerp(Color("60905b"), 1.0 - moisture)
+	var trees := FOREST.lerp(Color("768154"), 1.0 - moisture)
 	return base.lerp(trees, smoothstep(0.0, 0.96, cover))
 
 
 static func _water(depth: float, lake: bool) -> Color:
 	if lake:
-		return SHOAL.lerp(LAKE, smoothstep(0.0, 2.0, depth)).lerp(Color("30788f"), smoothstep(2.0, 9.0, depth))
+		return SHOAL.lerp(LAKE, smoothstep(0.0, 2.0, depth)).lerp(Color("42647c"), smoothstep(2.0, 9.0, depth))
 	var sea := OCEAN.lerp(DEEP, smoothstep(6.0, 23.0, depth))
 	return SHOAL.lerp(sea, smoothstep(0.0, 8.0, depth))
 

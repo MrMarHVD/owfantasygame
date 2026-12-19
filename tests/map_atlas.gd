@@ -5,7 +5,7 @@ extends SceneTree
 const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
 const Tile := Atlas.Tile
 const SIZE := Tile.SIZE
-const MINI := Vector2(164, 164)
+const MINI := Vector2(130, 130)
 
 var _failed := false
 var _atlas := Atlas.new()
@@ -98,7 +98,7 @@ func _check_cache() -> void:
 	await process_frame
 	_check(not _atlas.has_pending() and previous == _redraws, "Stationary map should be idle")
 	paused = true
-	_atlas.request(Vector2.ZERO, Vector2(1088, 448) * 16, 16)
+	_atlas.request(Vector2.ZERO, Vector2(1280, 720) * 16, 16)
 	await process_frame
 	await process_frame
 	# Replace a pending view while its preview is still being painted.
