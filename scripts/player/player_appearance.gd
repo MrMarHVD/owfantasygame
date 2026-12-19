@@ -36,6 +36,9 @@ const DEFAULT_GARMENTS: Array[String] = [
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
 
+## The current fitted profile. Null for the original baked player and skeletal actors.
+var features: HumanFeatures
+
 var _equipped := {}
 var _local_player := false
 var _reveal := -1.0

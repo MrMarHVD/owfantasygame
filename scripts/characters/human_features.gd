@@ -6,24 +6,46 @@ extends Resource
 enum Beard { SHAVED, SHORT, FULL }
 
 @export_group("Build")
-@export_range(-1, 1) var shoulders := 0.0
-@export_range(-1, 1) var chest := 0.0
-@export_range(-1, 1) var waist := 0.0
-@export_range(-1, 1) var arms := 0.0
-@export_range(-1, 1) var legs := 0.0
+@export_range(-1, 1, 0.01) var shoulders := 0.0
+@export_range(-1, 1, 0.01) var chest := 0.0
+@export_range(-1, 1, 0.01) var waist := 0.0
+@export_range(-1, 1, 0.01) var arms := 0.0
+@export_range(-1, 1, 0.01) var legs := 0.0
 
-@export_group("Face")
-@export_range(-1, 1) var jaw_width := 0.0
-@export_range(-1, 1) var chin_length := 0.0
-@export_range(-1, 1) var cheekbones := 0.0
-@export_range(-1, 1) var brow := 0.0
-@export_range(-1, 1) var brow_arch := 0.0
-@export_range(-1, 1) var nose_width := 0.0
-@export_range(-1, 1) var nose_profile := 0.0
-@export_range(-1, 1) var mouth_width := 0.0
-@export var complexion := Color(0.82, 0.75, 0.70)
-@export var hair := Color(0.16, 0.105, 0.065)
+@export_group("Jaw and cheeks")
+@export_range(-1, 1, 0.01) var jaw_width := 0.0
+@export_range(-1, 1, 0.01) var chin_length := 0.0
+@export_range(-1, 1, 0.01) var chin_width := 0.0
+@export_range(-1, 1, 0.01) var chin_projection := 0.0
+@export_range(-1, 1, 0.01) var cheekbones := 0.0
+@export_range(-1, 1, 0.01) var cheek_fullness := 0.0
+
+@export_group("Eyes and brows")
+@export_range(-1, 1, 0.01) var eye_spacing := 0.0
+@export_range(-1, 1, 0.01) var eye_height := 0.0
+@export_range(-1, 1, 0.01) var brow := 0.0
+@export_range(-1, 1, 0.01) var brow_arch := 0.0
 @export var iris := Color("825532")
+
+@export_group("Nose")
+@export_range(-1, 1, 0.01) var nose_width := 0.0
+@export_range(-1, 1, 0.01) var nose_profile := 0.0
+@export_range(-1, 1, 0.01) var nose_length := 0.0
+@export_range(-1, 1, 0.01) var nose_bridge := 0.0
+
+@export_group("Mouth")
+@export_range(-1, 1, 0.01) var mouth_width := 0.0
+@export_range(-1, 1, 0.01) var mouth_height := 0.0
+@export_range(-1, 1, 0.01) var lip_fullness := 0.0
+@export_range(-1, 1, 0.01) var mouth_corners := 0.0
+
+@export_group("Skin")
+@export var complexion := Color(0.82, 0.75, 0.70)
+@export_range(-1, 1, 0.01) var wrinkles := 0.0
+@export_range(-1, 1, 0.01) var freckles := 0.0
+
+@export_group("Hair")
+@export var hair := Color(0.16, 0.105, 0.065)
 @export var beard := Beard.FULL
 
 const HEAD := preload("res://assets/models/player/baked/head.res")
@@ -36,6 +58,59 @@ const HAIR := [
 	Color("211b18"), Color("352117"), Color("563529"), Color("79402c"),
 	Color("887054"), Color("b89d77"), Color("645e59"), Color("978f83"),
 ]
+
+static var _controls: Dictionary = {}
+
+
+## Use the exported properties as the single list of designer controls.
+## Keys double as saved Resource fields. Keep the artist's grouping and order.
+static func controls() -> Dictionary:
+	if _controls.is_empty():
+		var defaults := HumanFeatures.new()
+		var section := ""
+		for field in defaults.get_property_list():
+			if field.usage & PROPERTY_USAGE_GROUP:
+				section = field.name
+			if not (field.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and field.usage & PROPERTY_USAGE_EDITOR):
+				continue
+			var key := String(field.name)
+			var control := {"label": key.capitalize(), "group": section,
+					"type": field.type, "default": defaults.get(key)}
+			if field.hint == PROPERTY_HINT_RANGE:
+				var limits := String(field.hint_string).split_floats(",")
+				control.merge({"min": limits[0], "max": limits[1], "step": limits[2]})
+			elif field.hint == PROPERTY_HINT_ENUM:
+				control["options"] = {}
+				for pair in String(field.hint_string).split(","):
+					control.options[pair.get_slice(":", 1).to_int()] = pair.get_slice(":", 0)
+			_controls[key] = control
+	return _controls.duplicate(true)
+
+
+## Apply edits through the same bounds as the inspector. Leave the previous
+## value intact for unknown keys, invalid colours or unavailable options.
+func set_control(key: String, value: Variant) -> bool:
+	if _controls.is_empty():
+		controls()
+	if not _controls.has(key):
+		return false
+	var control: Dictionary = _controls[key]
+	match control.type:
+		TYPE_FLOAT:
+			if typeof(value) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(value):
+				return false
+			value = clampf(value, control.min, control.max)
+		TYPE_COLOR:
+			if not value is Color or not Vector3(value.r, value.g, value.b).is_finite():
+				return false
+			value = Color(value.r, value.g, value.b).clamp()
+		TYPE_INT:
+			if not value is int or not control.options.has(value):
+				return false
+		_:
+			return false
+	set(key, value)
+	return true
 
 
 static func apply(model: PlayerAppearance, seed_value: int) -> void:
@@ -65,13 +140,24 @@ static func from_seed(seed_value: int) -> HumanFeatures:
 	result.beard = rng.randi_range(Beard.SHAVED, Beard.FULL) as Beard
 	result.iris = IRIS[rng.randi_range(0, IRIS.size() - 1)]
 	result.brow_arch = rng.randf_range(-1, 1)
+	# Preserve the original rolls above. Each additional trait has its own
+	# random stream so adding or reordering controls cannot reroll a face.
+	for key in ["chin_width", "chin_projection", "cheek_fullness", "eye_spacing",
+			"eye_height", "nose_length", "nose_bridge", "mouth_height", "lip_fullness",
+			"mouth_corners", "wrinkles", "freckles"]:
+		rng.seed = hash([seed_value, key])
+		result.set(key, rng.randf_range(-1.0, 1.0))
 	return result
 
 
 ## All clothing follows the same bone skin scales, including later equipment.
 ## The head is unique. Material overrides keep all other meshes shared.
 func fit(model: PlayerAppearance) -> void:
+	# A preset can be shared by several actors. Edits stay local to this model.
+	if model.features != self:
+		model.features = duplicate() as HumanFeatures
 	var rig := model.skeleton
+	fit_eyes(rig)
 	_scale(rig, "UpperChest", shoulders * 0.13, chest * 0.14)
 	_scale(rig, "Chest", chest * 0.13, chest * 0.15)
 	_scale(rig, "Spine", waist * 0.14, waist * 0.16)
@@ -86,6 +172,8 @@ func fit(model: PlayerAppearance) -> void:
 
 	var skin := SKIN.duplicate() as ShaderMaterial
 	skin.set_shader_parameter("tint", complexion)
+	skin.set_shader_parameter("wrinkles", wrinkles)
+	skin.set_shader_parameter("freckles", freckles)
 	var stubble := 0.0 if beard == Beard.SHAVED else 1.0 - hair.get_luminance() * 0.75
 	skin.set_shader_parameter("stubble_strength", stubble)
 	var head := rig.get_node("Head") as MeshInstance3D
@@ -125,8 +213,24 @@ func _dyed(material: ShaderMaterial) -> ShaderMaterial:
 	return copy
 
 
+## Translate each eye around its own pivot. Preserve rotations for gaze and
+## update the local rest so reset_bone_poses() keeps the fitted eye positions.
+func fit_eyes(rig: Skeleton3D) -> void:
+	var to_head := PlayerRig.rest_global("Head").basis.inverse()
+	for side in ["Left", "Right"]:
+		var bone := rig.find_bone(side + "Eye")
+		var rest := PlayerRig.rest_local(side + "Eye")
+		rest.origin += to_head * _eye_shift(1.0 if side == "Left" else -1.0) * 0.001
+		rig.set_bone_rest(bone, rest)
+		rig.set_bone_pose_position(bone, rest.origin)
+
+
+func _eye_shift(side: float) -> Vector3:
+	return Vector3(side * 2.5 * eye_spacing, 1.65 * eye_height, 0)
+
+
 ## Displacement in millimetres around landmarks on the baked MakeHuman mesh.
-## Smooth falloff to zero at the neck, temples, scalp, ears and eye sockets.
+## Smooth falloff to zero at the neck, temples, scalp and ears.
 ## The same displacement fits beard follicles, brows and skin together.
 func _offset(p: Vector3) -> Vector3:
 	var x := absf(p.x)
@@ -137,26 +241,49 @@ func _offset(p: Vector3) -> Vector3:
 	var d := Vector3.ZERO
 	if y < 1650:
 		var lower := smoothstep(1555, 1580, y) * (1.0 - smoothstep(1600, 1650, y))
-		d.x += jaw_width * 7.5 * lower * smoothstep(0, 46, x)
+		d.x += jaw_width * 6.0 * lower * smoothstep(9, 49, x)
 		d.y -= chin_length * 6.0 * lower * (1.0 - smoothstep(15, 55, x))
 		d.z += chin_length * 3.0 * lower
-		d.x += mouth_width * 4.0 * smoothstep(0, 28, x) * (1.0 - smoothstep(28, 50, x)) \
-				* (1.0 - smoothstep(4, 20, absf(y - 1619)))
-	if y > 1615 and y < 1680:
+		var chin := lower * (1.0 - smoothstep(12, 39, x)) * (1.0 - smoothstep(1595, 1614, y))
+		d.x += chin_width * 4.0 * chin * smoothstep(0, 16, x)
+		d.z += chin_projection * 5.0 * chin
+		var lip_y := y - 1618.0
+		var lips := (1.0 - smoothstep(26, 46, x)) * (1.0 - smoothstep(5, 18, absf(lip_y)))
+		var corner := smoothstep(5, 25, x)
+		d.x += mouth_width * 4.0 * corner * lips
+		d.y += (mouth_height * 2.4 + mouth_corners * 1.6 * corner) * lips
+		var vermilion := lips * (1.0 - smoothstep(13, 29, x))
+		d.y += lip_fullness * clampf(lip_y * 0.25, -1.3, 1.3) * vermilion
+		d.z += lip_fullness * 1.8 * vermilion
+	if y > 1596 and y < 1664:
+		var cheek := (1.0 - smoothstep(0, 34, absf(y - 1630))) * smoothstep(19, 53, x)
+		d.x += cheek_fullness * 3.4 * cheek
+		d.z += cheek_fullness * 2.6 * cheek
+	if y > 1615 and y < 1685:
 		var cheek := (1.0 - smoothstep(0, 32, absf(y - 1647))) * smoothstep(20, 49, x)
-		d.x += cheekbones * 5.0 * cheek
-		d.z += cheekbones * 4.0 * cheek
+		d.x += cheekbones * 4.3 * cheek
+		d.z += cheekbones * 3.3 * cheek
 		var nose := smoothstep(1627, 1644, y) * (1.0 - smoothstep(1650, 1678, y)) \
 				* (1.0 - smoothstep(17, 32, x)) * smoothstep(138, 158, p.z)
 		d.x += nose_width * 3.5 * nose * smoothstep(0, 15, x)
 		d.z += nose_profile * 6.0 * nose * (1.0 - smoothstep(0, 23, x))
+		d.y -= nose_length * 3.4 * nose
+		var bridge := (1.0 - smoothstep(0, 20, absf(y - 1665))) * (1.0 - smoothstep(3, 14, x))
+		d.z += nose_bridge * 3.5 * bridge
 	if y > 1695:
 		var ridge := smoothstep(1695, 1706, y) * (1.0 - smoothstep(1706, 1735, y))
 		d.y += brow_arch * 3.0 * ridge * (1.0 - smoothstep(4, 26, absf(x - 40)))
 		d.z += brow * 3.0 * ridge
 		d.y -= brow * 2.0 * ridge * (1.0 - smoothstep(9, 45, x))
 	d.x *= signf(p.x)
-	return d * front
+	d *= front
+	# Keep eyelids and lashes rigid across the globe. Blend back to the
+	# original nose bridge and temples beyond the corners of each eye.
+	if y > 1658 and y < 1726:
+		var socket := smoothstep(1658, 1677, y) * (1.0 - smoothstep(1696, 1726, y))
+		socket *= smoothstep(5, 18, x) * (1.0 - smoothstep(62, 76, x)) * smoothstep(95, 130, p.z)
+		d += _eye_shift(signf(p.x)) * socket
+	return d
 
 
 # Read back the baked mesh only once. Each spawn copies the outer array,
@@ -176,6 +303,11 @@ func _portrait() -> ArrayMesh:
 		var arrays: Array = _base_arrays[i].duplicate()
 		if part in ["skin", "beard", "beard_shell", "brow"]:
 			_sculpt(arrays, part)
+		elif part == "lash" and (eye_spacing != 0.0 or eye_height != 0.0):
+			var lashes: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
+			for j in lashes.size():
+				lashes[j] += _eye_shift(signf(lashes[j].x)) * 0.001
+			arrays[Mesh.ARRAY_VERTEX] = lashes
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], _lods(i))
 		var index := result.get_surface_count() - 1
 		result.surface_set_name(index, part)
