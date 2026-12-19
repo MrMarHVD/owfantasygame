@@ -154,9 +154,8 @@ func _bank(x: int, z: int) -> void:
 	if radius > LIMIT + CELL or radius < 28.0:
 		return
 	_rng.seed = hash([HighroadPlan.SEED, x, z, 0x4c27])
-	# Concentrate fine blades at eye level along the gate and the south bank.
-	var south := smoothstep(33, 53, center.y) * (1.0 - smoothstep(68, 80, center.y))
-	var grid := roundi(lerpf(10.0 + 5.0 * south, 4.0, smoothstep(65, 91, radius)))
+	# Keep a continuous sward around the town instead of a band at the gate.
+	var grid := roundi(lerpf(10, 6, smoothstep(68, 94, radius)))
 	var pitch := float(CELL) / grid
 	for row in grid:
 		for col in grid:
@@ -165,7 +164,7 @@ func _bank(x: int, z: int) -> void:
 				continue
 			var drift := _drifts.get_noise_2d(p.x, p.y)
 			var patch := _drifts.get_noise_2d(p.y * 3.4, p.x * 3.4)
-			var cover := 0.68 + 0.44 * drift + 0.32 * patch + 0.16 * south
+			var cover := 0.67 + 0.52 * drift + 0.36 * patch
 			cover *= 1.0 - smoothstep(84, LIMIT, p.length())
 			cover *= 1.0 - smoothstep(68, 79, p.y)
 			if _rng.randf() < cover:
@@ -204,17 +203,13 @@ func _sprout(p: Vector2, drift: float, patch: float) -> void:
 	var size := _rng.randf_range(0.62, 1.17) * (0.8 + 0.29 * wild + 0.34 * patch)
 	var roll := _rng.randf()
 	var kind := "grass"
-	# Cornflowers follow the dry lip of the bank above a golden strip
-	# in the wetter hollow. Taller coppice breaks the distant skyline.
-	var gate := absf(p.x - HighroadPlan.road_x(53)) < 28.0 and absf(p.y - 62.0) < 7.0
-	if gate and absf(p.y - 62.0 + 3.8 * drift + patch) < 1.1 and roll < 0.24:
-		kind = "cornflower" if p.y > 62.0 else "buttercup"
-	elif drift > 0.17 and roll < 0.028 * wild:
+	# Flower swathes follow the same contours as the surrounding grasses.
+	if drift > 0.17 and roll < 0.028 * wild:
 		kind = "hazel_a"
 		size *= 0.35 + 0.18 * wild
 	elif drift > 0.18 and roll < 0.17:
 		kind = "bracken"
-	elif roll < 0.09 and patch > 0.13:
+	elif roll < 0.11 and patch > 0.13:
 		kind = "cornflower" if drift < -0.08 else "buttercup"
 	elif roll > 0.92:
 		kind = "plantain"

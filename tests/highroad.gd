@@ -156,10 +156,15 @@ func _check_wildflowers(scene: Node, clearance: Clearance) -> bool:
 	var counts := {}
 	var expected := 0
 	var distant := 0
+	var inner_bank := 0
+	var outer_bank := 0
 	for batch: MultiMeshInstance3D in flora.get_children():
 		var mesh := batch.multimesh
 		if batch.has_meta(&"species"):
 			var kind: StringName = batch.get_meta(&"species")
+			# The atlas handles distance. Auto-simplification collapses close petals.
+			if not counts.has(kind) and not mesh.mesh.get("_surfaces")[0].get("lods", []).is_empty():
+				return false
 			counts[kind] = counts.get(kind, 0) + mesh.instance_count
 			if batch.visibility_range_end < flora.Batches.DETAIL - .001:
 				return false
@@ -181,6 +186,13 @@ func _check_wildflowers(scene: Node, clearance: Clearance) -> bool:
 				if pose.basis.y.normalized().dot(seats[p]) < .999:
 					return false
 				continue
+			# Compare soil plants along the pass, excluding the town and
+			# ledges. The woods should carry more than the narrow verge.
+			if p.z >= 75 and p.z < 305:
+				if verge < 10:
+					inner_bank += 1
+				elif verge >= 20:
+					outer_bank += 1
 			var radius: float = flora.REACH[kind] * pose.basis.y.length()
 			if p.z > 44 and verge * absf(HighroadPlan.heading(p.z).z) < 3.15 + radius:
 				return false
@@ -201,7 +213,8 @@ func _check_wildflowers(scene: Node, clearance: Clearance) -> bool:
 		if not roadside:
 			return false
 	print("Highroad wildflowers: ", expected, " clumps across ", counts.size(), " species")
-	return expected == distant
+	print("Forest soil clumps within 10 m / beyond 20 m: ", inner_bank, " / ", outer_bank)
+	return expected == distant and outer_bank > inner_bank and inner_bank > 0
 
 
 ## Check the live material overrides, including the final tree LOD. Batch
@@ -221,6 +234,13 @@ func _check_foliage_range(scene: Node) -> bool:
 			return false
 		var start: Variant = material.get_shader_parameter("fade_start")
 		if start != null and (start < REACH[kind] * .65 - .001 or start >= reach):
+			return false
+
+	for species: String in HighroadForestFloor.FIELD_GRASSES:
+		var patch := scene.get_node("Meadow").find_child(species, true, false) as MultiMeshInstance3D
+		if not patch or not patch.multimesh.use_custom_data or patch.multimesh.instance_count == 0:
+			return false
+		if patch.visibility_range_end < HighroadForestFloor.GRASS_RANGE:
 			return false
 
 	var trees: Vector4 = forest.get_node("DistantTrees").get_instance_shader_parameter("lod_fade_range")

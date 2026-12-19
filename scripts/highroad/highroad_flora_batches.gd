@@ -8,7 +8,7 @@ const SHADER := preload("res://assets/shaders/highroad_flora.gdshader")
 # Sheet order from tools/blender/highroad_flora/build.py.
 const SPECIES := [&"anemone", &"maidenhair", &"ginger", &"poppy", &"wild_carrot",
 	&"quaking_grass", &"pennywort", &"houseleek", &"harebell", &"marigold", &"horsetail", &"meadowsweet"]
-const DETAIL := 7.5
+const DETAIL := 10.5
 const REACH := 56.0
 
 

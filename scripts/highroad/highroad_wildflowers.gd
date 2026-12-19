@@ -31,43 +31,55 @@ func build(forest: HighroadForest, meadow: HighroadMeadow,
 	_exclusion.add_roots(meadow.plant_feet)
 	_rng.seed = HighroadPlan.SEED + 216
 	_stonework(rocks, walls)
-	# The two low sections hold rain after the rest of the route dries.
-	for hollow: float in [229.0, 261.0]:
-		for i in 28:
-			var z := _rng.randfn(hollow, 4.1)
-			var side := -1.0 if i % 2 else 1.0
-			var dx := side * _rng.randf_range(3.8, 12.0)
-			_drift(Vector2(HighroadPlan.road_x(z) + dx, z), DAMP[i % 3], 1.4)
-	# Patches run along each bank. The sunny side of the saddle and the
-	# birch clearing break up the sequence of shade-tolerant species.
-	_rng.seed = HighroadPlan.SEED + 217
-	for side in [-1.0, 1.0]:
-		for i in 145:
-			var z := _rng.randf_range(69, 304)
-			var dx: float = side * (3.65 + 15.0 * pow(_rng.randf(), 2.35))
-			var p := Vector2(HighroadPlan.road_x(z) + dx, z)
-			var shaded := _shade(p) > .44
-			var group := WOOD if shaded else SUNNY
-			var kind: StringName = group[_rng.randi_range(0, 2)]
-			# Tall grass persists through the tree line. Reserve the strongest
-			# reds for the open, drier sections of the pass.
-			if kind == &"poppy" and HighroadPlan.canopy(p.x, p.y) > .75:
-				kind = &"quaking_grass"
-			_drift(p, kind, 1.1 if shaded else 1.9)
-	# Meadow drifts follow the outer lots and thin away from the town.
-	_rng.seed = HighroadPlan.SEED + 218
-	for i in 115:
-		var angle := _rng.randf_range(0, TAU)
-		var p := Vector2.from_angle(angle) * _rng.randf_range(51, 79)
-		if i < 40:
-			p = Vector2(_rng.randf_range(-39, 39), _rng.randf_range(55, 70))
-		_drift(p, SUNNY[i % 3], 2.15)
+	_seed_beds()
+	# Small founder colonies in the birch clearing, wet seep and open
+	# saddle. Keep them subject to the same habitat and clearance checks.
+	_rng.seed = HighroadPlan.SEED + 219
+	_drift(Vector2(8.2, 283), &"anemone", 1.35)
+	_drift(Vector2(.24, 227.4), &"marigold", 1.6)
+	_drift(Vector2(10.4, 149.8), &"wild_carrot", 2.0)
+	_drift(Vector2(6.6, 142), &"quaking_grass", 1.8)
+	_drift(Vector2(4.9, 145), &"poppy", 1.7)
 	forest.plant_feet.append_array(_contacts)
 	Batches.emit(self, colonies)
 	_crowns.clear()
 	_contacts.clear()
 	_meadow = null
 	_exclusion = null
+
+
+## Scatter seed sources over the catchment, including the wood beyond each
+## bank. Moisture selects the wetland specialists even away from the lane.
+func _seed_beds() -> void:
+	const CELL := 7.0
+	var habitat := FastNoiseLite.new()
+	habitat.seed = HighroadPlan.SEED + 217
+	habitat.frequency = .052
+	habitat.fractal_octaves = 2
+	for row in range(-13, 48):
+		for column in range(-13, 13):
+			_rng.seed = hash([HighroadPlan.SEED, 218, column, row])
+			var p := (Vector2(column, row) + Vector2(_rng.randf(), _rng.randf())) * CELL
+			if p.y < 68 and (p.length() > 89 or _meadow.reserved(p, .12)):
+				continue
+			var edge := maxf(absf(p.x) / 88, p.y / 334)
+			var cover := .79 + habitat.get_noise_2d(p.x, p.y) * .66
+			if _rng.randf() > cover * (1.0 - smoothstep(.82, 1.0, edge)):
+				continue
+			var shade := _shade(p)
+			var wet := HighroadPlan.moisture(p.x, p.y)
+			var group := WOOD if shade > .44 else SUNNY
+			if wet > .59:
+				group = DAMP
+			# Nearby seed sources tend to favour the same species without
+			# producing an unbroken carpet of a single colour.
+			var mix := habitat.get_noise_2d(-p.y, p.x) + _rng.randfn(0, .21)
+			var kind: StringName = group[0 if mix < -.22 else (1 if mix < .17 else 2)]
+			if kind == &"maidenhair" and wet < .39:
+				kind = &"ginger"
+			if kind == &"marigold" and wet < .67:
+				kind = &"horsetail"
+			_drift(p, kind, 1.34 if shade > .44 else 2.28)
 
 
 static func _shade(p: Vector2) -> float:
@@ -140,7 +152,7 @@ func _try_soil(p: Vector2, kind: StringName, size: float, radius: float) -> void
 	if kind == &"harebell" and wet > .56:
 		return
 	var ground := HighroadTerrain.visual_ground(p.x, p.y)
-	if ground.y < (.93 if kind in DAMP else .81):
+	if ground.w > 24.0 or ground.y < (.93 if kind in DAMP else .81):
 		return
 	var point := Vector3(p.x, ground.w, p.y)
 	var up := Vector3(ground.x, ground.y, ground.z)

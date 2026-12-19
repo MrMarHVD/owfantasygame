@@ -6,7 +6,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool distant = false;
 uniform float fade_end = 56.0;
-uniform float detail_end = 7.5;
+uniform float detail_end = 10.5;
 varying flat float transition;
 varying float shade;
 
