@@ -3,7 +3,6 @@ extends Node3D
 ## camera follows the torso so the head and trailing tail can move freely.
 
 const MEADOW := Vector2(-84.0, -84.0)
-const INSTRUCTIONS := "Drag to orbit    ·    Scroll to zoom    ·    Space auto camera    ·    H hide    ·    R restart"
 
 @onready var _camera: Camera3D = $Camera3D
 var _dragon := RedDragon.new()
@@ -26,7 +25,6 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	add_child(_dragon)
-	$Overlay/Status.text = INSTRUCTIONS
 	_focus = _dragon.position + Vector3(0, 5.6, 8)
 	_process(0.0)
 
