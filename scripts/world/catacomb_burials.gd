@@ -32,6 +32,15 @@ static func build(room: Node3D, site_seed: int, kind: StringName) -> void:
 		relics._arrange(room, kind)
 
 
+static func material() -> ShaderMaterial:
+	if not _material:
+		_material = ShaderMaterial.new()
+		_material.shader = preload("res://assets/shaders/catacomb_burial.gdshader")
+		_material.set_shader_parameter(&"carved", true)
+		CatacombVault.bind_stone(_material)
+	return _material
+
+
 func _arrange(room: Node3D, kind: StringName) -> void:
 	var options: Array = TYPES[kind].duplicate()
 	for x: float in SIDES:
@@ -54,12 +63,8 @@ func _arrange(room: Node3D, kind: StringName) -> void:
 					if _rng.randf() < .66:
 						_cairn()
 			_scree()
-	if not _material:
-		_material = ShaderMaterial.new()
-		_material.shader = preload("res://assets/shaders/catacomb_burial.gdshader")
-		_material.set_shader_parameter("stone", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
-		_material.set_shader_parameter("noise_map", preload("res://assets/textures/player/detail_noise.tres"))
-	var relics := _m.instantiate(room, "Burials", _material)
+	var finish := material()
+	var relics := _m.instantiate(room, "Burials", finish)
 	if not _skulls.is_empty():
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -70,7 +75,7 @@ func _arrange(room: Node3D, kind: StringName) -> void:
 		var skulls := MultiMeshInstance3D.new()
 		skulls.name = "Skulls"
 		skulls.multimesh = batch
-		skulls.material_override = _material
+		skulls.material_override = finish
 		skulls.visibility_range_end = 28.0
 		skulls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		relics.add_child(skulls)

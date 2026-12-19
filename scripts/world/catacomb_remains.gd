@@ -44,8 +44,8 @@ func _arrange(room: Node3D, site_seed: int, kind: StringName, doors: int) -> voi
 	if not _material:
 		_material = ShaderMaterial.new()
 		_material.shader = preload("res://assets/shaders/catacomb_burial.gdshader")
-		_material.set_shader_parameter("stone", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
-		_material.set_shader_parameter("noise_map", preload("res://assets/textures/player/detail_noise.tres"))
+		_material.set_shader_parameter("rock", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
+		_material.set_shader_parameter("noise_field", preload("res://assets/textures/player/detail_noise.tres"))
 	var walls: Array[int] = []
 	for i in 4:
 		if (doors & (1 << i)) == 0:

@@ -72,7 +72,7 @@ static func install(room: Node3D, garrison: Node3D, site_seed: int) -> void:
 		garrison.add_child(guard)
 		ArmorLoadout.outfit(guard)
 		guard._settle()
-	batch.instantiate(room, "WatchersBiers", OreicFurnishings.material())
+	batch.instantiate(room, "WatchersBiers", CatacombBurials.material())
 
 
 func _settle() -> void:

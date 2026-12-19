@@ -58,8 +58,10 @@ func _furnish(study: Node3D, site_seed: int, archive: bool, desk: Vector3) -> vo
 	_m.frame = Transform3D(Basis.IDENTITY, Vector3(3.54, 0, 3.07))
 	OreicFurnishings._carpet(_m, 1.48, 1.1, _rng)
 	var slab := Transform3D(Basis(Vector3.UP, PI), Vector3(-3.5, 0, 3.58))
-	_m.frame = slab
-	Bier.carve(_m, site_seed)
+	var bier := CityMesh.new()
+	bier.frame = slab
+	Bier.carve(bier, site_seed)
+	bier.instantiate(study, "WorkBier", CatacombBurials.material())
 	_m.frame = slab.translated_local(Vector3(0, .487, .05))
 	if archive:
 		_armillary()
