@@ -29,7 +29,9 @@ func _run() -> void:
 	water.set_process(false)
 	var terrain := scene.get_node("Terrain") as TerrainStreamer
 	terrain.update_focus(camera.position)
+	camera.rotation.x = deg_to_rad(-70)
 	water._process(0.0)
+	_check(water._ocean.visible, "Ocean culled before the terrain loaded")
 	_check(water._ocean.mesh == water._horizon, "Inland ocean should be flat")
 	_check(not water._lakes.is_empty(), "No streamed lakes")
 	if water._lakes.is_empty():
@@ -40,11 +42,13 @@ func _run() -> void:
 	var center := lake.position
 	_check(not lake.visible, "Floating lake before its terrain arrived")
 	var deadline := Time.get_ticks_msec() + 20000
-	while not lake.visible and Time.get_ticks_msec() < deadline:
+	var neighbourhood := Rect2(-64, -64, 192, 192)
+	while (not lake.visible or not terrain.has_terrain_for(neighbourhood)) and Time.get_ticks_msec() < deadline:
 		await process_frame
 		terrain.update_focus(camera.position)
 		water._process(0.0)
 	_check(lake.visible, "Lake hidden after terrain arrived")
+	_check_occlusion(water, camera, terrain)
 	camera.position = center + Vector3.UP * 2.0
 	water._process(0.0)
 	_check(lake.mesh == water._lake_mesh[0], "Missing close lake mesh")
@@ -83,7 +87,9 @@ func _run() -> void:
 	_check(second.environment == null, "Surfacing left underwater fog")
 	var sea := _deep_ocean(center)
 	second.position = sea + Vector3.UP * 2.0
+	second.rotation.x = deg_to_rad(-70)
 	water._process(0.0)
+	_check(water._ocean.visible, "Swell hidden at sea")
 	_check(not water._lakes.has(Vector2(center.x, center.z)), "Distant lake retained")
 	_check(water._ocean.position.y == WorldGen.SEA_LEVEL, "Wrong ocean elevation")
 	_check(water._swell != null and water._ocean.mesh == water._swell, "No wave geometry at sea")
@@ -99,6 +105,33 @@ func _run() -> void:
 	_check(second.environment == null, "World exit did not restore camera")
 	print("Water surface ", "FAILED" if _failed else "passed")
 	quit(1 if _failed else 0)
+
+
+func _check_occlusion(water: WaterSurface, camera: Camera3D, terrain: TerrainStreamer) -> void:
+	camera.position.y = WorldGen.get_height(0, 0) + 2.0
+	water._process(0.0)
+	_check(not water._ocean.visible, "Inland ocean still submitted under opaque ground")
+	var fov := camera.fov
+	camera.fov = 150.0
+	water._process(0.0)
+	_check(water._ocean.visible, "Culled at a wide field of view with horizon in frame")
+	camera.fov = fov
+	var leaf := terrain._ready_nodes.get(Vector3i.ZERO) as MeshInstance3D
+	if leaf:
+		leaf.hide()
+		water._process(0.0)
+		_check(water._ocean.visible, "Ocean culled through a hole")
+		leaf.show()
+	camera.position.y = WorldGen.get_height(0, 0) - 2.0
+	water._process(0.0)
+	_check(water._ocean.visible, "Culled from below terrain")
+	camera.position.y = 150.0
+	water._process(0.0)
+	_check(water._ocean.visible, "Culled beyond the proven footprint in flight")
+	camera.position.y = WorldGen.get_height(0, 0) + 2.0
+	camera.rotation.x = 0.0
+	water._process(0.0)
+	_check(water._ocean.visible, "Distant coast lost when looking up")
 
 
 func _deep_ocean(start: Vector3) -> Vector3:
