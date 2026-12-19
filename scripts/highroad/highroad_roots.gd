@@ -9,6 +9,7 @@ const BARK := "res://assets/textures/vegetation/Bark001_1K-JPG_"
 var contacts := PackedVector4Array()
 var _rng := RandomNumberGenerator.new()
 var _trunks := {}
+var _grain := {}
 var _patches := {}
 var _debris := {}
 var _leaf: Surface
@@ -49,9 +50,39 @@ func grow(pose: Transform3D, tree: Dictionary, radius: float, kind: int, setback
 		var width := radius * _rng.randf_range(.32, .53) * scale
 		var lift := radius * _rng.randf_range(1.38, 2.21) * scale + radius * exposure
 		_moss = clampf(_rng.randf_range(.14, .62) + .48 * moisture + .19 * axis.z - .3 * exposure, .16, 1.)
+		var first := _wood.vertices.size()
 		_ridge(start, axis, length, width, lift, false)
+		if kind < 2:
+			_match_collar(tree, kind, pose, axis, first)
 	if veteran or (_detailed and radius > .22 and _sprout.randf() < .44 * moisture):
 		_creeper(tree, kind, pose, origin, veteran)
+
+
+## The oak trunk shader retiles the scan by tree scale and offsets it
+## by growth phase. Project that same scan onto each raised shoulder. Keep
+## U unwrapped around the root axis, including across the trunk's UV seam.
+func _match_collar(tree: Dictionary, kind: int, pose: Transform3D, axis: Vector3, first: int) -> void:
+	var size := pose.basis.y.length()
+	if not _grain.has(kind):
+		var arrays: Array = tree.woods_near.surface_get_arrays(0)
+		var repeats: float = arrays[Mesh.ARRAY_TEX_UV][tree.trunk_stride - 1].x
+		_grain[kind] = Vector3(repeats, repeats / (TAU * tree.trunk_radius), arrays[Mesh.ARRAY_COLOR][0].b)
+	var grain: Vector3 = _grain[kind]
+	var density := maxf(size, 1.0)
+	var repeats := roundf(grain.x * density)
+	var offset := Vector2(5.7, 11.3) * size + Vector2.ONE * grain.z
+	var inverse := pose.affine_inverse()
+	var center := (inverse.basis * axis).slide(Vector3.UP).normalized()
+	var start := Vector3.FORWARD.signed_angle_to(center, Vector3.UP)
+	for i in range(first, _wood.vertices.size()):
+		var p := inverse * _wood.vertices[i]
+		var radial := p.slide(Vector3.UP)
+		var collar := 1.0 - smoothstep(1.26, 1.93, radial.length() / tree.trunk_radius)
+		if collar <= 0.0:
+			continue
+		var angle := start + center.signed_angle_to(radial, Vector3.UP)
+		_wood.uv2s[i] = offset + Vector2(angle * repeats / TAU, (p.y + .6) * density * grain.y)
+		_wood.colors[i].r = collar
 
 
 ## Young runners climb from root to trunk. Interpolate on the same triangle
@@ -134,8 +165,8 @@ func _ridge(start: Vector3, axis: Vector3, length: float, girth: float, lift: fl
 				contacts.append(Vector4(v.x, ground, v.z, width))
 			var flute := .94 + .06 * sin(16 * u + 3 * t + phase)
 			v.y = ground + crest * height * flute - .068 * (1.0 - crest) - burial
-			var uv := uv_start + Vector2((u - .5) * 5.4 * (width * .65 + girth * .35), distance / .56)
-			var color := Color(crest, _moss, clampf(v.y - ground, 0., 1.), .42 + .57 * crest)
+			var uv := uv_start + Vector2((u - .5) * 4.8 * (width * .72 + girth * .28), distance / .63)
+			var color := Color(.0, _moss, clampf(v.y - ground, 0., 1.), .42 + .57 * crest)
 			var d := _wood.add_vertex(v, Vector3.UP, across, uv, Vector2.ZERO, color)
 			if j and row:
 				var a := d - sides - 2
