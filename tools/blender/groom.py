@@ -19,21 +19,21 @@ def stroke(species, p, normal, rng):
         flow = Vector((x * .81, .39, -1))
     elif species == 'bear':
         # Shaggy, clumped mane, finer cuffs and short nap on the face.
-        if f > 1.38 or (1.099 < f < 1.2 and abs(abs(x)-.125) < .033 and abs(z-1.068)<.026):
+        if f > 1.38 or (1.099 < f < 1.2 and abs(abs(x)-.111) < .019 and abs(z-1.062)<.013):
             return
-        length, lift = .121, .31
+        length, lift = .105, .25
         flow = Vector((x*.61, .68, -.87 + .31*sin(f*17 + z*11)))
         if f > 1.03:
-            length = .028 if f < 1.17 else .018
+            length = .037 if f < 1.15 else .014
             flow = Vector((x*6, .81, .19 if z > 1.06 else -.46))
         elif f > .84 and z > .69:
-            length = .041 if f > .989 or z > 1.18 else .086
+            length = .039 if z > 1.18 else .099
             flow = Vector((x*4, .69, -.74 if z < 1.12 else .26))
         elif z < .59:
             flow = Vector((x*.42, .23, -1))
             length = min(.114, z*.19)
         elif f > .22:
-            length, lift = .156, .29
+            length, lift = .139, .236
             flow.z = -1.24
         if rng.random() < .18:
             length *= 1.21
