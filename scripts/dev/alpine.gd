@@ -1,5 +1,5 @@
 extends Node3D
-## Explore a self-contained alpine valley. F1–F7 recall viewpoints.
+## Explore a procedural alpine range. F1–F7 recall viewpoints.
 
 const PLAYER := preload("res://scenes/player/player.tscn")
 const Chart := preload("res://scripts/world/alpine/chart.gd")
@@ -9,7 +9,6 @@ const LAYERS := {
 	"Daylight": preload("res://scripts/world/alpine/daylight.gd"),
 	"Pine": preload("res://scripts/world/alpine/pine.gd"),
 	"River": preload("res://scripts/world/alpine/river.gd"),
-	"Peaks": preload("res://scripts/world/alpine/peaks.gd"),
 	"Stone": preload("res://scripts/world/alpine/stone.gd"),
 	"Forest": preload("res://scripts/world/alpine/forest.gd"),
 	"Flowers": preload("res://scripts/world/alpine/flowers.gd"),
@@ -18,16 +17,23 @@ const LAYERS := {
 const VIEWS := ["overlook", "river", "wildflowers", "arch", "rapids", "pass", "grove"]
 
 var land := Valley.new()
+var stream := preload("res://scripts/world/alpine/stream.gd").new()
 var camera: Camera3D
 var player: CharacterBody3D
 
 
 func _ready() -> void:
+	var generators := {}
 	for key in LAYERS:
 		var layer := Node3D.new()
 		layer.name = key
 		add_child(layer)
-		LAYERS[key].new().build(layer, land)
+		var generator: RefCounted = LAYERS[key].new()
+		generator.build(layer, land)
+		generators[key] = generator
+	stream.name = "Peaks"
+	add_child(stream)
+	stream.start(land, generators.Forest.library, generators.Flowers)
 
 	var meadow := preload("res://scripts/world/alpine/sward.gd").new()
 	meadow.name = "Meadow"
@@ -48,7 +54,7 @@ func _ready() -> void:
 	player = PLAYER.instantiate()
 	player.creative_mode = true
 	player._water.water_query = land.water_level
-	player.get_node("Inventory/Map").configure(Chart.new(land), "Alpine Valley", Chart.KEY, [0.18, 0.55, 1.0], 0.65)
+	player.get_node("Inventory/Map").configure(Chart.new(), "Alpine Valley", Chart.KEY, [0.18, 0.55, 1.0, 2.0, 4.0, 8.0], 0.65)
 	player.get_node("CameraRig/Pitch/Eyes").fov = 65
 	player.get_node("CameraRig/Pitch/Eyes").far = 3200
 	player.get_node("CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D").far = 3200
@@ -119,7 +125,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _physics_process(_delta: float) -> void:
 	var p := player.position
-	if p.y < -35 or absf(p.x) > 415 or p.z < -495 or p.z > 235:
+	stream.follow(p)
+	if not player.flying and p.y < land.height(p.x, p.z) - 35:
 		_visit(0)
 
 

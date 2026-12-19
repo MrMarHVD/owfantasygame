@@ -124,6 +124,10 @@ func _queue(region: Rect2i, spacing: int, center: Vector2) -> void:
 	_pending.append_array(missing)
 
 
+func _new_tile() -> SurveyedTile:
+	return SurveyedTile.new()
+
+
 func _process(_delta: float) -> void:
 	var dirty := false
 	for key in _jobs.keys():
@@ -142,7 +146,7 @@ func _process(_delta: float) -> void:
 		dirty = true
 	while _jobs.size() < _workers and not _pending.is_empty():
 		var key: Vector3i = _pending.pop_back()
-		var tile := SurveyedTile.new()
+		var tile := _new_tile()
 		_tiles[key] = tile
 		_jobs[key] = WorkerThreadPool.add_task(tile.paint.bind(key), false, "Chart terrain")
 	set_process(has_pending())
