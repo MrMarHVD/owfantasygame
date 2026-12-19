@@ -294,9 +294,6 @@ func plant(parent: Node3D, library: VegetationLibrary, exclusion: RefCounted) ->
 	var leaves: ShaderMaterial = mesh.surface_get_material(1).duplicate()
 	leaves.set_shader_parameter("tint", Color(.47, .62, .36))
 	mesh.surface_set_material(1, leaves)
-	var brush := MultiMesh.new()
-	brush.mesh = mesh
-	brush.transform_format = MultiMesh.TRANSFORM_3D
 	var poses: Array[Transform3D] = []
 	for anchor in _ledges:
 		var size := _rng.randf_range(.39, .92)
@@ -317,14 +314,8 @@ func plant(parent: Node3D, library: VegetationLibrary, exclusion: RefCounted) ->
 		poses.append(Transform3D(axes, seat + Vector3.DOWN * (.045 * size)))
 	if poses.is_empty():
 		return
-	brush.instance_count = poses.size()
-	for i in poses.size():
-		brush.set_instance_transform(i, poses[i])
-	var thickets := MultiMeshInstance3D.new()
+	var thickets := HighroadForestFloor.plant_batch(mesh, poses, Vector2(270, 316))
 	thickets.name = "CliffThickets"
-	thickets.multimesh = brush
-	thickets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	thickets.visibility_range_end = 158
 	parent.add_child(thickets)
 
 

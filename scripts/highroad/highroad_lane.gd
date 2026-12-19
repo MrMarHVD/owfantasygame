@@ -231,17 +231,8 @@ func _scatter(start: float, stop: float, rng: RandomNumberGenerator, material: M
 		var poses: Array = plants[kind]
 		if poses.is_empty():
 			continue
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = flora[kind]
-		batch.instance_count = poses.size()
-		for i in poses.size():
-			batch.set_instance_transform(i, poses[i])
-		var node := MultiMeshInstance3D.new()
+		var node := HighroadForestFloor.plant_batch(flora[kind], poses)
 		node.name = "%s%d" % [kind, start]
-		node.multimesh = batch
-		node.visibility_range_end = ForestFlora.DISTANCES[kind] + SECTOR
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 
 

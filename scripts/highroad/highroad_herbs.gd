@@ -5,13 +5,13 @@ extends ForestFlora
 func build() -> Dictionary:
 	_rng.seed = HighroadPlan.SEED + 88
 	_lancewort()
-	var rosette := _finish(22.0)
+	var rosette := _finish(44.0)
 	_fronds(true)
-	var bracken := _finish(26.0)
+	var bracken := _finish(52.0)
 	_fronds(false)
-	var fern := _finish(28.0)
+	var fern := _finish(56.0)
 	_canes()
-	return {"plantain": rosette, "bracken": bracken, "fern": fern, "bramble": _finish(29.0)}
+	return {"plantain": rosette, "bracken": bracken, "fern": fern, "bramble": _finish(58.0)}
 
 
 ## A compact crown keeps the stems on the same patch of soil. Start each

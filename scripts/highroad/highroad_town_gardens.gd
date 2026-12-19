@@ -82,7 +82,7 @@ func _tree(host: Node3D, library: VegetationLibrary, foot: Vector3, index: int, 
 		# A hollow of leaf mould beneath the trunk flare.
 		m.cylinder(Vector3.DOWN * 0.03, Vector3.UP * 0.035, 1.02, 0.59, &"soil", 11)
 	var bed := m.instantiate(host, "TreeBed%02d" % index, _finish)
-	_limit_detail(bed, 50.0 if feature else 25.0)
+	_limit_detail(bed, 100.0 if feature else 50.0)
 
 
 func _round_bed(m: CityMesh, index: int) -> void:
@@ -146,7 +146,7 @@ func _frontage(host: Node3D, lot: Dictionary, index: int) -> void:
 			_ivy(m, Vector3(side * (lot.width * 0.48 - 0.25 * i), CityHouse.STOREY - 0.02, 0.073))
 	var garden := m.instantiate(host, "Frontage%02d" % index, _finish)
 	garden.set_instance_shader_parameter(&"board_axis", Vector2(frame.basis.x.x, frame.basis.x.z))
-	_limit_detail(garden, 58.0 if index <= 8 else 32.0)
+	_limit_detail(garden, 116.0 if index <= 8 else 64.0)
 
 
 func _window_box(m: CityMesh, width: float, flower: StringName, flower_spacing := 2) -> void:
@@ -232,7 +232,7 @@ func _forecourt(host: Node3D, plan: Dictionary) -> void:
 	for side: float in [-1.0, 1.0]:
 		_gate_border(m, side)
 	var planting := m.instantiate(host, "GateBorders", _finish)
-	_limit_detail(planting, 56.0)
+	_limit_detail(planting, 112.0)
 
 
 func _trellis(m: CityMesh, flower: StringName) -> void:
@@ -346,7 +346,7 @@ func _gutters(host: Node3D, plan: Dictionary) -> void:
 			_sweepings(m, foot, &"pink" if along < 22. else &"white")
 			along += rng.randf_range(.42, 1.74)
 	var node := m.instantiate(host, "Gutters", _finish)
-	_limit_detail(node, 46.)
+	_limit_detail(node, 92.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

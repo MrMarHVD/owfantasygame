@@ -251,10 +251,11 @@ func _build_groves() -> void:
 			_batch(body.position, stems[variant], buffer, NEAR)
 			_batch(body.position, tree.woods_far, buffer, FAR, tree.shadow)
 	var horizon := MultiMeshInstance3D.new()
+	horizon.name = "DistantTrees"
 	horizon.multimesh = atlas
 	horizon.extra_cull_margin = 16.0
 	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	horizon.set_instance_shader_parameter("lod_fade_range", Vector4(FAR.z, FAR.w, 355, 410))
+	horizon.set_instance_shader_parameter("lod_fade_range", Vector4(FAR.z, FAR.w, 710, 820))
 	add_child(horizon)
 
 
