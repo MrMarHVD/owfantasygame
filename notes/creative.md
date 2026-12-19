@@ -44,6 +44,8 @@ The same weapons are in the player’s starting pack. Open **I**, select a kit a
 
 ## Character assets
 
+Skeleton warriors and archers roll fractured plate, torn hide or a quilted gambeson independently of their weapon. The inventory stores the design for all four slots and the inspection view. The last two designs use a collar in the helmet slot. Item names and stats stay the same. Players keep the original lamellar fit and skeletal mages keep their robes.
+
 Each fighter with interchangeable armour owns a `PlayerInventory` in its `inventory` metadata. `ArmorLoadout` mirrors its equipment on the rig. Removing a piece restores the matching clothing or underlying bones. The same items fit the player. The chest blocks wound decals. Equipping armour leaves damage values unchanged.
 
 `HumanFeatures.from_seed` creates adjustable proportions, facial features, complexion and hair. Apply the resource to a fresh player rig. The skeleton uses the same humanoid bone names and grip. Rebuild generated assets from the repository root.
@@ -52,6 +54,9 @@ Each fighter with interchangeable armour owns a `PlayerInventory` in its `invent
 uv run tools/player/sculpt_skeleton.py
 godot --headless -s res://tools/clothing/bake_knight.gd
 godot --headless -s res://tools/clothing/bake_rust_armor.gd
+for design in broken_plate torn_hide quilted; do
+    godot --headless -s "res://tools/clothing/relics/$design.gd"
+done
 godot --headless -s res://tools/clothing/bake_mage_armor.gd
 godot --headless -s res://tools/clothing/bake_soldier.gd
 ```

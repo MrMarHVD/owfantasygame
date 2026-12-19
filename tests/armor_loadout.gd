@@ -92,6 +92,7 @@ func _test_player() -> bool:
 	var rust := model.get_equipped(Slot.CHEST)
 	var torso := model.skeleton.get_node("Torso") as MeshInstance3D
 	_check(rust != default_chest and torso.visible, "Open armor reveals skin on humans")
+	_check(rust.mesh == RustArmor.PIECES[Slot.CHEST], "Player retains the original lamellar harness")
 	_check(not default_chest.visible and not default_cloak.visible, "Underlying garments hidden")
 	bag.move(2, PACK + 1)
 	_check(not torso.visible and not rust.visible, "Closed armor replaces open armor")

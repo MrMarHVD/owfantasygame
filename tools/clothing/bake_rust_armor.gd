@@ -38,7 +38,7 @@ func _initialize() -> void:
 	quit()
 
 
-func _write(label: String) -> void:
+func _write(label: String, directory := DIR, finish := FINISH) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	var uv := PackedVector2Array()
@@ -61,12 +61,12 @@ func _write(label: String) -> void:
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	var importer := ImporterMesh.new()
-	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, FINISH, label,
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, finish, label,
 			Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	importer.generate_lods(26, 65, [])
 	var mesh := importer.get_mesh()
 	mesh.resource_name = label
-	var error := ResourceSaver.save(mesh, DIR + label.to_lower() + ".res", ResourceSaver.FLAG_COMPRESS)
+	var error := ResourceSaver.save(mesh, directory + label.to_lower() + ".res", ResourceSaver.FLAG_COMPRESS)
 	assert(error == OK)
 	print(label, " triangles ", indices.size()/3, " LODs ", importer.get_surface_lod_count(0))
 	verts.clear()

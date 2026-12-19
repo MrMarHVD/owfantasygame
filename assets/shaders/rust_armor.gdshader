@@ -6,6 +6,8 @@ render_mode cull_disabled;
 // COLOR.r = material code / 4, g = edge polish, b = contact light, a = batch variation.
 // The two UV sets carry rest coordinates and the fourth component is reserved.
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
+uniform vec3 cloth_dye = vec3(0.177, 0.016, 0.015);
+uniform vec3 lining_dye = vec3(0.026, 0.024, 0.023);
 varying vec3 rest_position;
 varying vec3 projection;
 
@@ -58,9 +60,9 @@ void fragment() {
 	} else if (kind > 1.5) {
 		pigment = vec3(0.040, 0.019, 0.013); // Hide
 		if (kind == 3.0) {
-			pigment = vec3(0.177, 0.016, 0.015); // Oxblood
+			pigment = cloth_dye;
 		} else if (kind == 4.0) {
-			pigment = vec3(0.026, 0.024, 0.023); // Charcoal
+			pigment = lining_dye;
 		}
 		pigment = mix(pigment, vec3(0.283, 0.158, 0.074), edge * smoothstep(0.32, 0.75, fleck));
 		rough = (kind == 2.0 ? 0.66 : 0.9) - 0.17 * edge;

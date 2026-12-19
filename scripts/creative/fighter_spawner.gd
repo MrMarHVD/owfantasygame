@@ -25,7 +25,7 @@ const MAX_SLOPE := deg_to_rad(32.0)
 
 var _player: CharacterBody3D
 var _serial := 0
-# Replaying the same spawns in a new session can yield different weapons
+# Replaying the same spawns in a new session can yield different gear
 # without changing world placement, fighter appearance or tactical seeds.
 var _kit_salt := randi()
 var _next_check := 0.0
@@ -94,7 +94,7 @@ func _place(kind: StringName) -> String:
 	actor.position = to_local(spot + Vector3.UP * 0.08)
 	add_child(actor)
 	if actor is FactionFighter:
-		LOADOUT.outfit(actor)
+		LOADOUT.outfit(actor, _kit_salt)
 	return "%s spawned" % TITLES[kind]
 
 

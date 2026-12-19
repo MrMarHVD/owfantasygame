@@ -76,9 +76,22 @@ func _run() -> void:
 	await process_frame
 	_check(host.get_child_count() == GROUP_SIZE, "All 32 living fighters should coexist")
 	var seen := {&"knight": {}, &"skeleton": {}}
+	var designs := {}
 	for fighter: FactionFighter in host.get_children():
 		seen[fighter.faction][fighter.weapon_kind] = true
-		_check(fighter.get_meta("inventory").item(0) == fighter.weapon_kind, "Pack matches melee kit")
+		var bag: PlayerInventory = fighter.get_meta("inventory")
+		_check(bag.item(0) == fighter.weapon_kind, "Pack matches melee kit")
+		if fighter.faction == &"skeleton":
+			var design: int = bag.get_meta(&"rust_design", -1)
+			if design < 0 or design >= RustArmor.DESIGNS.size():
+				_check(false, "Missing skeleton armour design")
+				continue
+			designs[design] = true
+			for slot in ArmorLoadout.SLOTS:
+				var part: MeshInstance3D = fighter.model.get_equipped(slot)
+				_check(part and part.mesh == RustArmor.skeleton_mesh(slot, design)
+						and part.mesh != RustArmor.PIECES[slot], "All four pieces match the rolled design")
+	_check(designs.size() == 3, "Seeded summons should include all three skeleton designs")
 	for faction: StringName in seen:
 		_check(seen[faction].has_all([&"longsword", &"shortsword", &"battleaxe"]),
 				"Seeded summons should include all three melee kits for " + faction)
@@ -102,6 +115,7 @@ func _run() -> void:
 			var pack: PlayerInventory = archer.get_meta("inventory")
 			_check(archer.faction == side and not archer.is_mage, "Archer joins " + side)
 			_check(archer.weapon_kind == &"bow" and pack.item(0) == "bow", "Archer carries bow")
+			_check(pack.has_meta(&"rust_design") == (side == &"skeleton"), "Only skeleton archers roll rust designs")
 			_check(pack.item(PlayerInventory.PACK) == ("knight_helm" if side == &"knight" else "rust_helm"),
 					"Archer wears faction armour")
 		FighterSpawner.clear(player)

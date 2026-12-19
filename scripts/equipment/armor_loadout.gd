@@ -16,7 +16,7 @@ var _bare_hands: Material
 
 ## Called after the fighter has equipped its weapon or spell. Load the relevant visual
 ## assets on demand so normal exploration doesn't pay for both armies at startup.
-static func outfit(fighter: CharacterBody3D) -> PlayerInventory:
+static func outfit(fighter: CharacterBody3D, kit_salt := 0) -> PlayerInventory:
 	var model: PlayerAppearance = fighter.get_node("Model")
 	var armor_set := "knight"
 	if fighter.faction == &"skeleton":
@@ -38,6 +38,11 @@ static func outfit(fighter: CharacterBody3D) -> PlayerInventory:
 		bag = PlayerInventory.new()
 		bag.add(fighter.weapon_kind)
 		fighter.set_meta("inventory", bag)
+	if armor_set == "rust":
+		# The inspection rig watches this same bag. Roll once, independently
+		# of the weapon, so changing slots never changes the design.
+		var roll := hash([fighter.fighter_seed, kit_salt, &"rust"])
+		bag.set_meta(&"rust_design", roll % RustArmor.DESIGNS.size())
 	for id: String in ItemCatalog.ITEMS:
 		if ItemCatalog.ITEMS[id].get("armor_set") == armor_set:
 			bag.add(id)
@@ -77,7 +82,10 @@ func _sync() -> void:
 		else:
 			if not _pieces.has(id):
 				var factory := load("res://scripts/equipment/%s_armor.gd" % armor_set)
-				_pieces[id] = factory.make_piece(slot)
+				if armor_set == "rust":
+					_pieces[id] = factory.make_piece(slot, _bag.get_meta(&"rust_design", -1))
+				else:
+					_pieces[id] = factory.make_piece(slot)
 			_model.equip(slot, _pieces[id])
 		if slot == Slot.CHEST:
 			var hands := _model.skeleton.get_node("Hands") as MeshInstance3D
