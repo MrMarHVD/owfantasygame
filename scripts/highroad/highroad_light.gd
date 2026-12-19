@@ -3,6 +3,7 @@ extends Node3D
 ## A late afternoon cross-light grazes the mountain's west face and throws
 ## shadows across the road from the southwest after a rain shower.
 
+const SUN_DIRECTION := Vector3(0.425, -0.532, -0.732)
 const SKY := preload("res://assets/shaders/highroad_light_sky.gdshader")
 const DRIFT := preload("res://assets/shaders/highroad_light_drift.gdshader")
 const MIST := preload("res://assets/shaders/highroad_light_mist.gdshader")
@@ -49,7 +50,7 @@ func build() -> void:
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_depth_begin = 10.0
 	environment.fog_depth_end = 475.0
-	environment.fog_depth_curve = 1.07
+	environment.fog_depth_curve = 1.45
 	environment.fog_light_color = Color("b0c6e5")
 	environment.fog_sun_scatter = 0.25
 	environment.fog_aerial_perspective = 0.51
@@ -69,7 +70,7 @@ func build() -> void:
 	add_child(world)
 
 	sun.name = "Sun"
-	sun.basis = Basis.looking_at(Vector3(0.425, -0.532, -0.732).normalized())
+	sun.basis = Basis.looking_at(SUN_DIRECTION.normalized())
 	sun.light_color = Color("ffe7c7")
 	sun.light_energy = 3.28
 	sun.light_volumetric_fog_energy = 1.53

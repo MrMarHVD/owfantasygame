@@ -8,20 +8,28 @@ const GROUND := preload("res://assets/shaders/terrain_material.tres")
 const SURFACE := preload("res://assets/shaders/highroad_terrain.gdshader")
 const CELLS := 64
 
-# Each interval terminates at its given endpoint and uses its own pitch.
-# All junctions are exact multiples of the pitches on either side.
+# Each interval is an exact multiple of its pitch and ends at its stated boundary.
 const EAST := [
-	[-436, 0], [-184, 12], [-76, 4], [-44, 2], [-20, 1], [20, 0.5],
-	[114, 1], [146, 2], [194, 4], [446, 12],
+	[-436, 0], [-316, 12], [-184, 4], [-76, 4], [-44, 2], [-20, 1], [20, 0.5],
+	[114, 1], [146, 2], [194, 4], [446, 9],
 ]
-const SOUTH := [[-608, 0], [-224, 12], [32, 2], [304, 0.5], [340, 2], [400, 4], [592, 12]]
+const SOUTH := [[-608, 0], [-368, 12], [-224, 6], [32, 2], [304, 0.5], [340, 2], [400, 4], [592, 12]]
+
+# Columns run along the fixed sun's azimuth. Each cell covers 3 m.
+const SKY_WIDTH := 544
+const SKY_DEPTH := 416
+const SKY_STEP := 3.0
+const SUN := HighroadLight.SUN_DIRECTION
+const SHEAR := SUN.x / SUN.z
 
 var surface := ShaderMaterial.new()
 var _massif := Massif.new()
+var _horizon := PackedFloat32Array()
 
 static var _xs := _axis(EAST)
 static var _zs := _axis(SOUTH)
 static var _heights := PackedFloat32Array()
+static var _range := _noise(21197, 0.011, 2)
 static var _fold := _noise(47311, 0.033, 3)
 static var _fracture := _noise(81997, 0.12, 2)
 
@@ -41,6 +49,24 @@ static func _spur(dx: float, dz: float, width: float, span: float, skew: float, 
 	var u := (dx + skew * dz) / width
 	var v := dz / span
 	return peak * maxf(0.0, 1.0 - sqrt(u * u + v * v))
+
+
+## The old outer range sampled metre-wide cracks on a 12 m grid. A
+## broad, warped watershed gives the distant ridgelines room to erode.
+static func _ranges(x: float, z: float, rim: float) -> float:
+	var bend := _range.get_noise_2d(x * .5, z * .5)
+	var u := x + 26.0 * bend
+	var v := z + 22.0 * _range.get_noise_2d(-z * .56, x * .56)
+	var fault := absf(_range.get_noise_2d(u * .8, v * 1.04))
+	var ridge := 80.0 + 46.0 * bend - 52.0 * fault
+	# The fractured western headwall overlooks a lower scree fan. Keep
+	# the saddle between the two high summits visible from the village.
+	if x < -130.0:
+		var west := _spur(u + 252, v - 38, 112, 109, .27, 119)
+		west = maxf(west, _spur(u + 228, v - 145, 94, 89, -.45, 92))
+		west = maxf(west, _spur(u + 279, v + 71, 117, 93, .21, 127))
+		ridge = maxf(west * (1.0 - .23 * fault), ridge)
+	return smoothstep(0.0, 107.0, rim) * ridge
 
 
 static func relief(x: float, z: float) -> float:
@@ -68,8 +94,7 @@ static func relief(x: float, z: float) -> float:
 	# The distant ridgeline breaks up the horizon behind the nearer peaks.
 	var rim := maxf(absf(x) - 130.0, absf(z - 80.0) - 248.0)
 	if rim > 0.0:
-		var range_noise := _fold.get_noise_2d(x * 0.36, z * 0.36)
-		ridge = maxf(ridge, smoothstep(0.0, 150.0, rim) * (95.0 + 84.0 * range_noise))
+		ridge = maxf(ridge, _ranges(x, z, rim))
 	var hill := 3.0 + 3.0 * sin(0.047 * x + 0.022 * z + fold) + 4.6 * fold + 0.52 * shards
 	if ridge <= 0.0:
 		return hill
@@ -82,12 +107,23 @@ static func relief(x: float, z: float) -> float:
 	elif z < -76.0:
 		ridge *= 1.0 - .22 * smoothstep(-76., -130., z) * smoothstep(0., 100., ridge)
 	var rock := smoothstep(0, 22, ridge)
+	# Match the frequency of gullies to the sampling pitch, including
+	# the narrow foreland where two resolutions meet.
+	var outer := smoothstep(104., 165., maxf(absf(x), maxf(-z, z - 230.)))
+	var talus := smoothstep(67., 102., -z) * smoothstep(60., 0., ridge)
+	rock *= 1.0 - .64 * talus
 	# Fluted buttresses are narrow across the beds and long down the cliff.
 	var flutes := absf(_fracture.get_noise_2d(u * 0.45, v * 0.89))
-	var worn := ridge + rock * (6.0 - 13.0 * flutes + 4.1 * shards + 7.5 * fold)
+	var chutes := 6.0 - 13.0 * flutes + 4.1 * shards + 7.5 * fold
+	if outer > 0.0:
+		var erosion := _fold.get_noise_2d(x * .72, z * .71)
+		hill = lerpf(hill, 3. + 2. * erosion, outer * smoothstep(0., 16., ridge))
+		var gorges := absf(_range.get_noise_2d(x * 1.32, z * 1.59))
+		chutes = lerpf(chutes, 4. - 15. * gorges + 8. * erosion, outer)
+	var worn := ridge + rock * chutes
 	var bed := worn * 0.14 - x * 0.021 + z * 0.034
 	var layer := smoothstep(0.26, 0.74, bed - floorf(bed)) - (bed - floorf(bed))
-	return hill + worn + rock * 2.75 * layer
+	return hill + worn + rock * (2.75 + 2.0 * outer) * layer
 
 
 static func _axis(intervals: Array) -> PackedFloat32Array:
@@ -149,6 +185,8 @@ func build() -> void:
 			for i in _xs.size():
 				grid[j * _xs.size() + i] = HighroadPlan.height(_xs[i], _zs[j])
 		_heights = grid
+	_horizon.resize(SKY_WIDTH * SKY_DEPTH)
+	_horizon.fill(-32.)
 	surface.shader = SURFACE
 	surface.set_shader_parameter("fracture", preload("res://assets/textures/highroad/fracture.png"))
 	for param in [&"grass_albedo", &"grass_normal", &"grass_roughness", &"dirt_albedo", &"dirt_normal",
@@ -158,10 +196,49 @@ func build() -> void:
 		for x in range(0, _xs.size() - 1, CELLS):
 			_patch(x, z, _xs, _zs, _heights, surface)
 	_massif.build(self, surface)
+	surface.set_shader_parameter("horizon", _skyline())
+	surface.set_shader_parameter("horizon_scale", Vector3(1. / (SKY_WIDTH * SKY_STEP), SHEAR,
+			1. / (SKY_DEPTH * SKY_STEP)))
+	_horizon.clear()
 
 
-func cliff_plants(library: VegetationLibrary) -> void:
-	_massif.plant(self, library)
+## Stamp both the terrain and overhanging cliffs before mesh upload.
+func record_horizon(vertices: PackedVector3Array) -> void:
+	for p in vertices:
+		if p.y < 8.0:
+			continue
+		var x := floori((p.x - p.z * SHEAR) / SKY_STEP) + SKY_WIDTH / 2
+		var z := floori(p.z / SKY_STEP) + SKY_DEPTH / 2
+		var i := z * SKY_WIDTH + x
+		_horizon[i] = maxf(_horizon[i], p.y)
+
+
+## Beyond the last cascade, a world-space height threshold approximates
+## direct shadow. A second sweep from the opposite side measures how much
+## of the sky is hidden between ridges. No per-frame shadow pass is needed.
+func _skyline() -> ImageTexture:
+	var bytes := PackedByteArray()
+	bytes.resize(_horizon.size() * 2)
+	var fall := SKY_STEP * SUN.y / SUN.z
+	for x in range(1, SKY_WIDTH - 1):
+		var shadow := -32.
+		for z in range(SKY_DEPTH - 1, -1, -1):
+			var i := z * SKY_WIDTH + x
+			# Allow adjacent samples to cover holes on coarser slopes.
+			var h := maxf(_horizon[i], maxf(_horizon[i-1], _horizon[i+1]) - 2.5)
+			shadow = maxf(h, shadow - fall)
+			bytes[2*i] = roundi(shadow + 32.)
+		var opposite := -32.
+		for z in SKY_DEPTH:
+			var i := z * SKY_WIDTH + x
+			opposite = maxf(_horizon[i], opposite - fall)
+			bytes[2*i + 1] = roundi(opposite + 32.)
+	var image := Image.create_from_data(SKY_WIDTH, SKY_DEPTH, false, Image.FORMAT_RG8, bytes)
+	return ImageTexture.create_from_image(image)
+
+
+func cliff_plants(library: VegetationLibrary, exclusion: RefCounted = null) -> void:
+	_massif.plant(self, library, exclusion)
 
 
 func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
@@ -228,6 +305,7 @@ func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
 	for k in vertices.size():
 		vertices[k].y -= drop(vertices[k].x, vertices[k].z)
 
+	record_horizon(vertices)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

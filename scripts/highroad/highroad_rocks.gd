@@ -37,6 +37,7 @@ var _shells := {}
 var _joint := FastNoiseLite.new()
 var _edge := FastNoiseLite.new()
 var _plants := {}
+var _seeds := PackedVector3Array()
 var _bramble: Array[Transform3D] = []
 var _ferns: Array[Transform3D] = []
 var _sorrel: Array[Transform3D] = []
@@ -69,7 +70,12 @@ func build(plants: Dictionary = {}) -> void:
 	surface.set_shader_parameter("stone", preload("res://assets/textures/terrain/mossy_rock_diff_2k.jpg"))
 	surface.set_shader_parameter("relief", preload("res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg"))
 	surface.set_shader_parameter("rough", preload("res://assets/textures/terrain/mossy_rock_rough_2k.jpg"))
-	_plants = ForestFlora.new().build_clumps() if plants.is_empty() else plants
+	_plants = ForestFlora.new().build_clumps() if plants.is_empty() else plants.duplicate()
+	_plants.merge(HighroadForestFloor.Herbs.new().build(), true)
+	_plants.wood_sorrel = _plants.wood_sorrel.duplicate()
+	_root_mat(_plants.wood_sorrel, .21)
+	_root_mat(_plants.fern, .14)
+	_root_mat(_plants.bramble, .12)
 	# Keep scree and vegetation in short reaches for culling on the bends.
 	for reach in range(96, 288, 32):
 		for solid in [true, false]:
@@ -85,9 +91,6 @@ func build(plants: Dictionary = {}) -> void:
 					_talus(center, site.z, signf(site.x))
 			if not _vertices.is_empty():
 				_batch(reach, solid)
-		_plant("bramble", _bramble)
-		_plant("fern", _ferns)
-		_plant("wood_sorrel", _sorrel)
 
 
 ## Expose a sloping sedimentary bed. The foot of a cliff can be well below
@@ -107,7 +110,8 @@ func _spur(center: Vector3, radius: float, height: float, side: float) -> void:
 	# entire mass inclines away from the road where the cliff is high.
 	var heart := center - face * .09 * radius
 	heart.y = base + .45 * depth
-	_slab(heart, Vector3(.96 * radius, .56 * depth, radius), strike, dip, side, 10 if peak else 6)
+	var resolution := clampi(ceili(radius * 1.2), 2, 6) * 4
+	_slab(heart, Vector3(.96 * radius, .56 * depth, radius), strike, dip, side, resolution)
 	var old := base
 	for i in levels:
 		var t := (i + 1.0) / levels
@@ -118,7 +122,7 @@ func _spur(center: Vector3, radius: float, height: float, side: float) -> void:
 		seat.z += _rng.randf_range(-.14, .14) * radius
 		seat.y = (old + roof) * .5
 		var size := Vector3(r, (roof - old) * .66, r * _rng.randf_range(.74, 1.06))
-		_slab(seat, size, strike + _rng.randf_range(-.24, .24), dip, side, 10 if peak else 6)
+		_slab(seat, size, strike + _rng.randf_range(-.24, .24), dip, side, 16 if peak else 10)
 		old = roof - radius * .12
 
 	# The inclined joints cut across bedding. Their sheared-off faces
@@ -132,13 +136,27 @@ func _spur(center: Vector3, radius: float, height: float, side: float) -> void:
 		var thickness := _rng.randf_range(.86, 2.14)
 		var size := Vector3(w, w * thickness, w * _rng.randf_range(.72, 1.32))
 		var turn := strike + _rng.randf_range(-.52, .52)
-		_slab(point, size, turn, dip, side, 8 if peak else 4)
+		_slab(point, size, turn, dip, side, 10 if peak else 6)
 		if peak:
-			var shard := point + face * size.x * .66
+			var shard := point + face * size.x * .52
 			shard.z += w * _rng.randf_range(-.64, .64)
 			shard.y -= size.y * .23
-			var split := Vector3(.42, .86, .52) if i % 3 else Vector3(.71, .32, .78)
-			_slab(shard, size * split, turn, dip, side, 6)
+			var split := Vector3(.42, .86, .52) if i % 3 else Vector3(.65, .27, .79)
+			_slab(shard, size * split, turn, dip, side, 8)
+
+	# A transverse fault below the shrine exposes the south face.
+	# Two broken beds step down onto the shaded side of the cut.
+	if center.z == 224:
+		var south := center + Vector3.BACK * radius * .80
+		south.y = lerpf(ground, top, .46)
+		_slab(south, Vector3(2.2, .76, 1.06), .12, dip, side, 20)
+		_slab(south + Vector3(-.89, 1.00, -.51), Vector3(1.24, .93, 1.33), .46, dip, side, 16)
+		_slab(south + Vector3(.49, .80, -.30), Vector3(.72, 1.31, 1.18), -.51, dip, side, 14)
+		_slab(south + Vector3(1.56, .43, .22), Vector3(.67, .65, 1.13), -.16, dip, side, 10)
+		_slab(south + Vector3(-1.4, .57, .68), Vector3(.67, .49, .65), .39, dip, side, 10)
+		_slab(south + Vector3(-.61, .28, .89), Vector3(.76, .21, .54), -.08, dip, side, 10)
+		_slab(south + Vector3(-.68, -.17, .65), Vector3(1.09, .61, .74), .2, dip, side, 14)
+		_slab(south + Vector3(-.05, -.48, 1.12), Vector3(.41, .73, .38), -.36, dip, side, 10)
 
 	# The fallen blocks have turned on their sides and left a ragged fan
 	# of scales below them. Embed them in the actual triangulated bank.
@@ -150,7 +168,7 @@ func _spur(center: Vector3, radius: float, height: float, side: float) -> void:
 		point.y = HighroadTerrain.visual_height(point.x, point.z)
 		var size := Vector3(w, w * _rng.randf_range(.55, 1.48), w * _rng.randf_range(.67, 1.55))
 		var tilt := Vector3(_rng.randf_range(-.6, .6), 0, _rng.randf_range(-.68, .68))
-		_slab(point, size, _rng.randf_range(-1.4, 1.4), tilt, side, 6 if peak else 4)
+		_slab(point, size, _rng.randf_range(-1.4, 1.4), tilt, side, 8 if peak else 6)
 
 
 func _talus(center: Vector3, radius: float, side: float) -> void:
@@ -161,7 +179,7 @@ func _talus(center: Vector3, radius: float, side: float) -> void:
 		var point := Vector3(x, HighroadTerrain.visual_height(x, z), z)
 		var dip := Vector3(_rng.randf_range(-.52, .52), 0, _rng.randf_range(-.52, .52))
 		var size := width * Vector3(1, _rng.randf_range(.25, .94), _rng.randf_range(.51, 1.37))
-		_slab(point, size, _rng.randf() * TAU, dip, side, 2)
+		_slab(point, size, _rng.randf() * TAU, dip, side, 4 if i < 4 else 2)
 
 
 ## Cache a welded grid for each resolution, with a second set of indices
@@ -183,11 +201,14 @@ class Shell:
 					var key := Vector3i(face * steps + u * (2 * col - steps) + v * (2 * row - steps))
 					if not welded.has(key):
 						welded[key] = rays.size()
-						rays.append(Vector3(key) / steps)
+						# Round all twelve edges and eight corners before the fault
+						# cuts. A fourth-power norm retains broad bedding planes.
+						var ray := Vector3(key) / steps
+						rays.append(ray / sqrt((ray * ray).length()))
 					grid.append(welded[key])
 			_grid(grid, steps, 1, indices)
 			if steps > 2:
-				_grid(grid, steps, 2, lod)
+				_grid(grid, steps, 4 if steps >= 16 and steps % 4 == 0 else 2, lod)
 				if face == Vector3.UP:
 					top = grid
 
@@ -230,17 +251,24 @@ func _slab(origin: Vector3, size: Vector3, yaw: float, dip: Vector3, side: float
 		_shells[steps] = Shell.new(steps)
 	var shell: Shell = _shells[steps]
 	var first := _vertices.size()
+	var erosion := minf(1.0, 1.84 / size[size.max_axis_index()])
 	for ray in shell.rays:
-		var clip := 1.0
+		var clip := .87
 		for plane in joints:
 			clip = maxf(clip, ray.dot(plane))
-		var d := ray / clip
+		# Chamfer the transition from the parent bed to its fracture.
+		var bevel := maxf(0.0, 1.13 - clip)
+		var d := ray / (clip + bevel * bevel / .52)
 		var q := origin + axes_scaled * d
 		var shape := _joint.get_noise_3dv(q)
 		var frost := _edge.get_noise_3dv(q)
-		var split := 1.0 - smoothstep(.025, .21, absf(seam.dot(d) - line + .11 * shape))
-		var loss := .16 * shape + .1 * frost - .20 * split
-		var p := origin + axes_scaled * (d * (1.0 + loss))
+		# Work in metres for the surface pitting. A fixed percentage
+		# of a tall cliff creates metre-long spikes at isolated samples.
+		var split := 1.0 - smoothstep(.025, .29, absf(seam.dot(d) - line + .12 * shape))
+		var bed := q.y - dip.dot(q) + .24 * shape
+		var lineation := _joint.get_noise_3d(q.x * .46, bed * 2.36, q.z * .51)
+		var chip := .105 * shape + .067 * frost - .118 * split + .12 * lineation
+		var p := origin + axes_scaled * (d * (1.0 + chip * erosion))
 		if not on_face:
 			p.x = _setback(p.x, p.z, side)
 		var lift := p.y - HighroadTerrain.visual_height(p.x, p.z)
@@ -251,7 +279,7 @@ func _slab(origin: Vector3, size: Vector3, yaw: float, dip: Vector3, side: float
 		_indices.append(index + first)
 	for index in shell.lod:
 		_lod.append(index + first)
-	if steps > 2:
+	if steps >= 6:
 		_ledge(shell.top, steps, first)
 
 
@@ -271,14 +299,7 @@ func _ledge(grid: PackedInt32Array, steps: int, first: int) -> void:
 	var p := _vertices[first + grid[i + j]]
 	if HighroadTerrain.visual_height(p.x, p.z) > p.y + .09:
 		return
-	for k in _rng.randi_range(1, 3):
-		var point := p.lerp(_vertices[first + grid[i + j + 1]], _rng.randf() * .67)
-		var size := _rng.randf_range(.36, .82)
-		var plant := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size), point)
-		if _rng.randf() < .48:
-			_ferns.append(plant)
-		else:
-			_sorrel.append(plant)
+	_seeds.append(p)
 
 
 ## Search from the road for exposed vertices. A staggered grid over the
@@ -305,30 +326,17 @@ func _dress(reach: int, normals: PackedVector3Array) -> void:
 		var n := normals[index].normalized()
 		var side := float(key.z)
 		var humid := _joint.get_noise_3dv(point * .42)
-		if n.y > .04 and humid > -.13 and _rng.randf() < .50:
-			# Pockets of wet soil sustain full fronds. Reduce the footprint
-			# over the exposed lips where only a small root mat can persist.
-			var scale := _rng.randf_range(.48, 1.04) * lerpf(.76, 1.0, smoothstep(.1, .6, n.y))
-			var lean := Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(n, .44).normalized()))
-			var turn := lean * Basis(Vector3.UP, _rng.randf() * TAU)
-			if humid > .04:
-				var spill := Basis(Quaternion(Vector3.UP, Vector3(-side, -.46, n.z).normalized()))
-				_bramble.append(Transform3D(spill.scaled(Vector3.ONE * scale * 1.29), point))
-				if humid > .15:
-					_bramble.append(Transform3D(turn.scaled(Vector3.ONE * scale * 1.36), point))
-			_ferns.append(Transform3D(turn.scaled(Vector3.ONE * scale), point))
-			_sorrel.append(Transform3D(turn.scaled(Vector3.ONE * scale), point))
-		if _rng.randf() > .39:
+		if n.y > .16 and humid > -.18:
+			_seeds.append(point)
+		if n.y > .49 or _rng.randf() > .28:
 			continue
 		var tilt := Vector3(.15 * side, 0, _rng.randf_range(-.37, -.11))
 		var yaw := _rng.randf_range(-.43, .43)
-		var w := _rng.randf_range(.18, .47)
-		var flake := Vector3(.33, .43, 1.27) if _rng.randf() < .57 else Vector3(.5, 1.52, .54)
-		var chip := point
-		for j in _rng.randi_range(2, 4):
-			_slab(chip, flake * w, yaw, tilt, side, 2, true)
-			chip += Vector3(0, .32, _rng.randf_range(-.29, .29)) * w
-			w *= _rng.randf_range(.54, .94)
+		var w := _rng.randf_range(.25, .64)
+		# Seat a spall behind the face. A whole stack offset upwards
+		# from the same corner can float on the outside of a convex lip.
+		var flake := Vector3(.72, .52, 1.5) if _rng.randf() < .5 else Vector3(.8, 1.47, .72)
+		_slab(point - n * w * .56, flake * w, yaw, tilt, side, 4, true)
 
 
 func _normals(normals: PackedVector3Array, start: int) -> void:
@@ -359,7 +367,7 @@ func _batch(reach: int, solid: bool) -> void:
 	arrays[Mesh.ARRAY_COLOR] = _colors
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
-	var lods := {0.096: _lod} if solid else {}
+	var lods := {0.14: _lod} if solid else {}
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	mesh.surface_set_material(0, surface)
 	var view := MeshInstance3D.new()
@@ -383,6 +391,36 @@ func _batch(reach: int, solid: bool) -> void:
 	_colors.clear()
 
 
+## Thin humus held by the roots. The rim dives into the rock and the
+## compressed middle darkens around the stalks. Share one patch per species.
+func _root_mat(plant: ArrayMesh, radius: float) -> void:
+	var vertices := PackedVector3Array([Vector3.UP * .014])
+	var normals := PackedVector3Array([Vector3.UP])
+	var colors := PackedColorArray([Color(.33, .4, 1, 0)])
+	var indices := PackedInt32Array()
+	const SIDES := 9
+	for i in SIDES:
+		var axis := Vector3.RIGHT.rotated(Vector3.DOWN, TAU * i / SIDES)
+		var rim := axis * radius * (1.0 + .18 * sin(4.1 * i))
+		vertices.append(rim * .61 + Vector3.UP * (.025 + .004 * sin(2.1 * i)))
+		vertices.append(rim - Vector3.UP * .051)
+		normals.append((Vector3.UP + .28 * axis).normalized())
+		normals.append((Vector3.UP + axis).normalized())
+		colors.append(Color(.81, .5, 1, .08))
+		colors.append(Color(.89, .5, 1, 1))
+		var a := i * 2 + 1
+		var b := ((i + 1) % SIDES) * 2 + 1
+		indices.append_array([0, a, b, a, a + 1, b, b, a + 1, b + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	plant.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	plant.surface_set_material(plant.get_surface_count() - 1, surface)
+
+
 func _plant(kind: String, placements: Array[Transform3D]) -> void:
 	if placements.is_empty():
 		return
@@ -398,3 +436,85 @@ func _plant(kind: String, placements: Array[Transform3D]) -> void:
 	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(view)
 	placements.clear()
+
+
+## Trace against the final mesh, including neighbouring overhangs. Sampling
+## a single slab during construction used to bury plants under the next bed.
+func cliff_plants(exclusion: RefCounted) -> void:
+	_rng.seed = hash([HighroadPlan.SEED, "ledge"])
+	var occupied := {}
+	for reach in range(96, 288, 32):
+		if reach == 224:
+			# A shaded seam in the transverse fault catches a pocket of soil.
+			var shelf := Vector3(-18.91, -.28, 228.335)
+			_try_ledge(shelf, exclusion.cliff_meshes(shelf), occupied, true)
+		for point in _seeds:
+			if point.z < reach or point.z >= reach + 32:
+				continue
+			var above: Array = exclusion.cliff_meshes(point)
+			for trial in 5:
+				var probe := point + Vector3(_rng.randf_range(-.76, .76), 0, _rng.randf_range(-.76, .76))
+				_try_ledge(probe, above, occupied)
+		_plant("bramble", _bramble)
+		_plant("fern", _ferns)
+		_plant("wood_sorrel", _sorrel)
+	_seeds.clear()
+
+
+func _try_ledge(probe: Vector3, shells: Array, occupied: Dictionary, fern := false) -> void:
+	var hit := _exposed(probe, shells)
+	if hit.is_empty():
+		return
+	var p: Vector3 = hit.position
+	var n: Vector3 = hit.normal
+	var cell := Vector3i((p * 1.7).floor())
+	if absf(p.y - probe.y) > 2.0 or n.y < .62 or occupied.has(cell):
+		return
+	if p.y < HighroadTerrain.visual_height(p.x, p.z) + .48:
+		return
+	var size := .71 if fern else _rng.randf_range(.46, .93)
+	var turn := 0.0 if fern else _rng.randf() * TAU
+	var axis := Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, turn)
+	var kind := .5 if fern else _rng.randf()
+	var sprout := Transform3D(axis.scaled(Vector3.ONE * size), p)
+	if not _room_to_grow(sprout, shells, kind < .78):
+		return
+	occupied[cell] = true
+	if kind < .28:
+		_bramble.append(sprout)
+	elif kind < .78:
+		_ferns.append(sprout)
+	else:
+		_sorrel.append(sprout)
+
+
+func _exposed(point: Vector3, geometry: Array) -> Dictionary:
+	var best := {}
+	for shell: TriangleMesh in geometry:
+		var hit := shell.intersect_ray(Vector3(point.x, 200.0, point.z), Vector3.DOWN)
+		if not hit.is_empty() and (best.is_empty() or hit.position.y > best.position.y):
+			best = hit
+	return best
+
+
+## A seed needs contact under its roots and clearance for unfurling fronds.
+## Work in the tangent frame of the ledge, including on tilted strata.
+func _room_to_grow(plant: Transform3D, geometry: Array, narrow: bool) -> bool:
+	var tolerance := .026 * plant.basis.y.length()
+	var stem := plant * (Vector3.UP * .025)
+	for i in 8:
+		var direction := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8.0)
+		var foot := plant * (direction * (.05 if narrow else .14))
+		var root := _exposed(foot, geometry)
+		if root.is_empty() or absf(root.position.y - foot.y) > tolerance:
+			return false
+		var leaf := plant * (direction * (.66 if narrow else .24) + Vector3.UP * .078)
+		for shell: TriangleMesh in geometry:
+			if not shell.intersect_segment(stem, leaf).is_empty():
+				return false
+		if leaf.y < HighroadTerrain.visual_height(leaf.x, leaf.z):
+			return false
+		var tip := _exposed(leaf, geometry)
+		if not tip.is_empty() and tip.position.y > leaf.y:
+			return false
+	return true

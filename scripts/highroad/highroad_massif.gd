@@ -37,6 +37,26 @@ const LEDGES := [
 	Vector4(42, 163, 34, 14), Vector4(39, 171, 27, 8), Vector4(40, 184, 25, 12),
 	Vector4(51, 145, 49, 10), Vector4(62, 152, 58, 16), Vector4(57, 173, 61, 9)
 ]
+# From town, the old quarry and its broken shoulders sit in front of
+# the distant saddle, facing the light at a different angle to the pass.
+const WEST := [
+	Vector4(-234, 155, 94, 16), Vector4(-214, 138, 87, 13), Vector4(-207, 124, 71, 19),
+	Vector4(-195, 104, 68, 10), Vector4(-223, 90, 86, 14), Vector4(-234, 75, 102, 13),
+	Vector4(-222, 68, 106, 11), Vector4(-218, 54, 117, 10), Vector4(-227, 41, 113, 11),
+	Vector4(-234, 25, 102, 19), Vector4(-224, 14, 94, 10), Vector4(-239, -18, 89, 24),
+	Vector4(-242, -43, 104, 17), Vector4(-258, -68, 128, 13), Vector4(-247, -84, 86, 19),
+	Vector4(-194, 80, 62, 12), Vector4(-203, 65, 88, 10), Vector4(-193, 55, 76, 16),
+	Vector4(-201, 38, 95, 11), Vector4(-189, 32, 89, 8), Vector4(-182, 27, 81, 9),
+	Vector4(-190, 15, 71, 14), Vector4(-196, -8, 69, 18), Vector4(-211, -23, 53, 11),
+	Vector4(-192, -64, 64, 12), Vector4(-177, -58, 47, 15), Vector4(-162, -38, 39, 12),
+	Vector4(-179, 126, 57, 12), Vector4(-165, 108, 36, 8), Vector4(-164, 89, 31, 11),
+	Vector4(-168, 34, 59, 9), Vector4(-161, 19, 43, 12), Vector4(-165, 1, 47, 10),
+	Vector4(-143, 69, 28, 15), Vector4(-129, 59, 26, 9), Vector4(-151, 55, 40, 12),
+	Vector4(-202, 113, 92, 9), Vector4(-184, 108, 74, 10), Vector4(-187, 119, 94, 10),
+	Vector4(-193, 138, 89, 13), Vector4(-173, 119, 63, 11), Vector4(-175, 128, 72, 8),
+	Vector4(-181, 175, 52, 16), Vector4(-196, 159, 58, 11),
+	Vector4(-199, 214, 89, 17), Vector4(-196, 235, 94, 12), Vector4(-192, 183, 71, 18)
+]
 const NORTH := [
 	Vector4(-93, -149, 113, 15), Vector4(-79, -157, 129, 10), Vector4(-66, -144, 133, 10),
 	Vector4(-55, -135, 110, 14), Vector4(-39, -132, 94, 10), Vector4(-25, -119, 74, 14),
@@ -45,7 +65,12 @@ const NORTH := [
 	Vector4(71, -147, 83, 10), Vector4(85, -128, 79, 13), Vector4(93, -139, 106, 10),
 	Vector4(109, -145, 118, 11), Vector4(125, -149, 95, 9),
 	Vector4(-68, -119, 83, 11), Vector4(-43, -103, 63, 14), Vector4(15, -123, 65, 11),
-	Vector4(34, -115, 56, 7), Vector4(103, -109, 84, 14)
+	Vector4(34, -115, 56, 7), Vector4(103, -109, 84, 14),
+	Vector4(-82, -99, 76, 11), Vector4(-64, -96, 59, 16), Vector4(-59, -94, 65, 9),
+	Vector4(-35, -98, 55, 12), Vector4(-11, -111, 43, 16), Vector4(23, -102, 36, 11),
+	Vector4(69, -107, 49, 14), Vector4(89, -99, 54, 11), Vector4(124, -98, 59, 16),
+	Vector4(-97, -90, 48, 11), Vector4(-46, -83, 43, 10), Vector4(-26, -89, 54, 9),
+	Vector4(-23, -82, 41, 6), Vector4(7, -92, 34, 9), Vector4(62, -94, 43, 8)
 ]
 # Narrow pinnacles backlit across the saddle beyond the left shoulder.
 const NEEDLES := [
@@ -64,17 +89,19 @@ var _indices := PackedInt32Array()
 var _normals := PackedVector3Array()
 
 
-func build(parent: Node3D, material: Material) -> void:
+func build(parent: HighroadTerrain, material: Material) -> void:
 	_rng.seed = HighroadPlan.SEED ^ 0x6d62
 	_stone.seed = 57806
 	_stone.frequency = .18
 	_stone.fractal_octaves = 2
-	for marks: Array in [EAST, NORTH]:
+	for marks: Array in [EAST, NORTH, WEST]:
 		var near := is_same(marks, EAST)
 		for i in marks.size():
 			var mark: Vector4 = marks[i]
 			var site := Vector2(mark.x, mark.y)
 			var downhill := Vector2.LEFT if near else Vector2.DOWN
+			if is_same(marks, WEST):
+				downhill = Vector2.RIGHT
 			var rake := _rng.randf_range(-.44, .52)
 			var axis := downhill.rotated(rake)
 			var depth := mark.w * _rng.randf_range(.70, 1.22)
@@ -107,17 +134,17 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 	var height := top - base
 	if height < 4.0:
 		return
-	var sides := clampi(roundi((depth + span) * (1.53 if near else .75)), 10, 32)
+	var sides := clampi(roundi((depth + span) * (1.53 if near else .84)), 11, 32)
 	var roughness := clampf(minf(depth, span) * .19, .46, 1.57)
-	var tilt := _rng.randf_range(-.49, .49)
-	var lean := Vector2(_rng.randf_range(-.36, .36), _rng.randf_range(-.38, .38)) * depth
-	var crown := _rng.randf_range(.52, 1.07)
+	var tilt := _rng.randf_range(-.21, .31)
+	var lean := Vector2(_rng.randf_range(-.57, .57), _rng.randf_range(-.59, .59)) * depth
+	var crown := _rng.randf_range(.46, .88)
 	var across := axis.orthogonal()
 	var start := _points.size()
 	var profile := PackedVector2Array()
 	var cuts := PackedFloat32Array()
 	var shape := _rng.randf_range(2.9, 8.0)
-	var seam := _rng.randf_range(.075, .24)
+	var seam := _rng.randf_range(.08, .22)
 	var phase := _rng.randf_range(0, TAU)
 	if ledge:
 		tilt *= .20
@@ -134,7 +161,7 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 		var dir := Vector2.from_angle(angle)
 		var radius := pow(pow(absf(dir.x), shape) + pow(absf(dir.y), shape), -1.0 / shape)
 		var split := smoothstep(.29, .0, absf(sin(angle * 3.0 + phase)))
-		radius *= 1.0 - .245 * split + .076 * sin(3 * angle + phase) + _rng.randf_range(-.074, .074)
+		radius *= 1.0 - .19 * split + .076 * sin(3 * angle + phase) + _rng.randf_range(-.074, .074)
 		profile.append((axis * dir.x * depth + across * dir.y * span) * radius)
 		cuts.append(split)
 
@@ -148,8 +175,9 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 		buried.append(soil - 5.0 - depth * 1.28)
 	var rows := PackedFloat32Array([base])
 	var offset := DIP.dot(site)
-	var shoulder := clampf(sin(phase) * .29, -.24, .065)
-	var offsets := [-.59, 0., .57, 2.65, 4.87] if near else [-.7, 0., .85, 3.6]
+	var shoulder := clampf(sin(phase) * .27, -.19, .05)
+	var apex := site
+	var offsets := [-.78, 0., .86, 2.57, 4.96] if near else [-1., 0., 1.17, 3.6]
 	var joint := ceilf((base - offset) / BED) * BED + offset
 	while joint < top + BED:
 		for delta in offsets:
@@ -158,12 +186,12 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 				rows.append(level)
 		joint += BED
 	rows.append(top)
-	rows.append(top + .3)
-	rows.append(top + .5)
+	rows.append(top + .59)
+	rows.append(top + 1.09)
 	for i in rows.size():
 		var level := rows[i]
-		var t := (level - base) / height
-		var shear := _stone.get_noise_2d(level * .32, phase * 36)
+		var t := minf(1.0, (level - base) / height)
+		var shear := _stone.get_noise_2d(level * .145, phase * 36)
 		var dist := absf(snappedf(level - offset, BED) - (level - offset))
 		var recess := maxf(0, 1.0 - dist / .6) * smoothstep(base, base + BED, level)
 		var taper := lerpf(1.19, 1., t) * lerpf(1., crown, smoothstep(top - 1.18 * span, top, level))
@@ -172,31 +200,38 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 		if i == rows.size() - 1:
 			taper *= .38
 		# A fork in the fault lets one block overhang its smaller neighbour.
-		var step := smoothstep(top - span * 1.5 - .65, top - span * 1.5 + .65, level)
+		var step := smoothstep(top - span * 1.85, top - span * 1.10, level)
+		var motion := _stone.get_noise_2d(level * .18, phase * 10)
 		var center := site + (t - .5) * lean + axis * depth * step * shoulder
-		var rib := 1.0 + .034 * sin(phase + level * .53)
+		center += (across * motion + axis * shear) * depth * (.05 if ledge else .18)
+		apex = center
+		var rib := 1.0 + .03 * sin(phase + level * .27)
 		var cap := smoothstep(top - span, top, level)
 		for j in sides:
 			var p := profile[j]
 			var at := center + p * taper
 			var warp := _stone.get_noise_3d(at.x * .58, level * .24, at.y * .58)
 			var chip := _stone.get_noise_3d(at.x * 2.1, level * 1.28, at.y * 2.1)
-			var bite := recess * seam * clampf(.75 + warp + .45 * chip, .03, 1.1)
-			var broken := .21 * warp + .135 * chip + .073 * shear
+			var bite := recess * seam * clampf(.52 + warp + .49 * chip + .73 * shear, .03, 1.0)
+			var broken := .17 * warp + .11 * chip + .06 * shear
 			if ledge:
 				broken *= .64
-			var r := taper * (rib + broken - bite + step * shoulder)
+			# Vertical fissures die out at different depths in the rock.
+			var joint_face := _stone.get_noise_3d(at.x * .54, level * .13, at.y * .54)
+			var channel := 1.0 - smoothstep(.0, .29, absf(joint_face))
+			var shear_cut := smoothstep(.02, .42, warp + .36 * shear + .16)
+			var gouge := (.095 if ledge else .19) * channel * shear_cut
+			var r := taper * (rib + broken - bite + step * shoulder - gouge)
 			var q := center + p * r
-			var y := level + DIP.dot(q - site) + .25 * chip + .51 * warp
+			var y := level + DIP.dot(q - site) + .30 * chip + .78 * warp
 			y += cap * (tilt * p.dot(across) * r + roughness * warp)
 			if i == 0:
 				y = minf(y, HighroadTerrain.visual_height(q.x, q.y) - 11.)
 			_points.append(Vector3(q.x, y, q.y))
-			var shade := .42 * cuts[j] + .76 * bite / seam + .22 * (1.0 - t) - .23 * chip
+			var shade := 1.8 * gouge + .42 * cuts[j] + .76 * bite / seam + .22 * (1.0 - t) - .23 * chip
 			_colors.append(Color(0., .5 + .25 * recess, clampf(shade, 0., 1.), 0.))
 	var tip := _points.size()
-	var apex := site + .5 * lean + axis * depth * shoulder
-	_points.append(Vector3(apex.x, top + .72, apex.y))
+	_points.append(Vector3(apex.x, top + 1.30, apex.y))
 	_colors.append(Color(0., .5, 0., 0.))
 	if near and top < 78 and (ledge or phase > 3.1) and site.y > 98.0 and site.y < 199.:
 		# Anchor wind-swept brush to actual vertices along the broken lip.
@@ -204,7 +239,7 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 		for k in ([-1, 0, 1] if ledge else [0, 1]):
 			var anchor := _points[ring + posmod(k + roundi(phase - PI), sides)]
 			if anchor.x > 20. and anchor.y > HighroadTerrain.visual_height(anchor.x, anchor.z):
-				_ledges.append(anchor)
+				_ledges.append(anchor.lerp(_points[tip], 0.1))
 	_connect_rows(start, tip, sides, rows, buried)
 
 
@@ -218,7 +253,7 @@ func _connect_rows(start: int, tip: int, sides: int, rows: PackedFloat32Array, b
 			var low := a - sides if i > 0 else a
 			var normal := (_points[b] - _points[prev]).cross(_points[high] - _points[low]).normalized()
 			_normals.append(normal)
-			if high != tip and rows[i+1] < minf(buried[j], buried[(j+1) % sides]):
+			if high != tip and rows[i+1] < minf(buried[j], buried[(j+1) % sides]) - 5.0:
 				continue
 			_indices.append(a)
 			_indices.append(high)
@@ -230,7 +265,31 @@ func _connect_rows(start: int, tip: int, sides: int, rows: PackedFloat32Array, b
 	_normals.append(Vector3.UP)
 
 
-func plant(parent: Node3D, library: VegetationLibrary) -> void:
+## A lip vertex can be buried in the neighbouring tower. Grow brush
+## only on the highest, walkable side of the finished shelf, leaving
+## space around its crown and a shallow socket for the woody stems.
+func _plant_seat(point: Vector3, spread: float, exclusion: RefCounted) -> Vector3:
+	var cliffs: Array = exclusion.cliff_meshes(point)
+	var top := Vector3.DOWN * 1000.
+	var up := 0.0
+	for cliff: TriangleMesh in cliffs:
+		var hit := cliff.intersect_ray(point + Vector3.UP * 160., Vector3.DOWN)
+		if not hit.is_empty() and hit.position.y > top.y:
+			top = hit.position
+			up = hit.normal.y
+	if up < .71 or absf(top.y - point.y) > 6.5 or top.y <= HighroadTerrain.visual_height(top.x, top.z):
+		return Vector3.INF
+	for offset: Vector3 in exclusion.RIM:
+		var edge := top + offset * spread + Vector3.UP * (.46 * spread)
+		if HighroadTerrain.visual_height(edge.x, edge.z) > edge.y:
+			return Vector3.INF
+		for cliff: TriangleMesh in cliffs:
+			if not cliff.intersect_ray(edge, Vector3.UP).is_empty():
+				return Vector3.INF
+	return top
+
+
+func plant(parent: Node3D, library: VegetationLibrary, exclusion: RefCounted) -> void:
 	var mesh: ArrayMesh = library.bushes.shrub_a.far.duplicate()
 	var leaves: ShaderMaterial = mesh.surface_get_material(1).duplicate()
 	leaves.set_shader_parameter("tint", Color(.47, .62, .36))
@@ -238,13 +297,29 @@ func plant(parent: Node3D, library: VegetationLibrary) -> void:
 	var brush := MultiMesh.new()
 	brush.mesh = mesh
 	brush.transform_format = MultiMesh.TRANSFORM_3D
-	brush.instance_count = _ledges.size()
-	for i in _ledges.size():
-		var size := _rng.randf_range(.42, 1.15)
+	var poses: Array[Transform3D] = []
+	for anchor in _ledges:
+		var size := _rng.randf_range(.39, .92)
+		var seat := anchor
+		if exclusion:
+			for trial in 7:
+				var site := anchor
+				if trial:
+					site.x += _rng.randf_range(-1.5, 1.5)
+					site.z += _rng.randf_range(-1.5, 1.5)
+				seat = _plant_seat(site, size * .87, exclusion)
+				if seat.is_finite():
+					break
+		if not seat.is_finite():
+			continue
 		var axes := Basis(Vector3.UP, TAU * _rng.randf()).scaled(Vector3(1., .65, 1.) * size)
 		axes = Basis(Vector3.BACK, .19) * axes
-		var pose := Transform3D(axes, _ledges[i] + Vector3.DOWN * (.21 * size))
-		brush.set_instance_transform(i, pose)
+		poses.append(Transform3D(axes, seat + Vector3.DOWN * (.045 * size)))
+	if poses.is_empty():
+		return
+	brush.instance_count = poses.size()
+	for i in poses.size():
+		brush.set_instance_transform(i, poses[i])
 	var thickets := MultiMeshInstance3D.new()
 	thickets.name = "CliffThickets"
 	thickets.multimesh = brush
@@ -261,7 +336,7 @@ func _split_creases() -> void:
 		var b := _indices[j+1]
 		var c := _indices[j+2]
 		var face := (_points[c] - _points[a]).cross(_points[b] - _points[a])
-		if face.dot(_normals[a] + _normals[b] + _normals[c]) > .45 * face.length():
+		if face.dot(_normals[a] + _normals[b] + _normals[c]) > 1.85 * face.length():
 			continue
 		var normal := face.normalized()
 		for i in range(j, j+3):
@@ -272,7 +347,8 @@ func _split_creases() -> void:
 			_colors.append(_colors[index])
 
 
-func _flush(parent: Node3D, material: Material) -> void:
+func _flush(parent: HighroadTerrain, material: Material) -> void:
+	parent.record_horizon(_points)
 	_split_creases()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

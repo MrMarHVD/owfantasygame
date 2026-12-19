@@ -3,14 +3,14 @@ extends RefCounted
 ## single linear mask. No decals, extra geometry or per-frame physics queries.
 
 const Gate := preload("res://scripts/highroad/highroad_town_gate.gd")
-const OFFSET := Vector2(64, 48)
-const SIZE := Vector2i(128, 384)
+const OFFSET := Vector2(96, 96)
+const SIZE := Vector2i(192, 432)
 const SCALE := 8
 
 var _map: Image
 
 
-func bake(forest: HighroadForest, stones: PackedVector4Array,
+func bake(forest: HighroadForest, meadow: Node3D, stones: PackedVector4Array,
 		walls: HighroadWalls, houses: Array) -> ImageTexture:
 	# Sample the slow-varying drainage only once per metre. Keep the narrow
 	# contact shadows at 12.5 cm resolution, with mipmaps down the pass.
@@ -25,6 +25,13 @@ func bake(forest: HighroadForest, stones: PackedVector4Array,
 		_stamp(Vector2(p.x, p.z), p.w, clampf(3.0 * p.w, 0.45, 1.85), true)
 	for p in forest.root_feet:
 		_stamp(Vector2(p.x, p.z), p.w, 0.23, true)
+	# Soft, narrow humus beds follow each real crown. Keep the leaves at
+	# the very edge over undisturbed soil instead of painting dark circles.
+	for group: PackedVector4Array in [forest.plant_feet, meadow.plant_feet]:
+		for p in group:
+			_stamp(Vector2(p.x, p.z), p.w * 0.64, p.w + 0.11, true)
+	for p in meadow.stone_feet:
+		_stamp(Vector2(p.x, p.z), p.w * 0.78, clampf(p.w, 0.1, 0.55), false)
 	for p in stones:
 		_stamp(Vector2(p.x, p.z), p.w * 0.8, clampf(p.w, 0.16, 1.1), false)
 	for run in HighroadWalls.RUNS:

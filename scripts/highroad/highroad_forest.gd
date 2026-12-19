@@ -26,6 +26,8 @@ var tree_count := 0
 # World position and contact radius, consumed by the soil and understorey passes.
 var tree_feet := PackedVector4Array()
 var root_feet := PackedVector4Array()
+var plant_feet := PackedVector4Array()
+var _exclusion: RefCounted
 var _roots := Roots.new()
 var _rng := RandomNumberGenerator.new()
 var _root_samples := {}
@@ -36,8 +38,15 @@ var _batches: Array[ForestBatch] = []
 var _focus := Vector3.INF
 
 
-func build() -> void:
-	library.generate_now()
+func _init() -> void:
+	# Seven samples per oak flute keep the sides of each shoulder rounded.
+	library.near_trunk_segments = 42
+
+
+func build(exclusion: RefCounted = null) -> void:
+	_exclusion = exclusion
+	if not library.is_ready():
+		library.generate_now()
 	# This library belongs to the pass. Let the photographed grain show through
 	# the white birch paper, especially over the dark broken bark at its foot.
 	var birch: ShaderMaterial = library.bark_materials.birch
@@ -63,9 +72,14 @@ func build() -> void:
 	_sites.clear()
 	_root_samples.clear()
 	_foot_rings.clear()
+	if exclusion:
+		exclusion.add_roots(tree_feet)
+		exclusion.add_roots(root_feet)
 	var floor_cover := HighroadForestFloor.new()
 	add_child(floor_cover)
-	floor_cover.build(library, tree_feet)
+	floor_cover.build(library, tree_feet, exclusion)
+	plant_feet = floor_cover.plant_feet
+	_exclusion = null
 
 
 func _scatter() -> void:
@@ -117,6 +131,8 @@ func _plant(x: float, z: float, kind: int, size: float, yaw: float, veteran := f
 	var soil := HighroadTerrain.visual_ground(x, z)
 	if soil.y < 0.77 or soil.w > HighroadPlan.grade(z) + 24.0:
 		return false
+	if _exclusion and _exclusion.blocked(Vector3(x, soil.w, z), radius * .65):
+		return false
 	_sites.get_or_add(cell, []).append(Vector3(x, z, radius))
 	# Large buttresses only suit shallow ground. Birch has narrow feet.
 	if soil.y < 0.885 and not veteran:
@@ -131,7 +147,7 @@ func _plant(x: float, z: float, kind: int, size: float, yaw: float, veteran := f
 		var lean := 0.09 if kind >= 4 else 0.27
 		axes = Basis(Quaternion(Vector3.UP, Vector3.UP.slerp(normal, lean))) * axes
 	var pose := Transform3D(axes.scaled(Vector3.ONE * size), origin)
-	var fitted := absf(dx) < 26.0
+	var fitted := absf(dx) < 36.0 or z < 110.0
 	# Only the distant trees use the shared, rigid buttresses.
 	if not fitted and kind < 4:
 		var lift := _exposure(kind, pose)

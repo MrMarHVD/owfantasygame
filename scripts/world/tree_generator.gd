@@ -79,6 +79,8 @@ class SurfaceArrays:
 		return arrays
 
 
+## Optional minimum circumference detail for close-up, single-stem trees.
+var near_trunk_segments := 0
 var _params: Dictionary
 var _rng := RandomNumberGenerator.new()
 var _lod: Lod = Lod.NEAR
@@ -632,6 +634,8 @@ func _ring_segments(depth: int, radius: float) -> int:
 	var segments: int
 	if depth == 0:
 		segments = 14 if radius > 0.15 else 10
+		if _lod == Lod.NEAR and _params.get("stems", 1) == 1:
+			segments = maxi(segments, near_trunk_segments)
 	elif radius > 0.05:
 		segments = 8
 	elif radius > 0.025:

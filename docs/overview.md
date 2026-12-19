@@ -15,7 +15,7 @@ These commands open the game for the designer. Agents use headless checks only.
 | `./run --aptyne` | Watch the hovering caster fight five knights. Space skips the opening orbit and R restarts the encounter. |
 | `./run --ruins` | Enter the nearest generated forest ruin. Follow the flagstones and press G at the chest. Try `./run --ruins -- --ruin 3` or `./run --ruins -- --ruin 7` for different sites on the same map. |
 | `./run --realism` | Visit the fixed [Sunwell study](../tools/blender/realism/README.md). Its gate, walls, columns and relic now also appear in streamed forest ruins. |
-| `./run --highroad` | Follow the forest road over the pass to town. **F1–F6** jump to the trailhead, shrine, mountain view, overlook, gate and street. **F7** shows the crags, **F9** the old oak and **F10** the wet ruts. **H** toggles the HUD. **R** returns to the trailhead. **M** opens the local map. Double-tap **Space** to fly. |
+| `./run --highroad` | Follow the forest road over the pass to town. **F1–F6** jump to the trailhead, shrine, mountain view, overlook, gate and street. **F7** shows the crags, **F9** the old oak **F10** the wet ruts, **F11** the western meadow and **F12** the rock face. **H** toggles the HUD. **R** returns to the trailhead. **M** opens the local map. Double-tap **Space** to fly. |
 | `./run --town` | Walk into any house, climb the stairs and inspect the furnishings. Run `./run --town -- --city-seed 42` to change the layout. See [town generation and controls](city.md). |
 | `./run --creative` | Press **P**, **7**, **Right**, **8**, **Right**, **9**, **P**. Aim at clear ground. Press **7** for a knight, **8** for a skeleton warrior or **9** for a skeletal mage. Aim at a fighter and press **T** to change armour. Double-tap Space to fly. [Creative guide](../notes/creative.md). |
 | `./run --lake`, `./run --sea` | Walk forward from the bank into deep water. Use Shift to swim faster. Turn back to recover equipment. R resets the preview. |
@@ -191,6 +191,6 @@ The clothing, facial shading and vegetation branches are merged locally. See `no
 
 ### Highroad visual checks
 
-Run `./run --highroad -- --survey` from a graphical session for a repeatable tour of all nine stations. It saves HUD-free PNGs and a `frames.csv` log in a dated folder under `screenshots/highroad/` and exits. Each station settles for 45 frames, then logs the next 60 frames before screenshot readback. Compare at the same window size, VSync setting and render scale. F8 toggles native resolution during interactive play. The survey skips image output on a headless display.
+Run `./run --highroad -- --survey` from a graphical session for a repeatable tour of all eleven stations. It saves HUD-free PNGs and a `frames.csv` log in a dated folder under `screenshots/highroad/` and exits. Each station settles for 45 frames, then logs the next 60 frames before screenshot readback. Compare at the same window size, VSync setting and render scale. F8 toggles native resolution during interactive play. The survey skips image output on a headless display.
 
 To check the map without a window, run `godot --headless --fixed-fps 60 -s res://tests/highroad.gd`. This verifies the shared material bindings and ground contacts, visits the stations and walks the road through the gate into the square.

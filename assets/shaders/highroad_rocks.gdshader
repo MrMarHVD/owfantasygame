@@ -4,6 +4,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://assets/shaders/highroad_contact.gdshaderinc"
 
 // R is occlusion at fractured edges, G mineral tint, B distance from soil.
+// A marks bare rock, fading to zero in the humus beneath ledge plants.
 uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rough : hint_roughness_r, filter_linear_mipmap, repeat_enable;
@@ -26,8 +27,10 @@ void fragment() {
 	vec3 dx = dFdx(world);
 	vec3 dy = dFdy(world);
 	vec3 plane = normalize(cross(dx, dy));
-	vec3 n = normalize(face + plane * sign(dot(plane, face)) * 0.51);
-	vec3 w = n * n;
+	// Project textures with the welded normals. Using triangle normals
+	// here switched textures at each diagonal across the rounded lips.
+	vec3 n = normalize(face + plane * sign(dot(plane, face)) * 0.13);
+	vec3 w = face * face;
 	w = w * w * w;
 	w /= w.x + w.y + w.z;
 	vec4 soil = highroad_contact(world.xz);
@@ -38,8 +41,9 @@ void fragment() {
 
 	// Project smaller fissures along the tilted sediment beds of the massif.
 	const vec3 dip = vec3(-0.15, 1.0, 0.243);
-	vec3 q = vec3(world.x, dot(world, dip), world.z);
-	q += vec3(-0.49, 0.32, 0.72) * (stain - 0.5);
+	float bed = dot(world, dip) + (stain - 0.5) * 0.32;
+	vec3 q = vec3(world.x, bed, world.z);
+	q += vec3(-0.49, 0.0, 0.72) * (stain - 0.5);
 	q /= 9.0;
 	vec4 fx = texture(fracture, q.zy);
 	vec4 fy = texture(fracture, q.xz);
@@ -53,7 +57,10 @@ void fragment() {
 	vec3 rock = texture(stone, p.zy).rgb * w.x
 			+ texture(stone, p.xz).rgb * w.y + texture(stone, p.xy).rgb * w.z;
 	float value = dot(rock, vec3(0.25, 0.65, 0.1));
-	float iron = smoothstep(0.37, 0.82, stain + seams.y - 0.5 + 0.31 * (COLOR.g - 0.5));
+	// Mineral bands continue across neighbouring slabs at the same dip.
+	float strata = texture(macro_noise, vec2(skew.y * 0.047, bed * 0.59)).r;
+	float iron = smoothstep(0.37, 0.82, stain + seams.y - 0.5 + 0.31 * (COLOR.g - 0.5)
+			+ 0.63 * (strata - 0.5));
 	vec3 tint = mix(vec3(0.68, 0.75, 0.85), vec3(1.35, 1.07, 0.84), iron);
 	vec3 base = mix(rock, tint * value, 0.74) * (0.61 + 0.84 * seams.y);
 	float foot = 1.0 - smoothstep(0.14, 1.0, COLOR.b + 0.36 * (grain - 0.5));
@@ -66,6 +73,8 @@ void fragment() {
 	base += vec3(0.086, 0.077, 0.028) * lichen;
 	vec3 growth = mix(vec3(0.46, 0.57, 0.18), vec3(0.19, 0.32, 0.095), wet);
 	base = mix(base, growth * (0.038 + rock.g), 0.94 * moss);
+	vec3 humus = mix(vec3(0.28, 0.16, 0.083), growth, smoothstep(0.33, 0.61, grain));
+	base = mix(humus * (0.032 + value), base, COLOR.a);
 
 	vec3 slope = joint * 0.68;
 	float surface = 0.84;

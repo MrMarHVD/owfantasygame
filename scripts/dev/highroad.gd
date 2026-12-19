@@ -2,6 +2,8 @@ extends Node3D
 ## A walkable pass with an authored route and deterministic roadside detail.
 
 const Contact := preload("res://scripts/highroad/highroad_contact.gd")
+const Clearance := preload("res://scripts/highroad/highroad_clearance.gd")
+const Meadow := preload("res://scripts/highroad/highroad_meadow.gd")
 const PLAYER := preload("res://scenes/player/player.tscn")
 # Station along the road, target X and Z, camera elevation in degrees.
 const VIEWS := [
@@ -13,11 +15,13 @@ const VIEWS := [
 	Vector4(31, 0, 12, 4),
 	Vector4(184, 29, 176, 26),
 	Vector4(283, 5.85, 282, -14),
-	Vector4(232, -5.33, 228.5, -17)
+	Vector4(232, -5.33, 228.5, -17),
+	Vector4(61.43, -40.18, 72.46, 3.4),
+	Vector4(230.34, -21.4, 220.34, 26.16)
 ]
 
 # F8 remains the global render resolution control.
-const KEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F9, KEY_F10]
+const KEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
 
 var player: CharacterBody3D
 var town := HighroadTown.new()
@@ -36,14 +40,24 @@ func _ready() -> void:
 		part.build()
 	var forest := HighroadForest.new()
 	_attach(forest)
-	forest.build()
-	terrain.cliff_plants(forest.library)
+	forest.library.generate_now()
 	var rocks := HighroadRocks.new()
 	_attach(rocks)
 	rocks.build(forest.library.forest_plants)
 	_attach(town)
 	town.build(forest.library)
-	var contact := Contact.new().bake(forest, rocks.stone_feet, walls, town.city.plan.houses)
+	# Finish the stonework before placing vegetation. Release the planting
+	# index once the two banks have been populated.
+	var exclusion := Clearance.new()
+	exclusion.index_cliffs(rocks, terrain)
+	rocks.cliff_plants(exclusion)
+	terrain.cliff_plants(forest.library, exclusion)
+	var meadow := Meadow.new()
+	_attach(meadow)
+	meadow.build(forest.library, town.city.plan, exclusion)
+	forest.build(exclusion)
+	meadow.plant(forest.library)
+	var contact := Contact.new().bake(forest, meadow, rocks.stone_feet, walls, town.city.plan.houses)
 	for material: ShaderMaterial in [terrain.surface, lane.soil, lane.paving, rocks.surface, town.finish]:
 		material.set_shader_parameter(&"contact_map", contact)
 
@@ -136,7 +150,12 @@ func _visit(index: int) -> void:
 	if player.flying:
 		player._stop_flight()
 	player.velocity = Vector3.ZERO
-	player.position = _position_at(view.x)
+	# The final two views inspect the town verge and the cut from off the road.
+	if KEYS[index] in [KEY_F11, KEY_F12]:
+		var x := -0.18 if KEYS[index] == KEY_F11 else -17.4
+		player.position = Vector3(x, HighroadTerrain.visual_height(x, view.x) + 0.15, view.x)
+	else:
+		player.position = _position_at(view.x)
 	var yaw := atan2(player.position.x - view.y, player.position.z - view.z)
 	player.rotate_camera(angle_difference(player._camera_yaw, yaw), deg_to_rad(view.w) - player._camera_pitch)
 	player.camera_rig.global_position = player.position + Vector3.UP * 1.61
