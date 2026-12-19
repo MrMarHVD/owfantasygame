@@ -7,9 +7,11 @@ const Surface := TreeGenerator.SurfaceArrays
 var _rng := RandomNumberGenerator.new()
 var _wood: Surface
 var _feet: PackedVector4Array
+var _exclusion: RefCounted
 
 
-func build(host: Node3D, feet: PackedVector4Array) -> void:
+func build(host: Node3D, feet: PackedVector4Array, exclusion: RefCounted = null) -> void:
+	_exclusion = exclusion
 	_feet = feet
 	var material := ShaderMaterial.new()
 	material.shader = WOOD
@@ -36,6 +38,7 @@ func build(host: Node3D, feet: PackedVector4Array) -> void:
 		branch.mesh = mesh
 		branch.visibility_range_end = 48.0
 		host.add_child(branch)
+	_exclusion = null
 
 
 func _fall(x: float, z: float) -> bool:
@@ -58,7 +61,11 @@ func _fall(x: float, z: float) -> bool:
 	for i in 7:
 		var p := a.lerp(b, i / 6.0)
 		var height := p.y - HighroadTerrain.visual_height(p.x, p.z)
-		if absf(p.x - HighroadPlan.road_x(p.z)) < 4.78 or HighroadRocks.occupied(p.x, p.z):
+		if absf(p.x - HighroadPlan.road_x(p.z)) < 4.78:
+			return false
+		if _exclusion and _exclusion.blocked(p, radius):
+			return false
+		if not _exclusion and HighroadRocks.occupied(p.x, p.z):
 			return false
 		if height < -.2 * radius or height > radius + .06:
 			return false

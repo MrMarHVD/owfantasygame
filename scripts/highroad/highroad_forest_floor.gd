@@ -20,13 +20,23 @@ const SEDGE_RANGE := 22.0
 const FLOWER_RANGE := 28.0
 const FUNGI_RANGE := 15.0
 
+# Horizontal spread at full size, including outer fronds and tipped stalks.
+const SPREAD := {"hazel_a": 1.92, "shrub_a": 1.54, "bracken": 1.0, "bramble": .76,
+		"fern": .78, "plantain": .38, "wood_sorrel": .26, "chanterelle": .23,
+		"leaf_litter": .32, "grass": .4, "sedge": .18}
+const CROWNS := {"hazel_a": .18, "shrub_a": .16, "bracken": .13, "fern": .10,
+		"bramble": .08, "plantain": .065, "wood_sorrel": .075}
+
+var plant_feet := PackedVector4Array()
 var _rng := RandomNumberGenerator.new()
 var _colony := FastNoiseLite.new()
 var _beds := FastNoiseLite.new()
+var _exclusion: RefCounted
 var _batches := {}
 
 
-func build(library: VegetationLibrary, feet := PackedVector4Array()) -> void:
+func build(library: VegetationLibrary, feet := PackedVector4Array(), exclusion: RefCounted = null) -> void:
+	_exclusion = exclusion
 	_rng.seed = HighroadPlan.SEED + 79
 	_colony.seed = HighroadPlan.SEED + 80
 	_colony.frequency = 0.139
@@ -41,14 +51,24 @@ func build(library: VegetationLibrary, feet := PackedVector4Array()) -> void:
 		_verge(side)
 
 	_leaf_drift(feet)
+	emit_plants(library)
+	Deadfall.new().build(self, feet, exclusion)
+	_exclusion = null
+
+
+## Meadow and woodland share meshes and placement rules, but each patch
+## has its own deterministic instance colours and visibility bounds.
+func emit_plants(library: VegetationLibrary) -> void:
+	_rng.seed = HighroadPlan.SEED + 83
 	var meshes := library.forest_plants.duplicate()
 	var ranges := ForestFlora.DISTANCES.duplicate()
-	meshes.merge(Herbs.new().build(), true)
-	ranges["plantain"] = 22.0
-	ranges["bracken"] = 26.0
+	var herbs := Herbs.new()
+	meshes.merge(herbs.build(), true)
+	for species: String in ["plantain", "bracken", "fern", "bramble"]:
+		ranges[species] = meshes[species].surface_get_material(0).get_shader_parameter("fade_end")
 	# Keep distant woodland clumps on the shared meshes, but limit the
 	# smallest foliage to a few metres beyond the banks.
-	const REACH := {"fern": 28.0, "bramble": 29.0, "wood_sorrel": 17.0, "leaf_litter": 14.0}
+	const REACH := {"wood_sorrel": 17.0, "leaf_litter": 14.0}
 	for species: String in REACH:
 		var mesh: ArrayMesh = meshes[species].duplicate()
 		var leaves: ShaderMaterial = mesh.surface_get_material(0).duplicate()
@@ -64,10 +84,7 @@ func build(library: VegetationLibrary, feet := PackedVector4Array()) -> void:
 	ranges["chanterelle"] = FUNGI_RANGE
 	var flower_material := _fading_material(library.flower_material, FLOWER_RANGE)
 	for flower: String in FLOWERS:
-		# Thin the meadow clumps for sparse woodland blooms.
-		var species: Dictionary = FloraGenerator.SPECIES[flower].duplicate()
-		species.count = 6
-		meshes[flower] = FloraGenerator.build_clump(species, _rng.randi(), flower_material)
+		meshes[flower] = herbs.flower(flower, flower_material)
 		ranges[flower] = FLOWER_RANGE
 	for name_key in SHRUBS:
 		meshes[name_key] = library.bushes[name_key]["woods_far"]
@@ -76,7 +93,6 @@ func build(library: VegetationLibrary, feet := PackedVector4Array()) -> void:
 		for transforms: Array in _batches[kind].values():
 			_emit(kind, meshes[kind], ranges[kind], transforms)
 	_batches.clear()
-	Deadfall.new().build(self, feet)
 
 
 ## Stratify samples in road coordinates. Two independent fields give broad
@@ -109,41 +125,76 @@ func _scatter(side: float, inner: float, outer: float, pitch: float) -> void:
 			var colony := _colony.get_noise_2d(x, z)
 			var kind := _choose(d * side, z, shade, wet, bed, colony)
 			var size := _rng.randf_range(0.55, 1.22) * (1.0 + 0.26 * bed)
-			var sink := 0.014
-			var normal := Vector3(ground.x, ground.y, ground.z)
 			match kind:
 				"leaf_litter":
-					if ground.y < 0.92:
+					if ground.y < .92:
 						continue
-					sink = 0.002
 				"hazel_a", "shrub_a":
-					normal = normal.lerp(Vector3.UP, 0.84).normalized()
-					size *= 0.81
-					sink = 0.1
+					size *= .81
 				"fern", "bramble", "bracken":
-					# Stems seek light even on a steep bank.
-					normal = normal.lerp(Vector3.UP, .53).normalized()
 					size *= lerpf(.72, 1.34, wet)
-					sink = .024
 				"grass":
 					size *= lerpf(.74, 1.15, wet)
-					sink = .026
 				"chanterelle":
 					if ground.y < .91:
 						continue
 					size = minf(1.0, size)
-					sink = .008
 			size *= lerpf(0.48, 1.0, edge)
-			var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
-			var tr := Transform3D(frame.scaled(Vector3.ONE * size), Vector3(x, ground.w - sink, z))
-			var tile := 31.0 if kind in SHRUBS or kind in ["bramble", "leaf_litter", "plantain"] else 17.0
-			_record(kind, tr, tile)
+			plant(kind, Vector3(x, ground.w, z), Vector3(ground.x, ground.y, ground.z), size, _rng.randf() * TAU)
 
 
-func _record(kind: String, tr: Transform3D, tile: float) -> void:
+## Place the crown at the surface, burying only the root tips. Low plants
+## follow the terrain plane. Woody stems turn upwards as they gain height.
+func plant(kind: String, point: Vector3, normal: Vector3, size: float, yaw: float) -> void:
+	var radius: float = SPREAD.get(kind, .32) * size
+	if _exclusion and _exclusion.blocked(point, radius):
+		return
+	if not _soil_fits(point, normal, radius, kind):
+		return
+	var sink := .004
+	var tile := 17.0
+	match kind:
+		"leaf_litter":
+			sink = -.001
+			tile = 31.0
+		"hazel_a", "shrub_a":
+			normal = normal.lerp(Vector3.UP, .29).normalized()
+			tile = 31.0
+		"fern", "bracken", "bramble":
+			normal = normal.lerp(Vector3.UP, .12).normalized()
+			if kind == "bramble":
+				tile = 31.0
+		"plantain":
+			tile = 31.0
+		"grass":
+			sink = .015
+		"sedge":
+			sink = .009
+	if kind in CROWNS:
+		plant_feet.append(Vector4(point.x, point.y, point.z, CROWNS[kind] * size))
+	var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, yaw)
+	var tr := Transform3D(frame.scaled(Vector3.ONE * size), point - Vector3.UP * sink * size)
 	var key := Vector2i(roundi(tr.origin.x / tile), floori(tr.origin.z / tile))
 	var tiles: Dictionary = _batches.get_or_add(kind, {})
 	tiles.get_or_add(key, []).append(tr)
+
+
+## A terrain triangle can end halfway across a clump. Avoid spanning a
+## sharp crest with shallow roots, or growing a frond into a rising bank.
+func _soil_fits(point: Vector3, normal: Vector3, radius: float, kind: String) -> bool:
+	const AXES := [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]
+	const RIM := [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK,
+		Vector3(.707, 0, .707), Vector3(-.707, 0, .707), Vector3(.707, 0, -.707), Vector3(-.707, 0, -.707)]
+	var grass := kind == "sedge" or kind == "grass"
+	var reach := radius * (.47 if grass else .88)
+	var tolerance := reach * (.13 if grass else .15)
+	for side: Vector3 in (RIM if radius > .42 else AXES):
+		var edge := point + side * reach
+		var rise := HighroadTerrain.visual_height(edge.x, edge.z) - point.y
+		var offset := rise + normal.dot(side) * reach / normal.y
+		if offset > tolerance or (grass and offset < -tolerance):
+			return false
+	return true
 
 
 ## Fine low cover grows between larger plants, with gaps where the bank
@@ -165,10 +216,8 @@ func _verge(side: float) -> void:
 			if ground.y < .77 or absf(HighroadPlan.road_x(v) - u) < 2.78:
 				continue
 			var normal := Vector3(ground.x, ground.y, ground.z)
-			var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, heading + 2.4 * j)
 			var scale_factor := size * _rng.randf_range(.53, 1.31) * (1.0 + .47 * bed)
-			var root := Vector3(u, ground.w - .016, v)
-			_record("sedge", Transform3D(frame.scaled(Vector3.ONE * scale_factor), root), 11.0)
+			plant("sedge", Vector3(u, ground.w, v), normal, scale_factor, heading + 2.4 * j)
 
 
 ## The lee side of a trunk collects drifted oak and birch leaves. Keep
@@ -188,14 +237,13 @@ func _leaf_drift(feet: PackedVector4Array) -> void:
 			if ground.y < .85 or absf(point.x - HighroadPlan.road_x(point.y)) < 3.12:
 				continue
 			var normal := Vector3(ground.x, ground.y, ground.z)
-			var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
+			var yaw := _rng.randf() * TAU
+			var base := Vector3(point.x, ground.w, point.y)
 			var size := pile * _rng.randf_range(.48, .96)
 			if absf(angle_difference(patch, bearing)) < .72 and absf(point.x - HighroadPlan.road_x(point.y)) > 4.32:
 				var herb := "wood_sorrel" if companions else "sedge"
-				_record(herb, Transform3D(frame.scaled(Vector3.ONE * size),
-						Vector3(point.x, ground.w - .011, point.y)), 17.0 if companions else 11.0)
-			_record("leaf_litter", Transform3D(frame.scaled(Vector3.ONE * size),
-					Vector3(point.x, ground.w + .001, point.y)), 31.0)
+				plant(herb, base, normal, size, yaw)
+			plant("leaf_litter", base, normal, size, yaw)
 
 
 func _choose(offset: float, z: float, shade: float, wet: float, bed: float, colony: float) -> String:
@@ -272,7 +320,7 @@ func _grass_patch(sedge := false) -> ArrayMesh:
 	settings.seed_value = HighroadPlan.SEED + 82
 	settings.grass_blades = 14
 	settings.grass_segments = 2
-	settings.patch_radius = 0.21
+	settings.patch_radius = .16
 	settings.stalks = 1
 	settings.stalk_segments = 3
 	settings.weed_leaves = 2
@@ -280,7 +328,7 @@ func _grass_patch(sedge := false) -> ArrayMesh:
 	settings.blade_height = Vector2(0.13, 0.42)
 	if sedge:
 		settings.grass_blades = 10
-		settings.patch_radius = .084
+		settings.patch_radius = .07
 		settings.stalks = 0
 		settings.weed_leaves = 0
 		settings.blade_width = Vector2(.006, .012)
@@ -288,8 +336,9 @@ func _grass_patch(sedge := false) -> ArrayMesh:
 	var mesh := GrassMeshBuilder.build_patch(settings)
 	var material := _fading_material(GRASS_MATERIAL, SEDGE_RANGE if sedge else GRASS_RANGE)
 	material.set_shader_parameter("far_density_fraction", .31)
+	# Gust amplitude is in metres. Short blades must stay above the bank.
+	material.set_shader_parameter("wind_strength", .045 if sedge else .095)
 	if sedge:
-		material.set_shader_parameter("wind_strength", .10)
 		material.set_shader_parameter("color_lush", Color("547336"))
 	mesh.surface_set_material(0, material)
 	return mesh
