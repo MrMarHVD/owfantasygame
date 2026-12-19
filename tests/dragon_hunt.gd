@@ -77,9 +77,17 @@ func _run() -> void:
 
 	dragon = RedDragon.new()
 	_stage.add_child(dragon)
-	var knight := _actor(Vector3(-22, 0, 30), &"knight")
-	await create_timer(5.5).timeout
-	_check(dragon.position.length() > 5.0 and knight.has_node("Burning"), "Close on a distant knight")
+	var knight := _actor(Vector3(-40, 0, 89), &"knight")
+	await create_timer(3.0).timeout
+	_check(dragon.position.length() < 0.1 and knight.has_node("Burning"), "Strike a distant knight from rest")
+	knight.free()
+	dragon.free()
+
+	dragon = RedDragon.new()
+	_stage.add_child(dragon)
+	knight = _actor(Vector3(0, 0, 106), &"knight")
+	await create_timer(6.5).timeout
+	_check(dragon.position.z > 5.0 and knight.has_node("Burning"), "Walk into range before breathing fire")
 	knight.free()
 	dragon.free()
 

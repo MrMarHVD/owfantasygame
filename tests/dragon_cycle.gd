@@ -49,13 +49,15 @@ func _run() -> void:
 			touchdown = actor.position.length() < 0.08
 		if actor.fire_strength > 0.8:
 			var forward := actor.pose.direction
-			if not forward.is_normalized() or forward.y > -0.15:
+			if not forward.is_normalized() or forward.y >= 0.0:
 				_check(false, "Fire must point down from the jaw")
 				break
-			burns[clip] = true
+			burns[clip] = maxf(burns.get(clip, 0.0), actor._fire._reach)
 	for clip in DragonPose.CLIPS:
 		_check(seen.has(clip), "Missing clip " + clip)
 	_check(burns.has("breath") and burns.has("air_breath"), "Ground and airborne jets")
+	for attack in ["breath", "air_breath"]:
+		_check(burns.get(attack, 0.0) >= DragonFire.RANGE * 0.95, "Short fire sweep in " + attack)
 	_check(highest > 18.0 and max_step < 24.0 / Engine.physics_ticks_per_second, "Continuous ascent")
 	_check(touchdown and actor.state == &"idle", "Return to home and settle")
 	stage.free()

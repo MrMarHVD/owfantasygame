@@ -10,6 +10,7 @@ var _failed := false
 var _peak_yaw := 0.0
 var _peak_pitch := 0.0
 var _peak_bank := 0.0
+var _bank_step := 0.0
 var _max_speed := 0.0
 
 
@@ -55,7 +56,7 @@ func _run() -> void:
 		_check(_dragon.position.length() < 0.01, "Return to original ground")
 	_check(_peak_bank > 0.34 and _peak_bank <= 0.6, "Bank into corners")
 	_check(_max_speed < 21, "Position continuity")
-	_check(_peak_yaw < 0.045 and _peak_pitch < 0.06, "Continuous attitude")
+	_check(_peak_yaw < 0.045 and _peak_pitch < 0.06 and _bank_step < 0.045, "Continuous attitude")
 	print("Flight peak speed ", _max_speed, ", yaw step ", _peak_yaw, ", pitch step ", _peak_pitch, ", bank ", _peak_bank)
 	var tree := _box(Vector3(1, 14, 1), Vector3(0, 7, 12), 2)
 	await physics_frame
@@ -94,10 +95,17 @@ func _simulate(state: StringName, duration: int, check_dive := false) -> void:
 		var prev := _dragon.position
 		var yaw := _dragon.rotation.y
 		var tilt := _motion.pitch
+		var roll := _motion.bank
 		_motion.advance(1.0 / HZ, state, float(step) / (duration * HZ), duration)
+		_dragon.velocity = (_dragon.position - prev) * HZ
+		_bank_step = maxf(_bank_step, absf(_motion.bank - roll))
 		_peak_yaw = maxf(_peak_yaw, absf(angle_difference(yaw, _dragon.rotation.y)))
 		_peak_pitch = maxf(_peak_pitch, absf(tilt - _motion.pitch))
 		_max_speed = maxf(_max_speed, prev.distance_to(_dragon.position) * HZ)
 		_peak_bank = maxf(_peak_bank, absf(_motion.bank))
+		if check_dive and step in [HZ * 7, HZ * 9]:
+			_check(_dragon.position.y > Motion.PASS_HEIGHT + 1.0, "The pass must keep swooping during fire")
+			_check(_dragon.velocity.y * (step - HZ * 8) > 0.0, "Descend and recover through the strike")
 		if check_dive and step == HZ * 8:
+			_check(_dragon.velocity.length() > Motion.CRUISE, "Carry speed into the dive")
 			_check(absf(_dragon.position.y - Motion.PASS_HEIGHT) < .05, "Low pass within fire range")

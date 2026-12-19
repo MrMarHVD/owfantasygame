@@ -6,7 +6,9 @@ extends RefCounted
 # Durations in seconds matched to the push and first footfall of the clips.
 const LIFT := 0.95
 const TOUCH := 1.95
+const CIRCUIT := 16.0
 const CRUISE := 14.0
+const LEG_DISTANCE := CRUISE * CIRCUIT * 0.5
 const RADIUS := 30.0
 const ALTITUDE := 24.0
 const PASS_HEIGHT := 9.5
@@ -37,6 +39,8 @@ var _high := 0.0
 var _low := 0.0
 var _end_height := 0.0
 var _start_pitch := 0.0
+var _launch_climb := 0.0
+var _roll := 0.0
 
 
 func setup(body: CharacterBody3D, airborne: bool) -> void:
@@ -117,12 +121,9 @@ func advance(delta: float, state: StringName, phase: float, duration: float) -> 
 		blocked = false
 		if state == &"flight":
 			_start_pitch = pitch
+			_launch_climb = _body.velocity.y
+			_roll = bank
 			_plan_flight()
-	elif state == &"flight" and can_land() and phase >= 1.0:
-		# The player may have moved, or the floor may have streamed out,
-		# since the route was planned. Go around if the threshold is blocked.
-		if not _landing_clear(_body.get_world_3d().direct_space_state, _site):
-			_site = Vector3.INF
 	_phase = phase
 	var seconds := phase * duration
 	match state:
@@ -130,6 +131,11 @@ func advance(delta: float, state: StringName, phase: float, duration: float) -> 
 		&"flight": _fly(delta, phase, duration)
 		&"landing": _land(seconds)
 		_: _ground(delta, state == &"walk")
+	if state == &"flight" and can_land() and phase >= 1.0:
+		# The player may have moved, or the floor may have streamed out,
+		# since the route was planned. Go around if the threshold is blocked.
+		if not _landing_clear(_body.get_world_3d().direct_space_state, _site):
+			_site = Vector3.INF
 
 
 func _ground(delta: float, walking: bool) -> void:
@@ -164,7 +170,7 @@ func _land(seconds: float) -> void:
 	var t := minf(1.0, seconds / TOUCH)
 	var remaining := 1.0 - t
 	var point := _site - _forward * (0.5 * CRUISE * TOUCH * remaining * remaining)
-	point.y = lerpf(_site.y, _start.y, remaining * (0.5 + remaining - 0.5 * remaining * remaining))
+	point.y = lerpf(_site.y, _start.y, remaining * remaining * (2.0 - remaining))
 	_body.global_position = point
 	pitch = lerpf(0.19, _slope.y, smoothstep(0.15, 1.0, t)) - 0.19 * sin(PI * t)
 	bank = _slope.z * smoothstep(0.0, 1.0, t)
@@ -245,7 +251,7 @@ class Leg:
 				var turn_out := fposmod(line.signed_angle_to(finish, Vector3.UP) * v, TAU)
 				var span := sqrt(chord * chord - gap * gap)
 				var travel := span + BEND * (turn_in + turn_out)
-				if absf(travel - 8 * CRUISE) < absf(length - 8 * CRUISE):
+				if absf(travel - LEG_DISTANCE) < absf(length - LEG_DISTANCE):
 					first = turn_in * u
 					straight = span
 					last = turn_out * v
@@ -279,18 +285,21 @@ func _attack_run(approach: Vector3) -> void:
 	var axis: Vector3
 	for i in 24:
 		var heading := _forward.rotated(Vector3.UP, TAU * i / 24.0)
-		# At mid-beat the muzzle is eleven metres ahead and directs fire
-		# down at 45 degrees from twelve metres above the victim's chest.
-		var strike := pass_target - heading * 23.0
-		strike.y = _start.y
-		var entry := Leg.new(_start, _forward, strike, heading)
-		var exit := Leg.new(strike, heading, approach, _forward)
-		var error := absf(entry.length - exit.length) + absf(entry.length - 8 * CRUISE) + absf(exit.length - 8 * CRUISE)
-		if error < cost:
-			cost = error
-			inbound = entry
-			outbound = exit
-			axis = heading
+		# Leave room for the jet to develop and keep the victim ahead of
+		# the muzzle through the entire attack, even on a fast dive.
+		for reach: float in [0.52, 0.72, 0.35]:
+			var strike := pass_target - heading * (11.0 + DragonFire.RANGE * reach)
+			strike.y = _start.y
+			var entry := Leg.new(_start, _forward, strike, heading)
+			var exit := Leg.new(strike, heading, approach, _forward)
+			var error := absf(entry.length - exit.length) + absf(entry.length - LEG_DISTANCE) + absf(exit.length - LEG_DISTANCE)
+			# Prefer a midrange pass when the alternatives are equally smooth.
+			error += 40.0 * absf(reach - 0.52)
+			if error < cost:
+				cost = error
+				inbound = entry
+				outbound = exit
+				axis = heading
 	_route.clear_points()
 	_route.add_point(_start)
 	inbound.add_to(_route, _forward)
@@ -305,7 +314,7 @@ func _sample_altitudes(space: PhysicsDirectSpaceState3D) -> void:
 	_low = -INF
 	for i in 33:
 		var t := i / 32.0
-		var point := _route.sample_baked(_route.get_baked_length() * t + _mid_offset * sin(PI * t))
+		var point := _route.sample_baked(_travel(t))
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 				point + Vector3.UP * 50, point - Vector3.UP * 110, 1))
 		var height: float = hit.position.y if hit else WorldGen.get_height(point.x, point.z)
@@ -320,29 +329,77 @@ func _sample_altitudes(space: PhysicsDirectSpaceState3D) -> void:
 	_high = maxf(_high, _low)
 
 
-func _fly(delta: float, phase: float, duration: float) -> void:
+# Gain speed in the dive and spend it in the climb. The speed change
+# integrates to zero in each half so the strike stays on its animation cue.
+func _travel(t: float) -> float:
 	var length := _route.get_baked_length()
-	var distance := length * phase + _mid_offset * sin(PI * phase)
-	var point := _route.sample_baked(distance, true)
+	var wave := TAU * t
+	var surge := minf(length * 0.12, maxf(0.0, CIRCUIT * 18.0 - length))
+	var travel := length * t + _mid_offset * sin(PI * t) - surge * sin(wave) * (1.0 - cos(wave)) / (2.0 * TAU)
+	# The takeoff, landing and next orbit all meet at cruise speed. Blend
+	# out the difference between that speed and the tangent of this leg.
+	var edge := minf(t, 1.0 - t)
+	if edge < 0.25:
+		var mismatch := CRUISE * CIRCUIT - length - PI * _mid_offset * signf(0.5 - t)
+		var fade := 1.0 - 4.0 * edge
+		travel += signf(0.5 - t) * mismatch * edge * fade * fade * fade * fade
+	return travel
+
+
+func _altitude(t: float, duration: float) -> float:
+	# A continuous slope at liftoff, both crests, the low pass and the
+	# start of the landing flare. A missed approach finishes level.
+	if t < 0.22:
+		var u := t / 0.22
+		var impulse := _launch_climb * duration * 0.22 * u * (1.0 - u) * (1.0 - u)
+		return lerpf(_start.y, _high, smoothstep(0.0, 1.0, u)) + impulse
+	if t < 0.5:
+		return lerpf(_high, _low, smoothstep(0.22, 0.5, t))
+	if t < 0.76:
+		return lerpf(_low, _high, smoothstep(0.5, 0.76, t))
+	var remaining := (1.0 - t) / 0.24
+	var sink := 12.0 / TOUCH if can_land() else 0.0
+	var approach := sink * duration * 0.24 * remaining * (1.0 - remaining) * (1.0 - remaining)
+	return lerpf(_end_height, _high, smoothstep(0.0, 1.0, remaining)) + approach
+
+
+func _heading(distance: float) -> Vector3:
+	var length := _route.get_baked_length()
 	var back := _route.sample_baked(maxf(0.0, distance - 1.4), true)
 	var next := _route.sample_baked(minf(length, distance + 1.4), true)
-	var direction := (next - back).normalized()
-	# The chord becomes one-sided at either end. Ease it into the exact
-	# launch and landing heading to avoid a small yaw jump on tight turns.
-	var edge := minf(distance, length - distance)
-	if edge < 1.4:
-		direction = _forward.slerp(direction, clampf(edge / 1.4, 0.0, 1.0))
-	var climb := smoothstep(0.0, 0.25, phase)
-	var descent := smoothstep(0.75, 1.0, phase)
-	var dive := smoothstep(0.25, 0.375, phase) * (1.0 - smoothstep(0.625, 0.75, phase))
-	point.y = lerpf(lerpf(_start.y, _high, climb), _end_height, descent)
-	point.y = lerpf(point.y, _low, dive)
-	var tilt := atan2(_body.global_position.y - point.y, maxf(0.01, length * delta / duration))
-	var turn_rate := direction.signed_angle_to(_body.global_basis.z, Vector3.UP) / delta
-	var lean := atan(turn_rate * length / duration / 9.81)
-	var ease := smoothstep(0.0, 0.15, phase) * (1.0 - smoothstep(0.85, 1.0, phase))
-	bank = lerpf(bank, clampf(lean, -0.54, 0.54) * ease * (1.0 - dive), 1.0 - exp(-4.5 * delta))
-	var pitch_bias := lerpf(_start_pitch * (1.0 - climb), 0.19, descent)
-	pitch = pitch_bias + clampf(tilt, -0.22, 0.22) * (1.0 - dive) * ease
+	var weight := clampf(minf(distance, length - distance) / 1.4, 0.0, 1.0)
+	return _forward.slerp((next - back).normalized(), weight)
+
+
+func _fly(delta: float, phase: float, duration: float) -> void:
+	var length := _route.get_baked_length()
+	var distance := _travel(phase)
+	var point := _route.sample_baked(distance, true)
+	var direction := _heading(distance)
+	var start := maxf(0.0, phase - 0.12 / duration)
+	var finish := minf(1.0, phase + 0.28 / duration)
+	var run := maxf(0.01, _travel(finish) - _travel(start))
+	var speed := run / ((finish - start) * duration)
+	var grade := atan2(_altitude(start, duration) - _altitude(finish, duration), run)
+	var rise := smoothstep(0.0, 0.12, phase)
+	var settle := smoothstep(0.88, 1.0, phase)
+	var airborne := rise * (1.0 - settle)
+	var pass_weight := 1.0 - smoothstep(0.0, 0.20, absf(phase - 0.5))
+
+	# Read the bend ahead of the shoulders. Integrate across several metres
+	# so the roll leads a turn and eases out before the next straight.
+	var behind := maxf(0.0, distance - speed * 0.18)
+	var ahead := minf(length, distance + speed * 0.74)
+	var curvature := _heading(ahead).signed_angle_to(_heading(behind), Vector3.UP) / maxf(0.01, ahead - behind)
+	var lean := 0.58 * tanh(curvature * speed * speed / (9.81 * 0.58))
+	var beat := phase * duration * PI
+	var lift := sin(beat - 0.42) + sin(0.42)
+	var roll := lean * (1.0 - 0.74 * pass_weight) + 0.025 * sin(beat * 0.5)
+	_roll = lerpf(_roll, roll, 1.0 - exp(-5.5 * delta))
+	bank = _roll * airborne
+	var flare := 0.19 if can_land() else 0.0
+	var trim := -0.023 * sin(beat + 0.32) - 0.055 * pass_weight
+	pitch = lerpf(lerpf(_start_pitch, clampf(grade * 0.74, -0.32, 0.32) + trim, rise), flare, settle)
+	point.y = _altitude(phase, duration) + 0.22 * lift * airborne
 	_body.global_position = point
 	_body.global_rotation.y = atan2(direction.x, direction.z)

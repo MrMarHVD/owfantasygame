@@ -6,13 +6,15 @@ extends CharacterBody3D
 const HEALTH := 6500.0
 const DURATION := {
 	&"idle": 4.0, &"breath": 4.0, &"walk": 4.0,
-	&"takeoff": 3.0, &"flight": 16.0, &"landing": 3.0,
+	&"takeoff": 3.0, &"flight": DragonMotion.CIRCUIT, &"landing": 3.0,
 }
 const AIR_ATTACK := 6.0
 const ATTACK_DURATION := 4.0
-const SIGHT := 68.0
+# The root sits behind the jaw. Keep a few metres in reserve as the head
+# follows the target and the tongue of flame travels out to it.
+const MAX_ATTACK := DragonFire.RANGE + 7.0
+const SIGHT := MAX_ATTACK + 24.0
 const MIN_ATTACK := 14.5
-const MAX_ATTACK := 31.0
 const CHEST := Vector3(0, 3.1, -2.4)
 
 var faction: StringName = &"dragon"
@@ -148,9 +150,16 @@ func _physics_process(delta: float) -> void:
 	var time := state_time - AIR_ATTACK if state == &"flight" else state_time
 	var aim := Vector3.INF
 	var tracking := 0.0
-	if target and state in [&"flight", &"breath"]:
-		tracking = smoothstep(0.4, 1.15, time) * (1.0 - smoothstep(2.8, 3.45, time))
-		aim = vital_point(target)
+	if state in [&"flight", &"breath"] and time > 0.3 and time < 3.6:
+		tracking = smoothstep(0.3, 0.97, time) * (1.0 - smoothstep(2.95, 3.6, time))
+		if target:
+			aim = vital_point(target)
+		else:
+			# Sweep the far end of the flame across the meadow. Let the actual
+			# collision ray shorten the jet over rising ground and cover.
+			var sweep := sin((time - 2.0) * 1.65) * 6.0
+			var height := -DragonMotion.PASS_HEIGHT if state == &"flight" else 1.2
+			aim = to_global(Vector3(sweep, height, DragonFire.RANGE + 12.0))
 	pose.advance(delta, _motion.pitch, _motion.bank, aim, tracking)
 	_update_head()
 	fire_strength = 0.0
@@ -251,7 +260,7 @@ func _pursue(delta: float) -> void:
 	if distance < MIN_ATTACK or offset.y > 10.0:
 		_enter(&"takeoff", 0.30)
 	elif absf(angle_difference(rotation.y, heading)) < 0.23:
-		if distance <= MAX_ATTACK and absf(offset.y - 4) < DragonFire.RANGE * 0.6:
+		if Vector2(distance, offset.y - 4.0).length() <= MAX_ATTACK:
 			_enter(&"breath")
 		elif state == &"idle":
 			_enter(&"walk", 0.32)
