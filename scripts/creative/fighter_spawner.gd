@@ -23,6 +23,8 @@ const PROPS := 2
 const BODIES := 4 | 8 | 16  # Player, living characters and ragdolls.
 const MAX_SLOPE := deg_to_rad(32.0)
 
+var water_query: Callable = WorldGen.get_water_level
+var height_query: Callable = WorldGen.get_height
 var _player: CharacterBody3D
 var _serial := 0
 # Replaying the same spawns in a new session can yield different gear
@@ -34,6 +36,11 @@ var _next_check := 0.0
 static func spawn(player: CharacterBody3D, kind: StringName) -> String:
 	if not player.creative_mode or not TITLES.has(kind):
 		return "Spawn command unavailable"
+	return for_player(player)._place(kind)
+
+
+## A preview can register its local terrain before the first summon.
+static func for_player(player: CharacterBody3D) -> FighterSpawner:
 	var host := player.get_parent().get_node_or_null("CreativeFighters") as FighterSpawner
 	if not host:
 		host = FighterSpawner.new()
@@ -41,7 +48,7 @@ static func spawn(player: CharacterBody3D, kind: StringName) -> String:
 		host._player = player
 		player.tree_exiting.connect(host.queue_free)
 		player.get_parent().add_child(host)
-	return host._place(kind)
+	return host
 
 
 static func clear(player: CharacterBody3D) -> String:
@@ -117,8 +124,8 @@ func _place_dragon(space: PhysicsDirectSpaceState3D, camera: Camera3D) -> String
 		for lateral: float in [-22.0, 0.0, 22.0]:
 			for depth: float in [-12.0, 6.0, 25.0]:
 				var sample := spot + forward * depth + forward.cross(Vector3.UP) * lateral
-				var height := WorldGen.get_height(sample.x, sample.z)
-				ceiling = maxf(ceiling, maxf(height, WorldGen.get_water_level_at_height(sample.x, sample.z, height)))
+				var height: float = height_query.call(sample.x, sample.z)
+				ceiling = maxf(ceiling, maxf(height, water_query.call(sample.x, sample.z)))
 		spot.y = maxf(camera.global_position.y, ceiling + 34.0)
 		if not _dragon_fits(space, spot, forward, true):
 			return "Aim toward clear sky"
@@ -140,7 +147,7 @@ func _dragon_site(space: PhysicsDirectSpaceState3D, camera: Camera3D, forward: V
 		for angle: float in [0.0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6]:
 			var heading := forward.rotated(Vector3.UP, angle)
 			var spot := _player.global_position + heading * distance
-			spot.y = WorldGen.get_height(spot.x, spot.z)
+			spot.y = height_query.call(spot.x, spot.z)
 			spot = DragonMotion.ground_site(space, spot, -heading)
 			if spot.is_finite() and _dragon_fits(space, spot, heading, false) \
 					and _visible(space, camera.global_position, spot + Vector3.UP * 3.0):
@@ -218,7 +225,7 @@ func _visible(space: PhysicsDirectSpaceState3D, origin: Vector3, spot: Vector3) 
 
 
 func _dry(spot: Vector3) -> bool:
-	return WorldGen.get_water_depth(spot.x, spot.z) == 0.0
+	return water_query.call(spot.x, spot.z) == -INF
 
 
 ## Repeated commands on an occupied spot can form a small group. Only allow

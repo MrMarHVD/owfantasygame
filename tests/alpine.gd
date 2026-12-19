@@ -53,6 +53,14 @@ func _check() -> void:
 		if paused or not ui.panel.visible:
 			_fail("Closing menu did not resume exploration")
 			return
+	player.rotate_camera(0.0, deg_to_rad(-21))
+	await physics_frame
+	await physics_frame
+	var result := FighterSpawner.spawn(player, &"knight")
+	if not result.begins_with("Knight spawned"):
+		_fail("Creative placement failed on the overlook. " + result)
+		return
+	FighterSpawner.clear(player)
 	_key(KEY_SPACE)
 	_key(KEY_SPACE)
 	await physics_frame

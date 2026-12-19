@@ -53,6 +53,9 @@ func _ready() -> void:
 	player.get_node("CameraRig/Pitch/Eyes").far = 3200
 	player.get_node("CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D").far = 3200
 	add_child(player)
+	var summons := FighterSpawner.for_player(player)
+	summons.height_query = land.height
+	summons.water_query = land.water_level
 	player.set_first_person(true)
 	_visit(0)
 
