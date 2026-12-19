@@ -44,7 +44,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			_auto = false
 			_radius = clampf(_radius * (0.89 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.12),
-					8.0, 72.0)
+					8.0, 165.0)
 
 
 func _process(delta: float) -> void:
@@ -59,20 +59,23 @@ func _process(delta: float) -> void:
 		&"landing": in_air = 1.0 - smoothstep(1.45, 3.0, _dragon.state_time)
 	var fire := 0.0
 	if _dragon.state == &"breath":
-		fire = 1.0 - smoothstep(3.25, 4.0, _dragon.state_time)
+		fire = 1.0 - smoothstep(3.45, 5.6, _dragon.state_time)
+	elif _dragon.state == &"walk":
+		# The preview walks after exhaling. Finish the dolly over its first strides.
+		fire = 1.0 - smoothstep(3.45, 5.6, RedDragon.ATTACK_DURATION + _dragon.state_time)
 	elif _dragon.state == &"flight":
 		var strike := _dragon.state_time - RedDragon.AIR_ATTACK
-		fire = smoothstep(-1.0, 0.5, strike) * (1.0 - smoothstep(3.0, 4.5, strike))
+		fire = smoothstep(-1.3, 1.05, strike) * (1.0 - smoothstep(3.45, 5.6, strike))
 	elif _dragon.state == &"idle":
-		fire = smoothstep(2.5, 4.0, _dragon.state_time)
-	var lead := lerpf(-7.0, 2.0, fire)
-	var height := 4.8 + 1.9 * in_air
+		fire = smoothstep(1.75, 4.0, _dragon.state_time)
+	var lead := lerpf(-7.0, DragonFire.RANGE * 0.48, fire)
+	var height := lerpf(4.8 + 1.9 * in_air, 3.3, fire)
 	if _auto:
 		# Open on the face, then leave room in front of the snout for the jet.
-		var azimuth := atan2(forward.x, forward.z) + 1.13 + sin(_clock * 0.34) * 0.17 - 0.30 * fire
+		var azimuth := atan2(forward.x, forward.z) + 1.13 + sin(_clock * 0.34) * 0.17 + 0.30 * fire
 		_yaw = lerp_angle(_yaw, azimuth - opening * 0.48, 1.0 - exp(-3.5 * delta))
 		_pitch = lerpf(_pitch, 0.13 + in_air * 0.23, 1.0 - exp(-3.0 * delta))
-		var radius := lerpf(43.0 + 5.0 * in_air, 57.0, fire)
+		var radius := lerpf(43.0 + 5.0 * in_air, DragonFire.RANGE + 28.0, fire)
 		var viewport := get_viewport().get_visible_rect().size
 		radius *= maxf(1.0, 1.6 * viewport.y / viewport.x)
 		_radius = lerpf(_radius, lerpf(radius, 16.0, opening), 1.0 - exp(-4.0 * delta))

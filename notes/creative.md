@@ -17,6 +17,8 @@ On first opening, press **P**, **Left**, **7**, **P**, then **7** to summon a re
 
 Aim level or down to search for dry, open ground 32–46 m ahead. Look upward for an airborne arrival. If the ground is obstructed, look up to see the dragon flying above the canopy. Dragons stay active within 192 m horizontally to allow for wide turns. Run `./run --dragon` for the dedicated preview.
 
+Dragon fire reaches up to 92 m from the jaws in about 0.82 seconds. Terrain and solid cover stop the flame. A dragon can attack from the ground or bank into a diving pass when a target gets under its neck.
+
 ## Aptyne
 
 Run `./run --aptyne` to watch one caster face five melee knights. Press Space to skip the idle preview or R to start again. Each Aptyne has 1,650 HP, 1,000 mana, 16 mana regeneration per second and a 20% spell power bonus. It can glide while charging attacks. Siphon anchors it in place and leaves it vulnerable to an interruption.
