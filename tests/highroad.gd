@@ -14,6 +14,20 @@ func _run() -> void:
 		push_error("Incomplete town or forest")
 		quit(1)
 		return
+	if not _check_ground(scene):
+		push_error("Incomplete contact or moisture coverage")
+		quit(1)
+		return
+	var hud := player.get_node("Inventory/Display") as Control
+	for show_hud in [false, true]:
+		var toggle := InputEventKey.new()
+		toggle.keycode = KEY_H
+		toggle.pressed = true
+		scene._unhandled_key_input(toggle)
+		if hud.visible != show_hud:
+			push_error("Highroad HUD toggle failed")
+			quit(1)
+			return
 	# A misplaced cap can stretch hundreds of metres without changing collision.
 	for mesh: MeshInstance3D in scene.get_node("Walls").find_children("*", "MeshInstance3D", true, false):
 		if mesh.get_aabb().get_longest_axis_size() > 20.0:
@@ -22,7 +36,7 @@ func _run() -> void:
 			return
 	for index in range(scene.VIEWS.size() - 1, -1, -1):
 		var key := InputEventKey.new()
-		key.keycode = KEY_F1 + index
+		key.keycode = scene.KEYS[index]
 		key.pressed = true
 		scene._unhandled_key_input(key)
 		for i in 24:
@@ -54,5 +68,40 @@ func _run() -> void:
 		push_error("Pass traversal failed at %s, largest height change %.3f" % [player.position, worst_step])
 		quit(1)
 		return
-	print("All six views grounded. Reached the square at %s, largest height change %.3f m." % [player.position, worst_step])
+	print("All views grounded. Reached the square at %s, largest height change %.3f m." % [player.position, worst_step])
 	quit(0)
+
+
+## Check actual shader bindings as well as the registration of soil with the
+## generated geometry. A missing uniform would silently fall back to black.
+func _check_ground(scene: Node) -> bool:
+	var forest := scene.get_node("Forest") as HighroadForest
+	var lane := scene.get_node("Lane") as HighroadLane
+	var terrain := scene.get_node("Terrain") as HighroadTerrain
+	var rocks := scene.get_node("Rocks") as HighroadRocks
+	var mask := terrain.surface.get_shader_parameter("contact_map") as ImageTexture
+	if not mask or not forest.root_feet.size() or not rocks.stone_feet.size():
+		return false
+	for material: ShaderMaterial in [terrain.surface, lane.soil, lane.paving, rocks.surface, scene.town.finish]:
+		if material.get_shader_parameter("contact_map") != mask:
+			return false
+		for uniform in material.shader.get_shader_uniform_list():
+			if uniform.type == TYPE_OBJECT and not material.get_shader_parameter(uniform.name):
+				push_error("Missing texture %s on %s" % [uniform.name, material.shader.resource_path])
+				return false
+	var map := mask.get_image()
+	if not map or not map.has_mipmaps():
+		return false
+	var oak: Vector4 = HighroadForest.VETERANS[0]
+	var foot := _sample(map, HighroadPlan.road_x(oak.y) + oak.x, oak.y)
+	var wall := HighroadWalls._bed(276, -1)
+	var bed := _sample(map, wall.x, wall.z)
+	var hollow := _sample(map, HighroadPlan.road_x(229), 229)
+	var saddle := _sample(map, HighroadPlan.road_x(146), 146)
+	return foot.g > .9 and foot.r > .8 and bed.b > .9 and bed.r > .8 \
+			and hollow.r < .05 and hollow.a > saddle.a + .2
+
+
+func _sample(map: Image, x: float, z: float) -> Color:
+	var pixel := Vector2i((Vector2(x, z) + Vector2(64, 48)) * 8.0)
+	return map.get_pixelv(pixel)
