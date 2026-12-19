@@ -20,11 +20,26 @@ var _glow := CityMesh.new()
 static func build(room: Node3D, site_seed: int, seats := DenRoutine.SEATS,
 		cabinet := Vector3(0, 0, -4.18), patina := {}) -> void:
 	var lab := OreicLab.new()
-	lab._rng.seed = site_seed ^ 0x0AE1C
-	lab._bench = seats[0] + Vector3.FORWARD * 0.8
-	lab._desk = seats[1] + Vector3.FORWARD * 0.8
-	lab._bowl = lab._bench + Vector3(0, 0.914, 0.23)
-	lab._furnish(room, seats[2], cabinet, patina)
+	lab.generate(site_seed, seats, cabinet)
+	age(lab._body, patina)
+	lab.install(room)
+
+
+## Only generate private vertex buffers here. CityMesh warms its palette when
+## this lab is constructed, before the job starts.
+func generate(site_seed: int, seats := DenRoutine.SEATS, cabinet := Vector3(0, 0, -4.18)) -> void:
+	_rng.seed = site_seed ^ 0x0AE1C
+	_bench = seats[0] + Vector3.FORWARD * 0.8
+	_desk = seats[1] + Vector3.FORWARD * 0.8
+	_bowl = _bench + Vector3(0, 0.914, 0.23)
+	_table(_bench, &"slate")
+	_table(_desk, &"oak")
+	_seat(_bench + Vector3.BACK * 0.8)
+	_seat(_desk + Vector3.BACK * 0.8)
+	_seat(seats[2], true)
+	_still()
+	_archive()
+	_cabinet(cabinet)
 
 
 ## Change pigments while keeping the material code that drives grain,
@@ -40,19 +55,10 @@ static func age(batch: CityMesh, pigments: Dictionary) -> void:
 			index = batch.colors.find(source, index + 1)
 
 
-func _furnish(room: Node3D, chair: Vector3, cabinet: Vector3, patina: Dictionary) -> void:
+func install(room: Node3D) -> void:
 	var root := Node3D.new()
 	root.name = "OreicLab"
 	room.add_child(root)
-	_table(_bench, &"slate")
-	_table(_desk, &"oak")
-	_seat(_bench + Vector3.BACK * 0.8)
-	_seat(_desk + Vector3.BACK * 0.8)
-	_seat(chair, true)
-	_still()
-	_archive()
-	_cabinet(cabinet)
-	age(_body, patina)
 	_body.instantiate(root, "Apothecary", OreicFurnishings.material())
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

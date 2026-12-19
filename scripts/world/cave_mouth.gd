@@ -17,6 +17,9 @@ static var _plants := {}
 var _rng := RandomNumberGenerator.new()
 var _ground := WorldGen.HeightSampler.new()
 var _origin: Vector3
+var _shell := SurfaceTool.new()
+var _cap := SurfaceTool.new()
+var _descent := SurfaceTool.new()
 var _beds := SurfaceTool.new()
 var _scree := SurfaceTool.new()
 var _ferns: Array[Transform3D] = []
@@ -25,9 +28,8 @@ var _tilt: float
 
 static func build(parent: Node3D, site_seed: int, den: bool) -> void:
 	var cave := CaveMouth.new()
-	cave._rng.seed = hash([site_seed, "throat"])
-	cave._origin = parent.global_position
-	cave._create(parent, den)
+	cave.generate(parent.global_position, site_seed)
+	cave.install(parent, den)
 
 
 static func _rock(exterior: bool) -> ShaderMaterial:
@@ -44,26 +46,35 @@ static func _rock(exterior: bool) -> ShaderMaterial:
 	return mat
 
 
-func _create(parent: Node3D, den: bool) -> void:
-	if not _stone:
-		_stone = _rock(false)
-		_moss = _rock(true)
-		_plants = ForestFlora.new().build_clumps()
+## Each job has its own sampler, random stream and SurfaceTools. Leave
+## material caches, mesh uploads and physics bodies on the main thread.
+func generate(origin: Vector3, site_seed: int) -> void:
+	_rng.seed = hash([site_seed, "throat"])
+	_origin = origin
 	_tilt = _rng.randf_range(-0.24, 0.24)
 	_beds.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_scree.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_scree.set_color(Color(0.85, 0, 0))
-	var shell := SurfaceTool.new()
-	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
-	shell.set_color(Color(0.88, 0, 0))
-	var lip := _tunnel(shell)
-	_attach(parent, "Throat", shell, _stone, 2)
-	var cap := SurfaceTool.new()
-	cap.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_outcrop(cap, lip)
-	_attach(parent, "Outcrop", cap, _moss, 2)
+	_shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_shell.set_color(Color(0.88, 0, 0))
+	var lip := _tunnel(_shell)
+	_cap.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_outcrop(_cap, lip)
+	_ramp(_descent)
+	for surface: SurfaceTool in [_shell, _cap, _beds, _descent, _scree]:
+		surface.generate_normals()
+		surface.index()
+
+
+func install(parent: Node3D, den: bool) -> void:
+	if not _stone:
+		_stone = _rock(false)
+		_moss = _rock(true)
+		_plants = ForestFlora.new().build_clumps()
+	_attach(parent, "Throat", _shell, _stone, 2)
+	_attach(parent, "Outcrop", _cap, _moss, 2)
 	_attach(parent, "Bedding", _beds, _moss, 2)
-	_ramp(parent)
+	_attach(parent, "Descent", _descent, _stone, 1)
 	_attach(parent, "Talus", _scree, _stone, 0)
 	_plant(parent)
 	if den:
@@ -81,8 +92,6 @@ func _create(parent: Node3D, den: bool) -> void:
 
 
 static func _attach(parent: Node3D, label: String, surface: SurfaceTool, material: Material, layer: int) -> void:
-	surface.generate_normals()
-	surface.index()
 	var mesh := surface.commit()
 	mesh.surface_set_material(0, material)
 	var view := MeshInstance3D.new()
@@ -118,8 +127,7 @@ func _height(x: float, z: float) -> float:
 
 ## Keep feet on a single plane. The apron meets original terrain outside
 ## the cut. Its lip finishes just below the soil to avoid a visible step.
-func _ramp(parent: Node3D) -> void:
-	var floor_mesh := SurfaceTool.new()
+func _ramp(floor_mesh: SurfaceTool) -> void:
 	floor_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	floor_mesh.set_color(Color(0.82, 0, 0))
 	var prev := PackedVector3Array()
@@ -136,7 +144,6 @@ func _ramp(parent: Node3D) -> void:
 		if not prev.is_empty():
 			_bridge(floor_mesh, prev, row)
 		prev = row
-	_attach(parent, "Descent", floor_mesh, _stone, 1)
 
 
 ## Offset the walls in broad folds, with harder broken seams on each fold.
