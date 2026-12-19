@@ -17,6 +17,8 @@ var _texture: ImageTexture
 
 
 func _init(plan: Dictionary) -> void:
+	landmarks.append(Survey.Site.new(&"tower", _xz(plan.tower), "Tower"))
+	landmarks.append(Survey.Site.new(&"fountain", _xz(plan.plaza), "Fountain"))
 	var side := EXTENT * 2 * RESOLUTION
 	var chart := Image.create(side, side, false, Image.FORMAT_RGBA8)
 	# A circular gilt border encloses the district while leaving the

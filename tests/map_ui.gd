@@ -2,6 +2,9 @@ extends SceneTree
 ## Exercise the shared map, inventory and spellbook through mapped input.
 ## godot --headless --fixed-fps 60 -s res://tests/map_ui.gd
 
+const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
+const Chart := preload("res://scripts/ui/map/world_map.gd")
+
 var _failed := false
 
 
@@ -42,7 +45,42 @@ func _click(where: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	_mouse(where, false, button)
 
 
+func _check_discovery() -> void:
+	var seed := WorldGen.world_seed
+	WorldGen.world_seed = 1337
+	var atlas := Atlas.new()
+	root.add_child(atlas)
+	var mouth := Vector2(429, -339)
+	atlas.request(mouth, Vector2(130, 130), 1.0)
+	var deadline := Time.get_ticks_msec() + 10000
+	while atlas.has_pending() and Time.get_ticks_msec() < deadline:
+		await process_frame
+		OS.delay_msec(1)
+	for distance: int in [26, 25, 200]:
+		var near := atlas.visible_sites(mouth + Vector2.RIGHT * distance)
+		var found := false
+		for mark in near:
+			if mark.position != mouth:
+				continue
+			found = true
+			var known := distance != 26
+			_check(mark.kind == (&"den" if known else &"cave"), "Den icon disclosure")
+			_check(mark.label == ("Oreic Den" if known else "Cave"), "Den label disclosure")
+			_check((&"den" in atlas.legend_kinds()) == known, "Legend tracks discoveries")
+		_check(found, "Worker missed the default den")
+	WorldGen.world_seed += 1
+	atlas.request(mouth, Vector2(130, 130), 1.0)
+	_check(&"den" not in atlas.legend_kinds(), "Discovery leaked across worlds")
+	atlas.free()
+	WorldGen.world_seed = seed
+	var cells: Dictionary[Vector2i, Vector2] = {}
+	_check(Chart._reserve_mark(Vector2(39, 80), 40, cells), "First icon")
+	_check(not Chart._reserve_mark(Vector2(41, 80), 40, cells), "Adjacent cells cannot overlap")
+	_check(Chart._reserve_mark(Vector2(81, 80), 40, cells), "Separated icons fit")
+
+
 func _run() -> void:
+	await _check_discovery()
 	for path in ["main", "dev/longsword_duel"]:
 		change_scene_to_file("res://scenes/" + path + ".tscn")
 		await scene_changed

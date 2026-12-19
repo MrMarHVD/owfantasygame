@@ -5,6 +5,7 @@ signal open_requested()
 signal close_requested()
 
 const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
+const Icons := preload("res://scripts/ui/map/landmark_icons.gd")
 const MINI_SIZE := 138.0
 const MINI_MARGIN := Vector2(42, 40)
 const CHART := Rect2(Vector2.ZERO, BASE)
@@ -52,15 +53,19 @@ func configure(atlas: Atlas, title: String, legend: Dictionary, scales: Array, m
 func _ready() -> void:
 	if not _atlas:
 		_atlas = Atlas.new()
+		_atlas.has_ruins = _player.get_parent().has_node("Vegetation")
+		_atlas.has_caves = _player.get_parent().has_node("World/Caves")
+		_zoom = 2  # Frame the nearest sites in the opening world survey.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_atlas)
 	_lens.shader = preload("res://scripts/ui/map/paper.gdshader")
 	_paper.material = _lens
 	_paper.show_behind_parent = true
 	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_paper.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_paper)
 	_paper.draw.connect(_draw_paper)
 	_atlas.changed.connect(_paper.queue_redraw)
+	_atlas.changed.connect(queue_redraw)
 	resized.connect(_resize_map)
 	set_process_input(false)
 	mouse_exited.connect(_clear_hover)
@@ -234,6 +239,7 @@ func _draw() -> void:
 	var rect := _frame()
 	var origin := rect.get_center()
 	if not expanded:
+		_landmarks(origin)
 		_draw_mini(origin)
 		return
 	var offset := (_player_point() - _center) / _units()
@@ -286,32 +292,94 @@ func _pointer(pos: Vector2, direction: Vector2, colour: Color, factor := 1.0) ->
 	draw_colored_polygon(PackedVector2Array([tip, notch, tail + side]), Color("efbd66") if colour == PAPER else Color("d69745"))
 
 
-func _landmarks(player: Vector2) -> void:
-	for landmark in _atlas.landmarks:
-		var label := landmark.label
-		var pos := CHART.get_center() + (landmark.position - _center) / _units()
-		if not _frame().grow(-35).has_point(pos) or pos.y < 124 or pos.y > 540:
-			continue
-		var gap := 27.0 if landmark.sun else 100.0
-		var width := _measure(label, 23, true) + 4
-		var label_rect := Rect2(pos.x + gap, pos.y - 22, width, 44)
-		var left := label_rect.end.x > _frame().end.x - 40 or label_rect.grow(26).has_point(player)
-		left = left or label_rect.grow(60).has_point(ROSE)
-		var x := pos.x - width - gap if left else pos.x + gap
-		var y := pos.y - (0 if landmark.sun else 7)
-		if landmark.sun:
-			draw_circle(pos, 16, Color("172527"))
-			_sun(pos, 20)
+## A town stands for its whole district at regional scales. Resolve it
+## into the actual tower and fountain once there is room between them.
+func _kinds() -> Array[StringName]:
+	var kinds := _atlas.legend_kinds()
+	if &"town" in kinds:
+		if _units() > .45:
+			kinds.erase(&"tower")
+			kinds.erase(&"fountain")
 		else:
-			var side := -1 if left else 1
-			var leader := PackedVector2Array([pos + Vector2(side * 14, 0), pos + Vector2(side * 61, 0),
-					pos + Vector2(side * 73, -7), pos + Vector2(side * 95, -7)])
-			draw_polyline(leader, NIGHT, 2.6, true)
-			draw_polyline(leader, GOLD, 1, true)
+			kinds.erase(&"town")
+	return kinds
+
+
+## One centre per grid cell. Adjacent cells can still overlap at a cell
+## boundary, so check the immediate neighbours before reserving a mark.
+static func _reserve_mark(pos: Vector2, diameter: float, cells: Dictionary[Vector2i, Vector2]) -> bool:
+	var cell := Vector2i((pos / diameter).floor())
+	if cells.has(cell):
+		return false
+	for z in range(cell.y - 1, cell.y + 2):
+		for x in range(cell.x - 1, cell.x + 2):
+			var other := Vector2i(x, z)
+			if cells.has(other) and cells[other].distance_squared_to(pos) < diameter * diameter:
+				return false
+	cells[cell] = pos
+	return true
+
+
+func _landmarks(player: Vector2) -> void:
+	var frame := _frame()
+	var sites := _atlas.visible_sites(_player_point())
+	if sites.is_empty():
+		return
+	var kinds := _kinds()
+	var diameter := clampf(60 / sqrt(_units()), 20, 46) if expanded else 24.0
+	if &"fountain" in kinds:
+		diameter = minf(diameter, 10 / _units())
+	var occupied: Dictionary[Vector2i, Vector2] = {}
+	var labels: Dictionary[Vector2, String] = {}
+	var compass := Rect2(1085, 96, 120, 140)
+	var title := Rect2(0, 0, 480, 126)
+	var blocked: Array[Rect2] = [Rect2(player - Vector2.ONE * 26, Vector2.ONE * 52), compass, title]
+	for site in sites:
+		if site.kind not in kinds:
+			continue
+		var pos := frame.get_center() + (site.position - _center) / _units()
+		if not expanded:
+			if pos.distance_to(player) > frame.size.x * .5 - diameter * .5:
+				continue
+		elif not frame.grow(-diameter * .5).has_point(pos) or pos.y > 550 or pos.y < 90:
+			continue
+		elif compass.grow(diameter * .5).has_point(pos) or title.grow(diameter * .5).has_point(pos):
+			continue
+
+		if not _reserve_mark(pos, diameter, occupied):
+			continue
+		Icons.draw(self, site.kind, pos, diameter)
+		if expanded and _units() <= 2:
+			blocked.append(Rect2(pos - Vector2.ONE * diameter * .5, Vector2.ONE * diameter))
+			if site.label:
+				labels[pos] = site.label
+	# Reserve all symbols before fitting names. At overview scales the
+	# compact legend carries the names instead of repeated text.
+	for pos in labels:
+		_site_name(pos, labels[pos], diameter, blocked)
+
+
+func _site_name(pos: Vector2, label: String, diameter: float, blocked: Array[Rect2]) -> void:
+	var width := _measure(label, 22, true) + 6
+	var gap := 100.0 if label == "South Gate" else diameter * .5 + 9
+	for side in [1, -1]:
+		var x := pos.x + gap if side == 1 else pos.x - width - gap
+		var area := Rect2(x, pos.y - 15, width, 30)
+		if not _frame().grow(-28).encloses(area):
+			continue
+		if blocked.any(func(other: Rect2) -> bool: return other.intersects(area.grow(5))):
+			continue
+		if gap > 60:
+			var start := pos + Vector2(side * diameter * .5, 0)
+			var end := pos + Vector2(side * (gap - 5), 0)
+			draw_line(start, end, NIGHT, 2.6, true)
+			draw_line(start, end, GOLD, 1, true)
 		for i in 7:
-			_box(Rect2(x - i * 4, y - 13 - i * 2, width + i * 8, 26 + i * 4), Color(NIGHT, .11), Color.TRANSPARENT, 22)
-		_serif(label, x + 1, y + 8, width, 23, NIGHT)
-		_serif(label, x, y + 7, width, 23, PAPER)
+			_box(area.grow(i * 2.3), Color(NIGHT, .11), Color.TRANSPARENT, 22)
+		_serif(label, x + 1, pos.y + 8, width, 22, NIGHT)
+		_serif(label, x, pos.y + 7, width, 22, PAPER)
+		blocked.append(area)
+		break
 
 
 func _compass() -> void:
@@ -347,12 +415,20 @@ func _draw_panel() -> void:
 	_compass()
 	_scale_bar()
 	x = 75.0
+	var kinds := _kinds()
 	for label: String in _legend:
+		if StringName(label.to_lower()) in kinds:
+			continue
 		var center := Vector2(x, 579)
 		_diamond(center, 7.5, Color(PAPER, .55))
 		_diamond(center, 6.6, _legend[label])
 		_text(label, x + 14, 585, 110, 16, PAPER)
 		x += _measure(label, 16) + 43
+	for kind in kinds:
+		var name_text := Icons.title(kind)
+		Icons.draw(self, kind, Vector2(x + 6, 579), 32)
+		_text(name_text, x + 27, 585, 110, 16, PAPER)
+		x += _measure(name_text, 16) + 54
 	if _hover.has_area():
 		_box(_hover.grow(-2), Color(GOLD, .22), Color(GOLD, .35), 2)
 	_key_hint("ESC", "Close", Vector2(1215, 58), HORIZONTAL_ALIGNMENT_RIGHT)
