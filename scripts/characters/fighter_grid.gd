@@ -3,31 +3,62 @@ extends RefCounted
 ## Live horizontal buckets for sight and formation checks. Keep the original
 ## faction group intact for inspectors, corpses and other non-AI consumers.
 const GROUP := &"faction_fighters"
-const TRACKED := &"indexed_fighters"
 const CELL := 16.0
 const SMALL_ROSTER := 16
 
+static var _members: Dictionary[CharacterBody3D, FighterGrid] = {}
 static var _cells: Dictionary[Vector2i, Array] = {}
+static var _alive := 0
 var _actor: CharacterBody3D
 var _cell := Vector2i.MAX
 
 
 func _init(actor: CharacterBody3D) -> void:
 	_actor = actor
-	actor.add_to_group(TRACKED)
-	actor.tree_exiting.connect(_leave)
-	actor.tree_entered.connect(update)
+	actor.tree_exiting.connect(_unregister)
+	actor.tree_entered.connect(_register)
 	actor.combatant.impact.connect(_impact)
+	_register()
+
+
+## Duels and small skirmishes never need movement tracking. Populate the
+## buckets only once there are enough fighters to benefit from them.
+func _register() -> void:
+	_members[_actor] = self
+	if _members.size() == SMALL_ROSTER + 1:
+		for member: FighterGrid in _members.values():
+			member._activate()
+	elif _members.size() > SMALL_ROSTER:
+		_activate()
+
+
+func _unregister() -> void:
+	_members.erase(_actor)
+	_deactivate()
+	if _members.size() == SMALL_ROSTER:
+		for member: FighterGrid in _members.values():
+			member._deactivate()
+
+
+func _activate() -> void:
+	if _actor.combatant.action == &"death":
+		return
 	# Local changes arrive immediately, even for a teleport between two
 	# scans in one physics tick. Global changes also cover moving parents.
-	actor.set_notify_local_transform(true)
-	actor.set_notify_transform(true)
-	update()
+	_actor.set_notify_local_transform(true)
+	_actor.set_notify_transform(true)
+	_place()
+
+
+func _deactivate() -> void:
+	if _cell != Vector2i.MAX:
+		_actor.set_notify_local_transform(false)
+		_leave()
 
 
 func _impact(kind: StringName) -> void:
 	if kind == &"death":
-		_leave()
+		_deactivate()
 
 
 func _leave() -> void:
@@ -35,19 +66,24 @@ func _leave() -> void:
 		return
 	var occupants := _cells[_cell]
 	occupants.erase(_actor)
+	_alive -= 1
 	if occupants.is_empty():
 		_cells.erase(_cell)
 	_cell = Vector2i.MAX
 
 
 func update() -> void:
-	if not _actor.is_inside_tree() or _actor.combatant.action == &"death":
-		return
+	if _cell != Vector2i.MAX:
+		_place()
+
+
+func _place() -> void:
 	var point := _actor.global_position
 	var next := Vector2i(floori(point.x / CELL), floori(point.z / CELL))
 	if next != _cell:
 		_leave()
 		_cell = next
+		_alive += 1
 		_cells.get_or_add(next, []).append(_actor)
 
 
@@ -55,7 +91,11 @@ func update() -> void:
 ## added solely via the public faction group, without movement notifications.
 static func nearby(tree: SceneTree, center: Vector3, radius: float) -> Array[Node]:
 	var size := tree.get_node_count_in_group(GROUP)
-	if size <= SMALL_ROSTER or size != tree.get_node_count_in_group(TRACKED):
+	if size <= SMALL_ROSTER or size != _members.size():
+		return tree.get_nodes_in_group(GROUP)
+	# A compact, live crowd fits almost entirely inside a sight query.
+	# Keep using the grid for short flanking checks and retained corpses.
+	if radius >= CELL and _cells.size() <= 4 and _alive > size / 2:
 		return tree.get_nodes_in_group(GROUP)
 	var buckets: Array[Array] = []
 	var count := 0
