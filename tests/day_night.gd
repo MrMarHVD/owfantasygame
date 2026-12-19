@@ -25,6 +25,9 @@ func _run() -> void:
 	var sky := env.sky.sky_material as ShaderMaterial
 	var ground := world.get_node("Terrain").material as ShaderMaterial
 	root.add_child(world)
+	_check(env.ssil_enabled and env.ssr_enabled, "Missing indirect lighting or reflections")
+	var outdoor_radius := env.ssil_radius
+	var outdoor_bounce := env.ssil_intensity
 	_check(ground.shader.get_shader_uniform_list().any(func(u: Dictionary): return u.name == "bed_light"),
 			"Terrain missing underwater lighting")
 	_check(ground.get_shader_parameter("caustics") is Texture2D, "Missing wave map on lake bed")
@@ -62,6 +65,7 @@ func _run() -> void:
 	_check(ground.get_shader_parameter("bed_light").z == 0.0, "Sun caustics underground")
 	_check(env.ambient_light_sky_contribution == 0.0 and env.ambient_light_energy > 0, "Cave ambient")
 	_check(env.fog_aerial_perspective == 0.0 and env.fog_density > 0.01, "Sky in cave mist")
+	_check(env.ssil_radius < outdoor_radius and env.ssil_intensity > outdoor_bounce, "Cave bounce light")
 	day.hour = 0.0
 	_check(not sun.visible, "Moon inside cave")
 	var data: Vector4 = sky.get_shader_parameter("solar_cycle")

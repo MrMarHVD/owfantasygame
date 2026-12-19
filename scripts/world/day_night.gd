@@ -77,7 +77,9 @@ func _illuminate() -> void:
 	# The diffuse skylight fades into cool reflected light under stone. Keep
 	# torch colour, intensity and the actual sky beyond the entrance intact.
 	_environment.ambient_light_sky_contribution = 1.0 - _shelter
-	_environment.ambient_light_energy = lerpf(0.91, 0.40, _shelter)
+	_environment.ambient_light_energy = lerpf(0.84, 0.31, _shelter)
+	_environment.ssil_intensity = lerpf(0.7, 0.86, _shelter)
+	_environment.ssil_radius = lerpf(2.6, 1.5, _shelter)
 	var mist := Color(0.19, 0.265, 0.435).lerp(Color(0.78, 0.55, 0.51), dawn)
 	_environment.fog_light_color = mist.lerp(Color(0.68, 0.77, 0.88), day).lerp(Color(0.24, 0.265, 0.34), _shelter)
 	_environment.fog_light_energy = lerpf(lerpf(0.52, 1.0, day), 0.32, _shelter)
