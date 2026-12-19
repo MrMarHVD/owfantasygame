@@ -2,6 +2,7 @@
 Run headless with -- draft for previews. Materials approximate the Godot shaders.
 Pass -- npcs to both scripts for six fighters or -- women for the female study.
 Use -- villagers for two villagers wearing the work tunic, with tailoring details.
+Use -- cower to check the hands and garment fit in the defensive crouch.
 After the women export, use -- women_fit for the three full-length views.
 """
 import json
@@ -441,6 +442,16 @@ def render_women_fit():
     render('women_fit', (0, .91, 0), 2.37, 0, 1896, 1576)
 
 
+def render_cower():
+    profiles = json.loads((sheet.OUT / 'cower.json').read_text())
+    for i, profile in enumerate(profiles):
+        pieces = sheet.fighter(f'cower{i}', partial(paint, profile=profile), include_beard=True)
+        for obj in pieces:
+            obj.rotation_euler.y = (.18, -.98)[i]
+            obj.location.x = (-.54, .62)[i]
+    render('cower', (0, .70, .22), 2.02, 0, 1696, 1340)
+
+
 def render_villagers():
     profiles = json.loads((sheet.OUT / 'villagers.json').read_text())
     details = []
@@ -491,9 +502,11 @@ def studio():
 
 if __name__ == "__main__":
     studio()
-    presets = not {'npcs', 'women', 'women_fit', 'villagers'}.intersection(sys.argv)
+    presets = not {'npcs', 'women', 'women_fit', 'villagers', 'cower'}.intersection(sys.argv)
     if 'npcs' in sys.argv:
         render_npcs()
+    elif 'cower' in sys.argv:
+        render_cower()
     elif 'villagers' in sys.argv:
         render_villagers()
     elif not presets:

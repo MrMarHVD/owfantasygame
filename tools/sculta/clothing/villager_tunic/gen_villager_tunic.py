@@ -225,6 +225,21 @@ def pouch(garment, origin, normal):
     gl.compute_shading(cords, wear_scale=.45)
 
 
+def tuck_waist(shell, radii, centre):
+    """Gather the back into the waistband so bending leaves no open ring."""
+    for i, (x, y, z) in enumerate(shell.positions):
+        dx, dy = x-centre[0], y-centre[1]
+        radius = math.hypot(dx, dy)
+        if z > cut.BELT_HIGH+.08 or dy <= 0 or radius > .22:
+            continue
+        u = math.atan2(dy, dx) * len(radii) / tau
+        k = int(u)
+        band = radii[k] + (radii[k+1]-radii[k]) * (u-k)
+        ease = mo.smoothstep(0, .4, dy/radius) * mo.smoothstep(.08, .006, z-cut.BELT_HIGH)
+        tuck = ease * max(0, band-.003-radius) / radius
+        shell.positions[i] = (x+dx*tuck, y+dy*tuck, z)
+
+
 def main():
     body = gl.Body()
     garment = gl.Garment("villager_tunic", HERE)
@@ -236,6 +251,7 @@ def main():
     tabs = [garment.add(t) for t in cut.skirt_tabs(garment, centre, PREFIX)]
     repair(garment, next(t for t in tabs if t.name == "chest__tab3"))
     belt, radii = cut.belt([shell]+tabs, centre)
+    tuck_waist(shell, radii, centre)
     garment.add(belt)
     anchor = cut.hardware(garment, radii, centre, include_purse=False, tab_prefix=PREFIX,
                           buckle_material=IRON)

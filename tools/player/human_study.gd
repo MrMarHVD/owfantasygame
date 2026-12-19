@@ -1,6 +1,6 @@
 extends "res://tools/player/fighter_sheet.gd"
 ## Export the dressed idle pose using the same skinning as the combat proofs.
-## Pass -- npcs, -- women or -- villagers to both scripts for a specific study.
+## Pass -- npcs, -- women, -- cower or -- villagers to both scripts for a specific study.
 
 const STUDY := "res://screenshots/humans/"
 const MODEL := preload("res://scenes/player/player_model.tscn")
@@ -16,8 +16,9 @@ func _run() -> void:
 	if "npcs" in OS.get_cmdline_user_args():
 		quit(0 if _capture_npcs() else 1)
 		return
-	if "villagers" in OS.get_cmdline_user_args():
-		var ok := await _capture_villagers()
+	var cower := "cower" in OS.get_cmdline_user_args()
+	if cower or "villagers" in OS.get_cmdline_user_args():
+		var ok := await _capture_villagers(cower)
 		quit(0 if ok else 1)
 		return
 	var model := MODEL.instantiate() as PlayerAppearance
@@ -70,24 +71,27 @@ func _capture_women(model: PlayerAppearance) -> bool:
 	return _write_profiles("women", profiles)
 
 
-func _capture_villagers() -> bool:
+func _capture_villagers(cower: bool) -> bool:
 	var scene := load("res://scenes/characters/villager.tscn") as PackedScene
 	var profiles := []
 	for i in VILLAGER_SEEDS.size():
-		var actor := scene.instantiate()
+		var actor := scene.instantiate() as Villager
 		actor.appearance_seed = VILLAGER_SEEDS[i]
 		root.add_child(actor)
 		# Keep the NPC's seeded idle and wardrobe but suspend navigation and gravity.
 		actor.set_physics_process(false)
-		for frame in 12:
+		for frame in (48 if cower else 12):
+			if cower:
+				actor.animator.update_state(1.0/60, 0, true, false, 0)
+				actor._pose.update(1.0/60, true)
 			await physics_frame
-		var model := actor.get_node("Model") as PlayerAppearance
+		var model := actor.model
 		var tunic := model.get_equipped(PlayerAppearance.Slot.CHEST)
 		if not tunic or tunic.name != &"VillagerTunic" or not tunic.is_visible_in_tree():
 			push_error("Villager %d did not equip the work tunic." % VILLAGER_SEEDS[i])
 			actor.free()
 			return false
-		var label := "villager%d" % i
+		var label := ("cower%d" if cower else "villager%d") % i
 		var details := {"seed": VILLAGER_SEEDS[i], "dyes": {}}
 		for surface in tunic.mesh.get_surface_count():
 			var mat := tunic.get_active_material(surface) as ShaderMaterial
@@ -98,11 +102,17 @@ func _capture_villagers() -> bool:
 					if not _capture_uv2(tunic, surface, details.seam_file):
 						actor.free()
 						return false
-		var ok := _capture_profile(model, label, profiles, details)
+		# Capture the deflected hem before the cloth modifier restores its transforms.
+		var count := profiles.size()
+		model.skeleton.skeleton_updated.connect(func() -> void:
+			_capture_profile(model, label, profiles, details), CONNECT_ONE_SHOT)
+		await physics_frame
+		await physics_frame
+		var ok := profiles.size() > count
 		actor.free()
 		if not ok:
 			return false
-	return _write_profiles("villagers", profiles)
+	return _write_profiles("cower" if cower else "villagers", profiles)
 
 
 func _capture_npcs() -> bool:
@@ -145,8 +155,10 @@ func _capture_profile(model: PlayerAppearance, label: String, profiles: Array, d
 				profile[key] = mat.get_shader_parameter(key)
 		elif mat.resource_name == "eye":
 			profile.iris = _rgb(mat.get_shader_parameter("iris_pigment"))
+	if not _capture(model, label):
+		return false
 	profiles.append(profile)
-	return _capture(model, label)
+	return true
 
 
 func _write_profiles(label: String, profiles: Array) -> bool:
