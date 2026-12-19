@@ -1,27 +1,40 @@
 class_name CatacombLamps
 extends RefCounted
-## Pairs of bronze wick bowls graze opposite walls. The Oreum suspend their
-## own spirit lamps from the old calendar seals, leaving the aisles clear.
+## The old fire bowls flank the upright recess in a sealed wall. Where
+## passages meet on all sides the fires go up on brackets instead.
 
 const Flame := preload("res://scripts/world/oreic_torch.gd")
-const AURA := preload("res://assets/shaders/catacomb_motes.gdshader")
-const HUES := {&"lab": Color("768aff"), &"archive": Color("96adff"), &"sanctum": Color("bb82ff")}
-const HEART := 3.29
-static var _motes: MultiMesh
+const NOISE := preload("res://assets/textures/player/detail_noise.tres")
+static var _metal: ShaderMaterial
+static var _smoke: ShaderMaterial
 
 
 static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = site_seed ^ 0xFE42
 	var batch := CityMesh.new()
-	var rotation := Basis(Vector3.UP, PI * .5 * rng.randi_range(0, 1))
-	var offset := rng.randf_range(2.78, 3.19) * (-1 if rng.randi() & 1 else 1)
-	for i in 2:
-		var wall := Transform3D(rotation, rotation * Vector3(offset, 2.69, -5.91))
-		_lamp(room, batch, wall, rng, false)
-		rotation = rotation.rotated(Vector3.UP, PI)
+	var vents := PackedVector3Array()
+	var closed: Array[int] = []
+	for i in 4:
+		if not (doors & (1 << i)):
+			closed.append(i)
+	if closed.is_empty():
+		for i in 2:
+			var turn := Basis(Vector3.UP, i * PI)
+			_lamp(room, batch, Transform3D(turn, turn * Vector3(3.45, 2.64, -5.91)), rng, false)
+	else:
+		var turn := Basis(Vector3.UP, closed[rng.randi_range(0, closed.size()-1)] * -PI/2)
+		for side: float in [-1.0, 1.0]:
+			var center := Vector3(side * 1.37, 0, -4.5)
+			batch.frame = Transform3D(turn, turn * center)
+			_brazier(batch, rng)
+			vents.append(batch.frame * (Vector3.UP * .73))
+			_fire(room, vents[-1], rng, false)
+			batch.frame = batch.frame.translated_local(Vector3(-side * .23, 0, -.58))
+			_candles(batch, rng, 6 if kind in [&"chapel", &"sanctum"] else 3)
+		_haze(room, vents)
 
-	# A connecting passage belongs to its south or west chamber, never both.
+	# Each connecting passage belongs to its south or west chamber.
 	for i in 2:
 		if doors & (1 << i):
 			var flank := 1 if rng.randi() & 1 else -1
@@ -29,11 +42,62 @@ static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) ->
 			var center := Vector3(flank * 1.61, 2.26, -7.2 if flank == 1 else -9.8)
 			var facing := heading * Basis(Vector3.UP, -flank * PI * .5)
 			_lamp(room, batch, Transform3D(facing, heading * center), rng, true)
+	if not _metal:
+		_metal = ShaderMaterial.new()
+		_metal.shader = preload("res://assets/shaders/catacomb_bronze.gdshader")
+		_metal.set_shader_parameter("scale_map", NOISE)
+	batch.instantiate(room, "Bronzework", _metal)
 
-	if HUES.has(kind):
-		_censer(batch, CatacombVault.crown_height(site_seed, kind))
-		_souls(room, HUES[kind], rng.randf() * TAU)
-	batch.instantiate(room, "Bronzework", OreicFurnishings.material())
+
+static func _brazier(m: CityMesh, rng: RandomNumberGenerator) -> void:
+	m.collider(Vector3.UP * .345, Vector3(.55,.69,.55))
+	m.lathe(Vector3.ZERO, [Vector2(0,.407),Vector2(.142,.425),Vector2(.245,.495),
+			Vector2(.314,.573),Vector2(.365,.689),Vector2(.385,.701),Vector2(.381,.739),
+			Vector2(.339,.742),Vector2(.302,.65),Vector2(0,.621)], &"iron", 20,
+			{2:&"gold",5:&"gold",8:&"rose"})
+	for i in 3:
+		var out := Vector3.BACK.rotated(Vector3.UP, TAU * i/3 + rng.randf_range(-.16,.16))
+		var foot := out * rng.randf_range(.293,.34)
+		var knee := out * .201 + Vector3.UP * rng.randf_range(.32,.39)
+		var cap := out * .342 + Vector3.UP * .68
+		m.cylinder(foot - Vector3.UP * .061, knee, .038,.02,&"iron",7)
+		m.cylinder(knee, cap, .027,.041,&"gold",7)
+		m.cylinder(foot, foot + Vector3.UP * .044,.058,.047,&"gold",7)
+		m.beam(knee, Vector3.UP * .33,.028,.033,&"iron")
+		m.ball(knee,Vector3(.039,.054,.039),&"gold",7,3)
+	for i in 12:
+		var out := Vector3.BACK.rotated(Vector3.UP, TAU * i/12)
+		m.cylinder(out*.35 + Vector3.UP*.66, out*.37 + Vector3.UP*.66, .022,.016,&"gold",6)
+		var coal := out * rng.randf_range(.17,.243) + Vector3.UP * rng.randf_range(.667,.704)
+		m.ball(coal, Vector3(.087,.053,.072), &"rose" if i%3 == 1 else &"shadow", 6,3)
+	for i in 5:
+		var dir := Vector3.RIGHT.rotated(Vector3.UP, i * 1.19)
+		var p := Vector3.UP * (.69 + .014*i)
+		m.cylinder(p - dir*.21, p + dir*.195, .041,.032,&"shadow", 6)
+		m.cylinder(p + dir*.19, p + dir*.211,.033,.026,&"rose", 6)
+
+
+static func _candles(m: CityMesh, rng: RandomNumberGenerator, count: int) -> void:
+	for i in count:
+		var base := Vector3(i%3 * .16 - .16, -.038, floori(i/3.0)*.137 + rng.randf_range(-.021,.021))
+		var tip := base + Vector3.UP * rng.randf_range(.098,.259)
+		m.cylinder(base, tip,.053,.042,&"sand",8)
+		m.cylinder(tip, tip + Vector3.UP * .018, .007,.004,&"shadow",5)
+		m.ball(tip + Vector3.UP*.037, Vector3(.012,.027,.012), &"white",6,3)
+		for j in 2:
+			var lip := tip + Vector3.BACK.rotated(Vector3.UP, j * 2.23) * .042
+			m.cylinder(lip-Vector3.UP*rng.randf_range(.027,.086),lip,.011,.006,&"cream",5)
+
+
+static func _fire(room: Node3D, coals: Vector3, rng: RandomNumberGenerator, passage: bool) -> void:
+	var light := Flame.new()
+	room.add_child(light)
+	light.install(coals + Vector3.UP * .216, rng.randf() * 60.0, not passage)
+	light.light_color = Color("ffab62")
+	if passage:
+		light.omni_range = 4.25
+		light.omni_attenuation = 1.52
+		light.light_color = Color("ff9a57")
 
 
 ## A cast backplate, riveted knee brace, fluted oil cup and serrated crown.
@@ -60,75 +124,27 @@ static func _lamp(room: Node3D, m: CityMesh, mount: Transform3D, rng: RandomNumb
 		var lip := out * .172 - Vector3.UP * .023
 		m.tri(lip - across, lip + across, out * .189 + Vector3.UP * .061, &"gold")
 		m.beam(out * .083 - Vector3.UP * .12, lip, .015, .019, &"gold")
-	var light := Flame.new()
-	room.add_child(light)
-	light.install(m.frame.origin + Vector3.UP * .216, rng.randf() * 60.0, not passage)
-	if passage:
-		light.omni_range = 4.25
-		light.omni_attenuation = 1.52
-		light.light_color = Color("ff9a57")
+	_fire(room, m.frame.origin, rng, passage)
 
 
-## Three suspension rods carry a pierced iron canopy. A second set of
-## drooping leaves frames the luminous core without blocking the view below.
-static func _censer(m: CityMesh, ceiling: float) -> void:
-	var hook := Vector3.UP * (ceiling - .15)
-	var base := Vector3.UP * HEART
-	m.frame = Transform3D.IDENTITY
-	m.lathe(hook, [Vector2(0, -.13), Vector2(.071, -.04), Vector2(.063, .046),
-			Vector2(.19, .112), Vector2(.21, .18), Vector2(0, .18)], &"iron", 16, {0: &"gold", 3: &"gold"})
-	m.lathe(base, [Vector2(0, .301), Vector2(.392, .216), Vector2(.492, .232),
-			Vector2(.482, .271), Vector2(.392, .295), Vector2(.226, .41), Vector2(.076, .447),
-			Vector2(.038, .54), Vector2(0, .606)], &"iron", 24, {1: &"gold", 3: &"gold", 5: &"gold"})
-	for i in 12:
-		var ray := Vector3.BACK.rotated(Vector3.UP, TAU * i / 12)
-		var side := Vector3.UP.cross(ray)
-		var root := base + ray * .464 + Vector3.UP * .247
-		var left := root - side * .065
-		var right := root + side * .065
-		var fold := root + ray * .036 + Vector3.DOWN * .146
-		var tip := base + ray * .325 + Vector3.DOWN * (.42 if i % 2 else .15)
-		m.tri(left, fold, right, &"gold")
-		m.tri(left, tip, fold, &"iron")
-		m.tri(fold, tip, right, &"iron")
-		m.beam(root, base + ray * .201 + Vector3.UP * .426, .022, .022, &"gold")
-		if i % 4 == 0:
-			var end := hook + ray * .077
-			m.cylinder(root, end, .019, .013, &"iron", 6)
-			for t: float in [.08, .29, .77, .93]:
-				m.cylinder(root.lerp(end, t), root.lerp(end, t + .025), .034, .03, &"gold", 8)
-
-
-## Reuse the same cloud in each occupied chamber. The shader moves the
-## standard quad vertices, so supply conservative local bounds for culling.
-static func _souls(room: Node3D, hue: Color, phase: float) -> void:
-	if not _motes:
-		_motes = MultiMesh.new()
-		_motes.transform_format = MultiMesh.TRANSFORM_3D
-		_motes.mesh = QuadMesh.new()
-		_motes.instance_count = 64
-		_motes.custom_aabb = AABB(Vector3(-3, -2.7, -3), Vector3(6, 3.5, 6))
-		for i in _motes.instance_count:
-			_motes.set_instance_transform(i, Transform3D.IDENTITY)
-	var glow := OmniLight3D.new()
-	glow.name = "SpiritLamp"
-	glow.position.y = HEART
-	glow.light_color = hue
-	glow.omni_range = 8.45
-	glow.omni_attenuation = .79
-	glow.light_energy = 5.1
-	glow.distance_fade_enabled = true
-	glow.distance_fade_begin = 21.0
-	glow.distance_fade_length = 8.0
-	room.add_child(glow)
-	var dust := MultiMeshInstance3D.new()
-	dust.name = "Wisps"
-	dust.multimesh = _motes
-	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := ShaderMaterial.new()
-	material.shader = AURA
-	material.set_shader_parameter(&"tint", hue)
-	dust.material_override = material
-	material.set_shader_parameter(&"phase", phase)
-	dust.visibility_range_end = 32.0
-	glow.add_child(dust)
+static func _haze(room: Node3D, vents: PackedVector3Array) -> void:
+	if not _smoke:
+		_smoke = ShaderMaterial.new()
+		_smoke.shader = preload("res://assets/shaders/catacomb_smoke.gdshader")
+		_smoke.set_shader_parameter("drift", NOISE)
+	# All wisps share a draw. The shader lifts the corners from each
+	# hearth into camera-facing quads, with the phase in the red channel.
+	var cloud := CityMesh.new()
+	for i in vents.size() * 12:
+		var first := cloud.vertices.size()
+		var phase := fposmod(i * .618034, 1.0)
+		for uv: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+			cloud.vertices.append(vents[i % vents.size()])
+			cloud.normals.append(Vector3.UP)
+			cloud.colors.append(Color(phase,0,0))
+			cloud.uv.append(uv)
+		cloud.indices.append_array([first, first+1, first+2, first, first+2, first+3])
+	var smoke := cloud.instantiate(room, "Smoke", _smoke)
+	smoke.extra_cull_margin = 2.0
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smoke.visibility_range_end = 23.0
