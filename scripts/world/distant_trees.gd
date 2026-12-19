@@ -106,6 +106,8 @@ func remove_tree(position: Vector3) -> void:
 	_removed[tile].append(position)
 	if _tiles.has(tile):
 		_hide(_tiles[tile], position)
+	elif _spares.has(tile):
+		_hide(_spares[tile], position)
 
 
 func _hide(instance: MultiMeshInstance3D, position: Vector3) -> void:
