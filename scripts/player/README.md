@@ -19,7 +19,9 @@ Check projection, movement, inventory pause and a locked sword hit with `godot -
 
 0. Textures (only when their generators change; Blender runs headless, numpy only):
    `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/gen_hair_textures.py`
-   (hair strand atlas, skin detail normal) and `... --python tools/blender/player/pad_skin_texture.py`
+   (hair strand atlas, skin detail normal), `... --python tools/blender/player/stubble.py`
+   (projected stubble, regenerate after sculpt or beard changes) and
+   `... --python tools/blender/player/pad_skin_texture.py`
    (edge-padded CC0 MakeHuman skin texture and a 1536 px portrait tile with procedural pigmentation, pores, creases and roughness in alpha). Sources: `assets/textures/player/SOURCES.md`.
 1. `sh tools/sculta/player/build.sh` — `gen_player.py` loads the CC0 MakeHuman base mesh
    (`tools/sculta/player/base/`, see its `SOURCES.md`), applies morph targets (including the
@@ -147,6 +149,23 @@ Rebake the grip after changing hand geometry. The standalone motion check
 waits until the scene tree is live before exercising Skeleton3D.
 
 ## Individual human features
+
+The default male model is the athletic C design. The loose waves follow
+`tools/sculta/player/waves.py`. The brow, cheek, jaw and lip adjustments run
+before fitting the hair and lashes. The eye pivots use the original proxy fit.
+For A or B, load `res://data/characters/lean.tres` or
+`res://data/characters/stocky.tres` and call `fit(model)` after the model enters
+the tree. Duplicate a preset before editing its properties.
+
+To review the dressed idle pose, run these commands from the project root.
+
+```sh
+godot --headless --fixed-fps 60 -s tools/player/human_study.gd
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/human_study.py -- angles lineup
+```
+
+The Cycles previews in `screenshots/humans/` use the posed game meshes with
+approximate materials. The lineup runs A, B, C from left to right.
 
 For a spawned human, call `HumanFeatures.apply(model, seed_value)` once after
 the model enters the tree. For an authored character, start with

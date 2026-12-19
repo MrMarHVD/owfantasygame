@@ -54,3 +54,15 @@ Independent eye and cornea bindings and a 1536 px facial texture are in place. G
 - The revised bare upper arm measures 95 mm across and 119 mm deep at mid-biceps. The dressed arm measures 108 × 136 mm, down from 155 × 145 mm. Dressed forearm width and depth are 98 × 113 mm.
 - Skin now has regional roughness and colour variation. Sleeves have tapered cuffs and folds, with revised leather grain and linen weave. Twelve samples per crouch scenario measured 0.3 mm idle and 2.7 mm walking at worst.
 - The previous guard pulled the right forearm through the chest. The revised guard, block, parry and guard-break hilt trajectories passed the headless clearance test. Material response and garment motion still need a rendered review.
+
+## Male character reference and variants (2026-12-19)
+
+Use C as the default player. A (lean), B (stocky) and C (athletic) are builds
+within the same visual style. The player retains the 1.80 m rig, tunic, cape
+and existing equipment fit. A and B use the same haircut and vary facial
+structure, beard, colouring and build. See the [preset and preview instructions](../scripts/player/README.md#individual-human-features).
+
+The portrait sculpt, parted waves and stubble map are authored on the shared
+CC0 base. Check the hairline, beard density, eyelid highlights and the nape
+above the cape in Highroad daylight. Offline Cycles previews use the actual
+posed meshes but approximate the hair, skin and garment shaders.
