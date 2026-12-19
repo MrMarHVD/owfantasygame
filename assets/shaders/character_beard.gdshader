@@ -3,10 +3,10 @@ shader_type spatial;
 // beard skin pushed out and leaning along the comb direction. Individual hairs are cut
 // out of every shell with 3D cell noise around the rest-pose root position stored in
 // UV/UV2.x, so hairs line up from shell to shell and there are no UV seams. A hair has a
-// random length; it thins toward its tip and stops at shells above it. Far away (cells
-// smaller than a pixel) the lower shells turn solid so the beard does not dissolve.
+// random length; it thins toward its tip and stops at shells above it. As individual
+// hairs become too small to resolve, blend their average coverage over the stubble.
 // Lighting is the hair model of character_hair.gdshaderinc (tangent = comb direction).
-render_mode cull_disabled;
+render_mode blend_mix, depth_draw_never, cull_back;
 
 #include "res://assets/shaders/character_hair.gdshaderinc"
 
@@ -35,19 +35,19 @@ void fragment() {
 	vec3 p = root * cell_size;
 	float patch = 0.5 + 0.25 * sin(dot(p, vec3(381.0, 127.0, 151.0)))
 			+ 0.25 * sin(dot(p, vec3(-91.0, 434.0, 327.0)));
-	float chin = smoothstep(0.4, 0.8, COLOR.r);
+	// Red encodes length / 30 mm. Cheeks are ~4 mm and the chin reaches 11 mm.
+	float chin = smoothstep(0.16, 0.34, COLOR.r);
 	float density = COLOR.g * mix(0.58 + 0.39 * patch, 1.0, chin);
-	// Keep hairs at least ~0.42 px wide so they don't alias away at a distance.
 	float footprint = length(fwidth(root));
-	float min_radius = 0.42 * footprint;
+	float filter_width = clamp(0.25 * footprint, 0.04, 0.26);
 	vec3 cell = floor(root);
 	vec3 local = root - cell;
 	float best = -1.0;
 	// Once a pixel spans the whole follicle, use the correlated patch
 	// colour and skip all 27 neighbour tests on every beard shell.
-	float far_amount = smoothstep(0.6, 1.6, footprint);
+	float far_amount = smoothstep(0.42, 1.25, footprint);
 	float best_id = 0.5;
-	if (footprint < 1.6) {
+	if (footprint < 1.25) {
 		for (int z = -1; z <= 1; z++) {
 			for (int y = -1; y <= 1; y++) {
 				for (int x = -1; x <= 1; x++) {
@@ -61,11 +61,11 @@ void fragment() {
 					if (height > hair_length) {
 						continue;
 					}
-					float radius = max(hair_radius * sqrt(1.0 - height / hair_length) + 0.04, min_radius);
+					float radius = hair_radius * sqrt(1.0 - height / hair_length) + 0.04;
 					vec3 delta = offset + random - local;
 					float along_comb = dot(delta, comb_direction);
 					float distance = length(delta - comb_direction * along_comb * (1.0 - 1.0 / elongation));
-					float score = 1.0 - distance / radius;
+					float score = radius - distance;
 					if (score > best) {
 						best = score;
 						best_id = random2.z;
@@ -75,18 +75,21 @@ void fragment() {
 		}
 	}
 	best_id = mix(best_id, 0.32 + patch * 0.36, far_amount);
-	// When follicles are unresolved the lower shells turn solid.
-	float near_alpha = best > 0.0 ? 1.0 : 0.0;
-	float far_alpha = height < 0.55 * density ? 1.0 : 0.0;
+	// Five shells share the coverage. Keep gaps between the hairs even over
+	// the densest roots, and taper the outer layers into the strand cards.
+	float near_alpha = smoothstep(-filter_width, filter_width, best) * 0.72;
+	float far_alpha = density * mix(0.19, 0.29, chin) * (1.0 - height * 0.86);
 	float alpha = mix(near_alpha, far_alpha, far_amount);
+	if (alpha < 0.005) {
+		discard;
+	}
 
 	HairSample hair;
 	float along = height;
 	hair.albedo = mix(hair_color, tip_color, smoothstep(0.43, 1.0, along) * 0.68) * (0.55 + 0.95 * best_id);
-	hair.occlusion = mix(0.5, 1.0, smoothstep(0.0, 0.8, height));
+	hair.occlusion = mix(0.75, 1.0, smoothstep(0.0, 0.8, height));
 	hair.alpha = alpha;
 	hair.shift = (best_id - 0.5) * 0.25;
 	HAIR_FRAGMENT_COMMON(hair)
 	ALPHA = alpha;
-	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

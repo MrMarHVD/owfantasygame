@@ -32,9 +32,11 @@ void fragment() {
 	iris_color = mix(iris_color, vec3(0.0015), pupil);
 	float occlusion = COLOR.r;
 	vec3 sclera = eye * sclera_tint * mix(vec3(1.0, 0.78, 0.72), vec3(1.0), occlusion);
-	ALBEDO = mix(sclera, iris_color, iris) * brightness * mix(0.48, 1.0, occlusion);
-	AO = occlusion;
-	AO_LIGHT_AFFECT = 0.6;
+	// The lid mask already darkens the eye in albedo. Retain some sky
+	// reflection in the socket when the whole face is in shadow.
+	ALBEDO = mix(sclera, iris_color, iris) * brightness * mix(0.60, 1.0, occlusion);
+	AO = mix(0.46, 1.0, occlusion);
+	AO_LIGHT_AFFECT = 0.35;
 	ROUGHNESS = mix(0.35, 0.59, iris);
 	SPECULAR = mix(0.21, 0.08, iris);
 	SSS_STRENGTH = 0.23 * (1.0 - iris);

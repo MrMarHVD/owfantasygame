@@ -14,8 +14,9 @@ uniform vec3 tip_color : source_color = vec3(0.24, 0.17, 0.11);
 uniform bool color_texture = false;
 uniform float opacity : hint_range(0.0, 1.0) = 1.0;
 uniform float alpha_threshold : hint_range(0.0, 1.0) = 0.5;
-// Boosts alpha in smaller mips so distant cards don't thin out (coverage loss).
-uniform float mip_alpha_boost : hint_range(0.0, 1.0) = 0.3;
+// Only compensate for moderate filtering. Large boosts merge brows and
+// overlapping locks into a single opaque silhouette at gameplay distance.
+uniform float mip_alpha_boost : hint_range(0.0, 1.0) = 0.09;
 uniform float primary_shift = 0.12;
 uniform float secondary_shift = -0.1;
 uniform float primary_exponent = 220.0;
@@ -55,7 +56,7 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	float lod = textureQueryLod(strand_texture, uv).y;
 	float card_random = fract(uv2.x);
 	float along = uv2.y;
-	float alpha = clamp(texel.a * (1.0 + max(lod, 0.0) * mip_alpha_boost), 0.0, 1.0);
+	float alpha = clamp(texel.a * (1.0 + clamp(lod, 0.0, 3.0) * mip_alpha_boost), 0.0, 1.0);
 	if (root_fade > 0.0) {
 		// Taper both sides of each atlas column and stagger where individual
 		// strands leave the scalp. A shared fade gives each card a straight edge.
@@ -67,7 +68,7 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 	vec3 color = mix(hair_color, tip_color, smoothstep(0.25, 1.0, along));
 	color *= brightness * (0.8 + 0.4 * card_random);
 	HairSample result;
-	result.occlusion = vertex_color.r * mix(0.7, 1.0, depth);
+	result.occlusion = vertex_color.r * mix(0.78, 1.0, depth);
 	result.albedo = color;
 	result.alpha = alpha * opacity;
 	result.shift = (strand_id - 0.5) * 0.38 + (card_random - 0.5) * 0.1
@@ -78,7 +79,7 @@ HairSample hair_sample(vec2 uv, vec2 uv2, vec4 vertex_color) {
 // Writes the shared fragment outputs (built-ins are only reachable from fragment(), so
 // this is a macro rather than a function).
 #define HAIR_FRAGMENT_COMMON(hair) \
-	ALBEDO = hair.albedo * hair.occlusion; \
+	ALBEDO = hair.albedo; \
 	strand_albedo = hair.albedo; \
 	strand_shift = hair.shift; \
 	AO = hair.occlusion; \

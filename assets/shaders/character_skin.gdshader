@@ -34,20 +34,26 @@ void fragment() {
 	float surface = 0.0;
 	float roots = 0.0;
 	if (coverage > 0.0) {
-		vec4 portrait = textureGrad(face_texture, face_uv, dx, dy);
-		folds = (textureGrad(face_normal, face_uv, dx, dy).rg * 2.0 - 1.0) * coverage;
+		// Keep one extra half mip of detail before temporal filtering. Bring
+		// out local pigmentation without sharpening the lips or hairline.
+		vec4 portrait = textureGrad(face_texture, face_uv, dx * 0.72, dy * 0.72);
+		vec3 average = textureGrad(face_texture, face_uv, dx * 3.0, dy * 3.0).rgb;
+		vec3 contrast = clamp(portrait.rgb - average, -0.18 * portrait.rgb, 0.18 * portrait.rgb);
+		portrait.rgb += 0.45 * contrast;
+		folds = (textureGrad(face_normal, face_uv, dx * 0.72, dy * 0.72).rg * 2.0 - 1.0) * coverage;
 		photo = mix(photo, portrait.rgb, coverage);
 		surface = (portrait.a - 0.5) * coverage;
 		roots = textureGrad(stubble_texture, face_uv, dx, dy).r * coverage * stubble_strength;
 	}
 	float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-	vec3 skin = mix(vec3(luma), photo, saturation * 0.86) * tint * COLOR.rgb;
+	float chroma = mix(saturation * 0.86, saturation, coverage);
+	vec3 skin = mix(vec3(luma), photo, chroma) * tint * COLOR.rgb;
 	// Break up the broad, smooth colour of the body atlas at portrait range.
 	// Use a second scale of the pore texture so pigment and relief differ.
 	vec2 pigment = texture(detail_normal, UV * (detail_scale * 0.19)).rg - 0.5;
-	skin *= vec3(0.89, 0.92, 0.84) + pigment.x * vec3(0.33, 0.51, 0.57);
+	skin *= vec3(0.96, 0.97, 0.93) + pigment.x * vec3(0.33, 0.51, 0.57);
 	// Keep short hairs visible between the beard cards as the shells thin out.
-	ALBEDO = skin * (1.0 - 0.94 * roots);
+	ALBEDO = skin * (1.0 - 0.78 * roots);
 	float oiliness = 1.0 - COLOR.a;
 	// Use the two stored normal channels. GPU normal compression may drop
 	// blue entirely, so it cannot describe pore depth or skin darkness.
@@ -56,13 +62,13 @@ void fragment() {
 	float dry = clamp(0.5 + surface + 0.22 * roots - 0.48 * oiliness + 0.27 * crease, 0.0, 1.0);
 	ROUGHNESS = clamp(roughness + 0.35 * (dry - 0.5) + 0.18 * pigment.y, 0.29, 0.76);
 	SPECULAR = specular * mix(1.10, 0.85, dry);
-	NORMAL_MAP = vec3(clamp(slope + 1.3 * folds, vec2(-0.98), vec2(0.98)) * 0.5 + 0.5, 1.0);
+	NORMAL_MAP = vec3(clamp(slope + 1.65 * folds, vec2(-0.98), vec2(0.98)) * 0.5 + 0.5, 1.0);
 	ALBEDO *= 1.0 - 0.21 * detail_strength * crease;
 	// Soften the relief on the oily T-zone. Fade microstructure at distance
 	// with filtered normals instead of undersampling the pore map.
 	NORMAL_MAP_DEPTH = detail_strength * mix(0.37, 0.90, dry);
 	// Preserve the lip line and stubble in the diffusion pass.
-	SSS_STRENGTH = sss_strength * mix(0.48, 1.0, smoothstep(0.06, 0.42, luma));
+	SSS_STRENGTH = sss_strength * mix(0.48, 1.0, smoothstep(0.06, 0.42, luma)) * (1.0 - 0.38 * coverage);
 	// Thin parts (ears, nostrils) glow faintly red when back-lit.
 	BACKLIGHT = vec3(0.12, 0.035, 0.018) * (0.45 + 0.55 * oiliness);
 }
