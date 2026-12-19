@@ -51,10 +51,18 @@ func _stride(bear: AnimalModel, speed: float) -> void:
 		var previous := Vector3.INF
 		var contacts := 0
 		var clearance := 0.0
+		var claw_floor := INF
+		var curl := 0.0
 		for frame in 180:
 			bear.position.z += speed * DT
 			bear.update_pose(&"walk" if speed < 2 else &"flee", DT, speed)
-			var pad := rig.get_bone_global_pose(foot).origin
+			var pose := rig.get_bone_global_pose(foot)
+			var pad := pose.origin
+			if name.begins_with("Wrist"):
+				# The middle foreclaw reaches furthest beyond the toes.
+				var tip := pose * Vector3(0, -.171, .273)
+				claw_floor = minf(claw_floor, tip.y)
+				curl = maxf(curl, -pose.basis.z.y)
 			var height := pad.y - rest.y
 			clearance = maxf(height, clearance)
 			if absf(height) < .0001:
@@ -66,6 +74,9 @@ func _stride(bear: AnimalModel, speed: float) -> void:
 			else:
 				previous = Vector3.INF
 		_check(clearance > .09, name + " never lifted")
+		if name.begins_with("Wrist"):
+			_check(claw_floor >= 0, name + " dragged a claw through the ground")
+			_check(curl > .5, name + " did not fold during swing")
 		min_contacts = mini(min_contacts, contacts)
 	print("Contacts ", min_contacts, ", slip ", worst_slip)
 	_check(min_contacts > 40 and worst_slip < .001, "Paw slip or insufficient contact")

@@ -19,10 +19,10 @@ def smooth(a, b, v):
 def comb(p, n, rng):
     """Project anatomical growth fields onto the local hide in bind pose."""
     x, f, z = p.x, -p.y, p.z
-    if z < .054 or f > 1.327:
+    if z < .054 or f > 1.365:
         return
     eye = ((abs(x)-.097)/.037)**2 + ((z-1.048)/.028)**2
-    if f > 1.04 and eye < 1:
+    if f > 1.04 and eye < .59:
         return
     # Anisotropic whorls wind down the forequarters and under the chin.
     mantle = smooth(.15, .56, f) * smooth(.84, .65, f) * smooth(.41, .70, z)
@@ -42,14 +42,14 @@ def comb(p, n, rng):
     length *= 1-.73*cuffs
     if f > .81:
         # Part along the bridge, round the brow and turn out over the jowls.
-        flow = flow.lerp(Vector((x*7, .77, -.89+1.49*smooth(.94, 1.14, z))), face)
+        flow = flow.lerp(Vector((x*4.8, 1.35, -1.48+1.89*smooth(.95, 1.14, z))), face)
         length *= 1-.57*face
         length *= 1-.68*smooth(1.10, 1.3, f)
-        length *= 1-.3*smooth(1.15, 1.25, z)
+        length *= 1-.65*smooth(1.11, 1.25, z)*smooth(.127, .206, abs(x))
         # Buff cheek ruffs sweep away from the eyes.
-        length += .033*face*smooth(.16,.25,abs(x))*smooth(1.165,1.07,z)
+        length += .009*face*smooth(.16,.25,abs(x))*smooth(1.165,1.07,z)
         if f > 1.04:
-            length *= .16+.84*smooth(1, 4.8, eye)
+            length *= .18+.82*smooth(.59, 4.8, eye)
     side = n.cross(flow).normalized()
     if side.length_squared < .1:
         return

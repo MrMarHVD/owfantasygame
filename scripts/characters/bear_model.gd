@@ -4,6 +4,7 @@ extends AnimalModel
 
 const COAT := preload("res://assets/shaders/bear_coat.gdshader")
 const GROOM := preload("res://assets/shaders/bear_groom.gdshader")
+const NOSE := preload("res://assets/shaders/bear_nose.gdshader")
 const LEGS := [
 	["HindL", "StifleL", "HockL"], ["FrontL", "ElbowL", "WristL"],
 	["HindR", "StifleR", "HockR"], ["FrontR", "ElbowR", "WristR"],
@@ -30,6 +31,9 @@ func _ready() -> void:
 	_coat = ShaderMaterial.new()
 	_coat.shader = COAT
 	skin.set_surface_override_material(skin.mesh.surface_find_by_name("Coat"), _coat)
+	var nose := ShaderMaterial.new()
+	nose.shader = NOSE
+	skin.set_surface_override_material(skin.mesh.surface_find_by_name("Leather"), nose)
 	set_coat(_seed)
 
 
@@ -154,7 +158,7 @@ func _step(i: int, phase: float, body: Transform3D, period: float, moving: float
 	var yaw := reach * _turn
 	var stride := Vector3.BACK.rotated(Vector3.UP, yaw * .5) * (reach * _speed)
 	var rest := _rig.get_bone_global_rest(paw).origin
-	rest.x += signf(rest.x) * .090 * pivot
+	rest.x = lerpf(rest.x, signf(rest.x) * .345, pivot)
 	var goal := rest.rotated(Vector3.UP, yaw) + stride
 	if height_query.is_valid():
 		var sample := to_global(Vector3(goal.x, 0, goal.z))
@@ -162,6 +166,10 @@ func _step(i: int, phase: float, body: Transform3D, period: float, moving: float
 		goal.y += clampf((ground - sample.y) * global_basis.y.y, -.13, .13)
 	goal.y += (.128 + .091 * run) * lift
 	var curl := lift * (.42 - .67 * smoothstep(.28, .85, swing))
+	if i % 2:
+		# The long front claws trail under the wrist before the pad rolls flat.
+		goal.y += .056 * lift
+		curl = lift * (.82 - 1.04 * smoothstep(.35, .9, swing))
 	var anchor := _rig.get_bone_rest(upper).origin
 	anchor.z += .28 * (goal.z - rest.z)
 	_solve(upper, joint, paw, body, anchor, goal, Basis.from_euler(Vector3(curl, yaw, 0)))
