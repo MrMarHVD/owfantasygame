@@ -3,12 +3,15 @@ extends RefCounted
 ## Finish the approach to the square, in the house-local frames of CityPlan.
 ## Only this district has the guild colours and these particular merchants.
 
+const Bays := preload("res://scripts/highroad/highroad_town_facade_bays.gd")
+
 enum Trade { POTTER, DRAPER, FRUITERER }
 const DYES: Array[StringName] = [&"blue", &"terracotta", &"leaf_dark"]
 const SHOPS := {1: Trade.DRAPER, 3: Trade.POTTER, 5: Trade.FRUITERER, 7: Trade.POTTER}
 
 
 static func build(host: Node3D, plan: Dictionary, material: Material) -> void:
+	Bays.build(host, plan.houses, material)
 	# CityPlan places the two terraces and market first, before the outer lanes.
 	var masonry := CityMesh.new()
 	for i in mini(9, plan.houses.size()):
@@ -250,3 +253,62 @@ static func _fruit(m: CityMesh, rng: RandomNumberGenerator) -> void:
 					m.ball(q, Vector3(0.054, 0.056, 0.055), tint, 7, 4)
 					if layer and rng.randf() < 0.6:
 						m.beam(q, q + Vector3(0.011, 0.075, 0), 0.008, 0.008, &"bark")
+
+
+## On the pass, the end walls and rears of houses are often the principal
+## elevation. Dress the existing ashlar in place so it keeps its actual grout
+## joints and never leaves an extra sheet of masonry under the new bevels.
+static func dress_ashlar(m: CityMesh, lot: Dictionary) -> void:
+	var frame: Transform3D = lot.frame
+	if absf(frame.origin.x) > 19 or frame.origin.z < 4:
+		return
+	var inverse := frame.affine_inverse()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(lot.seed) ^ 0x5ADE
+	var right: float = lot.width * 0.5 + 0.009
+	var rear: float = -lot.depth - 0.009
+	# CityMesh appends a contiguous set of vertices per face. Only modify
+	# vertical quads at the side/rear veneer depth, excluding all trim.
+	var offset := 0
+	var limit := m.indices.size()
+	while offset + 5 < limit:
+		var i := m.indices[offset]
+		offset += 3
+		if i != m.indices[offset]:
+			continue
+		offset += 3
+		if m.colors[i].a >= 2.5 / 255:
+			continue
+		var a := m.vertices[i]
+		var up := m.vertices[i + 3] - a
+		if up.y < 0.22 or up.y > 0.53 or up.x != 0 or up.z != 0:
+			continue
+		var p := inverse * a
+		if absf(absf(p.x) - right) < 0.0001 or absf(p.z - rear) < 0.0001:
+			_bevel(m, rng, i, a.direction_to(m.vertices[i + 1]))
+
+
+static func _bevel(m: CityMesh, rng: RandomNumberGenerator, i: int, axis: Vector3) -> void:
+	var stone := m.colors[i]
+	var n := m.normals[i]
+	var projection := n * rng.randf_range(0.004, 0.024)
+	var low := Vector3.UP * rng.randf_range(0.006, 0.015)
+	var high := Vector3.UP * rng.randf_range(0.005, 0.013)
+	var a := m.vertices[i]
+	var b := m.vertices[i + 1]
+	var c := m.vertices[i + 2]
+	var d := m.vertices[i + 3]
+	var p := a + projection + low + axis * rng.randf_range(0.006, 0.021)
+	var q := b + projection + low - axis * rng.randf_range(0.006, 0.017)
+	var r := c + projection - high - axis * rng.randf_range(0.005, 0.018)
+	var s := d + projection - high + axis * rng.randf_range(0.005, 0.018)
+	m.vertices[i] = p
+	m.vertices[i + 1] = q
+	m.vertices[i + 2] = r
+	m.vertices[i + 3] = s
+	# Seat the cut edges just behind the mortar facing.
+	var bed := n * 0.009
+	m._face(a - bed, b - bed, q, p, stone)
+	m._face(b - bed, c - bed, r, q, stone)
+	m._face(c - bed, d - bed, s, r, stone)
+	m._face(d - bed, a - bed, p, s, stone)
