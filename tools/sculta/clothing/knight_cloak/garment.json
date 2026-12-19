@@ -1,0 +1,22 @@
+{
+	"id": "knight_cloak",
+	"slot": "CLOAK",
+	"layer": 3,
+	"wind_response": 0.72,
+	"materials": {
+		"wool": {
+			"sublayer": 0.0, "shader": "cloth", "textures": "wool",
+			"params": {
+				"albedo": [0.335, 0.082, 0.066], "use_lining": true, "lining_albedo": [0.25, 0.061, 0.05],
+				"texture_scale": 3.2, "texture_contrast": 1.2, "normal_strength": 1.05,
+				"roughness": 0.92, "roughness_texture_amount": 0.38, "specular": 0.29, "sheen": 0.22,
+				"dye_variation": 0.16, "dye_scale": 2.1, "piece_variation": 0.0, "ao_strength": 0.8,
+				"wear_albedo": [0.42, 0.18, 0.13], "wear_strength": 0.35,
+				"grime_albedo": [0.16, 0.112, 0.08], "grime_strength": 0.31,
+				"binding_width": 0.006, "binding_albedo": [0.228, 0.055, 0.043], "binding_roughness": 0.85,
+				"thread_albedo": [0.45, 0.161, 0.108], "stitch_length": 0.005, "stitch_gap": 0.002,
+				"stitch_width": 0.00125, "stitch_inset": 0.009, "seam_stitches": 0.0
+			}
+		}
+	}
+}

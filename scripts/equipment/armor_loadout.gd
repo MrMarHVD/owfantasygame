@@ -12,6 +12,7 @@ var _clothes := {}
 var _pieces := {}
 var _worn := {}
 var _bare_hands: Material
+var _knight_cloak: MeshInstance3D
 
 
 ## Called after the fighter has equipped its weapon or spell. Load the relevant visual
@@ -90,16 +91,30 @@ func _sync() -> void:
 				_pieces[id] = factory.make_piece(slot)
 			_model.equip(slot, _pieces[id])
 		if slot == Slot.CHEST:
-			var hands := _model.skeleton.get_node("Hands") as MeshInstance3D
-			hands.material_override = load("res://assets/models/clothing/soldier/gloves.tres") \
-					if armor_set == "soldier" else _bare_hands
-			if use_default:
-				_restore(Slot.CLOAK)
-			else:
-				_model.unequip(Slot.CLOAK)
-			var combatant := _model.get_parent().get_node_or_null("Combatant") as Combatant
-			if combatant:
-				combatant.armored = not armor_set.is_empty()
+			_dress_chest(armor_set, use_default)
+
+
+func _dress_chest(armor_set: String, use_default: bool) -> void:
+	var hands := _model.skeleton.get_node("Hands") as MeshInstance3D
+	match armor_set:
+		"knight":
+			hands.material_override = load("res://assets/models/clothing/knight/gauntlets.tres")
+		"soldier":
+			hands.material_override = load("res://assets/models/clothing/soldier/gloves.tres")
+		_:
+			hands.material_override = _bare_hands
+	if use_default:
+		_restore(Slot.CLOAK)
+	elif armor_set == "knight":
+		if _knight_cloak:
+			_model.equip(Slot.CLOAK, _knight_cloak)
+		else:
+			_knight_cloak = _model.equip_garment(load("res://assets/models/clothing/knight_cloak/knight_cloak.tres"))
+	else:
+		_model.unequip(Slot.CLOAK)
+	var combatant := _model.get_parent().get_node_or_null("Combatant") as Combatant
+	if combatant:
+		combatant.armored = not armor_set.is_empty()
 
 
 func _restore(slot: PlayerAppearance.Slot) -> void:

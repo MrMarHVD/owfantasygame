@@ -3,7 +3,7 @@ extends SceneTree
 ## Profiles are in millimetres in player rest space. Each piece uses a single
 ## skinned surface with a finish index, local occlusion and UV in millimetres.
 
-enum { STEEL, GOLD, LINING, BLUE, MAIL, HIDE, GUNMETAL, ENAMEL }
+enum { STEEL, GOLD, LINING, CRIMSON, MAIL, HIDE, GUNMETAL, ETCHED }
 const SHADER := preload("res://assets/shaders/knight.gdshader")
 const OUT := "res://assets/models/clothing/knight/"
 const FORWARD := Vector3.BACK # Rig faces +Z
@@ -100,7 +100,8 @@ func _shell(finish: int, rows: Array, count := 24, flutes := 0, start := -PI, en
 			weights.append_array(PackedFloat32Array([1.0 - factor, factor, 0.0, 0.0]))
 			positions.append(p * 0.001)
 			coords.append(Vector2(arc * u, point.y))
-			colors.append(Color(finish / 10.0, r[4] if r.size() > 4 else 1.0, 0))
+			var band := float(i) / (rows.size() - 1) if finish == ETCHED else 0.0
+			colors.append(Color(finish / 10.0, r[4] if r.size() > 4 else 1.0, band))
 	for i in rows.size():
 		for j in stride:
 			var k := base + i * stride + j
@@ -131,144 +132,243 @@ func _stud(center: Vector3, size := 5.0, finish := GOLD) -> void:
 	frame = old
 
 
-func _rivets(y: float, x: float, z: float, center: float, count: int, size := 4.0) -> void:
-	for i in count:
-		var t := (i + 0.5) * TAU / count
-		_stud(Vector3(x * sin(t), y, center + z * cos(t)), size)
-
-
-## A twelve-ray, copper-gilt sunburst over a blue enamel boss.
-func _badge(origin: Vector3, radius: float, outward: Vector3, tilt := 0.0) -> void:
+## A chased sun in a round bronze bezel, shared by the belt and cloak clasp.
+func _badge(origin: Vector3, radius: float, outward: Vector3) -> void:
 	var old := frame
 	var right := Vector3.UP.cross(outward).normalized()
 	frame = frame * Transform3D(Basis(right, outward, right.cross(outward)), origin)
-	frame = frame.rotated_local(Vector3.RIGHT, tilt)
 	var s := radius
-	_shell(GOLD, [[-s * 0.16, s, s, 0, 0.57], [s * 0.01, s, s, 0], [s * 0.13, s * 0.6, s * 0.6, 0],
-			[s * 0.16, s * 0.005, s * 0.005, 0]], 48, 0, -PI, PI,
-			func(p: Vector3, t: float, _i: int) -> Vector3:
-				var width := 0.57 + 0.43 * pow(maxf(0, cos(t * 12)), 2.0)
-				return Vector3(p.x * width, p.y, p.z * width))
-	_roll(s * 0.15, s * 0.39, s * 0.39, 0, s * 0.063)
-	_shell(ENAMEL, [[s * 0.12, s * 0.37, s * 0.37, 0, 0.48], [s * 0.23, s * 0.25, s * 0.25, 0],
-			[s * 0.26, 0.1, 0.1, 0]], 12)
+	_shell(GOLD, [[-s*.42, s*.7, s*.7, 0, .5], [-s*.14, s, s, 0, .6],
+			[0, s, s, 0], [s*.06, s*.88, s*.88, 0, .62], [s*.06, .1, .1, 0, .47]], 24)
+	_roll(s*.06, s*.92, s*.92, 0, s*.054)
+	_shell(GOLD, [[s*.055, s*.83, s*.83, 0, .68], [s*.2, s*.41, s*.41, 0],
+			[s*.22, .1, .1, 0]], 48, 0, -PI, PI,
+			func(p: Vector3, a: float, i: int) -> Vector3:
+				var ray := pow(maxf(0, cos(a * 12)), 2.0)
+				if i == 0:
+					p.x *= .48 + .52 * ray
+					p.z *= .48 + .52 * ray
+				p.y += s * .08 * ray
+				return p)
+	_stud(Vector3(0, s*.21, 0), s*.24)
 	frame = old
 
 
 func _helm() -> void:
 	_bind("Head")
-	# The brow flares above the eyes. The keel peaks just behind the forehead.
-	var comb := func(p: Vector3, t: float, i: int) -> Vector3:
-		p.y += pow(absf(cos(t)), 48) * [0, 1, 6, 11, 13, 14, 14, 14][i]
-		return p
-	var crown := [[1714, 104, 119, 55, 0.45], [1722, 107, 126, 55, 0.9, 1],
-			[1735, 106, 121, 54, 1, 2], [1758, 95, 108, 50, 1, 2], [1782, 79, 92, 46, 1, 3],
-			[1801, 56, 65, 44, 1, 2], [1812, 29, 38, 44], [1816, 0.5, 1, 44]]
-	_shell(STEEL, crown, 64, 12, -PI, PI, comb)
-	# A narrow ridge of brass climbs the comb from both ends.
-	for arc in [0.0, PI]:
-		_shell(GOLD, crown, 4, 12, arc - 0.038, arc + 0.038,
-				func(p: Vector3, t: float, i: int) -> Vector3:
-					p = comb.call(p, t, i)
-					var ridge := cos((t - arc) * PI / 0.076)
-					p.y += ridge * 2.1 + 0.4
-					p.z += cos(t) * (ridge * 1.8 + 0.5)
-					return p)
-	_roll(1719, 106, 125, 55, 4.0)
-	_roll(1730, 107, 124, 55, 1.7)
-	_rivets(1725, 107, 125, 55, 18, 3.3)
-	_badge(Vector3(0, 1739, 177), 23, FORWARD, 0.35)
-	# Avoid the eyes while covering temple, ear and jaw. The back of the
-	# sallet extends into a tail above the articulated neck lames.
-	var edge := 0.83
-	var flare := func(p: Vector3, t: float, i: int) -> Vector3:
-		if i < 4:
-			p.y += maxf(0.0, -cos(t)) * [32, 32, 29, 10][i]
-			p.z -= maxf(0.0, -cos(t)) * [42, 39, 20, 0][i]
-		return p
-	var cheeks := [[1560, 80, 105, 46, 0.45], [1565, 87, 114, 46], [1598, 93, 119, 49, 1, 2],
-			[1647, 106, 122, 49, 1, 2], [1688, 107, 121, 51, 1, 1], [1724, 103, 115, 53, 0.6]]
-	_shell(STEEL, cheeks, 48, 12, edge, TAU - edge, flare)
-	for border in [edge, TAU - edge]:
-		_shell(GOLD, cheeks, 4, 12, border - 0.012, border + 0.012,
-				func(p: Vector3, t: float, i: int) -> Vector3:
-					var lip := 1.7 + cos((t - border) * PI / 0.024)
-					return p + Vector3(sin(t), 0, cos(t)) * lip)
-	_roll(1566, 87, 115, 46, 3, GOLD, edge, TAU - edge,
+	# The skull continues down the back into the sliding nape guard. The
+	# ring below the jaw tucks inside the gorget when the head turns.
+	_shell(STEEL, [[1543, 77, 83, 31, 0.5], [1550, 89, 101, 37], [1566, 84, 107, 42],
+			[1586, 86, 113, 43], [1620, 95, 114, 44], [1676, 101, 115, 44, 0.6],
+			[1710, 102, 116, 45], [1744, 96, 110, 45], [1773, 81, 97, 43],
+			[1794, 60, 75, 40], [1808, 36, 46, 40], [1814, 16, 21, 40], [1816, 0.5, 1, 40]], 48)
+	_roll(1551, 89, 101, 37, 2.2, GUNMETAL)
+	_shell(STEEL, [[1554, 83, 113, 42, 0.4], [1566, 83, 130, 43],
+			[1576, 84, 131, 44], [1593, 89, 121, 45, 0.55]], 24, 0, -1.37, 1.37)
+	for side in [-1, 1]:
+		_stud(Vector3(80*side, 1573, 85), 3.2)
+	for i in 3:
+		var y := 1553 + 23*i
+		var x := 95 + i*3
+		var z := 140 - i*6
+		var back := func(p: Vector3, t: float, _i: int) -> Vector3:
+			p.y += 8 * cos(t)
+			return p
+		_shell(STEEL, [[y, x-3, z-4, 43, 0.45], [y+3, x, z, 43],
+				[y+22, x-1, z-7, 43], [y+34, x-3, z-15, 43, 0.55]], 22, 0, 1.63, TAU-1.63, back)
+		_roll(y+3, x, z, 43, 1.4, GOLD if i == 0 else GUNMETAL, 1.63, TAU-1.63, back)
+		for s in [-1, 1]:
+			_stud(Vector3(s*(x-3), y+11, 19), 3.2)
+
+	# Raised comb. The rolled, brass-edged section travels from the
+	# nape over the crown, sweeping down into the visor's centre rib.
+	frame = Transform3D(Basis(Vector3.RIGHT, FORWARD, Vector3.DOWN), Vector3.ZERO)
+	var comb := [[-71, 2, 2, -1704], [-70, 4, 19, -1722], [-64, 6, 20, -1745],
+			[-48, 8, 19, -1775], [-18, 10, 22, -1796], [16, 10, 19, -1814], [46, 9, 17, -1816],
+			[79, 8, 14, -1809], [107, 7, 12, -1794], [137, 4, 5, -1762]]
+	_shell(STEEL, comb, 12)
+	_shell(GOLD, comb, 4, 0, PI-0.19, PI+0.19,
+			func(p: Vector3, _t: float, _i: int) -> Vector3: return p + Vector3.FORWARD * 1.1)
+	frame = Transform3D.IDENTITY
+
+	# Deep black baffle behind the eye slit and punched cheek openings.
+	_shell(LINING, [[1656, 102, 1, 0, 0.11], [1683, 102, 1, 0, 0.09],
+			[1694, 102, 1, 0, 0.12], [1701, 102, 1, 0, 0.18]], 48, 0, -1.29, 1.29,
 			func(p: Vector3, t: float, _i: int) -> Vector3:
-				return p + Vector3(0, 32, -39) * maxf(0, -cos(t)))
-	for sign_x in [-1, 1]:
-		var side: Vector3 = Vector3.RIGHT * sign_x
-		_badge(side * 105 + Vector3(0, 1681, 55), 20, side)
-		for y in [1602, 1618, 1634]:
-			_stud(Vector3(sign_x * (78 + (y - 1602) * 0.26), y, 116), 4.3, LINING)
-	# Narrow, telescoping nape guard sits beneath the helmet tail.
-	_shell(GUNMETAL, [[1570, 85, 110, 17, 0.58], [1574, 85, 114, 17],
-			[1610, 84, 99, 31, 0.63], [1635, 80, 95, 38, 0.4]], 28, 0, 1.83, TAU - 1.83)
-	_roll(1574, 85, 114, 17, 2.7, GOLD, 1.83, TAU - 1.83)
+				var point := _visor_point(t, 0, -12)
+				point.y = 1681 + (p.y-1681) * (1.0 - 0.74 * pow(absf(sin(t)), 3.0))
+				return point)
+	var brow := func(p: Vector3, t: float, _i: int) -> Vector3:
+		var side := absf(sin(t))
+		p.y = 1680 + (p.y-1680) * (1.0 - 0.92 * pow(side, 3.0))
+		p.z -= 13 * side * cos(t)
+		return p
+	_shell(STEEL, [[1695, 101, 135, 45, 0.3], [1697, 110, 156, 45],
+			[1701, 110, 159, 45], [1725, 108, 131, 45], [1752, 108, 119, 45],
+			[1777, 108, 104, 45], [1779, 87, 74, 45, 0.52]], 40, 0, -PI/2, PI/2, brow)
+	_roll(1699, 110, 159, 45, 1.6, GOLD, -PI/2, PI/2, brow)
+	_shell(ETCHED, [[1754, 109, 120, 45], [1769, 109, 111, 45]], 38, 0, -PI/2, PI/2, brow)
+	_roll(1770, 109, 111, 45, 1.4, GOLD, -PI/2, PI/2, brow)
+	for side in [-1, 1]:
+		_visor_cheek(side)
+		# Flush, stepped pivot washers and a brass pin.
+		frame = Transform3D(Basis(Vector3.FORWARD * side, Vector3.RIGHT * side, Vector3.DOWN),
+				Vector3(side*103, 1679, 50))
+		_shell(GUNMETAL, [[-7, 18, 18, 0, 0.35], [6, 21, 21, 0], [10, 18, 18, 0],
+				[11, 8, 8, 0, 0.5]], 20)
+		_shell(GOLD, [[9, 10, 10, 0, 0.4], [12, 10, 10, 0], [14, 8, 8, 0],
+				[15, 1, 1, 0]], 16)
+		frame = Transform3D.IDENTITY
+
+
+## Drop is measured in mm from the lower lip of the vision slit. The cheek
+## tapers to the pivot. Separate halves keep a sharp normal on the prow.
+func _visor_point(t: float, drop: float, offset: float) -> Vector3:
+	var side := absf(sin(t))
+	var v := drop / _visor_depth(t)
+	var x := (109.0 - 6.0*v + offset) * sin(t)
+	var y := 1681.0 + 4.0*side - drop
+	var z := 45.0 + (169.0 - 33.0*side - 30.0*v + offset)*cos(t)
+	return Vector3(x, y, z)
+
+
+func _visor_depth(t: float) -> float:
+	return 111.0 - 94.0 * pow(t / (PI/2), 2.0)
+
+
+func _visor_cheek(side: int) -> void:
+	# Build the perforated band from rectangular cells. Each swept annulus
+	# runs from its neighbours' shared edges into the bevel and down the bore.
+	const STEP := 0.17
+	const LIMIT := STEP*6
+	for i in 6:
+		var center := side * STEP * (i + 0.5)
+		for row in 2:
+			var r := 5.1 if row == 0 else 2.45
+			var d := 29.0 if row == 0 else 45.0
+			var metric := _visor_point(center, d, 0).distance_to(_visor_point(center+0.001, d, 0)) * 1000
+			_shell(STEEL, [[0, 12, 1, 0], [0, 10, 1, 0], [0, 9, 1, 0, 0.65],
+					[0, 8, 1, 0, 0.08]], 12, 0, -PI*0.25, PI*1.75,
+					func(_p: Vector3, angle: float, k: int) -> Vector3:
+						var u := cos(angle)
+						var v := -sin(angle)
+						if k == 0:
+							var scale := maxf(absf(u), absf(v))
+							return _visor_point(center + STEP*0.5*u/scale, d + 8*v/scale, 0)
+						var radius: float = [0.0, r+1.2, r, r-0.2][k]
+						return _visor_point(center + u*radius/metric, d + v*radius, [0, 0, -0.8, -7][k]))
+	_shell(LINING, [[0, 102, 1, 0, 0.11], [0, 102, 1, 0, 0.11]], 24, 0,
+			-LIMIT if side < 0 else 0.0, 0.0 if side < 0 else LIMIT,
+			func(_p: Vector3, t: float, i: int) -> Vector3:
+				return _visor_point(t, 51 if i == 0 else 18, -6))
+	# Fill above and below the band. The corners at the hinge lie outside it.
+	var start := -LIMIT if side < 0 else 0.0
+	var end := 0.0 if side < 0 else LIMIT
+	_shell(STEEL, [[0, 102, 1, 0], [0, 102, 1, 0], [0, 102, 1, 0, 0.42]], 18, 0, start, end,
+			func(_p: Vector3, t: float, i: int) -> Vector3:
+				return _visor_point(t, [21, 0, 0][i], [0, 0, -17][i]))
+	_shell(STEEL, [[0, 102, 1, 0, 0.46], [0, 102, 1, 0], [0, 102, 1, 0]], 18, 0, start, end,
+			func(_p: Vector3, t: float, i: int) -> Vector3:
+				var depth := _visor_depth(t)
+				return _visor_point(t, depth if i < 2 else 53.0, -32 if i == 0 else 0))
+	_shell(STEEL, [[0, 97, 1, 0], [0, 97, 1, 0], [0, 97, 1, 0]], 9, 0,
+			-PI/2 if side < 0 else LIMIT, -LIMIT if side < 0 else PI/2,
+			func(_p: Vector3, t: float, i: int) -> Vector3:
+				return _visor_point(t, _visor_depth(t) * (1.0 - 0.5*i), 0))
+	_shell(GUNMETAL, [[0, 101, 1, 0, 0.42], [0, 101, 1, 0], [0, 101, 1, 0]], 28, 0,
+			-PI/2 if side < 0 else 0.0, 0.0 if side < 0 else PI/2,
+			func(_p: Vector3, t: float, i: int) -> Vector3:
+				var depth := _visor_depth(t)
+				return _visor_point(t, depth - i*1.5, 1.7 if i == 1 else 0.4))
+	_shell(GOLD, [[0, 109, 1, 0, 0.6], [0, 109, 1, 0], [0, 109, 1, 0]], 24, 0,
+			-PI/2 if side < 0 else 0.0, 0.0 if side < 0 else PI/2,
+			func(_p: Vector3, t: float, i: int) -> Vector3:
+				return _visor_point(t, 3.0-1.5*i, 1.7 if i == 1 else 0.4))
 
 
 func _cuirass() -> void:
-	# Belly lames overlap the fauld, ending under a wide belt.
-	_bind("Hips", "Spine", func(p: Vector3) -> float: return smoothstep(1000, 1160, p.y))
-	_shell(BLUE, [[967, 184, 131, 23, 0.35], [984, 188, 137, 23, 0.65, 4],
-			[1042, 162, 117, 21, 0.6, 5], [1125, 155, 119, 20, 0.7, 3], [1180, 148, 120, 20, 0.4]], 48, 16)
+	_bind("Hips", "Spine", func(p: Vector3) -> float: return smoothstep(1015, 1170, p.y))
+	_shell(MAIL, [[952, 181, 133, 21, .48], [985, 190, 140, 21, .72],
+			[1058, 158, 117, 20, .65], [1160, 151, 114, 21, .4]], 36)
+	# Three sliding fauld plates dip below the belt at the centre.
 	for i in 3:
-		var y := 984 + i * 34
-		var x := 213 - i * 12
-		var z := 164 - i * 9
-		_shell(STEEL, [[y, x - 4, z - 4, 22, 0.35], [y + 4, x, z, 22, 1, 2],
-				[y + 18, x - 4, z - 4, 22, 0.9, 3], [y + 46, x - 20, z - 15, 22, 0.4]], 48, 16)
-		_roll(y + 5, x, z, 22, 2.4, GOLD if not i else GUNMETAL)
-	_roll(1073, 185, 143, 20, 4, GUNMETAL)
-	_shell(HIDE, [[1078, 174, 137, 20, 0.38], [1083, 181, 143, 20],
-			[1128, 174, 139, 20], [1132, 167, 135, 20, 0.72]], 40)
-	_roll(1085, 181, 143, 20, 1.6)
-	_roll(1125, 175, 139, 20, 1.6)
-	_rivets(1105, 178, 141, 20, 20, 5)
-	_badge(Vector3(0, 1106, 161), 35, FORWARD)
-	_bind("Spine", "Chest", func(p: Vector3) -> float: return smoothstep(1120, 1250, p.y))
-	# Pointed belly reinforcement, the fluting fans upwards from the waist.
-	# Close the hollow under the sliding plates when the chest twists.
-	_shell(LINING, [[1085, 142, 108, 19], [1162, 147, 110, 19], [1230, 151, 116, 17],
-			[1290, 143, 107, 18]])
-	var peak := func(p: Vector3, t: float, i: int) -> Vector3:
-		var keel := pow(maxf(0, cos(t)), 28)
-		p.y += (keel * 44 + 28 * cos(2 * t)) * [0, 0, 0.5, 1.0, 1.0][i]
-		p.z += keel * [0, 5, 12, 14, 13][i]
-		return p
-	_shell(STEEL, [[1112, 163, 127, 20, 0.55], [1145, 169, 138, 21, 0.75, 3],
-			[1194, 178, 149, 25, 1, 5], [1229, 187, 152, 29, 1, 5], [1235, 164, 136, 25, 0.55, 3]],
-			80, 20, -PI, PI, peak)
-	_roll(1230, 187, 155, 29, 3.1, GOLD, -PI, PI,
-			func(p: Vector3, t: float, _i: int) -> Vector3: return peak.call(p, t, 3))
-	_bind("Chest", "UpperChest", func(p: Vector3) -> float: return smoothstep(1250, 1430, p.y))
-	_shell(STEEL, [[1125, 142, 110, 19, 0.4], [1200, 164, 133, 19, 0.55],
-			[1260, 190, 148, 25, 0.87, 4], [1320, 205, 157, 29, 1, 6], [1362, 211, 149, 28, 1, 6],
-			[1419, 217, 132, 25, 1, 4], [1461, 207, 109, 20, 1, 3], [1496, 164, 89, 16],
-			[1516, 94, 82, 18, 0.52]], 80, 20, -PI, PI,
-			func(p: Vector3, t: float, i: int) -> Vector3:
-				p.z += pow(maxf(0, cos(t)), 36) * [0, 0, 4, 11, 15, 11, 8, 5, 0][i]
-				return p)
-	_badge(Vector3(0, 1380, 193), 50, FORWARD, 0.32)
-	_badge(Vector3(0, 1370, -125), 39, -FORWARD, -0.26)
-	# Bluing under the collar and a twisted silk roll.
+		var y := 985 + i * 33
+		var x := 210 - i * 12
+		var z := 160 - i * 9
+		var dip := func(p: Vector3, a: float, _j: int) -> Vector3:
+			p.y -= 10 * pow(maxf(cos(a), 0), 6)
+			p.z += 6 * pow(maxf(cos(a), 0), 32)
+			return p
+		_shell(STEEL, [[y, x - 4, z - 5, 22, .42], [y + 3, x, z, 22, .9],
+				[y + 25, x - 6, z - 4, 22], [y + 48, x - 19, z - 14, 22, .38]], 48, 0, -PI, PI, dip)
+		_roll(y + 3, x, z, 22, 1.8, GUNMETAL, -PI, PI, dip)
+		for a in [-.89, -.15, .15, .89]:
+			_stud(dip.call(Vector3((x - 1) * sin(a), y + 12, 22 + (z - 1) * cos(a)), a, 0), 3.3)
+	_shell(HIDE, [[1078, 172, 136, 21, .45], [1082, 180, 143, 21, .85],
+			[1116, 176, 141, 21], [1119, 169, 134, 21, .6]], 40)
+	_roll(1084, 180, 143, 21, 1.8, HIDE)
+	_roll(1115, 176, 141, 21, 1.8, HIDE)
+	for a in [-.72, -.57, -.42, -.27, .27, .42]:
+		_stud(Vector3(178 * sin(a), 1100, 21 + 142 * cos(a)), 3.3, LINING)
+	# Buckle and belt-end boss, separate from the bare breastplate.
+	frame = Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 1100, 167))
+	_shell(GOLD, [[-3, 27, 21, 0, .6], [0, 29, 23, 0], [5, 27, 22, 0],
+			[5, 22, 17, 0, .8], [-3, 22, 17, 0, .55]], 24, 0, -PI, PI,
+			func(p: Vector3, a: float, _i: int) -> Vector3:
+				var corner := pow(pow(absf(sin(a)), 6) + pow(absf(cos(a)), 6), -1.0/6)
+				return Vector3(p.x * corner, p.y, p.z * corner))
+	frame = Transform3D.IDENTITY
+	_badge(Vector3(0, 1063, 179), 27, FORWARD)
+
+	# Sweep a single breastplate. The raised ribs fan out from the narrow
+	# waist, then flatten where the gorget overlaps the rolled neck edge.
+	_bind("Spine", "Chest", func(p: Vector3) -> float: return smoothstep(1120, 1270, p.y))
+	var start := positions.size()
+	var rows := [[1095, 158, 121, 20, .42], [1119, 171, 136, 20, .7],
+			[1142, 170, 134, 20], [1185, 176, 139, 21], [1244, 190, 151, 23],
+			[1308, 204, 158, 26], [1364, 211, 150, 27], [1419, 216, 132, 25],
+			[1464, 204, 110, 21], [1498, 164, 90, 17], [1516, 96, 80, 18, .45]]
+	_shell(STEEL, rows, 144, 0, -PI, PI, func(p: Vector3, a: float, i: int) -> Vector3:
+		var spread := smoothstep(1110, 1455, p.y)
+		var t := a - (1.0 - spread) * .68 * sin(a)
+		var rib := pow(maxf(cos(24 * a), 0), 3) * (1.0 - smoothstep(1.07, 1.37, absf(a)))
+		var relief := smoothstep(1110, 1190, p.y) * (1.0 - smoothstep(1420, 1500, p.y))
+		var ridge := relief * (rib * 5.5 + 18 * pow(maxf(cos(t), 0), 42))
+		return Vector3((rows[i][1] + ridge) * sin(t), p.y, (rows[i][2] + ridge) * cos(t) + rows[i][3]))
+	# Continue the same sheet onto the upper chest without a horizontal split.
+	for i in range(start, positions.size()):
+		var y := positions[i].y * 1000.0
+		if y >= 1270:
+			var amount := smoothstep(1270, 1440, y)
+			bones[4*i] = secondary
+			bones[4*i+1] = PlayerRig.BONE_ORDER.find("UpperChest")
+			weights[4*i] = 1.0 - amount
+			weights[4*i+1] = amount
+	_shell(ETCHED, [[1118, 174, 139, 20, .68], [1121, 176, 141, 20],
+			[1134, 175, 140, 20], [1136, 171, 137, 20, .62]], 48)
+	_roll(1120, 175, 140, 20, 1.6)
+	_roll(1134, 174, 139, 20, 1.4)
+
+	_bind("UpperChest")
+	_badge(Vector3(146, 1482, 133), 30, Vector3(.28, .34, .898).normalized())
 	_bind("UpperChest", "Neck", func(p: Vector3) -> float: return smoothstep(1500, 1630, p.y))
-	_shell(MAIL, [[1460, 123, 96, 21, 0.5], [1510, 99, 90, 21], [1568, 80, 76, 25, 0.7],
-			[1610, 66, 63, 35, 0.4]], 32)
-	var collar := func(p: Vector3, t: float, _i: int) -> Vector3:
-		p.y -= 31 * pow(maxf(cos(t), 0.0), 6.0)
+	_shell(MAIL, [[1460, 124, 97, 21, .45], [1510, 100, 91, 21], [1568, 82, 77, 25, .7],
+			[1610, 66, 63, 35, .4]], 32)
+	var collar := func(p: Vector3, a: float, _i: int) -> Vector3:
+		p.y -= (31 - .19 * (p.y - 1460)) * pow(maxf(cos(a), 0.0), 4.0)
 		return p
-	_shell(GUNMETAL, [[1459, 178, 139, 25, 0.36], [1465, 182, 143, 25],
-			[1506, 145, 122, 25, 1, 3], [1542, 117, 105, 26, 0.65]], 48, 16, -PI, PI, collar)
-	_roll(1467, 182, 143, 25, 3.6, GOLD, -PI, PI, collar)
-	_roll(1483, 159, 130, 25, 1.5, GOLD, -PI, PI, collar)
-	_shell(BLUE, [[1525, 103, 103, 26, 0.4], [1530, 126, 112, 26, 0.63, 3],
-			[1549, 128, 113, 26, 1, 5], [1562, 99, 94, 28, 0.88, 2], [1566, 80, 81, 28, 0.6]], 48, 15, -PI, PI,
-			func(p: Vector3, t: float, i: int) -> Vector3:
-				p = collar.call(p, t, i)
-				p.y += 6 * sin(t * 3.0)
-				return p)
+	for i in 3:
+		var y := 1461 + 33 * i
+		# The upper lame spans the flared base of the neck even as the
+		# shoulder blades lift in idle and the helmet turns over it.
+		var x := 178 - 19 * i
+		var z := 144 - 14 * i
+		_shell(STEEL, [[y, x-5, z-5, 25, .38], [y+6, x, z, 25, .96],
+				[y+25, x-21, z-14, 25], [y+46, x-32, z-23, 25, .5]], 48, 0, -PI, PI, collar)
+		_shell(ETCHED, [[y+3, x+1, z+1, 25, .85], [y+14, x-6, z-3, 25]], 48, 0, -PI, PI, collar)
+		_roll(y+4, x+1, z+1, 25, 1.8, GOLD, -PI, PI, collar)
+		for a in [-2.3, -1.1, -.45, .45, 1.1, 2.3]:
+			_stud(collar.call(Vector3((x-3)*sin(a), y+10, 25 + (z-1)*cos(a)), a, 0), 3.5)
 
 
 ## Local Y points up the limb and zero is at the proximal joint.
@@ -280,75 +380,147 @@ func _limb(bone: String) -> Transform3D:
 
 
 func _arm(side: String) -> void:
-	var sign_x := 1.0 if side == "Left" else -1.0
 	var upper := side + "UpperArm"
 	var lower := side + "LowerArm"
-	var shoulder := side + "Shoulder"
+	var outward := PI * 0.5 if side == "Left" else -PI * 0.5
 	var base := _limb(upper)
+	# The mail closes the inside of the elbow at full extension.
 	_bind(upper, lower, func(p: Vector3) -> float:
-		return smoothstep(218, 317, -(base.affine_inverse() * p).y))
+		return smoothstep(214, 313, -(base.affine_inverse() * p).y))
 	frame = base
-	_shell(MAIL, [[-347, 42, 43, 0, 0.35], [-298, 53, 52, 0, 0.6], [-267, 57, 59, 0],
-			[-227, 58, 61, 0], [-135, 57, 61, 0], [-60, 69, 74, 0], [-20, 75, 80, 0], [30, 64, 64, 0, 0.5]])
-	# Rerebrace and winged couter.
+	_shell(MAIL, [[-343, 42, 44, 0, 0.38], [-303, 50, 53, 0, 0.7], [-269, 56, 57, 0],
+			[-241, 56, 59, 0], [-218, 55, 59, 0, 0.6], [-135, 56, 61, 0], [-60, 67, 72, 0],
+			[-17, 74, 78, 0], [29, 64, 66, 0, 0.55]], 20)
 	_bind(upper)
 	frame = base
-	_shell(STEEL, [[-232, 53, 56, 0, 0.55], [-225, 60, 65, 0, 1, 2], [-171, 63, 73, 0, 1, 4],
-			[-114, 64, 77, 0, 1, 3], [-75, 61, 71, 0, 0.4]], 32, 8)
-	_roll(-221, 61, 66, 0, 2.7)
-	_bind(upper, lower, func(_p: Vector3) -> float: return 0.51)
-	frame = base
-	var angle := PI * 0.5 * sign_x
-	_shell(GUNMETAL, [[-335, 53, 55, 0, 0.45], [-308, 68, 63, 0, 1, 4], [-270, 84, 68, 0, 1, 6],
-			[-224, 72, 67, 0, 1, 3], [-200, 57, 59, 0, 0.55]], 24, 8, angle - 1.76, angle + 1.76,
-			func(p: Vector3, t: float, i: int) -> Vector3:
-				p.y += (1.0 - cos(t - angle)) * [29, 21, 0, -20, -29][i]
-				return p)
-	_badge(Vector3(86 * sign_x, -270, 0), 24, Vector3.RIGHT * sign_x)
-	# Polished vambrace. Cuff curls out over the wrist.
+	_shell(STEEL, [[-225, 55, 59, 0, 0.42], [-220, 61, 65, 0], [-201, 61, 67, 0, 1, 1],
+			[-165, 65, 73, 0, 1, 2], [-116, 67, 75, 0, 0.78, 1], [-75, 60, 68, 0, 0.4]], 24, 8)
+	_arm_border(-220, 61, 66)
+	_arm_cap(base, upper, side + "Shoulder", outward)
+	_couter(base, upper, lower, outward)
+
 	_bind(lower)
 	frame = _limb(lower)
-	_shell(STEEL, [[-270, 38, 45, 0, 0.53], [-254, 44, 47, 0], [-198, 42, 46, 0, 1, 2],
-			[-128, 51, 56, 0, 1, 4], [-79, 57, 62, 0, 1, 4], [-42, 57, 61, 0, 1, 2], [-22, 49, 48, 0, 0.4]], 40, 10)
-	_roll(-53, 58, 62, 0, 3)
-	_rivets(-68, 59, 64, 0, 8, 3.5)
-	_shell(GUNMETAL, [[-288, 50, 52, 0, 0.5], [-283, 53, 55, 0], [-236, 49, 54, 0, 1, 2],
-			[-209, 43, 48, 0, 0.6]], 32, 8)
-	_roll(-281, 53, 55, 0, 3.2)
-	_shell(HIDE, [[-288, 22, 28, 0, 0.4], [-284, 37, 39, 0, 0.78], [-282, 51, 53, 0, 0.55],
-			[-245, 45, 51, 0, 0.64]])
-	_roll(-222, 47, 52, 0, 2.1)
-	_rivets(-241, 50, 55, 0, 8)
-	# Three sliding lames under the forged shoulder cap. Blend the crown
-	# into the clavicle so it stays upright as the arm crosses the body.
+	# Taper the vambrace into the cuff, rounding the inner edge clear of the joint.
+	_shell(STEEL, [[-253, 34, 38, 0, 0.45], [-231, 38, 42, 0], [-190, 42, 47, 0, 1, 1],
+			[-132, 50, 56, 0, 1, 2], [-92, 57, 61, 0, 1, 2], [-66, 58, 62, 0],
+			[-48, 56, 61, 0], [-32, 49, 51, 0, 0.43]], 24, 8)
+	_arm_border(-71, 58, 62)
+	_arm_border(-200, 43, 48)
+	for t in [outward - 1.17, outward + 1.17]:
+		_stud(Vector3(60 * sin(t), -65, 64 * cos(t)), 3.7)
+		_stud(Vector3(45 * sin(t), -194, 50 * cos(t)), 3.3)
+	_gauntlet(side, outward)
+
+
+## Shadow under a turned lip, then a narrow engraved band.
+func _arm_border(y: float, x: float, z: float, sweep := Callable(),
+		start := -PI, end := PI, segments := 22) -> void:
+	_shell(ETCHED, [[y - 2, x - 2, z - 2, 0, 0.33], [y, x + 2.6, z + 2.6, 0, 0.89],
+			[y + 2, x + 3, z + 3, 0], [y + 11, x + 2.4, z + 2.4, 0, 0.98],
+			[y + 13, x - 2, z - 2, 0, 0.52]], segments, 0, start, end, sweep)
+
+
+func _arm_cap(base: Transform3D, upper: String, shoulder: String, outward: float) -> void:
+	# The three lames slide underneath a dished cap. Its crown stays close to
+	# the clavicle, while the scalloped edge follows the raising arm.
 	_bind(upper, shoulder, func(p: Vector3) -> float:
-		return smoothstep(-153, 60, (base.affine_inverse() * p).y) * 0.69)
+		return smoothstep(-161, 54, (base.affine_inverse() * p).y) * 0.68)
 	frame = base
+	var scallop := func(p: Vector3, t: float, _i: int) -> Vector3:
+		p.y += 11.0 * cos(2.0 * (t - outward))
+		return p
 	for i in 3:
-		var y := -164 + i * 33
-		var x := 77 + i * 9
-		var z := 84 + i * 9
-		_shell(STEEL, [[y, x - 4, z - 4, 0, 0.46], [y + 4, x, z, 0, 1, 3], [y + 21, x, z, 0, 1, 3],
-				[y + 49, x - 4, z - 3, 0, 0.52]], 32, 10, angle - 2.0, angle + 2.0)
-		_roll(y + 6, x + 1, z + 1, 0, 2.8, GOLD if i==0 else GUNMETAL, angle - 2.0, angle + 2.0)
-		for a in [-1.32, 1.32]:
-			_stud(Vector3((x + 2) * sin(angle + a), y + 16, (z + 2) * cos(angle + a)))
-	_shell(STEEL, [[-76, 85, 91, 0, 0.35], [-66, 103, 111, 0, 0.85, 4], [-24, 107, 118, 0, 1, 6],
-			[19, 105, 114, 0, 1, 6], [55, 91, 103, 0, 1, 5], [79, 67, 81, 0, 1, 4],
-			[96, 36, 43, 0, 1, 2], [103, 1, 1, 0]], 48, 12)
-	_roll(-61, 106, 114, 0, 4)
-	_roll(-47, 109, 118, 0, 1.8)
-	_rivets(-37, 111, 120, 0, 14)
-	_badge(Vector3(111 * sign_x, 7, 0), 40, Vector3.RIGHT * sign_x)
+		var y := -168 + i * 32
+		var x := 74 + i * 8
+		var z := 81 + i * 9
+		var start := outward - 1.88
+		var end := outward + 1.88
+		_shell(STEEL, [[y - 1, x - 6, z - 6, 0, 0.35], [y + 5, x, z, 0],
+				[y + 22, x + 1, z + 2, 0], [y + 34, x, z, 0, 0.78],
+				[y + 52, x - 6, z - 8, 0, 0.35]], 20, 0, start, end, scallop)
+		_arm_border(y, x, z, scallop, start, end, 20)
+		for t in [outward - 1.61, outward + 1.61]:
+			_stud(scallop.call(Vector3((x + 3) * sin(t), y + 6, (z + 3) * cos(t)), t, 0), 4.3)
+	var sweep := func(p: Vector3, t: float, _i: int) -> Vector3:
+		var edge := 1.0 - smoothstep(-54, 76, p.y)
+		p.y += edge * (20.0 * cos(2.0 * (t - outward)) - 9.0 * pow(absf(cos(t)), 22))
+		return p
+	_shell(STEEL, [[-73, 94, 98, 0, 0.36], [-68, 102, 111, 0, 0.91], [-52, 104, 113, 0],
+			[-30, 105, 115, 0], [-4, 101, 113, 0], [23, 93, 106, 0],
+			[50, 77, 90, 0], [71, 57, 67, 0], [86, 34, 43, 0], [94, 1, 1, 0]],
+			40, 0, -PI, PI, sweep)
+	_arm_border(-68, 103, 112, sweep, -PI, PI, 40)
+	for t in [outward - 1.56, outward - 0.65, outward + 0.65, outward + 1.56]:
+		_stud(sweep.call(Vector3(106 * sin(t), -62, 115 * cos(t)), t, 0), 4.8)
+
+
+func _couter(base: Transform3D, upper: String, lower: String, outward: float) -> void:
+	# The fan projects over the outer elbow. Pinch it into a median ridge
+	# and cut away both ends of the arc so the mail can fold on the inside.
+	_bind(upper, lower, func(_p: Vector3) -> float: return 0.5)
+	frame = base
+	var wing := func(p: Vector3, t: float, _i: int) -> Vector3:
+		var extent := maxf(cos((t - outward) * 0.82), 0.0)
+		p.y = -269 + (p.y + 269) * (0.29 + 0.86 * extent)
+		p.x += sin(outward) * pow(extent, 3.0) * (9 + 22 * exp(-absf(p.y + 269) / 13.0))
+		return p
+	var start := outward - 1.88
+	var end := outward + 1.88
+	_shell(STEEL, [[-334, 62, 62, 0, 0.4], [-330, 71, 67, 0], [-313, 66, 65, 0],
+			[-281, 72, 70, 0], [-272, 76, 72, 0], [-269, 78, 73, 0],
+			[-266, 76, 72, 0], [-251, 70, 68, 0], [-227, 67, 65, 0],
+			[-209, 73, 70, 0], [-206, 66, 64, 0, 0.4]], 26, 0, start, end, wing)
+	_arm_border(-331, 71, 67, wing, start, end)
+	_arm_border(-220, 73, 70, wing, start, end)
+	for t in [outward - 1.64, outward + 1.64]:
+		_stud(wing.call(Vector3(78 * sin(t), -269, 73 * cos(t)), t, 0), 5.5)
+
+
+func _gauntlet(side: String, outward: float) -> void:
+	# The bell overlaps the sliding hand plates at the wrist. Leave the
+	# thumb, palm and fingertips free to close around the weapon grip.
+	_shell(HIDE, [[-286, 22, 32, 0, 0.45], [-280, 39, 44, 0, 0.75], [-235, 36, 38, 0, 0.55]], 20)
+	_shell(STEEL, [[-281, 32, 38, 0, 0.45], [-276, 40, 45, 0], [-258, 38, 44, 0],
+			[-243, 40, 46, 0], [-226, 46, 52, 0], [-217, 48, 54, 0],
+			[-214, 40, 45, 0, 0.5]], 24)
+	_arm_border(-277, 40, 45)
+	_arm_border(-228, 48, 54)
+	_bind(side + "Hand")
+	frame = _limb(side + "LowerArm")
+	frame.origin = PlayerRig.bone_head(side + "Hand") * 1000
+	var curve := func(p: Vector3, t: float, _i: int) -> Vector3:
+		p.x += sin(outward) * 0.25 * p.y
+		p.y += 11.0 * pow(sin(t - outward), 2.0)
+		return p
+	for i in 3:
+		var y := -41 - i * 29
+		var x := 35 - 2 * i
+		var z := 44 + i * 4
+		_shell(STEEL, [[y - 3, x - 6, z - 5, 0, 0.35], [y, x, z, 0],
+				[y + 6, x, z, 0], [y + 24, x, z - 3, 0], [y + 37, x - 3, z - 8, 0, 0.52]],
+				16, 0, outward - 1.36, outward + 1.36, curve)
+		for t in [outward - 1.07, outward + 1.07]:
+			_stud(curve.call(Vector3(x * sin(t), y + 5, z * cos(t)), t, 0), 3.1)
 
 
 func _fauld() -> void:
 	_bind("Hips")
-	_shell(MAIL, [[866, 27, 58, 22, 0.46], [884, 126, 96, 22], [918, 159, 115, 19],
-			[967, 183, 133, 19, 0.78], [1002, 184, 134, 18], [1036, 161, 116, 18, 0.4]], 36)
+	_shell(MAIL, [[831, 84, 78, 23, 0.3], [848, 122, 106, 22], [918, 166, 121, 19],
+			[967, 183, 133, 19, 0.78], [1002, 184, 134, 18], [1036, 161, 116, 18, 0.4]], 32)
 	_shell(HIDE, [[1015, 170, 125, 18, 0.54], [1021, 175, 129, 18], [1047, 171, 127, 18],
-			[1052, 176, 137, 18, 0.54]], 36)
-	_roll(1042, 171, 127, 18, 2.3)
+			[1052, 176, 137, 18, 0.54]], 32)
+
+
+## A narrow engraved border with a turned brass lip. The same sweep that
+## cuts the lower edge of the plate shapes the inlay above it.
+func _leg_trim(y: float, x: float, z: float, center: float, start: float, end: float,
+		shape: Callable, count := 18) -> void:
+	_shell(ETCHED, [[y, x, z, center, 0.57], [y+2, x+2, z+2, center],
+			[y+11, x+1, z+1, center], [y+13, x-2, z-2, center, 0.54]],
+			count, 0, start, end, shape)
+	_shell(GOLD, [[y-1, x-2, z-2, center, 0.44], [y+1, x+3, z+3, center],
+			[y+3, x+1, z+1, center, 0.73]], count, 0, start, end, shape)
 
 
 func _leg(side: String) -> void:
@@ -356,116 +528,145 @@ func _leg(side: String) -> void:
 	var upper := side + "UpperLeg"
 	var lower := side + "LowerLeg"
 	var base := _limb(upper)
-	_bind(upper, "Hips", func(p: Vector3) -> float: return smoothstep(875, 1000, p.y))
+	_bind(upper, "Hips", func(p: Vector3) -> float: return smoothstep(840, 985, p.y))
 	frame = base
-	# Padded cuisses and short split waist skirt.
-	_shell(MAIL, [[-252, 75, 88, 16, 0.37], [-168, 87, 97, 22], [-74, 94, 117, 20],
-			[-14, 90, 118, 20], [42, 78, 107, 20, 0.5], [64, 59, 70, 20, 0.45]], 32)
-	var edge := -0.87 * sign_x
-	var tail := 3.8 * sign_x
-	var drape := func(p: Vector3, t: float, i: int) -> Vector3:
-		p.y += (20.0 * sin(t * 2.0) * sign_x + 6.0 * cos(t * 6)) * [1.0, 1.0, 1.0, 0.5, 0.0, 0.0][i]
+	# Split mail skirt, scalloped where the two legs part under the tassets.
+	var scallop := func(p: Vector3, t: float, _i: int) -> Vector3:
+		p.y += (1.0 - smoothstep(-180, -68, p.y)) * (21 * cos(t*2) + 4 * cos(t*9))
 		return p
-	_shell(BLUE, [[-233, 104, 124, 19, 0.33], [-224, 109, 128, 19, 1, 7], [-205, 108, 128, 19, 1, 7],
-			[-111, 111, 141, 19, 1, 6], [-34, 113, 149, 19, 0.68, 4], [45, 83, 115, 19, 0.44, 3]],
-			32, 12, minf(edge, tail), maxf(edge, tail), drape)
-	_roll(-218, 116, 135, 19, 3.5, GOLD, minf(edge, tail), maxf(edge, tail), drape)
-	for i in 3:
-		var y := -153 + 47 * i
-		var x := 125 - 2 * i
-		var z := 157 + i
-		var span := 0.90
-		var axis := sign_x * 0.46
-		_shell(STEEL, [[y - 4, x - 3, z - 3, 18, 0.45], [y, x, z, 18, 1, 3], [y + 20, x, z + 3, 18, 1, 5],
-				[y + 62, x - 4 - 5 * i, z + 3 - 4 * i, 18, 0.5, 3]], 20, 16, axis - span, axis + span)
-		_roll(y + 4, x + 3, z + 4, 18, 2.8, GOLD, axis - span, axis + span)
-		for a in [axis - 0.66, axis + 0.66]:
-			_stud(Vector3((x + 3) * sin(a), y + 17, 18 + (z + 4) * cos(a)), 4.8)
-	# Cuisse shell, hoop and leather tie.
+	_shell(MAIL, [[-263, 69, 78, 8, 0.23], [-210, 84, 99, 16, 0.55], [-161, 96, 120, 18],
+			[-74, 93, 122, 19], [-14, 92, 118, 20], [59, 75, 93, 20, 0.38]],
+			32, 0, -PI, PI, scallop)
+	# The lames overlap downwards. Their centre ridge moves outward as the
+	# thigh widens, finishing with an angular point on the last plate.
+	var axis := sign_x * 0.71
+	var span := 0.79
+	for i in 5:
+		var y := -197 + i * 46
+		var x := 122 - i * 3
+		var z := 142 - i
+		var drop := 28.0 if i == 0 else 9.0
+		var lap := func(p: Vector3, t: float, _row: int) -> Vector3:
+			var u := (t - axis) / span
+			var ridge := 1.0 - absf(u)
+			p.y -= drop * ridge * (1.0 - smoothstep(y+15, y+61, p.y)) + 9 * sign_x * u
+			p.z += 4 * ridge + 2 * pow(ridge, 12)
+			return p
+		_shell(STEEL, [[y-3, x-5, z-5, 17, 0.36], [y, x, z, 17], [y+16, x, z, 17],
+				[y+46, x-6, z-6, 17, 0.81], [y+62, x-12, z-12, 17, 0.4]],
+				16, 0, axis-span, axis+span, lap)
+		_leg_trim(y, x, z, 17, axis-span, axis+span, lap, 16)
+		for a in [axis-span+0.09, axis+span-0.09]:
+			_stud(lap.call(Vector3((x+1)*sin(a), y+8, 17+(z+1)*cos(a)), a, 0), 3.9)
 	_bind(upper)
 	frame = base
-	_shell(STEEL, [[-374, 66, 73, 0, 0.52], [-344, 71, 84, 3, 1, 3], [-266, 87, 101, 13, 1, 5],
-			[-199, 96, 111, 19, 1, 5], [-124, 95, 112, 21, 0.7, 3], [-98, 87, 105, 21, 0.43]], 48, 12)
-	_roll(-347, 74, 86, 3, 3.2)
-	_shell(HIDE, [[-316, 84, 96, 8, 0.43], [-311, 89, 100, 8], [-287, 94, 107, 11], [-283, 90, 103, 11, 0.5]], 32)
-	_rivets(-302, 92, 104, 9, 10)
+	# Peaked cuisse. The securing strap runs behind the plate at the thigh.
+	var thigh := func(p: Vector3, t: float, _i: int) -> Vector3:
+		p.y += smoothstep(-262, -198, p.y) * (29 * sign_x * sin(t) + 8 * cos(t))
+		p.z += 4 * pow(maxf(0, cos(t)), 42)
+		return p
+	_shell(STEEL, [[-389, 64, 74, 0, 0.42], [-342, 72, 83, 4], [-269, 85, 96, 11],
+			[-208, 94, 110, 17], [-195, 95, 112, 17], [-190, 90, 106, 17, 0.42]],
+			32, 0, -PI, PI, thigh)
+	_leg_trim(-207, 95, 112, 17, -PI, PI, thigh, 32)
+	_shell(HIDE, [[-324, 75, 86, 6, 0.4], [-321, 81, 91, 6], [-302, 84, 94, 8],
+			[-299, 79, 90, 8, 0.45]], 18, 0, 1.24, TAU-1.24)
+	_stud(Vector3(sign_x*81, -312, 24), 4)
 	_bind(upper, lower, func(p: Vector3) -> float: return 1.0 - smoothstep(465, 610, p.y))
 	frame = base
-	_shell(MAIL, [[-505, 56, 58, 0, 0.48], [-468, 66, 71, 0], [-425, 70, 75, 0],
-			[-383, 67, 76, 0], [-348, 61, 69, 0, 0.55]])
-	# The poleyn flares into a wing over the outer knee.
-	var wing := func(p: Vector3, t: float, i: int) -> Vector3:
-		var stretch := pow(maxf(0.0, sign_x * sin(t)), 4)
-		p.x += sign_x * stretch * [5, 12, 19, 23, 16, 10, 4][i]
-		p.y += stretch * [-13, -12, -10, 0, 15, 19, 20][i]
+	_shell(MAIL, [[-530, 56, 58, 0, 0.48], [-468, 66, 71, 0], [-425, 70, 75, 0],
+			[-383, 67, 76, 0], [-341, 61, 69, 0, 0.55]], 20)
+	# The two chevron lames articulate above and below the domed poleyn.
+	for direction in [-1, 1]:
+		var y: int = -423 + direction * 62
+		var chevron := func(p: Vector3, t: float, _i: int) -> Vector3:
+			p.y += direction * 32 * maxf(0, 1.0 - absf(t)*0.87)
+			return p
+		_shell(STEEL, [[y-21, 75, 84, 2, 0.42], [y-16, 80, 91, 4],
+				[y+16, 80, 91, 4], [y+21, 75, 84, 2, 0.46]], 24, 0, -1.95, 1.95, chevron)
+		_leg_trim(y-6+direction*10, 80, 91, 4, -1.95, 1.95, chevron, 24)
+		for a in [-1.28, 1.28]:
+			_stud(Vector3(81*sin(a), y+direction*10, 4+92*cos(a)), 4)
+	# Radiating ridges on the knee fan converge at the central boss.
+	var fan := func(p: Vector3, t: float, _i: int) -> Vector3:
+		var h := (p.y + 423.0) / 48.0
+		var wing := pow(maxf(0.0, sign_x * sin(t)), 5)
+		p.x += sign_x * wing * (22 - 14 * h*h)
+		p.y += h * (28 * maxf(0.0, 1.0 - absf(t)) + 9 * wing)
+		var angle := t / (0.6 + 0.4 * absf(h))
+		var spoke := pow(0.5 + 0.5 * cos(16.4 * angle), 3) * sin(absf(h) * PI)
+		p.z += (spoke * 10 + 6 * pow(maxf(0, cos(t)), 32)) * maxf(0, cos(t))
 		return p
-	_shell(GUNMETAL, [[-495, 59, 83, 2, 0.49], [-481, 73, 88, 5], [-449, 81, 92, 8, 1, 5],
-			[-423, 82, 97, 9, 1, 5], [-402, 81, 95, 7, 1, 5], [-371, 74, 90, 3], [-360, 66, 82, 0, 0.53]],
-			32, 10, -1.95, 1.95, wing)
-	_roll(-481, 73, 88, 5, 3, GOLD, -1.94, 1.94, func(p: Vector3, t: float, _i: int) -> Vector3:
-		return wing.call(p, t, 1))
-	_roll(-371, 74, 90, 3, 3, GOLD, -1.94, 1.94, func(p: Vector3, t: float, _i: int) -> Vector3:
-		return wing.call(p, t, 5))
-	_badge(Vector3(105 * sign_x, -423, 7), 28, Vector3.RIGHT * sign_x)
-	# Raised fan on the face of the knee, separate from the outer wing.
-	var fan := func(p: Vector3, t: float, i: int) -> Vector3:
-		p.y += 16 * pow(cos(t), 8.0) * [-1.0, -1.0, 0.0, 1.0, 1.0][i]
-		return p
-	_shell(STEEL, [[-461, 84, 99, 11, 0.5], [-457, 88, 103, 11, 1, 4], [-425, 95, 110, 10, 1, 6],
-			[-393, 91, 103, 9, 1, 5], [-390, 85, 100, 8, 0.6]], 24, 14, -0.94, 0.94, fan)
-	for a in [-0.81, 0.81]:
-		_stud(Vector3(99 * sin(a), -423, 10 + 114 * cos(a)), 5.6)
-	# Upper greave overlaps the stock boot slot at calf height.
+	_shell(STEEL, [[-471, 75, 86, 3, 0.36], [-467, 81, 94, 5], [-454, 85, 99, 6], [-445, 86, 101, 7],
+			[-436, 88, 104, 8], [-423, 88, 106, 9], [-410, 88, 104, 8],
+			[-401, 86, 101, 7], [-392, 85, 99, 6], [-379, 81, 94, 5], [-375, 75, 86, 3, 0.36]],
+			60, 0, -1.92, 1.92, fan)
+	for a in [-1.25, 1.25]:
+		_stud(fan.call(Vector3(88*sin(a), -423, 9+106*cos(a)), a, 0), 5)
 	_bind(lower)
 	frame = _limb(lower)
-	_shell(STEEL, [[-274, 43, 51, -8, 0.48], [-235, 53, 63, -10, 0.7, 2], [-174, 66, 78, -11, 1, 4],
-			[-114, 70, 80, -6, 1, 5], [-78, 68, 74, 0, 1, 4], [-35, 57, 64, 0, 0.5]], 40, 10)
-	_roll(-105, 72, 83, -6, 3)
-	_rivets(-129, 72, 82, -8, 10)
+	_shell(STEEL, [[-282, 46, 56, -10, 0.47], [-227, 56, 66, -11],
+			[-169, 65, 76, -10], [-122, 68, 79, -6], [-81, 68, 76, -1],
+			[-49, 59, 66, 1, 0.36]], 32, 0, -PI, PI, _shin_ridge)
+	_shell(HIDE, [[-148, 67, 78, -9, 0.4], [-145, 71, 82, -9],
+			[-127, 72, 83, -7], [-124, 68, 79, -7, 0.4]], 16, 0, 1.31, TAU-1.31)
+	_stud(Vector3(69*sign_x, -136, 5), 4)
+
+
+func _shin_ridge(p: Vector3, t: float, _i: int) -> Vector3:
+	p.z += 7.0 * pow(maxf(0.0, cos(t)), 34)
+	return p
 
 
 func _boot(side: String) -> void:
-	var lower := side + "LowerLeg"
-	_bind(lower)
-	frame = _limb(lower)
-	_shell(HIDE, [[-473, 44, 59, 0, 0.48], [-421, 49, 60, 0], [-356, 44, 58, -7],
-			[-283, 54, 63, -10], [-235, 63, 75, -14], [-183, 73, 84, -11, 0.59]], 32)
-	_shell(STEEL, [[-429, 45, 59, 0, 0.5], [-388, 48, 65, -3, 1, 3], [-343, 48, 62, -9, 1, 3],
-			[-286, 56, 70, -11, 1, 4], [-221, 69, 81, -11, 1, 5], [-178, 75, 88, -10, 1, 5],
-			[-171, 70, 83, -10, 0.63]], 40, 10)
-	_roll(-182, 77, 91, -10, 3.8)
-	_roll(-202, 74, 88, -11, 1.8, GUNMETAL)
-	_rivets(-217, 73, 85, -11, 10)
-	_roll(-395, 51, 67, -3, 3)
+	_bind(side + "LowerLeg")
+	frame = _limb(side + "LowerLeg")
+	_shell(HIDE, [[-473, 44, 59, 0, 0.48], [-421, 46, 57, 0], [-356, 40, 53, -7],
+			[-283, 49, 58, -10], [-235, 57, 67, -14], [-183, 59, 69, -11, 0.52]], 20)
+	var arch := func(p: Vector3, t: float, i: int) -> Vector3:
+		p = _shin_ridge(p, t, i)
+		p.y += 24 * maxf(0, 1.0 - absf(t)) * (1.0 - smoothstep(-396, -330, p.y))
+		return p
+	_shell(STEEL, [[-421, 44, 60, -2, 0.45], [-417, 52, 67, -2],
+			[-386, 48, 63, -4], [-342, 44, 57, -9], [-289, 52, 64, -11],
+			[-225, 62, 74, -11], [-183, 62, 71, -10], [-177, 59, 68, -10, 0.61]],
+			32, 0, -PI, PI, arch)
+	_leg_trim(-417, 52, 67, -2, -PI, PI, arch, 32)
 	_bind(side + "Foot")
 	var x := PlayerRig.bone_head(side + "Foot").x * 1000
 	frame.origin = Vector3(x, 0, 0)
-	_shell(GUNMETAL, [[17, 61, 86, 11, 0.48], [65, 64, 93, 16], [111, 58, 75, 10],
-			[138, 52, 66, -1, 0.48], [142, 43, 51, -1, 0.38]], 28)
-	_roll(136, 53, 67, 1, 3)
-	_badge(Vector3(63 * signf(x), 78, 13), 19, Vector3.RIGHT * signf(x))
-	# Welt and sole, broader across the ball than at the heel.
+	_shell(GUNMETAL, [[16, 55, 78, 6, 0.48], [59, 58, 84, 10], [103, 54, 70, 6],
+			[134, 48, 60, -1, 0.48], [138, 41, 49, -1, 0.38]], 24)
+	_shell(HIDE, [[65, 58, 84, 9, 0.58], [68, 62, 87, 9], [85, 60, 82, 9],
+			[88, 56, 80, 9, 0.67]], 20, 0, 0.86, TAU-0.86)
+	_stud(Vector3(61*signf(x), 77, 11), 4.8)
+	# Welt narrows towards the tip and is inset below the overlapping toe.
 	var taper := func(p: Vector3, t: float, _i: int) -> Vector3:
-		p.x *= 0.92 + 0.23 * cos(t)
+		p.x *= 0.91 + 0.16 * cos(t) - 0.46 * pow(maxf(0, cos(t)), 5)
 		return p
-	_shell(LINING, [[0, 1, 2, 82], [2, 71, 159, 83], [14, 72, 160, 83],
-			[19, 68, 155, 83, 0.7]], 32, 0, -PI, PI, taper)
-	_shell(HIDE, [[13, 70, 155, 83], [25, 64, 148, 83], [53, 53, 119, 55],
-			[84, 48, 89, 29], [101, 40, 71, 16, 0.5]], 32, 0, -PI, PI, taper)
-	# Overlapping articulated sabaton plates swept from toe to ankle.
+	_shell(LINING, [[0, 1, 2, 94], [2, 65, 168, 94], [13, 66, 169, 94],
+			[19, 62, 165, 94, 0.7]], 28, 0, -PI, PI, taper)
+	_shell(HIDE, [[13, 64, 166, 94], [23, 59, 161, 94], [48, 51, 116, 49],
+			[80, 44, 84, 28], [100, 38, 68, 16, 0.5]], 24, 0, -PI, PI, taper)
+	# Sweep transverse lames from the pointed toe back up the instep.
 	frame = Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), Vector3(x, 0, 0))
-	var widths := [16, 50, 67, 72, 71, 69, 65, 58]
-	var heights := [23, 44, 56, 65, 77, 90, 104, 115]
-	for i in 7:
-		var y := -243 + i * 29
+	var widths := [4, 30, 47, 58, 63, 64, 62, 60, 54]
+	var heights := [10, 31, 42, 49, 57, 66, 80, 104, 127]
+	for i in 8:
+		var y := -266 + i * 27
 		var w: float = widths[i]
 		var h: float = heights[i]
-		var end_w: float = widths[i + 1]
-		var end_h: float = heights[i + 1]
-		_shell(STEEL, [[y - 4, 1 if i==0 else w - 4, 1 if i==0 else h - 5, 17, 0.48],
-				[y, w, h, 17], [y + 14, lerpf(w, end_w, 0.65), lerpf(h, end_h, 0.68), 17, 1, 2],
-				[y + 33, end_w - 2, end_h - 3, 17, 0.4]], 20, 8, -1.64, 1.64)
-		_roll(y + 2, w + 1, h + 1, 17, 2.5, GOLD if i in [1, 5] else GUNMETAL, -1.58, 1.58)
+		var next_w: float = widths[i+1]
+		var next_h: float = heights[i+1]
+		_shell(STEEL, [[y-3, maxf(w-4, 1), h-6, 16, 0.37], [y, w, h, 16],
+				[y+7, lerpf(w, next_w, 0.35), lerpf(h, next_h, 0.37), 16],
+				[y+31, next_w-2, next_h-3, 16, 0.44]], 16, 0, -1.64, 1.64,
+				func(p: Vector3, t: float, _row: int) -> Vector3:
+					p.z += 3 * pow(maxf(0, cos(t)), 20)
+					return p)
 		if i > 0:
-			for sign_x in [-1, 1]:
-				_stud(Vector3(sign_x * (w + 0.5), y + 12, 29), 3.4)
+			_shell(GOLD if i in [1, 6] else ETCHED, [[y-1, w-1, h-1, 16, 0.5],
+					[y+1, w+2, h+2, 16], [y+4, w, h, 16, 0.61]], 16, 0, -1.6, 1.6)
+		if i in [2, 4, 6]:
+			for s in [-1, 1]:
+				_stud(Vector3(s*w, y+7, 28), 3.1)

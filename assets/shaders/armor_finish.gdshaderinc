@@ -87,6 +87,20 @@ void fragment() {
 			roughness += variation * 0.14 + brush * 0.09 - wear * 0.07
 					+ (0.68 - polish) * 0.32 + (1.0 - exposed) * 0.16;
 			height_mm = variation * (0.62 - 0.31 * polish) + brush * 0.057 - wear * 0.052;
+#ifdef KNIGHT_PLATE
+			if (finish == 7) {
+				chasing(UV, COLOR.b, close, pigment, roughness, height_mm);
+			} else if (finish == 0 && close > 0.0) {
+				// Broken diagonal nicks across the grain catch a narrower
+				// highlight than the burnished field around them.
+				vec2 score_uv = vec2(UV.x - UV.y * 0.52, UV.y + UV.x * 0.52);
+				float score = grain(score_uv * vec2(1.24, 0.066));
+				float nick = smoothstep(0.77, 0.93, score) * close * exposed;
+				height_mm -= 0.13 * nick;
+				roughness -= 0.11 * nick;
+				pigment *= 1.0 + 0.32 * nick;
+			}
+#endif
 		}
 	}
 	ALBEDO = pigment * shade * (FRONT_FACING ? 1.0 : 0.36);

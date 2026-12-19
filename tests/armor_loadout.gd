@@ -46,7 +46,11 @@ func _test_fighter(faction: StringName, armor_set: String, weapon: StringName) -
 	var bag := ArmorLoadout.outfit(actor)
 	_check(bag == actor.get_meta("inventory") and bag.item(0) == weapon, "Fighter pack holds " + weapon)
 	_check(actor.combatant.armored, "Chest armor filters surface wounds")
-	_check(not model.get_equipped(Slot.CLOAK), "Armor replaces cloak")
+	var cloak := model.get_equipped(Slot.CLOAK)
+	if armor_set == "knight":
+		_check(cloak and cloak.get_meta("garment_def").garment_id == &"knight_cloak", "Knight mantle")
+	else:
+		_check(not cloak, "No cloak on skeleton")
 	var nodes := model.skeleton.get_child_count()
 	for i in 4:
 		var slot: PlayerAppearance.Slot = ArmorLoadout.SLOTS[i]
@@ -85,6 +89,7 @@ func _test_player() -> bool:
 	bag.add("knight_helm")
 	bag.add("rust_cuirass")
 	bag.add("knight_cuirass")
+	bag.add("villager_tunic")
 	var default_chest := model.get_equipped(Slot.CHEST)
 	var default_cloak := model.get_equipped(Slot.CLOAK)
 	ArmorLoadout.watch(model, bag)
@@ -99,6 +104,19 @@ func _test_player() -> bool:
 	_check(not default_chest.visible and not default_cloak.visible, "Underlying garments hidden")
 	bag.move(2, PACK + 1)
 	_check(not torso.visible and not rust.visible, "Closed armor replaces open armor")
+	var mantle := model.get_equipped(Slot.CLOAK)
+	var hands := model.skeleton.get_node("Hands") as MeshInstance3D
+	_check(mantle and mantle != default_cloak and hands.material_override, "Cuirass carries cloak and gloves")
+	bag.move(3, PACK + 1)
+	var tunic := model.get_equipped(Slot.CHEST)
+	_check(tunic.get_meta("garment_def").garment_id == &"villager_tunic" and not mantle.visible
+			and not hands.material_override, "Tunic removes the knight cloak and gauntlets")
+	var eyes := Camera3D.new()
+	model.update_eye_view(eyes, 0.0, true)
+	_check(tunic.has_node("EyeSleeves"), "Tunic has a first-person sleeve mesh")
+	eyes.free()
+	bag.move(3, PACK + 1)
+	_check(mantle.visible and not tunic.visible and hands.material_override, "Re-equip the same knight kit")
 	bag.remove(PACK + 1)
 	_check(default_chest.visible and default_cloak.visible, "Original garments restored")
 	player.free()
