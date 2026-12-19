@@ -19,13 +19,16 @@ def stroke(species, p, normal, rng):
         flow = Vector((x * .81, .39, -1))
     elif species == 'bear':
         # Shaggy, clumped mane, finer cuffs and short nap on the face.
-        if f > 1.38 or (1.099 < f < 1.2 and abs(abs(x)-.111) < .019 and abs(z-1.062)<.013):
+        eye = ((abs(x)-.111)/.032)**2 + ((z-1.062)/.022)**2
+        if f > 1.38 or (f > 1.08 and eye < 1):
             return
         length, lift = .105, .25
         flow = Vector((x*.61, .68, -.87 + .31*sin(f*17 + z*11)))
         if f > 1.03:
             length = .037 if f < 1.15 else .014
             flow = Vector((x*6, .81, .19 if z > 1.06 else -.46))
+            if eye < 4:
+                length *= .44
         elif f > .84 and z > .69:
             length = .039 if z > 1.18 else .099
             flow = Vector((x*4, .69, -.74 if z < 1.12 else .26))
