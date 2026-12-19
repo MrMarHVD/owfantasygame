@@ -99,21 +99,27 @@ func _scan() -> void:
 	var fighters := FighterGrid.nearby(_actor.get_tree(), origin, SIGHT)
 	# Spread across nearby opponents when allies have already paired off.
 	var engaged := {}
-	for ally: CharacterBody3D in fighters:
-		if ally == _actor or ally.faction != _actor.faction or not is_instance_valid(ally.target):
-			continue
-		if ally.combatant.action != &"death" and origin.distance_squared_to(ally.global_position) < 100.0:
-			engaged[ally.target] = engaged.get(ally.target, 0) + 1
-
+	var enemies: Array[CharacterBody3D] = []
+	var intruder: CharacterBody3D
 	if is_instance_valid(_actor.combatant.intruder):
-		fighters.append(_actor.combatant.intruder.get_parent())
+		intruder = _actor.combatant.intruder.get_parent() as CharacterBody3D
+	# Group members are already in the tree. Classify them once before
+	# scoring threats, since later allies can change an earlier foe's cost.
+	for fighter: CharacterBody3D in fighters:
+		if fighter == _actor or fighter.combatant.action == &"death":
+			continue
+		var allied: bool = fighter.faction == _actor.faction
+		if allied and is_instance_valid(fighter.target) and origin.distance_squared_to(fighter.global_position) < 100.0:
+			engaged[fighter.target] = engaged.get(fighter.target, 0) + 1
+		if (not allied or fighter == intruder) and not fighter.is_queued_for_deletion():
+			enemies.append(fighter)
+	if intruder and not intruder.is_in_group(GROUP) and _enemy(intruder):
+		enemies.append(intruder)
 	var best: CharacterBody3D
 	var best_cost := INF
 	var heard: CharacterBody3D
 	var hearing := 6.0
-	for foe: CharacterBody3D in fighters:
-		if not _enemy(foe):
-			continue
+	for foe in enemies:
 		var offset := foe.global_position - origin
 		if not _within_arc(offset):
 			continue

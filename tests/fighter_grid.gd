@@ -56,6 +56,7 @@ func _run() -> void:
 	var knight := _fighter(stage, Vector3.ZERO)
 	var right := _fighter(stage, Vector3(4, 0, 0), &"skeleton")
 	var left := _fighter(stage, Vector3(-4, 0, 0), &"skeleton")
+	_check(FighterGrid._cells.is_empty(), "Small groups skip movement tracking")
 	for i in 128:
 		_fighter(stage, Vector3(50 + i * 10, 0, 0))
 	await physics_frame
@@ -84,6 +85,12 @@ func _run() -> void:
 	knight.combatant.intruder = intruder.combatant
 	_check(knight.senses.update(4) == intruder, "Out-of-group intruder")
 	intruder.free()
+	var rival := _fighter(stage, Vector3(0, 0, 5))
+	rival.target = left
+	left.position = Vector3(0, 0, 4)
+	knight.combatant.intruder = rival.combatant
+	_check(knight.senses.update(4) == rival, "An allied intruder both engages a foe and remains a threat")
+	rival.free()
 	left.position = Vector3(0, 0, 1.5)
 	var ally := _fighter(stage, Vector3(.36, 15, .5))
 	ally.target = left
@@ -93,7 +100,12 @@ func _run() -> void:
 	await physics_frame
 	_check(FighterGrid.nearby(self, Vector3.ZERO, 28).is_empty(), "Parent motion updates cells")
 	_check(knight.senses.update(4) == left, "Parent motion retains nearby foes")
+	for fighter: Fighter in stage.get_children():
+		if fighter != knight and fighter != left:
+			fighter.free()
+	_check(FighterGrid._cells.is_empty() and FighterGrid._alive == 0, "Return to direct queries in a duel")
+	_check(knight.senses.update(4) == left, "Duel still sees the same fighter")
 	stage.free()
-	_check(FighterGrid._cells.is_empty(), "No cells left after removing the encounter")
+	_check(FighterGrid._members.is_empty(), "No members left after removing the encounter")
 	print("Fighter grid ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
