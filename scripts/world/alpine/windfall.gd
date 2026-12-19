@@ -2,21 +2,21 @@ extends "res://scripts/highroad/highroad_deadfall.gd"
 ## Fallen spruce on sheltered ground. Reject unsupported spans and reserve
 ## the wood before the ground cover is planted.
 
-func scatter(host: Node3D, land: RefCounted) -> void:
+func scatter(host: Node3D, land: RefCounted, area := Rect2i(-64, -128, 128, 224)) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = WOOD
 	material.set_shader_parameter("sink_range", SINK_RANGE)
 	material.set_shader_parameter("bark", preload("res://assets/textures/vegetation/Bark007_1K-JPG_Color.jpg"))
 	material.set_shader_parameter("relief", preload("res://assets/textures/vegetation/Bark007_1K-JPG_NormalGL.jpg"))
 	material.set_shader_parameter("moss", preload("res://assets/textures/terrain/leafy_grass_diff_2k.jpg"))
-	for row in range(-4, 3):
-		for col in range(-2, 2):
+	for row in range(floori(area.position.y / 32.0), ceili(area.end.y / 32.0)):
+		for col in range(floori(area.position.x / 32.0), ceili(area.end.x / 32.0)):
 			_rng.seed = hash([land.seed, row, col, 591])
 			_wood = Surface.new()
 			for i in 34:
 				var x := (col + _rng.randf()) * 32.0
 				var z := (row + _rng.randf()) * 32.0
-				if land.tree_cover(x, z) > .57:
+				if Rect2(area).has_point(Vector2(x, z)) and land.tree_cover(x, z) > .57 and land.height(x, z) - land.datum(z) < 125:
 					_log(land, Vector3(x, 0, z))
 			if _wood.vertices.is_empty():
 				continue

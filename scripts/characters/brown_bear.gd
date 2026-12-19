@@ -100,12 +100,11 @@ func _valid_destination(point: Vector3) -> bool:
 
 
 func _bank_ahead(point: Vector3) -> bool:
-	return absf(point.x - land.river_x(point.z)) < land.width(point.z) + 1.2
+	return land.bank(point.x, point.z) < 1.2
 
 
 func _safe_stride(point: Vector3) -> bool:
-	return not _bank_ahead(point) and land.slope(point.x, point.z) < .53 \
-			and absf(point.x) < 395 and point.z > -475 and point.z < 215
+	return not _bank_ahead(point) and land.slope(point.x, point.z) < .53
 
 
 ## Turn around trunks before contact. Keep the first successful side until

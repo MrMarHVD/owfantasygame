@@ -37,16 +37,24 @@ class Territory extends Node3D:
 		spawn()
 
 
-func build(layer: Node3D, land: Valley) -> void:
+func build(layer: Node3D, land: Valley, key := Vector2i.ZERO) -> void:
 	var player := layer.get_tree().get_first_node_in_group("player")
 	var ranges := PackedVector2Array()
 	# The grove viewpoint borders the first feeding ground.
-	for i in 6:
+	var away := key != Vector2i.ZERO
+	var clearing := Rect2(Valley.bounds(key)).grow(-32)
+	for i in (1 if away else 6):
 		var rng := RandomNumberGenerator.new()
-		rng.seed = WorldGen.chunk_seed(Vector2i(i, 0), land.seed + 712)
+		rng.seed = WorldGen.chunk_seed(key if away else Vector2i(i, 0), land.seed + 712)
+		if away and rng.randf() > .46:
+			return
 		for attempt in 120:
 			var p := Vector2(rng.randf_range(-245, 245), rng.randf_range(-310, 138))
-			if i == 0:
+			if away:
+				p = clearing.position + clearing.size * Vector2(rng.randf(), rng.randf())
+				if land.height(p.x, p.y) - Valley.datum(p.y) > 105:
+					continue
+			elif i == 0:
 				p = Vector2(rng.randf_range(-33, -23), rng.randf_range(-23, -17))
 			if not _site(land, p, ranges):
 				continue
@@ -74,7 +82,7 @@ func build(layer: Node3D, land: Valley) -> void:
 				den.add_child(bush)
 				bush.global_position = Vector3(tip.x, land.height(tip.x, tip.y), tip.y)
 				den.bushes.append(bush)
-			if ranges.size() % 2 == 0:
+			if (rng.randf() < .56 if away else ranges.size() % 2 == 0):
 				den.spawn()
 			else:
 				den.arrive_later(rng.randf_range(50, 160))

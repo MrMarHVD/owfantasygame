@@ -37,9 +37,24 @@ func build(parent: Node3D, land: RefCounted, plants: Dictionary) -> void:
 	_beds.frequency = .091
 	_beds.fractal_octaves = 2
 	_bluffs()
-	_woodland()
+	_woodland(Rect2i(-78, -144, 157, 243))
 	_roots()
 	_rock_gardens()
+	attach(parent, plants)
+
+
+func scatter(land: RefCounted, key: Vector2i) -> void:
+	_land = land
+	_rng.seed = WorldGen.chunk_seed(key, land.seed + 402)
+	_beds.seed = land.seed + 403
+	_beds.frequency = .091
+	_beds.fractal_octaves = 2
+	_woodland(land.bounds(key))
+	_roots(true)
+	_rock_gardens(true)
+
+
+func attach(parent: Node3D, plants: Dictionary) -> void:
 	for kind: String in _plots:
 		var fade := SHRUB_FADE if kind in WOODY else Vector2.ZERO
 		for group: Array in _plots[kind].values():
@@ -72,11 +87,11 @@ func _thicket(center: Vector2, count: int, vigor: float) -> void:
 		_plant(p + direction * .89, "bracken", vigor * 1.27)
 
 
-func _woodland() -> void:
-	for row in range(-144, 99):
-		for col in range(-78, 79):
+func _woodland(area: Rect2i) -> void:
+	for row in range(area.position.y, area.end.y):
+		for col in range(area.position.x, area.end.x):
 			var p := Vector2(col + _rng.randf(), row + _rng.randf())
-			var bank: float = absf(p.x - _land.river_x(p.y)) - _land.width(p.y)
+			var bank: float = _land.bank(p.x, p.y)
 			if bank < .38 or p.distance_squared_to(Vector2(-34, 61)) < 49:
 				continue
 			var wet := 1.0 - smoothstep(1.6, 9.4, bank)
@@ -107,9 +122,9 @@ func _herb_bed(p: Vector2, kind: String, size: float) -> void:
 		_plant(p + offset, kind, size * _rng.randf_range(.72, 1.15), true)
 
 
-func _roots() -> void:
+func _roots(streamed := false) -> void:
 	for foot: Vector4 in _land.tree_feet:
-		if absf(foot.x) > 78 or foot.z < -144 or foot.z > 99:
+		if not streamed and (absf(foot.x) > 78 or foot.z < -144 or foot.z > 99):
 			continue
 		var base := Vector2(foot.x, foot.z)
 		var bearing := _rng.randf() * TAU
@@ -127,16 +142,16 @@ func _roots() -> void:
 
 ## Sunny stone margins support low rosettes, with shelter for taller
 ## fronds on the damp side facing the stream.
-func _rock_gardens() -> void:
+func _rock_gardens(streamed := false) -> void:
 	for rock: Vector4 in _land.rock_feet:
-		if rock.w < .42 or rock.w > 5.0 or absf(rock.x) > 78 or rock.z < -144 or rock.z > 99:
+		if rock.w < .42 or rock.w > 5.0 or (not streamed and (absf(rock.x) > 78 or rock.z < -144 or rock.z > 99)):
 			continue
 		if _rng.randf() > .29:
 			continue
 		var base := Vector2(rock.x, rock.z)
 		var offset := Vector2.from_angle(_rng.randf() * TAU) * (rock.w + .23)
 		var p := base + offset
-		if absf(p.x - _land.river_x(p.y)) < _land.width(p.y) + 6.0:
+		if _land.bank(p.x, p.y) < 6.0:
 			_plant(p, "fern", _rng.randf_range(.91, 1.4))
 		else:
 			_plant(p, "houseleek", _rng.randf_range(.93, 1.34), true)
@@ -146,10 +161,13 @@ func _rock_gardens() -> void:
 ## Fit the crown to the local tangent. Fallen leaves lie parallel to the
 ## soil, while woody stems and the upper parts of herbs turn towards the sky.
 func _plant(p: Vector2, kind: String, size: float, herb := false) -> void:
-	var bank: float = absf(p.x - _land.river_x(p.y)) - _land.width(p.y)
+	var bank: float = _land.bank(p.x, p.y)
 	if kind in WOODY and p.distance_squared_to(Vector2(-10.3, -2.5)) < 32.0:
 		return
 	if bank < (.98 if kind in WOODY else .34) or _land.blocked(p.x, p.y):
+		return
+	var h: float = _land.height(p.x, p.y)
+	if h - _land.datum(p.y) > 136:
 		return
 	var dx: float = _land.height(p.x - .5, p.y) - _land.height(p.x + .5, p.y)
 	var dz: float = _land.height(p.x, p.y - .5) - _land.height(p.x, p.y + .5)
@@ -163,7 +181,7 @@ func _plant(p: Vector2, kind: String, size: float, herb := false) -> void:
 		normal = normal.lerp(Vector3.UP, .58).normalized()
 	else:
 		normal = normal.lerp(Vector3.UP, .18).normalized()
-	var root := Vector3(p.x, _land.height(p.x, p.y) - sink, p.y)
+	var root := Vector3(p.x, h - sink, p.y)
 	var frame := Basis(Quaternion(Vector3.UP, normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
 	# Keep a small glade around the old roots. Consume the yaw first so
 	# trimming one thicket leaves downstream planting deterministic.

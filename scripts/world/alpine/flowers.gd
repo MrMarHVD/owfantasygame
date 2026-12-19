@@ -13,7 +13,8 @@ const REACH := 36.0
 
 var _rng := RandomNumberGenerator.new()
 var _land: RefCounted
-var _pickup := FlowerPickup.new()
+var pickup: FlowerPickup
+var meshes := {}
 var _tiles := {}
 var _roots := {}
 
@@ -26,20 +27,46 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	material.set_shader_parameter("fade_start", REACH * .72)
 	material.set_shader_parameter("fade_end", REACH)
 	material.set_shader_parameter("wind_strength", .38)
-	var meshes := Spires.new().build(material)
+	meshes = Spires.new().build(material)
 	for kind: String in ["daisy", "buttercup", "campion"]:
 		meshes[kind] = FloraGenerator.build_clump(FloraGenerator.SPECIES[kind], _rng.randi(), material, true)
 	var woodland := Woodland.new()
 	meshes.merge(woodland.meshes())
 
-	parent.add_child(_pickup)
+	pickup = FlowerPickup.new()
+	parent.add_child(pickup)
 	_lookout()
 	_banks()
 	_catchment()
+	attach(parent, meshes, pickup)
+	woodland.build(parent, land, meshes)
+
+
+func scatter(land: RefCounted, key: Vector2i) -> void:
+	_land = land
+	_rng.seed = WorldGen.chunk_seed(key, land.seed + 373)
+	var area: Rect2 = Rect2(land.bounds(key))
+	for i in 340:
+		var p := area.position + area.size * Vector2(_rng.randf(), _rng.randf())
+		var h: float = land.height(p.x, p.y) - land.datum(p.y)
+		if h > 139 or land.bank(p.x, p.y) < 1.8:
+			continue
+		var flora := WOOD if land.tree_cover(p.x, p.y) > _rng.randf() else OPEN
+		_drift(p, flora[_rng.randi() % flora.size()], _rng.randf_range(1.5, 3.6), _rng.randi_range(5, 12), 1.08)
+	var lane: int = land.basin(area.get_center().x)
+	if key.x * land.SIZE.x == lane * land.DIVIDE:
+		for side: int in [-1, 1]:
+			for i in 72:
+				var z := _rng.randf_range(area.position.y, area.end.y)
+				var x: float = land.river_x(z, lane) + side * (land.width(z, lane) + _rng.randf_range(.8, 4.1))
+				_drift(Vector2(x, z), BANK[_rng.randi() % BANK.size()], 1.8, 7, 1.01)
+
+
+func attach(parent: Node3D, library: Dictionary, collector: FlowerPickup) -> void:
+	pickup = collector
 	for tile: Vector2i in _tiles:
 		for kind: String in _tiles[tile]:
-			_batch(parent, kind, meshes[kind], _tiles[tile][kind], tile)
-	woodland.build(parent, land, meshes)
+			_batch(parent, kind, library[kind], _tiles[tile][kind], tile)
 	_tiles.clear()
 	_roots.clear()
 	_land = null
@@ -100,7 +127,7 @@ func _drift(center: Vector2, kind: String, radius: float, count: int, vigor: flo
 	for i in count:
 		var offset := wind * _rng.randfn(0, .61) + wind.orthogonal() * _rng.randfn(0, .32)
 		var p := center + radius * offset
-		if absf(p.x - _land.river_x(p.y)) < _land.width(p.y) + .29:
+		if _land.bank(p.x, p.y) < .29:
 			continue
 		if _land.slope(p.x, p.y) > .7:
 			continue
@@ -154,4 +181,4 @@ func _batch(parent: Node3D, kind: String, mesh: Mesh, transforms: Array, tile: V
 	plants.visibility_range_end = fade + TILE
 	parent.add_child(plants)
 	if kind in ["lupine", "daisy", "buttercup", "rose", "campion"]:
-		_pickup.register_batch(plants, buffer)
+		pickup.register_batch(plants, buffer)

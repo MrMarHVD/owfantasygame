@@ -8,15 +8,16 @@ const VARIANTS := 5
 enum Kind { NEEDLE, SLAB, CHIP, FIN, LEDGE }
 
 var _land: RefCounted
+var _yaw := ARCH_YAW
 var _rng := RandomNumberGenerator.new()
 var _stone := ShaderMaterial.new()
 var _noise := FastNoiseLite.new()
 var _batches: Dictionary = {}
 
 
-func build(parent: Node3D, land: RefCounted) -> void:
+func _prepare(land: RefCounted, salt: int) -> void:
 	_land = land
-	_rng.seed = hash([land.seed, "granite"])
+	_rng.seed = salt
 	_noise.seed = _rng.randi()
 	_noise.frequency = .29
 	_noise.fractal_octaves = 3
@@ -26,12 +27,20 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_stone.set_shader_parameter("stone", GROUND.get_shader_parameter("rock_albedo"))
 	_stone.set_shader_parameter("relief", GROUND.get_shader_parameter("rock_normal"))
 	_stone.set_shader_parameter("rough", GROUND.get_shader_parameter("rock_roughness"))
+
+
+func build(parent: Node3D, land: RefCounted) -> void:
+	_prepare(land, hash([land.seed, "granite"]))
 	var frame := Transform3D(Basis(Vector3.UP, ARCH_YAW), _ground(58, -118))
 	_bridge(parent, frame)
 	_spires(frame)
 	_outcrops()
 	_ledges()
 	_terraces(frame)
+	_finish(parent)
+
+
+func _finish(parent: Node3D) -> void:
 	var plants := {}
 	for key: int in _batches:
 		var kind := floori(float(key) / VARIANTS)
@@ -53,6 +62,65 @@ func build(parent: Node3D, land: RefCounted) -> void:
 		parent.add_child(view)
 	_plant(parent, plants)
 	_batches.clear()
+
+
+## A local joint direction ties the broken ribs, towers and talus together.
+## Only span a pass if both feet of the arch can reach solid rock.
+func scatter(parent: Node3D, land: RefCounted, key: Vector2i) -> void:
+	_prepare(land, WorldGen.chunk_seed(key, land.seed + 827))
+	var area := Rect2(land.bounds(key))
+	var center := area.get_center()
+	_yaw = _rng.randf_range(-1.25, 1.25)
+	var axis := Vector3.RIGHT.rotated(Vector3.UP, _yaw)
+	var roll := _rng.randf()
+	var base := _ground(center.x, center.y)
+	if land.bank(base.x, base.z) > 74 and roll < .15:
+		var frame := Transform3D(Basis(Vector3.UP, _yaw), base)
+		var left := base - axis * 27
+		var right := base + axis * 27
+		var a: float = land.height(left.x, left.z) - base.y
+		var b: float = land.height(right.x, right.z) - base.y
+		if roll < .049 and minf(a, b) > -8 and maxf(a, b) < 17:
+			frame.basis = frame.basis.scaled_local(Vector3(_rng.randf_range(.81, 1.04),
+					_rng.randf_range(.83, 1.21), _rng.randf_range(.84, 1.26)))
+			_bridge(parent, frame)
+			_spires(frame)
+		else:
+			for i in _rng.randi_range(4, 10):
+				var site := base + axis * _rng.randf_range(-36, 36)
+				var h: float = land.height(site.x, site.z) + _rng.randf_range(13, 54)
+				for j in 5:
+					var point := site + Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU) * j * 1.35
+					_tower(point, _rng.randf_range(2.0, 6.2), h - 3 * j)
+	var inner := area.grow(-11)
+	for i in 12:
+		var at := inner.position + inner.size * Vector2(_rng.randf(), _rng.randf())
+		var slope: float = land.slope(at.x, at.y)
+		if slope < .36 and _rng.randf() < .74:
+			continue
+		var r := _rng.randf_range(1.7, 6.3)
+		for j in 5:
+			var offset := axis * (j - 2) * r * .67
+			var foot := _ground(at.x + offset.x, at.y + offset.z)
+			var w := r * _rng.randf_range(.4, .98)
+			if not _can_scatter(foot, w):
+				continue
+			var h := w * (1.7 + minf(3, slope) * _rng.randf_range(.63, 3))
+			_place(Kind.FIN if h > 3 * w else Kind.LEDGE, foot - Vector3.UP * w,
+					Vector3(w, h, w * .9), _yaw + _rng.randf_range(-.21, .21))
+	var lane: int = land.basin(center.x)
+	if key.x * land.SIZE.x == lane * land.DIVIDE:
+		var drop: Vector2 = land.chute(key.y, lane)
+		for i in 46:
+			var z := _rng.randf_range(drop.x - 3, drop.y + 5)
+			var x: float = land.river_x(z, lane) + land.width(z, lane) * _rng.randf_range(.71, 1.69) * (-1 if i % 2 else 1)
+			var r := _rng.randf_range(.61, 2.6)
+			var foot := _ground(x, z) - Vector3.UP * r
+			_place(Kind.LEDGE, foot, Vector3(1.12, 2.1, .82) * r, _yaw)
+	for i in 55:
+		var at := area.position + area.size * Vector2(_rng.randf(), _rng.randf())
+		_scree(_ground(at.x, at.y), _rng.randf_range(.36, 1.81), 10)
+	_finish(parent)
 
 
 func _ground(x: float, z: float) -> Vector3:
@@ -105,7 +173,7 @@ func _bridge(parent: Node3D, frame: Transform3D) -> void:
 			continue
 		var tall := _rng.randf_range(3.6, 8.1)
 		var point: Vector3 = frame * (hit.position - Vector3.UP * (.63 * tall))
-		_place(Kind.SLAB, point, Vector3(radius, tall, radius), ARCH_YAW + _rng.randf_range(-.26, .26))
+		_place(Kind.SLAB, point, Vector3(radius, tall, radius), _yaw + _rng.randf_range(-.26, .26))
 
 	# Thin vertical flakes held by the exposed front of the arch. Sampling
 	# the mesh keeps the roots embedded even on the underside of the lip.
@@ -118,7 +186,7 @@ func _bridge(parent: Node3D, frame: Transform3D) -> void:
 		var w := _rng.randf_range(.45, 1.85)
 		var size := Vector3(w, w * _rng.randf_range(1.4, 4.1), w)
 		var point: Vector3 = frame * (hit.position - hit.normal * w * .52)
-		_place(Kind.SLAB, point - Vector3.UP * size.y * .48, size, ARCH_YAW + .26)
+		_place(Kind.SLAB, point - Vector3.UP * size.y * .48, size, _yaw + .26)
 
 
 func _spires(frame: Transform3D) -> void:
@@ -144,18 +212,20 @@ func _spires(frame: Transform3D) -> void:
 
 func _tower(p: Vector3, radius: float, top: float) -> void:
 	p.y = _land.height(p.x, p.z) - radius * 1.25
-	if top <= p.y or absf(p.x - _land.river_x(p.z)) < _land.width(p.z) + 3.5 + radius:
+	if top <= p.y or _land.bank(p.x, p.z) < 3.5 + radius:
 		return
 	radius = maxf(radius, .069 * (top - p.y))
 	var size := Vector3(radius, top - p.y, radius * _rng.randf_range(.85, 1.27))
-	_place(Kind.NEEDLE, p, size, ARCH_YAW + _rng.randf_range(-.44, .44))
+	_place(Kind.NEEDLE, p, size, _yaw + _rng.randf_range(-.44, .44))
 
 
 func _can_scatter(p: Vector3, r: float) -> bool:
 	if p.x > -40 - r and p.x < -24 + r and p.z > 49 - r and p.z < 70 + r:
 		return false
-	if absf(p.x - _land.river_x(p.z)) < _land.width(p.z) + 3.5 + r:
+	if _land.bank(p.x, p.z) < 3.5 + r:
 		return false
+	if not _land.HOME.has_point(Vector2(p.x, p.z)):
+		return true
 	# Leave the sightline through the opening and down to the rapids.
 	if r > 2 and p.z < 48 and absf(p.x - 58 + .5 * (p.z + 118)) < 28 + r:
 		return false
@@ -390,7 +460,7 @@ func _terraces(frame: Transform3D) -> void:
 			foot.y -= r * .9
 			var h := maxf(1.1 * r, crown.y - foot.y - rise * j * .24)
 			var w := r * (1.0 - j * .16)
-			_place(Kind.LEDGE, foot, Vector3(w, h, w * .87), ARCH_YAW + _rng.randf_range(-.26, .26))
+			_place(Kind.LEDGE, foot, Vector3(w, h, w * .87), _yaw + _rng.randf_range(-.26, .26))
 		_scree(p, r, 12)
 
 	# Chips, angular slabs and detached spalls below the ribs at the falls.
@@ -420,7 +490,7 @@ func _root_plants(mesh: ArrayMesh, placements: Array, plants: Dictionary) -> voi
 			if hit.is_empty() or hit.normal.y < .72:
 				continue
 			var p: Vector3 = hit.position
-			if p.y < maxf(_land.height(p.x, p.z), _land.water(p.z)) + .12:
+			if p.y < maxf(_land.height(p.x, p.z), _land.water(p.z, _land.basin(p.x))) + .12:
 				continue
 			var scale := minf(1.58, w * .96) * _rng.randf_range(.59, 1.12)
 			var axis := Basis(Quaternion(Vector3.UP, hit.normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
@@ -430,6 +500,8 @@ func _root_plants(mesh: ArrayMesh, placements: Array, plants: Dictionary) -> voi
 
 
 func _plant(parent: Node3D, plants: Dictionary) -> void:
+	if plants.is_empty():
+		return
 	var clumps := ForestFlora.new().build_clumps()
 	for kind: String in plants:
 		var batch := MultiMesh.new()

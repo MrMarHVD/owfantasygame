@@ -10,8 +10,8 @@ var _wood := SurfaceArrays.new()
 var _sprays := SurfaceArrays.new()
 
 
-func build(parent: Node3D, land: RefCounted) -> void:
-	_rng.seed = land.seed + 321
+func build(parent: Node3D, land: RefCounted, site := SITE) -> void:
+	_rng.seed = land.seed + 321 if site == SITE else WorldGen.chunk_seed(Vector2i(site), land.seed + 321)
 	_params = TreeSpecies.SPRUCE.duplicate()
 	_params.root_flare = 0.27
 	_params.bark_tile = 0.81
@@ -21,7 +21,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_crown_radii = Vector3(2.2, 1, 1.75)
 	var tree := MeshInstance3D.new()
 	tree.name = "LookoutPine"
-	tree.position = Vector3(SITE.x, land.height(SITE.x, SITE.y), SITE.y)
+	tree.position = Vector3(site.x, land.height(site.x, site.y), site.y)
 	land.register_tree(tree.position, 0.50)
 	_root_fan(land, tree.position)
 	_trunk()

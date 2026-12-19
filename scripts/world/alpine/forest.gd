@@ -14,19 +14,65 @@ const ATLAS := preload("res://assets/textures/vegetation/tree_atlas.png")
 
 enum Species { SPRUCE, FIR, PINE }
 
+var library := {}
 
-## Refresh the visible prefix of each detail batch only after camera motion.
-## ForestBatch keeps the same root order between the mesh and shadow passes.
+
+## The crown atlas stays resident. Only stands inside the mesh crossover
+## allocate near draws, shadow batches and per-instance shader parameters.
 class Groves extends Node3D:
-	var batches: Array[ForestBatch] = []
+	var stands := {}
+	var batches := {}
+	var library: Dictionary
 	var last_eye := Vector3.INF
 
 	func _process(_delta: float) -> void:
 		var camera := get_viewport().get_camera_3d()
-		if camera and last_eye.distance_squared_to(camera.global_position) >= ForestBatch.STEP ** 2:
-			last_eye = camera.global_position
-			for batch in batches:
-				batch.update_focus(last_eye)
+		if not camera or last_eye.distance_squared_to(camera.global_position) < ForestBatch.STEP ** 2:
+			return
+		last_eye = camera.global_position
+		for center: Vector3 in stands:
+			var offset := Vector2(last_eye.x - center.x, last_eye.z - center.z).abs()
+			var distance := maxf(offset.x, offset.y) - TILE_SIZE * .5
+			if distance < 78 and not batches.has(center):
+				_open(center, stands[center])
+			if not batches.has(center):
+				continue
+			for batch: ForestBatch in batches[center]:
+				if distance > 97:
+					batch.queue_free()
+				else:
+					batch.update_focus(last_eye)
+			if distance > 97:
+				batches.erase(center)
+
+	func _open(center: Vector3, tile: Tile) -> void:
+		batches[center] = []
+		for variant in tile.trees.size():
+			var buffer := tile.trees[variant]
+			if not buffer.is_empty():
+				_batch(center, library.close[variant], buffer, CLOSE)
+				_batch(center, library.mid[variant], buffer, DETAIL)
+		if not tile.roots.is_empty():
+			_batch(center, library.roots, tile.roots, ROOTS)
+
+	func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, band: Vector4) -> void:
+		var batch := ForestBatch.new()
+		batch.position = center
+		batch.multimesh = _multimesh(mesh, buffer, false)
+		batch.prepare(buffer, band, TILE_SIZE)
+		batch.set_instance_shader_parameter("lod_fade_range", band)
+		batch.visibility_range_end = band.w + 90.0
+		add_child(batch)
+		batches[center].append(batch)
+
+	static func _multimesh(mesh: Mesh, buffer: PackedFloat32Array, custom_data: bool) -> MultiMesh:
+		var group := MultiMesh.new()
+		group.transform_format = MultiMesh.TRANSFORM_3D
+		group.use_custom_data = custom_data
+		group.mesh = mesh
+		group.instance_count = buffer.size() / (16 if custom_data else 12)
+		group.buffer = buffer
+		return group
 
 
 class Tile:
@@ -39,9 +85,13 @@ class Tile:
 
 
 func build(parent: Node3D, land: RefCounted) -> void:
-	var forest := Groves.new()
-	forest.name = "Evergreens"
-	parent.add_child(forest)
+	library = prepare()
+	var tiles := scatter(land, library.radii)
+	preload("res://scripts/world/alpine/windfall.gd").new().scatter(parent, land)
+	attach(parent, library, tiles, true)
+
+
+func prepare() -> Dictionary:
 	var meshes := _grow_trees()
 	var crown := QuadMesh.new()
 	crown.size = Vector2(16, 24)
@@ -51,61 +101,42 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	material.set_shader_parameter("atlas", ATLAS)
 	crown.material = material
 
-	var tiles := _scatter(land, meshes.radii)
-	preload("res://scripts/world/alpine/windfall.gd").new().scatter(parent, land)
+	meshes.crown = crown
+	return meshes
+
+
+func attach(parent: Node3D, meshes: Dictionary, tiles: Dictionary, close: bool) -> void:
+	var forest := Groves.new()
+	forest.library = meshes
+	forest.set_process(close)
+	forest.name = "Evergreens"
+	parent.add_child(forest)
 	for coord: Vector2i in tiles:
 		var tile: Tile = tiles[coord]
 		var center := _center(coord)
-		for variant in tile.trees.size():
-			var buffer := tile.trees[variant]
-			if buffer.is_empty():
-				continue
-			_batch(forest, center, meshes.close[variant], buffer, CLOSE)
-			_batch(forest, center, meshes.mid[variant], buffer, DETAIL)
-		if not tile.roots.is_empty():
-			_batch(forest, center, meshes.roots, tile.roots, ROOTS)
+		if close:
+			forest.stands[center] = tile
 		var stand := MultiMeshInstance3D.new()
 		stand.position = center
-		stand.multimesh = _multimesh(crown, tile.distant, true)
+		stand.multimesh = Groves._multimesh(meshes.crown, tile.distant, true)
 		stand.set_instance_shader_parameter("lod_fade_range", DISTANT)
 		stand.extra_cull_margin = 12.0
 		forest.add_child(stand)
-
-
-func _batch(forest: Groves, center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, band: Vector4) -> void:
-	var batch := ForestBatch.new()
-	batch.position = center
-	batch.multimesh = _multimesh(mesh, buffer, false)
-	batch.prepare(buffer, band, TILE_SIZE)
-	batch.set_instance_shader_parameter("lod_fade_range", band)
-	batch.visibility_range_end = band.w + 90.0
-	forest.add_child(batch)
-	forest.batches.append(batch)
-
-
-func _multimesh(mesh: Mesh, buffer: PackedFloat32Array, custom_data: bool) -> MultiMesh:
-	var group := MultiMesh.new()
-	group.transform_format = MultiMesh.TRANSFORM_3D
-	group.use_custom_data = custom_data
-	group.mesh = mesh
-	group.instance_count = buffer.size() / (16 if custom_data else 12)
-	group.buffer = buffer
-	return group
 
 
 func _center(coord: Vector2i) -> Vector3:
 	return Vector3(coord.x + 0.5, 0, coord.y + 0.5) * TILE_SIZE
 
 
-func _scatter(land: RefCounted, radii: PackedFloat32Array) -> Dictionary:
+func scatter(land: RefCounted, radii: PackedFloat32Array, area := Rect2i(-416, -496, 832, 732)) -> Dictionary:
 	var tiles := {}
 	var rng := RandomNumberGenerator.new()
 	var aspect := FastNoiseLite.new()
 	aspect.seed = land.seed + 552
 	aspect.frequency = 0.024
 	aspect.fractal_octaves = 2
-	for row in range(-124, 59):
-		for column in range(-104, 104):
+	for row in range(area.position.y / 4, area.end.y / 4):
+		for column in range(area.position.x / 4, area.end.x / 4):
 			# Clearing a cell should never reshuffle its neighbours.
 			rng.seed = WorldGen.chunk_seed(Vector2i(column, row), land.seed + 5541)
 			var x := (column + rng.randf_range(0.08, 0.92)) * SPACING
@@ -115,7 +146,7 @@ func _scatter(land: RefCounted, radii: PackedFloat32Array) -> Dictionary:
 				continue
 			var site := _surface(land, x, z)
 			var slope := Vector2(site.x, site.z).length()
-			var alpine := smoothstep(76, 160, site.y)
+			var alpine := smoothstep(76, 160, site.y - land.datum(z))
 			if rng.randf() < maxf(alpine, smoothstep(0.57, 1.18, slope)):
 				continue
 
@@ -168,12 +199,12 @@ func _scatter(land: RefCounted, radii: PackedFloat32Array) -> Dictionary:
 ## X/Z carry the surface gradient, Y the elevation. Match ground.gd's
 ## coarse triangles on the outer hills so saplings never float on ridges.
 func _surface(land: RefCounted, x: float, z: float) -> Vector3:
-	if absf(x) <= 80:
+	if absf(x) <= 60 or not land.HOME.has_point(Vector2(x, z)):
 		return Vector3(land.height(x + 0.5, z) - land.height(x - 0.5, z),
 				land.height(x, z), land.height(x, z + 0.5) - land.height(x, z - 0.5))
-	var step_x := 3.4
+	var step_x := 2.0
 	var step_z := 2.0 if z < -150 or z > 100 else 0.5
-	var start := 80.0 * signf(x)
+	var start := 60.0 * signf(x)
 	var x0 := start + floorf((x - start) / step_x) * step_x
 	var z0 := floorf(z / step_z) * step_z
 	# The opposite corner anchors the lower triangle beyond the diagonal.
