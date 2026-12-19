@@ -279,3 +279,11 @@ func _fall(delta: float) -> void:
 			mesh.transparency = smoothstep(3.0, 5.0, _fall_time)
 	if _fall_time >= 5.0:
 		queue_free()
+
+
+@onready var _fighter_grid := FighterGrid.new(self)
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED) and _fighter_grid:
+		_fighter_grid.update()

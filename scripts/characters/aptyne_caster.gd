@@ -326,3 +326,11 @@ func _interrupt() -> void:
 		cast_charge = 0.0
 		_cast = null
 		_wait = maxf(_wait, 0.4)
+
+
+@onready var _fighter_grid := FighterGrid.new(self)
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED) and _fighter_grid:
+		_fighter_grid.update()
