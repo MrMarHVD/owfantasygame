@@ -2,6 +2,7 @@ shader_type spatial;
 
 // Palette IDs follow CityPaint. Give the heated fluid a streaked vortex
 // that contracts and brightens at the mouth of the mixing bowl.
+uniform vec2 bowl = vec2(-2.4, -2.57);
 varying vec3 local;
 varying flat float dye;
 
@@ -19,7 +20,7 @@ void fragment() {
 	if (dye == 15.0) {
 		color = vec3(2.8, 0.61, 0.12) * (1.2 + 0.5 * sin(TIME * 14.2 + local.x * 7.0));
 	} else if (dye == 27.0) {
-		vec2 p = local.xz - vec2(-2.4, -2.57);
+		vec2 p = local.xz - bowl;
 		float r = length(p);
 		float phase = atan(p.y, p.x + 0.00001) * 3.0 + TIME * 3.6 + r * 79.0;
 		float swirl = smoothstep(0.46, 1.0, sin(phase + 1.3 * sin(r * 112.0 - TIME * 3.0)));

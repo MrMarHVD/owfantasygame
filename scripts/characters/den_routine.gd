@@ -37,6 +37,7 @@ var jail_index := -1
 var _on_watch := false
 var _showcase := false
 var _residents: Dictionary[CharacterBody3D, Resident] = {}
+var _seats := SEATS
 var _rooms: Array[Transform3D]
 var _rng := RandomNumberGenerator.new()
 var _leader: Resident
@@ -120,12 +121,9 @@ func motion(actor: CharacterBody3D, delta: float) -> Vector3:
 
 	# If combat moved a seated caster, line up with the station again.
 	if member.duty == Duty.WORK and member.path.is_empty():
-		var seat: Vector3 = _rooms[0] * SEATS[member.seat]
+		var seat: Vector3 = _rooms[0] * _seats[member.seat]
 		if (here - seat).slide(Vector3.UP).length() > 0.06:
-			if (here - seat).length() > 4.0:
-				_to_hub(member)
-				member.path.append(_rooms[0].origin)
-			_work(member, member.seat)
+			_return_to_work(member, here, seat)
 	while not member.path.is_empty():
 		var offset := (member.path[0] - here).slide(Vector3.UP)
 		var arriving := member.path.size() == 1
@@ -198,23 +196,32 @@ func _inspect(member: Resident) -> void:
 	member.wait = _rng.randf_range(2.0, 5.0)
 
 
+func _return_to_work(member: Resident, here: Vector3, seat: Vector3) -> void:
+	if (here - seat).length() > 4.0:
+		_to_hub(member)
+		member.path.append(_rooms[0].origin)
+	_work(member, member.seat)
+
+
 func _work(member: Resident, seat: int) -> void:
 	member.duty = Duty.WORK
 	member.seat = seat
-	var point: Vector3 = SEATS[seat]
+	var point: Vector3 = _seats[seat]
 	member.path.append(_rooms[0] * Vector3(point.x, 0, 0.3))
 	member.path.append(_rooms[0] * point)
 	member.watch = _rooms[0].basis * (Vector3.LEFT if seat == 2 else Vector3.FORWARD)
 	member.settle = 0.5
 	member.speed = 1.75
-	member.wait = 7.0 if _showcase else _rng.randf_range(13.0, 34.0)
+	# A complete sitting lasts about a minute. Keep the accelerated
+	# demonstration short enough to show every pose before the watch.
+	member.wait = 7.0 if _showcase else _rng.randf_range(48.0, 87.0)
 
 
 func _change_station(member: Resident) -> void:
-	var next := (member.seat + 1) % SEATS.size()
+	var next := (member.seat + 1) % _seats.size()
 	for other in _residents.values():
 		if other.alive() and other.duty == Duty.WORK and other.seat == next:
-			next = (next + 1) % SEATS.size()
+			next = (next + 1) % _seats.size()
 	_work(member, next)
 
 

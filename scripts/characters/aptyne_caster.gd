@@ -168,8 +168,11 @@ func _summon_at_rest(delta: float) -> bool:
 		_interrupt()
 		return false
 	if _cast != AptyneSummon.SPELL:
-		# A prison visit can also be channeling Siphon without a combat target.
-		if cast_release > 0.0 or _wait > 0.0 or (routine and routine.at_cell(self)):
+		if cast_release > 0.0 or _wait > 0.0:
+			return false
+		# Leave seated work and prison Siphon uninterrupted. Hostile
+		# contact still triggers the usual combat roll.
+		if routine and (routine.at_cell(self) or routine.activity(self)):
 			return false
 		if not _begin_summon(global_basis.z):
 			return false

@@ -3,36 +3,56 @@ extends RefCounted
 ## A single distillery, archive desk and resting place. Positions are local
 ## to the laboratory. The seats and tools share anchors with the Aptyne poses.
 
-const BENCH := Vector3(-2.4, 0, -2.8)
-const DESK := Vector3(2.4, 0, -2.8)
-const BOWL := Vector3(-2.4, 0.914, -2.57)
 const SIDES := [-1.0, 1.0]
 const BINDINGS := [&"navy", &"walnut", &"leaf_dark", &"terracotta", &"iron"]
 
+var _bench: Vector3
+var _desk: Vector3
+var _bowl: Vector3
 var _rng := RandomNumberGenerator.new()
 var _body := CityMesh.new()
 var _glass := CityMesh.new()
 var _glow := CityMesh.new()
 
 
-static func build(room: Node3D, site_seed: int) -> void:
+## Keep the crucible, writing surface, lights and chair poses registered
+## even when the laboratory occupies the corners of a larger vault.
+static func build(room: Node3D, site_seed: int, seats := DenRoutine.SEATS,
+		cabinet := Vector3(0, 0, -4.18), patina := {}) -> void:
 	var lab := OreicLab.new()
 	lab._rng.seed = site_seed ^ 0x0AE1C
-	lab._furnish(room)
+	lab._bench = seats[0] + Vector3.FORWARD * 0.8
+	lab._desk = seats[1] + Vector3.FORWARD * 0.8
+	lab._bowl = lab._bench + Vector3(0, 0.914, 0.23)
+	lab._furnish(room, seats[2], cabinet, patina)
 
 
-func _furnish(room: Node3D) -> void:
+## Change pigments while keeping the material code that drives grain,
+## oxide and cloth wear. The flame and liquid batches keep their own colours.
+static func age(batch: CityMesh, pigments: Dictionary) -> void:
+	for key in pigments:
+		var source := CityMesh._swatches[key]
+		var target: Color = pigments[key]
+		target.a = source.a
+		var index := batch.colors.find(source)
+		while index >= 0:
+			batch.colors[index] = target
+			index = batch.colors.find(source, index + 1)
+
+
+func _furnish(room: Node3D, chair: Vector3, cabinet: Vector3, patina: Dictionary) -> void:
 	var root := Node3D.new()
 	root.name = "OreicLab"
 	room.add_child(root)
-	_table(BENCH, &"slate")
-	_table(DESK, &"oak")
-	_seat(BENCH + Vector3.BACK * 0.8)
-	_seat(DESK + Vector3.BACK * 0.8)
-	_seat(Vector3(3.6, 0, 1.5), true)
+	_table(_bench, &"slate")
+	_table(_desk, &"oak")
+	_seat(_bench + Vector3.BACK * 0.8)
+	_seat(_desk + Vector3.BACK * 0.8)
+	_seat(chair, true)
 	_still()
 	_archive()
-	_cabinet()
+	_cabinet(cabinet)
+	age(_body, patina)
 	_body.instantiate(root, "Apothecary", OreicFurnishings.material())
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -45,10 +65,11 @@ func _furnish(room: Node3D) -> void:
 	_glass.instantiate(root, "BlownGlass", glass).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var reaction := ShaderMaterial.new()
 	reaction.shader = preload("res://assets/shaders/oreic_reaction.gdshader")
+	reaction.set_shader_parameter(&"bowl", Vector2(_bowl.x, _bowl.z))
 	_glow.instantiate(root, "Reaction", reaction).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vapour(root)
-	_lamp(root, BOWL + Vector3(0, 0.25, -0.24), Color("957aff"), 1.85)
-	_lamp(root, DESK + Vector3(0.74, 1.23, -0.18), Color("ffbb70"), 1.4)
+	_lamp(root, _bowl + Vector3(0, 0.25, -0.24), Color("957aff"), 1.85)
+	_lamp(root, _desk + Vector3(0.74, 1.23, -0.18), Color("ffbb70"), 1.4)
 
 
 func _lamp(root: Node3D, point: Vector3, tint: Color, power: float) -> void:
@@ -117,7 +138,7 @@ func _table(base: Vector3, finish: StringName) -> void:
 ## table. Preserve the exact height of the work stations and the key ledge.
 func _bench_marks(base: Vector3) -> void:
 	var lip := base + Vector3(0, 0.782, 0.479)
-	var limit := 0.50 if base == DESK else 1.02
+	var limit := 0.50 if base == _desk else 1.02
 	for i in 15:
 		var chip := lip + Vector3.RIGHT * _rng.randf_range(-1.02, limit)
 		var width := _rng.randf_range(0.003, 0.012)
@@ -169,12 +190,12 @@ func _seat(base: Vector3, high_back := false) -> void:
 
 
 func _still() -> void:
-	var top := BENCH + Vector3.UP * 0.78
+	var top := _bench + Vector3.UP * 0.78
 	var crucible := top + Vector3.BACK * 0.23
 	_turn(_body, crucible, [0, 0.095, 0.02, 0.095, 0.032, 0.068, 0.063, 0.112, 0.125, 0.132,
 			0.15, 0.128, 0.15, 0.118, 0.056, 0.074, 0.04, 0], &"iron", 24)
 	_turn(_body, crucible, [0.14, 0.132, 0.156, 0.135, 0.156, 0.118, 0.144, 0.118], &"gold", 24)
-	_glow.cylinder(BOWL - Vector3.UP * 0.025, BOWL, 0.113, 0.119, &"lavender", 32)
+	_glow.cylinder(_bowl - Vector3.UP * 0.025, _bowl, 0.113, 0.119, &"lavender", 32)
 	for side: float in SIDES:
 		_body.ball(crucible + Vector3(side * 0.136, 0.126, 0), Vector3(0.032, 0.015, 0.019), &"gold")
 
@@ -242,7 +263,7 @@ func _vial(base: Vector3, h: float, dye: StringName, cork := true) -> void:
 
 
 func _archive() -> void:
-	var top := DESK + Vector3.UP * 0.78
+	var top := _desk + Vector3.UP * 0.78
 	var paper := top + Vector3.BACK * 0.26
 	_body.box(paper + Vector3.UP * 0.003, Vector3(0.51, 0.006, 0.398), &"navy")
 	for i in 3:
@@ -288,8 +309,7 @@ func _archive() -> void:
 		_body.cylinder(note, note + Vector3.RIGHT * 0.021, 0.042, 0.042, &"rose")
 
 
-func _cabinet() -> void:
-	var base := Vector3(0, 0, -4.18)
+func _cabinet(base: Vector3) -> void:
 	_body.collider(base + Vector3.UP * 1.1, Vector3(2.16, 2.2, 0.48))
 	_body.box(base + Vector3(0, 1.095, -0.224), Vector3(2.15, 2.19, 0.052), &"shadow")
 	for x: float in SIDES:
@@ -336,7 +356,7 @@ func _vapour(root: Node3D) -> void:
 	var steam := ShaderMaterial.new()
 	steam.shader = preload("res://assets/shaders/oreic_vapour.gdshader")
 	var node := cloud.instantiate(root, "Vapour", steam)
-	node.position = BOWL
+	node.position = _bowl
 	node.custom_aabb = AABB(Vector3(-0.5, -0.15, -0.5), Vector3(1, 1.1, 1))
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = 17.0
