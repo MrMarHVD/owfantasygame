@@ -6,7 +6,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float fade_end = 47.0;
+uniform float fade_end = 94.0;
 uniform bool fallen = false;
 
 void vertex() {
@@ -17,7 +17,7 @@ void vertex() {
 	// The upper UV2 phase bands mark fine details. Grow flowers, seed
 	// heads and fallen branches only on a subset of clumps near the viewer.
 	if (UV2.x >= 2.0) {
-		fade *= step(0.61, fract(hue * 7.0)) * (1.0 - smoothstep(9.0, 15.0, distance_to_view));
+		fade *= step(0.61, fract(hue * 7.0)) * (1.0 - smoothstep(18.0, 30.0, distance_to_view));
 		if (UV2.x >= 3.0) {
 			// Neutralise the green sorrel texture for its pale blossom.
 			COLOR.rgb *= vec3(12.0, 3.7, 17.0);

@@ -84,8 +84,7 @@ func _settled() -> bool:
 	var distant: DistantTrees = _vegetation._distant
 	return terrain._ready_nodes.size() == terrain._desired.size() and terrain._building.is_empty() \
 		and grass._building.is_empty() and _vegetation._chunks.is_empty() \
-		and distant._tiles.size() == 49 and distant._task == -1 \
-		and grass._tiles_current and distant._waiting_for_terrain.is_empty()
+		and distant.is_settled() and _vegetation._shrubs.is_settled() and grass._tiles_current
 
 
 func _process(delta: float) -> void:
@@ -203,7 +202,7 @@ func _measure_plants() -> void:
 	var batches := 0
 	var triangles := 0
 	var contributing := 0
-	for chunk: Node3D in _world._chunk_roots.values():
+	for chunk: Node3D in _world._chunk_roots.values() + _vegetation._shrubs._tiles.values():
 		for node in chunk.get_children():
 			if not node is MultiMeshInstance3D:
 				continue
@@ -229,7 +228,7 @@ func _measure_plants() -> void:
 				if i < count * 12 and d > fade.x and d < fade.w:
 					live += cost
 			var distance := _camera.position.distance_to(node.global_position + bounds.get_center())
-			if distance < node.visibility_range_begin or distance > node.visibility_range_end:
+			if distance < node.visibility_range_begin or (node.visibility_range_end > 0 and distance > node.visibility_range_end):
 				assert(live == 0, "Culled a contributing plant")
 				continue
 			batches += 1
@@ -249,9 +248,7 @@ func _measure_plants() -> void:
 		for i in range(0, mm.visible_instance_count * 16, 16):
 			var root := tile.global_position + Vector3(buffer[i+3], 0, buffer[i+11])
 			var distance := Vector2(root.x - _camera.position.x, root.z - _camera.position.z).length()
-			var fade_end := grass.radius - 2.0
-			var t := clampf((distance - grass.density_falloff_start) / (fade_end - grass.density_falloff_start), 0.0, 1.0)
-			if distance < fade_end and buffer[i+14] < lerpf(1.0, grass.far_density_fraction, sqrt(t)):
+			if buffer[i+14] < grass.density_at(distance):
 				live_clumps += cost
 	print("grass triangles=", submitted, " in nonzero clumps=", live_clumps)
 
@@ -271,7 +268,7 @@ func _forest_cost() -> void:
 		meshes[library.forest_plants[name]] = name
 	for mesh: Mesh in library.flowers.values():
 		meshes[mesh] = "flowers"
-	for chunk: Node3D in _world._chunk_roots.values():
+	for chunk: Node3D in _world._chunk_roots.values() + _vegetation._shrubs._tiles.values():
 		for node in chunk.find_children("*", "MultiMeshInstance3D", true, false):
 			var layer: String = meshes.get(node.multimesh.mesh, "rocks")
 			_count_batch(node, layers, layer)

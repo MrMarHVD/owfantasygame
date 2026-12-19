@@ -97,10 +97,24 @@ func _check_grove_ranges() -> void:
 	_vegetation._update_forest(focus + Vector3.RIGHT * 170.0)
 	_check(oak.multimesh.visible_instance_count == 1, "Lost oak in billboard fade")
 	_check(shadow.multimesh.visible_instance_count == 0, "Distant grove still casts shadows")
-	_vegetation._update_forest(focus + Vector3.RIGHT * 270.0)
-	_check(hazel.multimesh.visible_instance_count == 0, "Distant shrub still submitted")
-	_vegetation._update_forest(focus + Vector3.RIGHT * 254.0)
-	_check(hazel.multimesh.visible_instance_count == 1, "Lost grove shrub in fade")
+	var tile := _vegetation._make_shrub_tile(Vector2i.ZERO, {"hazel_a": _vegetation._transforms_to_buffer(plants)}) as Node3D
+	var far := tile.get_node("hazel_a") as ForestBatch
+	tile.position = focus - far.position
+	root.add_child(tile)
+	_vegetation._shrubs._tiles[Vector2i.ZERO] = tile
+	var local_fade: Vector4 = hazel.get_instance_shader_parameter("lod_fade_range")
+	var distant_fade: Vector4 = far.get_instance_shader_parameter("lod_fade_range")
+	_check(Vector2(local_fade.z, local_fade.w) == Vector2(distant_fade.x, distant_fade.y), "Shrub fade gap")
+	_check(distant_fade.w >= 520.0 and far.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"Meadow shrubs need long-range, shadowless coverage")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 175.0)
+	_check(hazel.multimesh.visible_instance_count == 1 and far.multimesh.visible_instance_count == 1, "Shrub transition")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 190.0)
+	_check(hazel.multimesh.visible_instance_count == 0, "Local shrub still submitted")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 514.0)
+	_check(far.multimesh.visible_instance_count == 1, "Lost grove shrub in fade")
+	_vegetation._update_forest(focus + Vector3.RIGHT * 530.0)
+	_check(far.multimesh.visible_instance_count == 0, "Distant shrub still submitted")
 
 
 ## The compact caster must carry the complete original geometry and

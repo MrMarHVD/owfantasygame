@@ -10,13 +10,15 @@ var _buffer: PackedFloat32Array
 var _roots := PackedVector3Array()
 var _order := PackedInt32Array()
 var _selected := PackedInt32Array()
+var _half_size: float
 var _inner_squared: float
 var _outer_squared: float
 var _camera := Vector3.INF
 var _shadow: ForestBatch
 
 
-func prepare(buffer: PackedFloat32Array, fade: Vector4) -> void:
+func prepare(buffer: PackedFloat32Array, fade: Vector4, size := WorldGen.CHUNK_SIZE) -> void:
+	_half_size = size * 0.5
 	# Keep a CPU copy to avoid a GPU readback. Felling uses original indices
 	# into _roots even after transforms swap slots in the submitted buffer.
 	_buffer = buffer.duplicate()
@@ -66,8 +68,8 @@ func update_focus(camera: Vector3) -> void:
 	var local_camera := camera - global_position
 	# All roots are relative to the chunk centre. Most ground cover is
 	# already out of range at the nearest edge, even on steep terrain.
-	var dx := maxf(absf(local_camera.x) - WorldGen.CHUNK_SIZE * 0.5, 0.0)
-	var dz := maxf(absf(local_camera.z) - WorldGen.CHUNK_SIZE * 0.5, 0.0)
+	var dx := maxf(absf(local_camera.x) - _half_size, 0.0)
+	var dz := maxf(absf(local_camera.z) - _half_size, 0.0)
 	if dx * dx + dz * dz > _outer_squared:
 		if not _selected.is_empty():
 			_selected.clear()

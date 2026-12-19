@@ -17,7 +17,7 @@ extends Node3D
 @export var material: Material
 @export var tile_size := 16.0
 ## Grass is drawn out to this distance; the shader fades it before this.
-@export var radius := 60.0
+@export var radius := 120.0
 ## Clumps per square metre at full density (close to the camera).
 @export var max_density := 8.0
 ## Fraction of max density kept at the far edge.
@@ -29,6 +29,9 @@ extends Node3D
 @export var max_concurrent_builds := 3
 @export var max_tiles_applied_per_frame := 4
 
+# Keep the original thinning curve. The extra ring uses only low-detail
+# clumps at the far density, even before the final height fade.
+const DENSITY_FALLOFF_END := 58.0
 const LOD_STEP := 0.5
 const FLOATS_PER_INSTANCE := 16  # 12 transform + 4 custom data.
 ## Custom data .a flag values (summed): seed stalks shown, weed rosette shown.
@@ -82,6 +85,7 @@ var _last_radius := -1.0
 var _last_lod := Vector4.ZERO
 var _scan_center := Vector2.ZERO
 var _scan_margin := 0.0
+var _pending_tiles: Array[Vector2i] = []
 
 
 func _ready() -> void:
@@ -146,7 +150,8 @@ func update_focus(focus: Vector3, player_position: Vector3) -> void:
 		if radius != _last_radius or lod != _last_lod:
 			shader.set_shader_parameter("density_falloff_start", density_falloff_start)
 			shader.set_shader_parameter("far_density_fraction", far_density_fraction)
-			shader.set_shader_parameter("fade_start", minf(42.0, (radius - 2.0) * 0.75))
+			shader.set_shader_parameter("density_falloff_end", DENSITY_FALLOFF_END)
+			shader.set_shader_parameter("fade_start", minf(84.0, (radius - 2.0) * 0.75))
 			shader.set_shader_parameter("fade_end", radius - 2.0)
 
 	# Tile requests and LOD depend only on horizontal camera position. Wind
@@ -158,22 +163,28 @@ func update_focus(focus: Vector3, player_position: Vector3) -> void:
 	# Round conservatively towards the camera. The shader still shrinks
 	# each blade at the exact distance between these half-metre updates.
 	var center := Vector2(focus.x, focus.z)
-	var refresh := not _tiles_current or radius != _last_radius or lod != _last_lod \
+	var refresh := radius != _last_radius or lod != _last_lod \
 			or center.distance_squared_to(_lod_center) >= LOD_STEP * LOD_STEP
 	_focus = focus
 	_last_radius = radius
 	_last_lod = lod
-	if not _tiles_current or center.distance_to(_scan_center) >= _scan_margin:
+	# Reuse the nearest-first queue while workers fill the extended ring.
+	# A stationary camera needs no rescans or LOD updates between results.
+	if center.distance_to(_scan_center) >= _scan_margin:
+		_scan_missing_tiles()
 		_tiles_current = false
-		if _building.size() < max_concurrent_builds:
-			_request_missing_tiles()
-	if not _tiles_current or refresh:
-		_apply_finished_tiles()
+	if not _tiles_current:
+		refresh = _apply_finished_tiles() or refresh
+		while not _pending_tiles.is_empty() and _building.size() < max_concurrent_builds:
+			var coord: Vector2i = _pending_tiles.pop_back()
+			_building[coord] = WorkerThreadPool.add_task(_build_tile_task.bind(coord), false, "grass tile")
+		_tiles_current = _pending_tiles.is_empty() and _building.is_empty()
+	if refresh:
 		_lod_center = center
 		_update_tile_lod()
 
 
-func _request_missing_tiles() -> void:
+func _scan_missing_tiles() -> void:
 	var center := Vector2i(floori(_focus.x / tile_size), floori(_focus.z / tile_size))
 	var tile_reach := ceili(radius / tile_size) + 1
 	# The camera must travel at least this far before any missing tile can
@@ -181,7 +192,7 @@ func _request_missing_tiles() -> void:
 	# scans, even if the camera turns back immediately.
 	_scan_center = Vector2(_focus.x, _focus.z)
 	_scan_margin = tile_size * 0.5
-	var missing: Array[Vector2i] = []
+	_pending_tiles.clear()
 	for offset_z in range(-tile_reach, tile_reach + 1):
 		for offset_x in range(-tile_reach, tile_reach + 1):
 			var coord := center + Vector2i(offset_x, offset_z)
@@ -191,15 +202,8 @@ func _request_missing_tiles() -> void:
 			if distance > radius:
 				_scan_margin = minf(_scan_margin, distance - radius - 0.001)
 				continue
-			missing.append(coord)
-	if missing.is_empty():
-		_tiles_current = _building.is_empty()
-		return
-	missing.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _tile_distance(a) < _tile_distance(b))
-	for coord in missing:
-		if _building.size() >= max_concurrent_builds:
-			break
-		_building[coord] = WorkerThreadPool.add_task(_build_tile_task.bind(coord), false, "grass tile")
+			_pending_tiles.append(coord)
+	_pending_tiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _tile_distance(a) > _tile_distance(b))
 
 
 func _tile_distance(coord: Vector2i) -> float:
@@ -216,7 +220,8 @@ func density_at(distance: float) -> float:
 	var end := radius - 2.0
 	if distance >= end:
 		return 0.0
-	var t := clampf((distance - density_falloff_start) / maxf(0.01, end - density_falloff_start), 0.0, 1.0)
+	var thinning := maxf(0.01, minf(end, DENSITY_FALLOFF_END) - density_falloff_start)
+	var t := clampf((distance - density_falloff_start) / thinning, 0.0, 1.0)
 	return lerpf(1.0, far_density_fraction, sqrt(t))
 
 
@@ -271,7 +276,7 @@ func _make_layer(buffer: PackedFloat32Array, sedges: bool) -> Tile:
 	return tile
 
 
-func _apply_finished_tiles() -> void:
+func _apply_finished_tiles() -> bool:
 	var applied := 0
 	for coord: Vector2i in _building.keys():
 		if applied >= max_tiles_applied_per_frame:
@@ -300,6 +305,7 @@ func _apply_finished_tiles() -> void:
 		add_child(tile)
 		_tiles[coord] = tile
 		applied += 1
+	return applied > 0
 
 
 ## Runs on a worker thread: generates the instance buffer for one tile.

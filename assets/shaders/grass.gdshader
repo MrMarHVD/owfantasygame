@@ -36,8 +36,9 @@ uniform float player_push_radius = 0.9;
 // Must match GrassField.density_at().
 uniform float density_falloff_start = 10.0;
 uniform float far_density_fraction = 0.1;
-uniform float fade_start = 42.0;
-uniform float fade_end = 74.0;
+uniform float density_falloff_end = 1e9;
+uniform float fade_start = 84.0;
+uniform float fade_end = 148.0;
 // Blades widen with distance (sub-pixel blades would shimmer and thin out).
 uniform float widen_start = 6.0;
 uniform float widen_per_metre = 0.09;
@@ -74,7 +75,8 @@ void vertex() {
 	}
 
 	// Distance-based thinning (by instance rank) and final fade-out by shrinking.
-	float t = clamp((distance_to_camera - density_falloff_start) / (fade_end - density_falloff_start), 0.0, 1.0);
+	float thinning = max(0.01, min(density_falloff_end, fade_end) - density_falloff_start);
+	float t = clamp((distance_to_camera - density_falloff_start) / thinning, 0.0, 1.0);
 	float density = mix(1.0, far_density_fraction, sqrt(t));
 	float rank = INSTANCE_CUSTOM.b;
 	float visibility = 1.0 - smoothstep(density - 0.06, density, rank);

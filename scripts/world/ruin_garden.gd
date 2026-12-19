@@ -3,7 +3,7 @@ extends RefCounted
 ## Grounded fragments of the Sunwell garden. Everything is local to the
 ## streamed site. All sites share one small mesh library and wind materials.
 
-const VIEWS := {"flags": 72.0, "rubble": 64.0, "bells": 41.0}
+const VIEWS := {"flags": 72.0, "rubble": 64.0, "bells": 70.0}
 const BEDS := {"wall": Vector2(2.4, 0.6), "pillar": Vector2(0.6, 0.7),
 	"gate": Vector2(3.6, 1.1), "relic": Vector2(1.8, 1.7)}
 static var _meshes: Dictionary = {}
@@ -214,8 +214,8 @@ static func _bellflowers() -> ArrayMesh:
 				surface.indices.append_array([a, b, b + 1, a, b + 1, a + 1])
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/shaders/foliage_flower.gdshader")
-	material.set_shader_parameter("fade_start", 20.0)
-	material.set_shader_parameter("fade_end", 29.0)
+	material.set_shader_parameter("fade_start", 40.0)
+	material.set_shader_parameter("fade_end", 58.0)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface.to_mesh_arrays())
 	mesh.surface_set_material(0, material)
