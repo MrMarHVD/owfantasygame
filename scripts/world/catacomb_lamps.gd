@@ -97,6 +97,15 @@ static func _fire(room: Node3D, coals: Vector3, rng: RandomNumberGenerator, pass
 	room.add_child(light)
 	light.install(coals + Vector3.UP * .216, rng.randf() * 60.0, not passage)
 	light.light_color = Color("ffab62")
+	# Keep moving shadows close to each flame's pool of light. The glow
+	# stays visible down the corridor after the cubemap fades out.
+	light.shadow_enabled = true
+	light.light_size = .045 if passage else .085
+	light.shadow_bias = .035
+	light.shadow_normal_bias = .82
+	light.distance_fade_shadow = 4.5 if passage else 8.0
+	light.distance_fade_length = 3.0
+	light.light_volumetric_fog_energy = .58 if passage else .75
 	if passage:
 		light.omni_range = 4.25
 		light.omni_attenuation = 1.52

@@ -4,6 +4,9 @@ extends Node3D
 ## shadows across the road from the southwest after a rain shower.
 
 const SUN_DIRECTION := Vector3(0.425, -0.532, -0.732)
+const SUN_COLOR := Color("ffe7c7")
+const SUN_ENERGY := 3.28
+const SUN_DIAMETER := 0.53 # Degrees, shared by the sky disk and penumbra.
 const SKY := preload("res://assets/shaders/highroad_light_sky.gdshader")
 const DRIFT := preload("res://assets/shaders/highroad_light_drift.gdshader")
 const MIST := preload("res://assets/shaders/highroad_light_mist.gdshader")
@@ -11,7 +14,7 @@ const WEATHER := preload("res://assets/shaders/daylight_noise.tres")
 
 var environment := Environment.new()
 var sun := DirectionalLight3D.new()
-var _depth := 0.0
+var _depth := -1.0
 var _air := Node3D.new()
 var _materials: Array[ShaderMaterial] = []
 
@@ -24,61 +27,61 @@ func build() -> void:
 	var atmosphere := ShaderMaterial.new()
 	atmosphere.shader = SKY
 	atmosphere.set_shader_parameter("weather", WEATHER)
+	# The cave entrance fades the scene light, not the sky. Keep radiance
+	# static instead of refiltering the cubemap on every step downstairs.
+	atmosphere.set_shader_parameter("sun_direction", -SUN_DIRECTION.normalized())
+	var radiance := SUN_COLOR.srgb_to_linear() * SUN_ENERGY
+	atmosphere.set_shader_parameter("sun_radiance", Vector3(radiance.r, radiance.g, radiance.b))
+	atmosphere.set_shader_parameter("sun_radius", sin(deg_to_rad(SUN_DIAMETER * 0.5)))
 	sky.sky_material = atmosphere
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	environment.sky = sky
 	environment.background_mode = Environment.BG_SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.84
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.tonemap_exposure = 1.03
 	environment.adjustment_enabled = true
 	environment.adjustment_saturation = 1.04
+	# Reserve AO for close contact. Let indirect light carry colour from
+	# larger surfaces such as the sunlit banks and firelit stone.
 	environment.ssao_enabled = true
-	environment.ssao_radius = 1.05
-	environment.ssao_intensity = 1.9
-	environment.ssao_power = 1.45
-	environment.ssao_detail = 0.94
-	environment.ssao_light_affect = 0.16
+	environment.ssao_radius = 0.72
+	environment.ssao_intensity = 1.7
+	environment.ssao_power = 1.4
+	environment.ssao_detail = 0.88
+	environment.ssao_light_affect = 0.1
+	environment.ssil_enabled = true
+	environment.ssil_sharpness = 0.96
+	environment.ssil_normal_rejection = 1.0
+	# Local reflections on opaque wet ruts and metal. The probes below
+	# supply the canopy when it falls outside the screen.
+	environment.ssr_enabled = true
+	environment.ssr_max_steps = 80
+	environment.ssr_depth_tolerance = 0.14
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.27
 	environment.glow_hdr_threshold = 1.32
-	# Preserve contrast across the first 100 m of crags. Scatter more
-	# strongly towards the silhouettes behind the far side of town.
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_depth_begin = 10.0
-	environment.fog_depth_end = 475.0
-	environment.fog_depth_curve = 1.45
-	environment.fog_light_color = Color("b0c6e5")
-	environment.fog_sun_scatter = 0.25
-	environment.fog_aerial_perspective = 0.51
 	environment.fog_sky_affect = 0.0
 	environment.fog_density = 0.87
 	# Integrate only the near canopy shafts. The cheaper analytic haze
 	# continues from the grove to the far ridges and into the blue sky.
-	environment.volumetric_fog_length = 45.0
 	environment.volumetric_fog_detail_spread = 1.27
 	environment.volumetric_fog_density = 0.0
 	environment.volumetric_fog_albedo = Color("ffefd9")
 	environment.volumetric_fog_anisotropy = 0.52
-	environment.volumetric_fog_ambient_inject = 0.17
 	environment.volumetric_fog_gi_inject = 0.0
-	environment.volumetric_fog_temporal_reprojection_amount = 0.84
 	environment.volumetric_fog_sky_affect = 0.75
-	add_child(world)
 
 	sun.name = "Sun"
 	sun.basis = Basis.looking_at(SUN_DIRECTION.normalized())
-	sun.light_color = Color("ffe7c7")
-	sun.light_energy = 3.28
+	sun.light_color = SUN_COLOR
+	sun.light_angular_distance = SUN_DIAMETER
 	sun.light_volumetric_fog_energy = 1.53
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.029
 	sun.shadow_normal_bias = 0.84
-	sun.shadow_blur = 1.16
 	# Keep the near cascades at 7, 19 and 46 metres. The far one must
 	# still reach the summit from the road, where self-shadow defines
 	# projecting buttresses against the gully walls.
@@ -88,6 +91,8 @@ func build() -> void:
 	sun.directional_shadow_split_3 = 0.267
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_max_distance = 172.0
+	shelter(0.0)
+	add_child(world)
 	add_child(sun)
 
 	_air.name = "CanopyDrift"
@@ -158,8 +163,13 @@ func shelter(depth: float) -> void:
 	if _depth == depth:
 		return
 	_depth = depth
-	sun.light_energy = 3.28 * (1.0 - depth)
+	sun.light_energy = SUN_ENERGY * (1.0 - depth)
 	sun.visible = depth < 1.0
+	# Gently adapt to firelight without exposing the deepest niches.
+	environment.tonemap_exposure = lerpf(1.03, 1.18, depth)
+	environment.tonemap_agx_contrast = lerpf(1.28, 1.22, depth)
+	environment.ssil_radius = lerpf(2.1, 1.45, depth)
+	environment.ssil_intensity = lerpf(.7, .85, depth)
 	environment.ambient_light_energy = lerpf(.84, .185, depth)
 	environment.ambient_light_sky_contribution = 1.0 - depth
 	environment.ambient_light_color = Color("8399b3")
@@ -171,6 +181,9 @@ func shelter(depth: float) -> void:
 	environment.fog_aerial_perspective = .51 * (1.0 - depth)
 	environment.fog_sun_scatter = .25 * (1.0 - depth)
 	environment.volumetric_fog_length = lerpf(45., 19., depth)
+	environment.volumetric_fog_ambient_inject = lerpf(.17, .08, depth)
+	# Shorter history keeps moving shadows from trailing across the smoke.
+	environment.volumetric_fog_temporal_reprojection_amount = lerpf(.84, .68, depth)
 
 
 func _process(_delta: float) -> void:

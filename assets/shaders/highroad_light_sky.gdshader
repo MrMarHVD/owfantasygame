@@ -3,6 +3,9 @@ shader_type sky;
 // Static, including the cloud shadows. Capturing the two hemispheres once
 // keeps the warm bounce off the valley floor distinct from the open sky.
 uniform sampler2D weather : filter_linear_mipmap, repeat_enable;
+uniform vec3 sun_direction;
+uniform vec3 sun_radiance;
+uniform float sun_radius;
 
 float cloud_mass(vec2 deck) {
 	float bank = texture(weather, deck).r;
@@ -15,8 +18,8 @@ float cloud_mass(vec2 deck) {
 void sky() {
 	vec3 ray = EYEDIR;
 	float up = max(ray.y, 0.0);
-	vec3 sun = LIGHT0_DIRECTION;
-	vec3 warm = LIGHT0_COLOR * LIGHT0_ENERGY;
+	vec3 sun = sun_direction;
+	vec3 warm = sun_radiance;
 	float alignment = clamp(dot(sun, ray), 0.0, 1.0);
 	float aureole = pow(alignment, 7.0);
 	float glare = pow(alignment, 95.0);
@@ -34,15 +37,20 @@ void sky() {
 		float cover = smoothstep(0.56, 0.647, mass);
 		float thick = smoothstep(0.55, 0.745, mass);
 		vec2 toward = (sun.xz - ray.xz * (sun.y + dot(ray, sun)) / (1.0 + up));
-		float blocker = texture(weather, deck + toward * 0.039).r;
-		float light = smoothstep(-0.035, 0.155, mass - blocker);
+		// Resolve local folds separately from shadows cast by larger banks.
+		float near_mass = cloud_mass(deck + toward * 0.014);
+		float far_mass = texture(weather, deck + toward * 0.055).r;
+		float light = smoothstep(-0.048, 0.095, mass - near_mass);
+		light *= 1.0 - 0.68 * smoothstep(0.56, 0.76, far_mass);
 		vec3 cloud = mix(vec3(0.48, 0.565, 0.71), vec3(0.19, 0.247, 0.34), thick);
-		cloud += warm * (0.082 + light * 0.365 + (1.0 - thick) * (0.15 + 0.7 * aureole));
+		float rim = (1.0 - thick) * (0.15 + 0.7 * aureole + 1.3 * glare);
+		cloud += warm * (0.082 + light * 0.365 + rim);
 		air += warm * 0.135 * aureole;
 		if (!AT_CUBEMAP_PASS) {
 			// Exclude the disk from reflections. The sun already contributes
 			// its own direct specular lobe on water and metal.
-			air += warm * (0.45 * glare + 21.0 * smoothstep(0.999972, 0.999989, alignment));
+			float disk = 1.0 - smoothstep(sun_radius * 0.89, sun_radius * 1.11, length(ray - sun));
+			air += warm * (0.45 * glare + 21.0 * disk);
 		}
 		air = mix(air, cloud, cover * haze);
 	}
