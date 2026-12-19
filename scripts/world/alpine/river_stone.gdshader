@@ -1,0 +1,38 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D granite : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_enable;
+
+varying vec3 position;
+varying vec3 grain;
+varying float waterline;
+
+void vertex() {
+	position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 offset = position - MODEL_MATRIX[3].xyz;
+	// Track the local water plane, including the grade along rapids.
+	waterline = offset.y - INSTANCE_CUSTOM.r + offset.z * INSTANCE_CUSTOM.g;
+	grain = mix(vec3(0.66, 0.80, 0.94), vec3(1.12, 0.92, 0.78), INSTANCE_CUSTOM.b);
+	grain *= mix(0.62, 1.54, INSTANCE_CUSTOM.a);
+}
+
+void fragment() {
+	vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	vec3 p = position * 0.54;
+	vec3 rock = texture(granite, p.zy).rgb * w.x
+			+ texture(granite, p.xz).rgb * w.y
+			+ texture(granite, p.xy).rgb * w.z;
+	vec2 x = texture(relief, p.zy).rg - 0.5;
+	vec2 y = texture(relief, p.xz).rg - 0.5;
+	vec2 z = texture(relief, p.xy).rg - 0.5;
+	vec3 bump = vec3(0.0, -x.y, x.x) * w.x + vec3(y.x, 0.0, -y.y) * w.y
+			+ vec3(z.x, -z.y, 0.0) * w.z;
+	float wet = 1.0 - smoothstep(0.04, 0.32, waterline + (rock.g - 0.14) * 0.58);
+	ALBEDO = mix(rock, vec3(rock.g), 0.54) * grain * (1.0 - 0.52 * wet);
+	ROUGHNESS = mix(0.83, 0.24 + rock.g * 0.32, wet);
+	SPECULAR = 0.34;
+	NORMAL = mat3(VIEW_MATRIX) * normalize(n + bump * (1.58 - 0.55 * wet));
+}
