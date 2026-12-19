@@ -20,6 +20,7 @@ var land := Valley.new()
 var stream := preload("res://scripts/world/alpine/stream.gd").new()
 var camera: Camera3D
 var player: CharacterBody3D
+var _excursion := -1
 
 
 func _ready() -> void:
@@ -105,10 +106,32 @@ func _view(x: float, z: float, elevation: float, yaw: float, pitch: float, fov: 
 	player.reset_physics_interpolation()
 
 
+## F9 follows a repeatable tour out from the first downstream reach.
+## F10 drops to the same cascade. F8 remains the global resolution key.
+func _explore(close: bool) -> void:
+	_excursion = maxi(0, _excursion) if close else _excursion + 1
+	var lane := -((_excursion + 1) / 2) if _excursion % 2 else _excursion / 2
+	var row := 2 + 13 * _excursion
+	var toe := land.chute(row, lane).y
+	var z := toe + 23
+	var x := land.river_x(z, lane)
+	var aim := Vector3(land.river_x(toe, lane), land.water(toe, lane) + 1.4, toe)
+	var eye := Vector3(x, land.water(z, lane) + 3.1, z)
+	if not close:
+		eye += Vector3(45, 84, 74)
+		eye.y = maxf(eye.y, land.height(eye.x, eye.z) + 55)
+		aim += Vector3(-63, 18, -85)
+	var direction := eye.direction_to(aim)
+	_view(eye.x, eye.z, eye.y - land.height(eye.x, eye.z),
+			rad_to_deg(atan2(direction.x, -direction.z)), rad_to_deg(asin(direction.y)), 60)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode >= KEY_F1 and event.keycode < KEY_F1 + VIEWS.size():
 			_visit(event.keycode - KEY_F1)
+		elif event.keycode in [KEY_F9, KEY_F10]:
+			_explore(event.keycode == KEY_F10)
 		elif event.keycode == KEY_H:
 			var show_hud: bool = not player.get_node("Inventory/Display").visible
 			for widget in ["Display", "Panel", "Map"]:

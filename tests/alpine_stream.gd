@@ -83,6 +83,15 @@ func _run() -> void:
 			break
 	print("Adjacent ", land.neighbours.keys(), " time ", Time.get_ticks_msec() - deadline + 20000, " ms")
 	_check(land.neighbours.has(Vector2i(1, 2)) and land.neighbours.has(Vector2i(-1, 2)), "Missing banks east or west of the river")
+	for key in [KEY_F9, KEY_F10]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = true
+		scene._unhandled_key_input(event)
+		await physics_frame
+		_check(player.flying and player.position.z > 240, "Excursion missed generated valley")
+		if key == KEY_F10:
+			_check(land.bank(player.position.x, player.position.z) < 0, "River view missed channel")
 	scene._visit(0)
 	for i in 16:
 		await physics_frame

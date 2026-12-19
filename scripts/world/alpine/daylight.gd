@@ -72,14 +72,32 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 	var world := WorldEnvironment.new()
 	world.environment = env
 	parent.add_child(world)
+	for point: Vector3 in [Vector3(-92, 39, -132), Vector3(-32, 52, -263),
+			Vector3(151, 72, -182), Vector3(-137, 83, -209), Vector3(65, 60, -296)]:
+		_mist(parent, point, Vector3(155, 21, 69))
+
+
+static func pocket(parent: Node3D, land: RefCounted, key: Vector2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldGen.chunk_seed(key, land.seed + 724)
+	if rng.randf() > .27:
+		return
+	var area := Rect2(land.bounds(key)).grow(-25)
+	var at := area.position + area.size * Vector2(rng.randf(), rng.randf())
+	var h: float = land.height(at.x, at.y)
+	if h - land.datum(at.y) > 115:
+		return
+	var center := Vector3(at.x, h + rng.randf_range(12, 28), at.y)
+	_mist(parent, center, Vector3(rng.randf_range(94, 164), rng.randf_range(14, 27), rng.randf_range(46, 86)))
+
+
+static func _mist(parent: Node3D, point: Vector3, size: Vector3) -> void:
 	var mist := ShaderMaterial.new()
 	mist.shader = preload("res://assets/shaders/highroad_light_mist.gdshader")
 	mist.set_shader_parameter("weather", WEATHER)
-	for point: Vector3 in [Vector3(-92, 39, -132), Vector3(-32, 52, -263),
-			Vector3(151, 72, -182), Vector3(-137, 83, -209), Vector3(65, 60, -296)]:
-		var cloud := FogVolume.new()
-		cloud.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
-		cloud.size = Vector3(155, 21, 69)
-		cloud.position = point
-		cloud.material = mist
-		parent.add_child(cloud)
+	var cloud := FogVolume.new()
+	cloud.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+	cloud.size = size
+	cloud.position = point
+	cloud.material = mist
+	parent.add_child(cloud)
