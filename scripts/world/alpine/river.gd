@@ -65,12 +65,14 @@ func build(parent: Node3D, land: RefCounted) -> void:
 ## Upward spray at the foot of each chute falls back under gravity.
 func _spray(parent: Node3D, z: float) -> void:
 	var droplet := SphereMesh.new()
-	droplet.radius = 0.022
-	droplet.height = 0.072
+	droplet.radius = 0.031
+	droplet.height = 0.105
 	droplet.radial_segments = 5
 	droplet.rings = 2
 	var ice := StandardMaterial3D.new()
-	ice.albedo_color = Color("b9e6ef")
+	ice.albedo_color = Color("d2eef2")
+	ice.emission_enabled = true
+	ice.emission = Color("70909a")
 	ice.roughness = 0.15
 	droplet.material = ice
 	var spray := CPUParticles3D.new()
@@ -81,7 +83,7 @@ func _spray(parent: Node3D, z: float) -> void:
 	spray.mesh = droplet
 	spray.use_fixed_seed = true
 	spray.seed = _random.randi()
-	spray.amount = 220
+	spray.amount = 370
 	spray.lifetime = 0.96
 	spray.preprocess = 1.0
 	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -90,11 +92,23 @@ func _spray(parent: Node3D, z: float) -> void:
 	spray.spread = 49.0
 	spray.gravity = Vector3.DOWN * 9.8
 	spray.initial_velocity_min = 1.6
-	spray.initial_velocity_max = 4.1
-	spray.scale_amount_min = 0.25
+	spray.initial_velocity_max = 5.1
+	spray.scale_amount_min = 0.44
 	spray.scale_amount_max = 1.0
 	spray.particle_flag_align_y = true
 	parent.add_child(spray)
+
+	# A denser, drifting veil catches the light over the plunge pool.
+	var vapour := FogVolume.new()
+	vapour.name = "Spindrift%d" % int(-z)
+	vapour.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+	vapour.position = spray.position + Vector3(0.0, 0.57, 0.0)
+	vapour.size = Vector3(_land.width(z) * 2.2, 4.8, 6.0)
+	var mist := ShaderMaterial.new()
+	mist.shader = preload("river_spray.gdshader")
+	mist.set_shader_parameter("weather", preload("res://assets/shaders/daylight_noise.tres"))
+	vapour.material = mist
+	parent.add_child(vapour)
 
 
 func _drop(z: float) -> float:
@@ -146,6 +160,21 @@ func _scatter() -> void:
 			var radius := 0.055 + 0.29 * pow(_random.randf(), 3.0)
 			_stone(_random.randfn(bank, 0.086), z, radius, true)
 
+	# Tumbled rock below both chutes. The rougher aprons concentrate at
+	# the bends where the current throws material out onto the bank.
+	for toe in [-76.0, -32.0]:
+		_stone(0.24, toe + 0.45, 1.16)
+		_stone(0.44, toe - 0.3, 0.89)
+		_stone(-0.64, toe - 2.7, 1.37)
+		for i in 20:
+			var bank := _side() * _random.randf_range(0.89, 1.35)
+			var z := _random.randf_range(toe - 4.0, toe + 14.0)
+			var size := _random.randf_range(0.38, 1.20)
+			_stone(bank, z, size)
+			for j in 7:
+				_stone(bank + _random.randfn(0, .09), z + _random.randfn(0, size),
+						size * _random.randf_range(.09, .45), true)
+
 
 func _side() -> float:
 	return -1.0 if _random.randf() < 0.5 else 1.0
@@ -163,6 +192,10 @@ func _stone(bank: float, z: float, radius: float, gravel := false) -> void:
 	# reaches the bed. Small stones stay submerged.
 	if not gravel and radius > 0.72:
 		rise = maxf(rise, (level - bed + radius * _random.randf_range(0.18, 0.68)) / box.end.y)
+	# Waterworn bank stones are broad and low, with shoulders polished
+	# by the spring flood. Keep the reaches between drops open to view.
+	if not gravel and absf(bank) > 0.83 and _drop(z) < 0.1:
+		rise = minf(rise, (maxf(level - bed, 0.0) + radius * 0.74) / box.end.y)
 	if bed + rise * box.end.y < level - 0.62:
 		return
 	var basis := Basis(Vector3.UP, _random.randf_range(0.0, TAU))
@@ -174,6 +207,8 @@ func _stone(bank: float, z: float, radius: float, gravel := false) -> void:
 	var transform := Transform3D(basis, Vector3(x, bed, z))
 	var custom := Color(level - bed, _drop(z), _random.randf(), _random.randf())
 	_batches[key].append([transform, custom])
+	if bed >= level - radius and radius > 0.16:
+		_land.register_rock(transform.origin, radius)
 	if not gravel and absf(bank) < 1.03 and bed + rise * box.end.y > level - 0.08:
 		_wakes.append(Vector3(bank, z, radius))
 
@@ -211,12 +246,15 @@ func _channel() -> ArrayMesh:
 	var indices := PackedInt32Array()
 	var z := -500.0
 	var travel := 0.0
+	var ledges := FastNoiseLite.new()
+	ledges.seed = _land.seed + 71
+	ledges.frequency = 0.44
+	ledges.fractal_octaves = 3
 	while true:
 		var width: float = _land.width(z)
 		var x: float = _land.river_x(z)
 		var y: float = _land.water(z)
 		var grade := _drop(z)
-		var normal := Vector3(0.0, 1.0, grade).normalized()
 		var rapid := smoothstep(0.04, 0.34, grade)
 		# The boiling pool persists a few metres past the actual drop.
 		var boil := maxf(rapid, 0.82 * smoothstep(0.04, 0.34, _drop(z - 3.0)))
@@ -224,9 +262,22 @@ func _channel() -> ArrayMesh:
 		for i in COLUMNS + 1:
 			var bank := (2.0 * i / COLUMNS - 1.0) * BANK
 			var a := points.size()
-			points.append(Vector3(x + width * bank, y, z))
-			normals.append(normal)
-			flow.append(Vector2(bank * 7.0, travel))
+			var offset := width * bank
+			var lift := 0.0
+			var split := 0.0
+			if boil > 0.0 or wake[i] > 0.0:
+				# Submerged ledges split the sheet into chutes and standing
+				# waves. Taper to the terrain's waterline at both margins.
+				var inside := 1.0 - smoothstep(0.62, 0.98, absf(bank))
+				var eject := ledges.get_noise_2d(offset, z * 0.68)
+				var shelf := sin(z * 1.58 + offset * 0.33 + 1.77 * eject)
+				var broken := clampf(shelf * 1.48, -1.0, 1.0)
+				lift = (0.31 * broken + 0.46 * eject) * rapid
+				lift += (0.18 + eject * 0.26) * wake[i]
+				lift *= inside
+				split = eject * inside * (0.45 * wake[i] + 0.31 * boil)
+			points.append(Vector3(x + offset, y + lift, z))
+			flow.append(Vector2(bank * 7.0 + split, travel - lift * 0.43))
 			turbulence.append(Vector2(wake[i], boil))
 			if i < COLUMNS and z < 240.0:
 				var b := a + COLUMNS + 1
@@ -234,9 +285,20 @@ func _channel() -> ArrayMesh:
 		if z >= 240.0:
 			break
 		var step := 0.25 if z >= -176.0 and z < 104.0 else 1.0
+		if (z >= -92 and z < -72) or (z >= -42 and z < -28):
+			step = 0.125
 		# Compress the lengthwise UVs over chutes so foam accelerates downhill.
 		travel += step * lerpf(1.0, 0.34, rapid)
 		z += step
+	# Reconstruct the true surface normals across the broken profile.
+	var stride := COLUMNS + 1
+	for k in points.size():
+		var col := k % stride
+		var east := points[k + int(col < COLUMNS)] - points[k - int(col > 0)]
+		var ahead := k + stride if k + stride < points.size() else k
+		var behind := k - stride if k >= stride else k
+		var south := points[ahead] - points[behind]
+		normals.append(south.cross(east).normalized())
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
