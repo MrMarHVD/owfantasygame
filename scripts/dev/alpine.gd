@@ -32,9 +32,11 @@ func _ready() -> void:
 		var generator: RefCounted = LAYERS[key].new()
 		generator.build(layer, land)
 		generators[key] = generator
+		if key == "Forest":
+			stream.prepare(land, generator.library)
 	stream.name = "Peaks"
 	add_child(stream)
-	stream.start(land, generators.Forest.library, generators.Flowers)
+	stream.start(generators.Flowers)
 
 	var meadow := preload("res://scripts/world/alpine/sward.gd").new()
 	meadow.name = "Meadow"
@@ -51,7 +53,7 @@ func _ready() -> void:
 		_survey.call_deferred()
 		return
 
-	Collision.new().build(self, land)
+	Collision.new().build(self, land, generators.Ground.walking_surface())
 	player = PLAYER.instantiate()
 	player.creative_mode = true
 	player._water.water_query = land.water_level

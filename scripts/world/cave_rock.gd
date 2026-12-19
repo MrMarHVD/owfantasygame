@@ -27,21 +27,32 @@ var _colors := PackedColorArray()
 var _faces := PackedInt32Array()
 var _floor_indices := 0
 var _wall_indices := 0
+var _collision := PackedVector3Array()
 
 
 static func build(parent: Node3D, site_seed: int, rooms: Array[Rect2], den: bool) -> void:
 	if rooms.is_empty():
 		return
 	var cave := CaveRock.new()
-	cave._rng.seed = site_seed ^ 0x4CB31
-	cave._noise.seed = cave._rng.randi()
-	cave._noise.frequency = 1.0
-	cave._noise.fractal_octaves = 3
-	cave._den = den
-	cave._outline(rooms)
-	cave._shell()
-	cave._deposits()
-	cave._finish(parent)
+	cave.generate(site_seed, rooms, den)
+	cave.install(parent)
+
+
+## This instance owns all buffers. No scene tree or shared mesh access on the worker.
+func generate(site_seed: int, rooms: Array[Rect2], den: bool) -> void:
+	_rng.seed = site_seed ^ 0x4CB31
+	_noise.seed = _rng.randi()
+	_noise.frequency = 1.0
+	_noise.fractal_octaves = 3
+	_den = den
+	_outline(rooms)
+	_shell()
+	_deposits()
+	for i in _normals.size():
+		_normals[i] = _normals[i].normalized()
+	_collision.resize(_wall_indices)
+	for i in _wall_indices:
+		_collision[i] = _vertices[_faces[i]]
 
 
 func _outline(rooms: Array[Rect2]) -> void:
@@ -237,9 +248,7 @@ func _quad(a: int, b: int, c: int, d: int) -> void:
 	_triangle(a, c, d)
 
 
-func _finish(parent: Node3D) -> void:
-	for i in _normals.size():
-		_normals[i] = _normals[i].normalized()
+func install(parent: Node3D) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
@@ -259,12 +268,8 @@ func _finish(parent: Node3D) -> void:
 	material.set_shader_parameter("rock_normal", preload("res://assets/textures/vegetation/mossy_rock_nor_gl_2k.jpg"))
 	material.set_shader_parameter("rock_roughness", preload("res://assets/textures/vegetation/mossy_rock_rough_2k.jpg"))
 	rock.material_override = material
-	var faces := PackedVector3Array()
-	faces.resize(_wall_indices)
-	for i in _wall_indices:
-		faces[i] = _vertices[_faces[i]]
-	_add_collision(parent, "CaveFloor", 1, faces.slice(0, _floor_indices))
-	_add_collision(parent, "CaveWalls", 2, faces.slice(_floor_indices, _wall_indices))
+	_add_collision(parent, "CaveFloor", 1, _collision.slice(0, _floor_indices))
+	_add_collision(parent, "CaveWalls", 2, _collision.slice(_floor_indices, _wall_indices))
 
 
 func _add_collision(parent: Node3D, label: String, layer: int, faces: PackedVector3Array) -> void:

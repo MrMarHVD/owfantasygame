@@ -294,7 +294,7 @@ func _find_flank(actor: CharacterBody3D, target: CharacterBody3D, distance: floa
 		direction: Vector3, tangent: Vector3) -> float:
 	if distance > 5.0:
 		return 0.0
-	for ally in actor.get_tree().get_nodes_in_group(&"faction_fighters"):
+	for ally in FighterGrid.nearby(actor.get_tree(), target.global_position, 3.15):
 		if ally == actor or ally.faction != actor.faction or ally.target != target:
 			continue
 		var to_target: Vector3 = target.global_position - ally.global_position

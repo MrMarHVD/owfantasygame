@@ -29,15 +29,21 @@ func setup(den: OreicDen, site_seed: int, showcase: bool) -> void:
 	_jail = den.jail
 	_showcase = showcase
 	_rng.seed = site_seed ^ 0x1A11
-	for i in den.plan.prisoner_count:
-		var body := OreicPrisoner.new()
-		body.name = "Prisoner%d" % (i + 1)
-		body.appearance_seed = _rng.randi()
-		body.transform = _jail.global_transform.translated_local(Vector3(_lane(i), 0.02, -2.35))
-		den.residents.add_child(body)
-		prisoners.append(body)
 	_jail.opened.connect(_release)
-	_schedule()
+
+
+## Prepare one captive at a time while the watch is inactive. The den places
+## the completed roster in the live scene together at the patrol boundary.
+func prepare_prisoner() -> OreicPrisoner:
+	var index := prisoners.size()
+	var body := OreicPrisoner.new()
+	body.name = "Prisoner%d" % (index + 1)
+	body.appearance_seed = _rng.randi()
+	body.transform = (_den.global_transform * _jail.transform).translated_local(Vector3(_lane(index), 0.02, -2.35))
+	prisoners.append(body)
+	if prisoners.size() == _den.plan.prisoner_count:
+		_schedule()
+	return body
 
 
 func _lane(index: int) -> float:

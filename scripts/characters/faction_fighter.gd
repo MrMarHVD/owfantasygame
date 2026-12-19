@@ -303,3 +303,11 @@ func _follow_bypass(delta: float) -> Vector3:
 	if offset.length() < 0.15:
 		_bypass.pop_front()
 	return offset.limit_length(0.5) * 5.6
+
+
+@onready var _fighter_grid := FighterGrid.new(self)
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED) and _fighter_grid:
+		_fighter_grid.update()

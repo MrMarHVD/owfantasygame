@@ -58,6 +58,11 @@ var _cuts := {}
 var _loot: Dictionary[Vector2i, Dictionary] = {}
 var _distant := DistantTrees.new()
 var _shrubs := FoliageTiles.new()
+# Only tiles shared by the shrub, billboard and interactive passes need
+# placements. Don't retain every transform out to the 1.4 km horizon.
+var _tree_tiles: Dictionary[Vector2i, Dictionary] = {}
+var _tree_mutex := Mutex.new()
+var _tree_seed := WorldGen.world_seed
 var _terrain: TerrainStreamer
 var _library: VegetationLibrary
 ## coord -> { "root": Node3D, "state": "queued"|"computing"|"building", "task": int, "result": Dictionary }
@@ -146,13 +151,16 @@ func _on_chunk_unloaded(coord: Vector2i) -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _library.is_ready():
+	if not _library.is_ready(int(build_budget_ms * 1000.0)):
 		return
 	if _plant_info.is_empty():
 		_snapshot_plant_info()
 	var camera := get_viewport().get_camera_3d()
 	if camera and _terrain:
-		_distant.update(self, _terrain, camera.global_position, _place_trees,
+		var center := FoliageTiles.tile_for(camera.global_position)
+		if center != _shrubs._center or _tree_seed != WorldGen.world_seed:
+			_focus_tree_tiles(center)
+		_distant.update(self, _terrain, camera.global_position, _shared_trees,
 			TREE_FAR_END - TREE_LOD_BAND, TREE_FAR_END)
 		_shrubs.stream(self, _terrain, camera.global_position, BUSH_FAR_END, _scatter_shrub_tile, _make_shrub_tile)
 	if camera and camera.global_position.distance_squared_to(_forest_camera) >= ForestBatch.STEP ** 2:
@@ -254,7 +262,7 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 	var items: Array = []
 	var collision_shapes: Array = []
 
-	var trees := _place_trees(coord, origin)
+	var trees := _shared_trees(coord, origin)
 	var bushes := _place_bushes(coord, origin, trees)
 	var flowers := _place_flowers(coord, origin)
 	var plants := _place_forest_plants(coord, origin, trees)
@@ -358,6 +366,42 @@ class ScatterGround extends WorldGen.HeightSampler:
 		for offset in [Vector2(radius, 0), Vector2(-radius, 0), Vector2(0, radius), Vector2(0, -radius)]:
 			height = minf(height, get_height(x + offset.x, z + offset.y))
 		return height
+
+
+## Retain the overlap across adjacent views. Workers that already hold a
+## reference to a retired tile can finish without repopulating this table.
+func _focus_tree_tiles(center: Vector2i) -> void:
+	var radius := ceili(BUSH_FAR_END / FoliageTiles.TILE_SIZE)
+	var next: Dictionary[Vector2i, Dictionary] = {}
+	_tree_mutex.lock()
+	if _tree_seed != WorldGen.world_seed:
+		_tree_seed = WorldGen.world_seed
+		_tree_tiles.clear()
+	for y in range(-radius, radius + 1):
+		for x in range(-radius, radius + 1):
+			var key := center + Vector2i(x, y)
+			next[key] = _tree_tiles.get(key, {})
+	_tree_tiles = next
+	_tree_mutex.unlock()
+
+
+## Share immutable placements only. Chopping changes the live batches,
+## never the seeded roots used for collisions and shrub exclusion.
+func _shared_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
+	var key := FoliageTiles.tile_for(origin)
+	_tree_mutex.lock()
+	var tile: Variant = _tree_tiles.get(key)
+	var cached: Variant = tile.get(coord) if tile != null else null
+	_tree_mutex.unlock()
+	if cached != null:
+		return cached
+	# Don't serialize scatter jobs. Simultaneous misses produce identical data.
+	var trees := _place_trees(coord, origin)
+	if tile != null:
+		_tree_mutex.lock()
+		tile[coord] = trees
+		_tree_mutex.unlock()
+	return trees
 
 
 func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
@@ -594,7 +638,7 @@ func _scatter_shrub_tile(tile: Vector2i, result: Dictionary) -> void:
 			var origin := WorldGen.chunk_origin(coord)
 			if DistantTrees.forest_chunk(origin):
 				continue
-			var bushes := _place_bushes(coord, origin, _place_trees(coord, origin))
+			var bushes := _place_bushes(coord, origin, _shared_trees(coord, origin))
 			for species: String in bushes:
 				var transforms: Array = grouped.get_or_add(species, [])
 				for bush: Transform3D in bushes[species]:

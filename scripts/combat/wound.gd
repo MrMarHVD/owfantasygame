@@ -64,9 +64,58 @@ func _process(_delta: float) -> void:
 	_sources.clear()
 
 
+## Keep only the wound channels for as long as their mesh is alive. A copy
+## of the mesh can inherit metadata, so check its identity before reuse.
+class Geometry:
+	extends RefCounted
+	const KEY := &"_wound_geometry"
+	var mesh_id: int
+	var count: int
+	var parts: Array[Part] = []
+
+	static func read(mesh: Mesh) -> Geometry:
+		if mesh.has_meta(KEY):
+			var cached := mesh.get_meta(KEY) as Geometry
+			if cached.mesh_id == mesh.get_instance_id() and cached.count == mesh.get_surface_count():
+				return cached
+		var data := Geometry.new()
+		data.count = mesh.get_surface_count()
+		var reusable := mesh is ArrayMesh
+		for s in data.count:
+			if reusable and (mesh as ArrayMesh).surface_get_format(s) & Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE:
+				reusable = false
+			var arrays := mesh.surface_get_arrays(s)
+			if arrays[Mesh.ARRAY_WEIGHTS] == null or arrays[Mesh.ARRAY_INDEX] == null:
+				continue
+			var part := Part.new()
+			part.vertices = arrays[Mesh.ARRAY_VERTEX]
+			part.normals = arrays[Mesh.ARRAY_NORMAL]
+			part.indices = arrays[Mesh.ARRAY_INDEX]
+			part.bones = arrays[Mesh.ARRAY_BONES]
+			part.weights = arrays[Mesh.ARRAY_WEIGHTS]
+			data.parts.append(part)
+		if reusable and data.count > 0:
+			data.mesh_id = mesh.get_instance_id()
+			mesh.set_meta(KEY, data)
+			mesh.changed.connect(mesh.remove_meta.bind(KEY), CONNECT_ONE_SHOT)
+		return data
+
+
+class Part:
+	extends RefCounted
+	var vertices: PackedVector3Array
+	var normals: PackedVector3Array
+	var indices: PackedInt32Array
+	var bones: PackedInt32Array
+	var weights: PackedFloat32Array
+
+
 class Imprint:
 	extends RefCounted
-	# Snapshot before the hit reaction. The worker only reads private data.
+	# Snapshot the pose once per skin and rig before the hit reaction.
+	# A new hit always resolves the current bindings and bone transforms.
+	var _rig_id := 0
+	var _poses: Dictionary[int, Array] = {}
 	var surfaces: Array[Surface] = []
 	var piercing: bool
 	var selected := -1
@@ -74,27 +123,32 @@ class Imprint:
 	var flags := 0
 
 	func capture(source: MeshInstance3D, rig: Skeleton3D, point: Vector3, sweep: Vector3, index: int) -> void:
+		if _rig_id != rig.get_instance_id():
+			_rig_id = rig.get_instance_id()
+			_poses.clear()
 		var skin := source.skin
-		var poses: Array[Transform3D] = []
-		for i in skin.get_bind_count():
-			var bone := skin.get_bind_bone(i)
-			if bone < 0:
-				bone = rig.find_bone(skin.get_bind_name(i))
-			if bone < 0:
-				return
-			poses.append(rig.get_bone_global_pose(bone) * skin.get_bind_pose(i))
-		for s in source.mesh.get_surface_count():
-			var arrays := source.mesh.surface_get_arrays(s)
-			if arrays[Mesh.ARRAY_WEIGHTS] == null or arrays[Mesh.ARRAY_INDEX] == null:
-				continue
+		var key := skin.get_instance_id()
+		if not _poses.has(key):
+			var poses: Array[Transform3D] = []
+			for i in skin.get_bind_count():
+				var bone := skin.get_bind_bone(i)
+				if bone < 0:
+					bone = rig.find_bone(skin.get_bind_name(i))
+				if bone < 0:
+					return
+				poses.append(rig.get_bone_global_pose(bone) * skin.get_bind_pose(i))
+			_poses[key] = poses
+		for data in Geometry.read(source.mesh).parts:
+			# Packed arrays share read-only storage. Posed vertices, closest
+			# point and projection state are private to this hit's worker.
 			var part := Surface.new()
 			part.owner_index = index
-			part.vertices = arrays[Mesh.ARRAY_VERTEX]
-			part.normals = arrays[Mesh.ARRAY_NORMAL]
-			part.indices = arrays[Mesh.ARRAY_INDEX]
-			part.bones = arrays[Mesh.ARRAY_BONES]
-			part.weights = arrays[Mesh.ARRAY_WEIGHTS]
-			part.poses = poses
+			part.vertices = data.vertices
+			part.normals = data.normals
+			part.indices = data.indices
+			part.bones = data.bones
+			part.weights = data.weights
+			part.poses = _poses[key]
 			part.point = rig.to_local(point)
 			part.sweep = rig.global_basis.inverse() * sweep
 			surfaces.append(part)
@@ -115,14 +169,8 @@ class Imprint:
 		output = nearest.patch(piercing)
 
 
-class Surface:
-	extends RefCounted
+class Surface extends Part:
 	var owner_index: int
-	var vertices: PackedVector3Array
-	var normals: PackedVector3Array
-	var indices: PackedInt32Array
-	var bones: PackedInt32Array
-	var weights: PackedFloat32Array
 	var poses: Array[Transform3D]
 	var point: Vector3
 	var sweep: Vector3
@@ -137,11 +185,22 @@ class Surface:
 		posed.resize(vertices.size())
 		for i in vertices.size():
 			var v := vertices[i]
+			# Four binds are standard. Keep their weighted sum in source order
+			# without setting up an inner loop for every vertex.
+			var k := i * influences
 			var p := Vector3.ZERO
-			for b in influences:
-				var k := i * influences + b
-				if weights[k] > 0.0:
-					p += (poses[bones[k]] * v) * weights[k]
+			if weights[k] > 0.0:
+				p += (poses[bones[k]] * v) * weights[k]
+			if weights[k + 1] > 0.0:
+				p += (poses[bones[k + 1]] * v) * weights[k + 1]
+			if weights[k + 2] > 0.0:
+				p += (poses[bones[k + 2]] * v) * weights[k + 2]
+			if weights[k + 3] > 0.0:
+				p += (poses[bones[k + 3]] * v) * weights[k + 3]
+			if influences == 8:
+				for j in range(k + 4, k + 8):
+					if weights[j] > 0.0:
+						p += (poses[bones[j]] * v) * weights[j]
 			posed[i] = p
 			var d := point.distance_squared_to(p)
 			if d < best:

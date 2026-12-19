@@ -3,9 +3,10 @@ extends RefCounted
 ## props spatially so a single player step tests only nearby trunks and stones.
 
 
-func build(scene: Node3D, land: RefCounted) -> void:
-	for surface: MeshInstance3D in scene.get_node("Ground").get_children():
-		_solid(surface, 1)
+func build(scene: Node3D, land: RefCounted, ground: ConcavePolygonShape3D) -> void:
+	var body := _body(1)
+	_add(body, ground, Transform3D.IDENTITY)
+	scene.get_node("Ground").add_child(body)
 	props(scene, land)
 
 

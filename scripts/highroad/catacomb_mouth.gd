@@ -15,7 +15,8 @@ static func build(parent: Node3D, site_seed: int) -> void:
 	var stair := Stair.new()
 	stair._rng.seed = hash([site_seed, &"barrow"])
 	stair._origin = parent.global_position
-	stair._create(parent, true)
+	stair._generate_throat()
+	stair.install(parent, true)
 
 
 ## Keep the faulted outer rock, scree, fern beds and open lip of the
@@ -119,6 +120,7 @@ class Stair extends CaveMouth:
 				_slab(_scree, p, Vector3(radius, radius * _rng.randf_range(.61, 1.45), radius))
 		_roots()
 		_veins()
+		_finish(_scree)
 		_stones.instantiate(parent, "WornStair", CatacombVault.material(), 1)
 		_masonry.instantiate(parent, "WeatheredPortal", CatacombVault.material())
 		_iron.instantiate(parent, "GraveLamps", OreicFurnishings.material())

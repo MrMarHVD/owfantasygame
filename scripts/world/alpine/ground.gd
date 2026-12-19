@@ -5,6 +5,11 @@ extends RefCounted
 const SCANS := preload("res://assets/shaders/terrain_material.tres")
 const Contact := preload("res://scripts/world/alpine/contact.gd")
 const SHADER := preload("res://scripts/world/alpine/ground.gdshader")
+const PATCH_CELLS := 96
+
+# Held only by the generator until the scene finishes its initial build.
+var _home := PackedVector3Array()
+var _columns := 0
 
 
 func build(parent: Node3D, land: RefCounted) -> void:
@@ -13,14 +18,69 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_span(rows, -150, 100, 500)
 	_span(rows, 100, 240, 70)
 	rows.append(240)
-	var mesh := _mesh(land, rows, Rect2i(land.HOME), 0)
+	var grid := _grid(land, rows, Rect2i(land.HOME), 0)
+	_home = grid[Mesh.ARRAY_VERTEX]
+	_columns = _home.size() / rows.size()
 	var material := soil()
 	material.set_shader_parameter("contact_map", Contact.new().bake(land))
 	material.set_shader_parameter("contact_region", Vector4(Contact.OFFSET.x, Contact.OFFSET.y, Contact.SIZE.x, Contact.SIZE.y))
-	mesh.surface_set_material(0, material)
-	var surface := MeshInstance3D.new()
-	surface.mesh = mesh
-	parent.add_child(surface)
+	# Finish the lighting sweep and smooth normals across the entire grid
+	# first. Neighbouring patches share identical samples along every edge.
+	var indices: Dictionary[Vector2i, PackedInt32Array] = {}
+	for z in range(0, rows.size() - 1, PATCH_CELLS):
+		for x in range(0, _columns - 1, PATCH_CELLS):
+			var size := Vector2i(mini(PATCH_CELLS + 1, _columns - x), mini(PATCH_CELLS + 1, rows.size() - z))
+			if not indices.has(size):
+				indices[size] = _patch_indices(size)
+			var data := []
+			data.resize(Mesh.ARRAY_MAX)
+			data[Mesh.ARRAY_INDEX] = indices[size]
+			for attr in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR]:
+				var start := z * _columns + x
+				var samples: Variant = grid[attr].slice(start, start + size.x)
+				for row in range(1, size.y):
+					start += _columns
+					samples.append_array(grid[attr].slice(start, start + size.x))
+				data[attr] = samples
+			var surface := MeshInstance3D.new()
+			surface.mesh = _mesh(data)
+			surface.mesh.surface_set_material(0, material)
+			parent.add_child(surface)
+
+
+static func _patch_indices(size: Vector2i) -> PackedInt32Array:
+	var indices := PackedInt32Array()
+	for z in size.y - 1:
+		for x in size.x - 1:
+			var k := z * size.x + x
+			indices.append_array([k, k + 1, k + size.x, k + 1, k + size.x + 1, k + size.x])
+	return indices
+
+
+## Keep one continuous collider with the original face order. The render
+## boundaries must never introduce edges into the walking surface.
+func walking_surface() -> ConcavePolygonShape3D:
+	var rows := _home.size() / _columns
+	# Match the 0.1 mm welding grid used by Godot's create_trimesh_shape().
+	var points := _home.duplicate()
+	for index in points.size():
+		points[index] = points[index].snapped(Vector3.ONE * 0.0001)
+	var faces := PackedVector3Array()
+	faces.resize((rows - 1) * (_columns - 1) * 6)
+	var i := 0
+	for z in rows - 1:
+		for x in _columns - 1:
+			var k := z * _columns + x
+			faces[i] = points[k]
+			faces[i + 1] = points[k + 1]
+			faces[i + 2] = points[k + _columns]
+			faces[i + 3] = points[k + 1]
+			faces[i + 4] = points[k + _columns + 1]
+			faces[i + 5] = points[k + _columns]
+			i += 6
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	return shape
 
 
 static func soil() -> ShaderMaterial:
@@ -46,10 +106,10 @@ func tile(land: RefCounted, area: Rect2i, step: int) -> ArrayMesh:
 		pitch = .5
 	_span(rows, area.position.y, area.end.y, roundi(area.size.y / pitch))
 	rows.append(area.end.y)
-	return _mesh(land, rows, area, step)
+	return _mesh(_grid(land, rows, area, step))
 
 
-func _mesh(land: RefCounted, rows: PackedFloat32Array, area: Rect2i, step: int) -> ArrayMesh:
+func _grid(land: RefCounted, rows: PackedFloat32Array, area: Rect2i, step: int) -> Array:
 	var positions := PackedVector3Array()
 	var colors := PackedColorArray()
 	var channel := PackedVector2Array()
@@ -120,7 +180,7 @@ func _mesh(land: RefCounted, rows: PackedFloat32Array, area: Rect2i, step: int) 
 				hollow += (positions[k - cols].y + positions[k + cols].y - 2.0 * positions[k].y) / south.z
 				colors[k].g = clampf(0.5 + hollow * .53, 0, 1)
 				colors[k].b = clampf(hollow * .24, 0, .45)
-			if i + 1 < cols and j + 1 < rows.size():
+			if step > 0 and i + 1 < cols and j + 1 < rows.size():
 				indices.append_array([k, k + 1, k + cols, k + 1, k + cols + 1, k + cols])
 	# Only distant, non-physical meshes need skirts. Hide the gap between
 	# adjacent levels until their higher resolution replacements arrive.
@@ -152,6 +212,10 @@ func _mesh(land: RefCounted, rows: PackedFloat32Array, area: Rect2i, step: int) 
 	data[Mesh.ARRAY_TEX_UV2] = climate
 	data[Mesh.ARRAY_COLOR] = colors
 	data[Mesh.ARRAY_INDEX] = indices
+	return data
+
+
+static func _mesh(data: Array) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
 	return mesh
