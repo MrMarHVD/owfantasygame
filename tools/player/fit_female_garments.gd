@@ -5,20 +5,27 @@ extends RefCounted
 static func bake(path: String) -> int:
 	for id in ["leather_tunic", "wool_cape"]:
 		var base := load("res://assets/models/clothing/%s/%s_mesh.res" % [id, id]) as ArrayMesh
-		var fitted := ImporterMesh.new()
-		var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
-				| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
-		for i in base.get_surface_count():
-			var arrays := base.surface_get_arrays(i)
-			var part := base.surface_get_name(i)
-			_tailor(arrays, id == "wool_cape", part in ["belt", "brass"])
-			fitted.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
-					base.surface_get_material(i), part, flags)
+		var fitted := recut(base, id == "wool_cape")
 		fitted.generate_lods(25.0, 60.0, [])
 		var error := ResourceSaver.save(fitted.get_mesh(), path + id + ".res")
 		if error != OK:
 			return error
 	return OK
+
+
+static func recut(base: ArrayMesh, cape: bool) -> ImporterMesh:
+	var fitted := ImporterMesh.new()
+	var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
+			| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	for i in base.get_surface_count():
+		var arrays := base.surface_get_arrays(i)
+		var part := base.surface_get_name(i)
+		if part == "skin":
+			continue # Exposed skin is copied from the fitted body separately.
+		_tailor(arrays, cape, part in ["belt", "brass", "iron", "cord"])
+		fitted.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+				base.surface_get_material(i), part, flags)
+	return fitted
 
 
 static func _tailor(arrays: Array, cape: bool, belt: bool) -> void:

@@ -12,6 +12,8 @@ extends Resource
 @export var slot: int = 0
 ## Skinned mesh (bone indices refer to `skin`'s named binds).
 @export var mesh: ArrayMesh
+## Optional alternate cut sharing the same named binds and cloth chains.
+@export var female_mesh: ArrayMesh
 @export var skin: Skin
 ## Body region nodes to hide while worn, in addition to the slot's defaults.
 @export var hidden_regions: PackedStringArray = PackedStringArray()

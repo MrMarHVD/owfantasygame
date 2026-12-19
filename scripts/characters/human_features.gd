@@ -193,7 +193,13 @@ func fit(model: PlayerAppearance) -> void:
 	if model.features != self:
 		model.features = duplicate() as HumanFeatures
 	var rig := model.skeleton
-	fit_rig(rig)
+	var skin := SKIN.duplicate() as ShaderMaterial
+	skin.set_shader_parameter("tint", complexion)
+	skin.set_shader_parameter("wrinkles", wrinkles)
+	skin.set_shader_parameter("freckles", freckles)
+	var stubble := 0.0 if beard == Beard.SHAVED else 1.0 - hair.get_luminance() * 0.75
+	skin.set_shader_parameter("stubble_strength", stubble)
+	fit_rig(rig, skin)
 	# Shape the common wardrobe along with the body. Preserve joint reach.
 	var female := body_type == BodyType.FEMALE
 	var taper := 0.105 if female else 0.0
@@ -214,12 +220,6 @@ func fit(model: PlayerAppearance) -> void:
 		_scale(rig, side + "UpperLeg", legs * 0.13, legs * 0.13)
 		_scale(rig, side + "LowerLeg", legs * 0.09, legs * 0.09)
 
-	var skin := SKIN.duplicate() as ShaderMaterial
-	skin.set_shader_parameter("tint", complexion)
-	skin.set_shader_parameter("wrinkles", wrinkles)
-	skin.set_shader_parameter("freckles", freckles)
-	var stubble := 0.0 if beard == Beard.SHAVED else 1.0 - hair.get_luminance() * 0.75
-	skin.set_shader_parameter("stubble_strength", stubble)
 	var head := rig.get_node("Head") as MeshInstance3D
 	# Changing beard style can renumber the eye and skin surfaces.
 	for i in head.mesh.get_surface_count():
@@ -257,21 +257,24 @@ func _dyed(material: ShaderMaterial) -> ShaderMaterial:
 	return copy
 
 
-func fit_garment(piece: MeshInstance3D) -> void:
+func fit_garment(piece: MeshInstance3D, skin: Material) -> void:
 	var garment := piece.get_meta("garment_def") as GarmentDef
-	if FEMALE_CLOTHES.has(garment.garment_id):
-		piece.mesh = FEMALE_CLOTHES[garment.garment_id] if body_type == BodyType.FEMALE else garment.mesh
+	var fitted: ArrayMesh = FEMALE_CLOTHES.get(garment.garment_id, garment.female_mesh)
+	piece.mesh = fitted if fitted and body_type == BodyType.FEMALE else garment.mesh
+	var exposed := (piece.mesh as ArrayMesh).surface_find_by_name("skin")
+	if exposed >= 0:
+		piece.set_surface_override_material(exposed, skin)
 
 
 ## Also used by the inspector. Preserve the existing local rotations for
 ## gaze, locomotion and combat and offset sockets from the canonical rest.
-func fit_rig(rig: Skeleton3D) -> void:
+func fit_rig(rig: Skeleton3D, skin: Material = null) -> void:
 	for region in BODY_REGIONS[body_type]:
 		var part := rig.get_node(region) as MeshInstance3D
 		part.mesh = BODY_REGIONS[body_type][region]
 	for piece in rig.get_children():
 		if piece is MeshInstance3D and piece.has_meta("garment_def"):
-			fit_garment(piece)
+			fit_garment(piece, skin)
 	var to_head := PlayerRig.rest_global("Head").basis.inverse()
 	for side in ["Left", "Right"]:
 		var arm := rig.find_bone(side + "UpperArm")

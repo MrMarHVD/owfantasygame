@@ -61,16 +61,20 @@ func _ready() -> void:
 			if _local_player:
 				item.layers = BODY_LAYER
 	_refresh_visibility()
-	for garment_path in DEFAULT_GARMENTS:
+	for garment_path in _default_garments():
 		if ResourceLoader.exists(garment_path):
 			equip_garment(load(garment_path))
+
+
+func _default_garments() -> Array[String]:
+	return DEFAULT_GARMENTS
 
 
 ## Equips a baked garment (adds its bones and physics to this skeleton).
 func equip_garment(garment: GarmentDef) -> MeshInstance3D:
 	var item := GarmentEquipper.instantiate(skeleton, garment)
 	if features:
-		features.fit_garment(item)
+		features.fit_garment(item, $Skeleton3D/Hands.get_surface_override_material(0))
 	equip(garment.slot, item)
 	return item
 

@@ -22,3 +22,5 @@ Stitching, edge binding, wear, dye variation and seams are procedural
 One SVG unit corresponds to one millimetre on the garment.
 
 `tunic_weave.png` is original CC0 work. Generate it with `tools/blender/clothing/tunic_weave.py` in headless Blender. It covers 768 by 192 mm of blue wool and gold embroidery.
+
+`villager_weave.png` is original CC0 work. Generate it with `tools/blender/clothing/villager_weave.py` in headless Blender. It covers 768 by 192 mm of olive-brown diamond twill with hand-sewn flax stitches.

@@ -252,7 +252,7 @@ def front_angle_to_xy(angle_deg):
     return (math.sin(a), -math.cos(a))
 
 
-def skirt_tabs(garment, centre):
+def skirt_tabs(garment, centre, tab_prefix=""):
     """Six linked panels. The front and back share a seam, with vents over the thighs."""
     columns, rows = 33, 28
     pieces = []
@@ -296,7 +296,7 @@ def skirt_tabs(garment, centre):
                 chart.append((z-hem, a*1.536/math.tau))
         faces = clothing.orient_outward(points, gl.grid_faces(rows, columns), lambda p: (*centre, p[2]))
         piece = gl.Piece("chest__tab%d" % index, points, faces, WOOL)
-        rig_tab(garment, piece, index, centre_deg, centre, profiles, columns, rows)
+        rig_tab(garment, piece, index, centre_deg, centre, profiles, columns, rows, tab_prefix)
         piece.edge = chart
         gl.compute_shading(piece, lambda p: 1-.4*mo.smoothstep(BELT_LOW-.03, BELT_LOW, p[2]),
                            wear_scale=.66, seed=10+index)
@@ -332,7 +332,7 @@ def tab_bone_names(index):
     return ["Tab%d_%d" % (index, b + 1) for b in range(TAB_BONES)]
 
 
-def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns, rows):
+def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns, rows, tab_prefix=""):
     """Kinematic chain of TAB_BONES bones down the tab's middle (slightly inside the fabric).
 
     GarmentDeflector keeps sample points of the tab's inner surface (both edges, the middle
@@ -341,7 +341,7 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
     where tabs overlap, the edge partly follows the neighbouring tab so the layers move
     together."""
     direction, top_r, slope = column_profiles[columns // 2]
-    names = tab_bone_names(index)
+    names = [tab_prefix + name for name in tab_bone_names(index)]
     joints_z = [TAB_HINGE + (TAB_BOTTOM - TAB_HINGE) * b / TAB_BONES for b in range(TAB_BONES + 1)]
 
     def axis_point(z, inset=0.012):
@@ -415,13 +415,13 @@ def rig_tab(garment, piece, index, centre_deg, centre, column_profiles, columns,
             pairs = ((b, 1.0),)
         for tab, share in ((index, 1.0 - shared), (neighbour, shared)):
             for bone_index, w in pairs:
-                bone = tab_bone_names(tab)[bone_index]
+                bone = tab_prefix + tab_bone_names(tab)[bone_index]
                 weights[bone] = weights.get(bone, 0.0) + on_chain * share * w
         piece.rig[i] = {k: w for k, w in weights.items() if w > 1e-4}
 
 
-def hardware(garment, belt_radii, centre):
-    """Narrow brass buckle, tail through a keeper, and a gusseted hide purse."""
+def hardware(garment, belt_radii, centre, include_purse=True, tab_prefix="", buckle_material=None):
+    """Buckle, tail and keeper. Return the anchor frame for a separately authored purse."""
     lines = garment.sculta_lines
     brass = gl.mat("brass", BRASS, .35, .9)
     leather = gl.mat("belt", DARK_LEATHER, .5)
@@ -442,7 +442,7 @@ def hardware(garment, belt_radii, centre):
     lines.append("_buckle_bar = cyl(0.0032, 0.042, axis=y, segs=12)")
     lines.append("_buckle_prong = cyl(0.0022, 0.024, axis=x, segs=10) | move(0.012, 0, 0.004)")
     lines.append("chest__buckle = _buckle_frame | add(_buckle_bar) | add(_buckle_prong) | rot(%.3f, %.3f, %.3f) | move%s | smooth(40) | %s"
-                 % (rx, ry, rz, gl.v3(p), brass))
+                 % (rx, ry, rz, gl.v3(p), buckle_material or brass))
     # Leather keeper loop beside the buckle and the belt's free end (tongue) through it.
     p, n = belt_point(11.0, 0.004, belt_mid + 0.004)
     tangent = mo.cross((0.0, 0.0, 1.0), n)
@@ -474,7 +474,7 @@ def hardware(garment, belt_radii, centre):
         for i, (_, _, z) in enumerate(points):
             move = mo.smoothstep(BELT_LOW+.01, TAB_HINGE-.015, z)
             share = .38 if name == "tongue" else 0
-            piece.rig[i] = {"Hips": 1-move, "Tab3_1": move*(1-share), "Tab2_1": move*share}
+            piece.rig[i] = {"Hips": 1-move, tab_prefix+"Tab3_1": move*(1-share), tab_prefix+"Tab2_1": move*share}
         gl.compute_edges(piece)
         gl.compute_shading(piece, wear_scale=.85, seed=6)
         gl.add_hem(piece, .003)
@@ -489,6 +489,8 @@ def hardware(garment, belt_radii, centre):
         return (x+(2*u-1)*width, y+.002*(2*u-1)**2, belt_mid-.258*t)
     hide("tongue", 22, 5, tail, lambda p: (p[0], 0, p[2]))
 
+    if not include_purse:
+        return belt_point(32, .074, belt_mid-.085)
     origin, n = belt_point(32, .074, belt_mid-.085)
     tangent = mo.cross((0, 0, 1), n)
 
