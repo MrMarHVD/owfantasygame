@@ -6,6 +6,7 @@ extends RefCounted
 ## Plant meshes are grown on a worker thread (`start_generation()`); poll
 ## `is_ready()` before using them. Everything is deterministic.
 
+const VARIANTS := TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
 const TEXTURE_DIR := "res://assets/textures/vegetation/"
 const RockStrata := preload("res://scripts/world/rock_strata.gd")
 const MODEL_DIR := "res://assets/models/vegetation/"
@@ -70,21 +71,27 @@ func start_generation() -> void:
 	_task_id = WorkerThreadPool.add_task(_generate_all_plants, false, "Vegetation plant generation")
 
 
-## True once plant meshes exist. Finalises them on the calling (main) thread.
-func is_ready() -> bool:
+## Finalise whole variants on the main thread. A negative budget drains
+## all remaining meshes for tools. Streaming can yield between variants.
+func is_ready(budget_usec := -1) -> bool:
 	if _ready:
 		return true
-	if _task_id == -1 or not WorkerThreadPool.is_task_completed(_task_id):
+	if _task_id >= 0:
+		if not WorkerThreadPool.is_task_completed(_task_id):
+			return false
+		wait_for_generation()
+	if _generated.is_empty():
 		return false
-	WorkerThreadPool.wait_for_task_completion(_task_id)
-	_task_id = -1
-	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
-		trees[variant["name"]] = _finalize_plant(variant)
-	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
-		bushes[variant["name"]] = _finalize_plant(variant)
-	_generated.clear()
-	_ready = true
-	return true
+	var start := Time.get_ticks_usec()
+	for i in range(VARIANTS.size() - _generated.size(), VARIANTS.size()):
+		var variant: Dictionary = VARIANTS[i]
+		var target := trees if i < TreeSpecies.TREE_VARIANTS.size() else bushes
+		target[variant.name] = _finalize_plant(variant)
+		_generated.erase(variant.name)
+		if budget_usec >= 0 and Time.get_ticks_usec() - start >= budget_usec:
+			break
+	_ready = _generated.is_empty()
+	return _ready
 
 
 ## Blocks until a running generation task has finished (used on exit).
@@ -96,20 +103,15 @@ func wait_for_generation() -> void:
 
 ## Blocking variant for tools and tests.
 func generate_now() -> void:
-	_generate_all_plants()
-	_task_id = -2
+	wait_for_generation()
+	if _generated.is_empty():
+		_generate_all_plants()
 	_ready = false
-	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
-		trees[variant["name"]] = _finalize_plant(variant)
-	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
-		bushes[variant["name"]] = _finalize_plant(variant)
-	_generated.clear()
-	_ready = true
+	is_ready()
 
 
 func _generate_all_plants() -> void:
-	var all_variants: Array = TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
-	for variant: Dictionary in all_variants:
+	for variant: Dictionary in VARIANTS:
 		var generator := TreeGenerator.new()
 		generator.near_trunk_segments = near_trunk_segments
 		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR, true)

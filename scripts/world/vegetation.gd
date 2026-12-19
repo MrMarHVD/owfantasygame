@@ -151,7 +151,7 @@ func _on_chunk_unloaded(coord: Vector2i) -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _library.is_ready():
+	if not _library.is_ready(int(build_budget_ms * 1000.0)):
 		return
 	if _plant_info.is_empty():
 		_snapshot_plant_info()

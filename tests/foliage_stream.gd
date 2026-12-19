@@ -38,8 +38,14 @@ func _check_placements() -> void:
 	plants.world_path = world.get_path()
 	root.add_child(plants)
 	plants.set_process(false)
-	while not plants._library.is_ready():
+	var library := plants._library
+	var previous_count := 0
+	while not library.is_ready(0):
+		var count := library.trees.size() + library.bushes.size()
+		_check(count <= previous_count + 1, "Budgeted plant generation exceeded one variant")
+		previous_count = count
 		await process_frame
+	_check(previous_count == VegetationLibrary.VARIANTS.size() - 1, "Skipped staged mesh finalization")
 	plants._snapshot_plant_info()
 	var key := Vector2i(-1, 0)
 	var origin := WorldGen.chunk_origin(key)
