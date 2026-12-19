@@ -17,8 +17,10 @@ const int CEDAR = 9, BLUE = 13, NAVY = 14, GOLD = 15, IRON = 16, GLASS = 17;
 const int LINEN = 19, POTTERY = 20, LEAF = 21, LAVENDER = 27, WATER = 28;
 const int COBBLE = 29, CURB = 32, SOIL = 34, BARK = 37;
 
+#include "res://assets/shaders/city_pottery.gdshaderinc"
+
 varying vec3 local;
-varying flat vec3 face;
+varying vec3 face;
 
 void vertex() {
 	local = VERTEX;
@@ -51,7 +53,9 @@ void fragment() {
 	vec4 contact = highroad_contact(world.xz);
 	bool paving = (id >= COBBLE && id <= CURB);
 	bool roof = id >= SLATE && id <= LIGHT_SLATE;
-	if (id <= LIGHT_SLATE || paving || id == POTTERY || id == SOIL) {
+	if (id >= BISQUE && id <= INK) {
+		pottery(id, local, n, limestone, .36, color, rough, relief);
+	} else if (id <= LIGHT_SLATE || paving || id == POTTERY || id == SOIL) {
 		// Fine fissures in cut stone and larger patches of damp plaster
 		// crossing consecutive blocks. Rain leaves much longer vertical runs.
 		float freq = paving ? .94 : .57;

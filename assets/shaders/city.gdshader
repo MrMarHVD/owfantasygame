@@ -37,9 +37,10 @@ const int GRASS = 33;
 const int HILL = 35;
 const int MOUNTAIN = 36;
 const int BARK = 37;
+#include "res://assets/shaders/city_pottery.gdshaderinc"
 
 varying vec3 position_m;
-varying flat vec3 face;
+varying vec3 face;
 
 void vertex() {
 	// Work in baked mesh coordinates so doors keep their grain as they swing.
@@ -75,7 +76,9 @@ void fragment() {
 	vec2 relief = vec2(0.0);
 	bool slate = id >= SLATE && id <= SLATE_LIGHT;
 	bool paving = id >= COBBLE && id <= CURB;
-	if (id == GRASS || id == HILL) {
+	if (id >= BISQUE && id <= INK) {
+		pottery(id, position_m, n, stone, 0.18, color, roughness, relief);
+	} else if (id == GRASS || id == HILL) {
 		// Reuse the surrounding biome's turf between buildings. Broad
 		// variation survives the distance at which individual leaves fade.
 		vec3 turf = textureGrad(meadow, p * 0.30, dx * 0.30, dy * 0.30).rgb;

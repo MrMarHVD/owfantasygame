@@ -3,6 +3,7 @@ extends RefCounted
 ## Climbing roses, planted railings and ceramic planters. Everything grows in
 ## house-local space so a lot can rotate or move without changing its planting.
 
+const Pottery := preload("res://scripts/city/city_pottery.gd")
 const FLOWERS: Array[StringName] = [&"rose", &"pink", &"white"]
 const GOLDEN_ANGLE := 2.399963
 
@@ -187,29 +188,8 @@ func _lavender(base: Vector3, axis: Vector3, length: float) -> void:
 
 ## Lathed earthenware with a raised foot, rounded belly, contrasting band and rolled rim.
 func _pot(base: Vector3, height: float, glazed: bool, flower: StringName) -> void:
-	var clay := &"navy" if glazed else &"terracotta"
-	var band := &"gold" if glazed else &"sand"
-	var neck := 0.34 if glazed else 0.46
-	var profile := [
-		Vector2(0.32, 0.0), Vector2(0.36, 0.08), Vector2(0.33, 0.12),
-		Vector2(0.51, 0.48), Vector2(0.51, 0.55), Vector2(neck, 0.84),
-		Vector2(neck + 0.05, 0.87), Vector2(neck + 0.05, 1.0),
-		Vector2(neck - 0.03, 1.0), Vector2(neck - 0.03, 0.92)]
-	var sides := 20 if height > 0.35 else 14
-	var prev := PackedVector3Array()
+	Pottery.planter(_m, base, height, glazed)
 	var soil := base + Vector3.UP * height * 0.92
-	for i in range(sides + 1):
-		var angle := TAU * i / sides
-		var radial := Vector3(cos(angle), 0, sin(angle))
-		var ring := PackedVector3Array()
-		for p: Vector2 in profile:
-			ring.append(base + (radial * p.x + Vector3.UP * p.y) * height)
-		if i > 0:
-			for j in range(1, ring.size()):
-				var mat := band if j == 4 or j == 8 else clay
-				_m.quad(prev[j - 1], prev[j], ring[j], ring[j - 1], mat)
-			_m.tri(soil, ring[-1], prev[-1], &"soil")
-		prev = ring
 	var tall := flower == &"lavender"
 	# A low skirt of leaves softens the lip of each pot. Flower stems
 	# emerge among taller central growth and lean away from their neighbours.

@@ -3,6 +3,7 @@ extends RefCounted
 ## Finish the approach to the square, in the house-local frames of CityPlan.
 ## Only this district has the guild colours and these particular merchants.
 
+const Pottery := preload("res://scripts/city/city_pottery.gd")
 const Bays := preload("res://scripts/highroad/highroad_town_facade_bays.gd")
 
 enum Trade { POTTER, DRAPER, FRUITERER }
@@ -196,24 +197,12 @@ static func _counter(m: CityMesh) -> void:
 
 
 static func _pottery(m: CityMesh, rng: RandomNumberGenerator) -> void:
-	const PROFILE := [Vector2(0.21, 0), Vector2(0.21, 0.07), Vector2(0.29, 0.27),
-			Vector2(0.31, 0.49), Vector2(0.308, 0.53), Vector2(0.26, 0.68),
-			Vector2(0.128, 0.815), Vector2(0.128, 0.916), Vector2(0.165, 0.973),
-			Vector2(0.161, 1), Vector2(0.119, 1), Vector2(0.096, 0.83)]
+	var start := rng.randi_range(0, 3)
 	for i in 8:
-		var p := Vector3((i % 4 - 1.5) * 0.391, 0.874, -0.107 if i < 4 else 0.162)
-		var h := rng.randf_range(0.35, 0.545) if i < 4 else rng.randf_range(0.17, 0.274)
+		var p := Vector3((i % 4 - 1.5) * .391, .874, -.116 if i < 4 else .164)
+		var h := rng.randf_range(.35, .545) if i < 4 else rng.randf_range(.17, .274)
 		var tint: StringName = [&"terracotta", &"blue", &"navy", &"marble"][rng.randi_range(0, 3)]
-		for j in PROFILE.size() - 1:
-			var a: Vector2 = PROFILE[j] * h
-			var b: Vector2 = PROFILE[j + 1] * h
-			var mat := &"gold" if j in [3, 8, 9] else tint
-			for k in 12:
-				var u := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 12)
-				var v := Vector3.RIGHT.rotated(Vector3.UP, (k + 1) * TAU / 12)
-				m.quad(p + u * a.x + Vector3.UP * a.y, p + v * a.x + Vector3.UP * a.y,
-						p + v * b.x + Vector3.UP * b.y, p + u * b.x + Vector3.UP * b.y, mat)
-		m.cylinder(p + Vector3.UP * h * 0.8, p + Vector3.UP * h * 0.832, h * 0.105, h * 0.105, &"shadow", 12)
+		Pottery.vase(m, p, h, tint, (start + i + i / 4) % 4)
 
 
 static func _cloth(m: CityMesh) -> void:

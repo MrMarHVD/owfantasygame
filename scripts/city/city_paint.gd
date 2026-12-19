@@ -51,6 +51,15 @@ const COLORS: Dictionary[StringName, Color] = {
 	&"sorrel": Color.WHITE,
 	&"plantain": Color.WHITE,
 	&"bramble": Color.WHITE,
+	# Wheel-thrown vessels use the city palette without the timber, masonry
+	# or cloth response of the same colours elsewhere in town.
+	&"bisque": Color("b4603a"),
+	&"celadon": Color("527865"),
+	&"cobalt": Color("20447b"),
+	&"azure": Color("4378a2"),
+	&"porcelain": Color("f8e7ca"),
+	&"umber": Color("704235"),
+	&"ink": Color("272634"),
 }
 
 

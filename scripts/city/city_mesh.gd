@@ -176,6 +176,69 @@ func cylinder(a: Vector3, b: Vector3, r0: float, r1: float, mat: StringName, sid
 		q = t
 
 
+## Revolve a radius/height section from the foot up, then back down the inside.
+## A zero radius closes an end. A band overrides the finish of one segment.
+func lathe(base: Vector3, profile: Array[Vector2], mat: StringName, sides := 16, bands := {}) -> void:
+	var directions := PackedVector3Array()
+	for i in sides:
+		var a := TAU * i / sides
+		directions.append(Vector3(cos(a), 0, sin(a)))
+	# Mirrored interiors reverse the entire mesh after furnishing.
+	var transform := frame.basis.inverse().transposed() * signf(frame.basis.determinant())
+	var lower := -1
+	var previous: StringName
+	for j in profile.size() - 1:
+		var finish: StringName = bands.get(j, mat)
+		var slope := profile[j].direction_to(profile[j + 1])
+		var start := slope
+		var end := slope
+		if j > 0:
+			var before := profile[j - 1].direction_to(profile[j])
+			if before.dot(slope) > .18:
+				start = (before + slope).normalized()
+			else:
+				lower = -1
+		if j + 2 < profile.size():
+			var after := profile[j + 1].direction_to(profile[j + 2])
+			if slope.dot(after) > .18:
+				end = (slope + after).normalized()
+		var color := _swatches[finish]
+		if lower < 0 or previous != finish:
+			lower = _ring(base, profile[j], start, directions, transform, color)
+		var upper := _ring(base, profile[j + 1], end, directions, transform, color)
+		join_rings(lower, upper, sides, profile[j].x == 0, profile[j + 1].x == 0)
+		lower = upper
+		previous = finish
+
+
+func _ring(base: Vector3, p: Vector2, tangent: Vector2, directions: PackedVector3Array,
+		transform: Basis, color: Color) -> int:
+	var first := vertices.size()
+	if p.x == 0.0:
+		vertices.append(frame * (base + Vector3.UP * p.y))
+		normals.append((transform * Vector3.DOWN * signf(tangent.x)).normalized())
+		colors.append(color)
+	else:
+		for radial in directions:
+			vertices.append(frame * (base + radial * p.x + Vector3.UP * p.y))
+			normals.append((transform * (radial * tangent.y - Vector3.UP * tangent.x)).normalized())
+			colors.append(color)
+	return first
+
+
+func join_rings(lower: int, upper: int, sides: int, start_cap := false, end_cap := false) -> void:
+	for i in sides:
+		var k := (i + 1) % sides
+		if not start_cap:
+			indices.append(lower + i)
+			indices.append(lower + k)
+			indices.append(upper if end_cap else upper + i)
+		if not end_cap:
+			indices.append(lower if start_cap else lower + k)
+			indices.append(upper + k)
+			indices.append(upper + i)
+
+
 func ball(center: Vector3, radii: Vector3, mat: StringName, sides := 8, rings := 5) -> void:
 	var col: Color = _swatches[mat]
 	var row := PackedVector3Array()
