@@ -1,12 +1,11 @@
 // One continuous world-space wave field across the adaptive surface rings.
 // The depth buffer supplies water thickness, including along moving objects.
-// Native alpha blending avoids copying the scene colour to a refraction buffer.
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_ggx;
 
 instance uniform float ocean = 0.0;
 uniform sampler2D wind : filter_linear_mipmap, repeat_enable;
-uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
+#include "res://assets/shaders/water_optics.gdshaderinc"
 uniform vec3 lake_shallows : source_color = vec3(0.27, 0.55, 0.44);
 uniform vec3 lake_depths : source_color = vec3(0.07, 0.275, 0.26);
 uniform vec3 sea_shallows : source_color = vec3(0.16, 0.59, 0.56);
@@ -83,9 +82,8 @@ float whitewater(float depth, vec4 swell, vec4 chop) {
 void fragment() {
 	// Forward+ uses reversed Z. Reconstruct distance along the viewing ray
 	// rather than using raw depth, which would change with the camera clip range.
-	float z = textureLod(scene_depth, SCREEN_UV, 0.0).r;
-	vec4 bed = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
-	float path = max(0.0, VERTEX.z - bed.z / max(bed.w, 1e-6)) / max(0.08, VIEW.z);
+	vec3 bed = opaque_point(SCREEN_UV, INV_PROJECTION_MATRIX);
+	float path = max(0.0, VERTEX.z - bed.z) / max(0.08, VIEW.z);
 	vec3 world_view = mat3(INV_VIEW_MATRIX) * VIEW;
 	float depth = path * max(0.08, abs(world_view.y));
 	float range = length(VERTEX);
@@ -99,13 +97,7 @@ void fragment() {
 	float resolved = 1.0 - smoothstep(0.0004, 0.027, footprint);
 	vec2 slope = large_slope;
 	float foam = 0.0;
-	float caustic = 0.0;
 	float roughness = mix(0.275, 0.155, detail * resolved);
-	// Project light onto the bed rather than pinning it to the moving
-	// surface. Large derivatives at a silhouette blur the pattern away.
-	vec2 bottom = water_xz - world_view.xz * min(path, 12.0);
-	vec2 bed_u = dFdx(bottom);
-	vec2 bed_v = dFdy(bottom);
 	if (detail > 0.0) {
 		mat2 rotation = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
 		vec2 drift = water_xz - TIME * mix(0.26, 0.62, ocean) * vec2(0.8, 0.6);
@@ -123,46 +115,46 @@ void fragment() {
 		float bubbles = wake(slope, chop.a * 0.47 + swell.b * 0.53);
 		foam = clamp(bubbles + detail * whitewater(depth, swell, chop), 0.0, 1.0);
 
-		// Only the near, sunlit shallows need an extra packed-map sample.
-		if (FRONT_FACING && range < 32.0 && depth < 2.25 && path < 5.0) {
-			float sunlit = smoothstep(0.01, 0.35, depth) * (1.0 - smoothstep(0.6, 2.25, depth));
-			sunlit *= (1.0 - smoothstep(16.0, 32.0, range)) * (1.0 - smoothstep(2.0, 5.0, path));
-			vec2 bend = large_slope * 0.056 + (swell.rg - 0.5) * 0.012;
-			float web = textureGrad(wind, bottom * 0.046 + bend, bed_u * 0.046, bed_v * 0.046).a;
-			caustic = smoothstep(0.42, 0.94, web) * sunlit * mix(0.22, 0.53, ocean);
+		// A finer opposing train breaks up highlights in the near field.
+		float capillary = resolved * (1.0 - smoothstep(6.0, 21.0, range));
+		if (capillary > 0.0) {
+			vec2 ripple_uv = water_xz.yx * 0.81 + TIME * vec2(0.047, -0.094);
+			vec4 fine = textureGrad(wind, ripple_uv, du.yx * 0.81, dv.yx * 0.81);
+			slope += (fine.gr - 0.5) * capillary * (0.043 + 0.105 * gust);
+			foam = foam_cells(foam, fine, capillary);
 		}
 	}
 
 	vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
 	float glancing = 1.0 - clamp(abs(dot(up, world_view)), 0.0, 1.0);
-	float fresnel = glancing * glancing * glancing * glancing * glancing;
 	NORMAL = mat3(VIEW_MATRIX) * (FRONT_FACING ? up : -up);
 
 	vec3 clear_water = mix(lake_shallows, sea_shallows, ocean);
 	vec3 deep_water = mix(lake_depths, sea_depths, ocean);
-	float transmission = exp(-path * mix(0.62, 0.43, ocean));
-	// Red disappears first. Mineral-rich lakes hold green, the sea holds
-	// blue. Share the path extinction term with opacity.
-	vec3 tint = mix(vec3(1.0, 0.0, 0.48), vec3(1.0, 0.24, 0.0), ocean);
-	vec3 filtered = mix(vec3(transmission), vec3(transmission * transmission), tint);
-	vec3 water = mix(deep_water, clear_water, filtered) * (1.0 + caustic);
-	float opacity = 1.0 - transmission;
+	float coverage = smoothstep(0.0, 0.028, path);
+	vec3 water;
+	RADIANCE = vec4(0.0);
+	EMISSION = vec3(0.0);
 	if (FRONT_FACING) {
-		// Thin wave crests transmit some of the sun on their shaded side.
+		vec3 extinction = mix(vec3(0.86, 0.46, 0.67), vec3(0.72, 0.31, 0.245), ocean);
+		vec3 vertical = mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0);
+		WaterLight light = water_light(SCREEN_UV, VERTEX, NORMAL, vertical,
+				PROJECTION_MATRIX, INV_PROJECTION_MATRIX, path, depth, extinction, foam);
+		// Terrain applies the transmitted sun pattern at the actual bed.
+		EMISSION = light.through;
+		RADIANCE = light.reflection;
+		water = mix(deep_water, clear_water, exp(-depth * 0.7)) * light.scatter;
 		float lip = smoothstep(0.16, 0.9, crest) * (1.0 - foam);
 		BACKLIGHT = clear_water * lip * mix(0.20, 0.66, ocean);
 		water += clear_water * lip * glancing * 0.24;
 	} else {
-		// From below, the visible sky narrows to Snell's window. Outside
-		// this cone, approximate the reflected water column with its tint.
-		float window = smoothstep(0.61, 0.72, 1.0 - glancing);
+		// Looking up from below, only Snell's window transmits the sky.
+		float window = smoothstep(0.63, 0.70, 1.0 - glancing);
 		water = mix(deep_water, clear_water, 0.24 + window * 0.76);
-		opacity = mix(0.96, 0.19, window);
+		coverage *= mix(mix(1.0, 0.16, window), 1.0, foam);
 	}
 	ALBEDO = mix(water, foam_color, foam);
 	ROUGHNESS = mix(roughness, 0.73, foam);
 	SPECULAR = 0.35;
-	// PBR supplies reflected sky and sunlight. Preserve those reflections
-	// even at grazing angles over transparent shallows.
-	ALPHA = mix(opacity, 1.0, max(fresnel, foam)) * smoothstep(0.0, 0.028, path);
+	ALPHA = coverage;
 }
