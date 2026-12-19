@@ -8,8 +8,9 @@ uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_neare
 uniform float reach = 0.0;
 uniform float power = 0.0;
 uniform float age = 0.0;
-uniform float opening = 0.14;
+uniform float opening = 0.09;
 uniform float nozzle = 0.22;
+uniform float max_reach = 92.0;
 uniform float tail = 0.0;
 uniform float contact = 0.0;
 uniform vec2 drift = vec2(0.0);
@@ -82,10 +83,14 @@ void fragment() {
 		vec2 lateral = p.xz - drift * s * s;
 		float fringe = length(lateral) / width;
 		if (fringe < 1.48) {
-			float stream = p.y * (.51 + .014 * p.y);
-			vec3 flow = vec3(lateral.x, stream - age * 9.4, lateral.y);
+			// Eddies grow and slow gradually. Limit longitudinal compression
+			// at long range so a distant jet retains distinct tongues of flame.
+			float spread = p.y / (p.y + 18.0);
+			float stream = p.y * (.51 + .59 * spread);
+			vec2 column = lateral * (1.0 - .54 * spread);
+			vec3 flow = vec3(column.x, stream - age * 15.4, column.y);
 			float roll = textureLod(eddies, flow * .061, 0.0).r - .5;
-			vec3 fold = vec3(lateral.x, stream - age * 12.6, lateral.y) * vec3(.19, .096, .19);
+			vec3 fold = vec3(column.x, stream - age * 21.6, column.y) * vec3(.19, .096, .19);
 			fold += vec3(roll * .36, -roll * .28, -roll * .23);
 			float curl = textureLod(eddies, fold, 0.0).r - .5;
 			float streak = textureLod(eddies, fold * vec3(2.65, 1.33, 2.65)
@@ -93,10 +98,13 @@ void fragment() {
 			float churn = (roll + curl * .61 + streak * .29) * (.80 + .75 * smoothstep(0., 9., p.y));
 			// Round the advancing front in free air, but stay alight all the
 			// way to a solid surface. The last parcel cools and detaches.
-			float tip = (1.0 - contact) * smoothstep(.70, 1., s);
+			float tip = (1.0 - contact) * smoothstep(.90, 1., s);
 			float fuel = 1.0 - fringe + churn - tip * .52;
 			float trailing = smoothstep(-.8, .15, s - tail);
-			float heat = fuel + .105 - p.y * .023 - (1.0 - trailing) * .55;
+			// Cool along the full rated range, keeping the hottest core
+			// incandescent all the way to a distant impact.
+			float cooling = .42 * spread + .17 * p.y / max_reach;
+			float heat = fuel + .105 - cooling - (1.0 - trailing) * .55;
 			float seam = 1.0 - smoothstep(.0, .11, abs(heat - .20 + .36 * streak));
 			float density = smoothstep(-.31, .32, fuel) * (1.0 - smoothstep(1.05, 1.48, fringe));
 			density *= (1.0 - tip) * trailing;

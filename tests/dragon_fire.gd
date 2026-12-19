@@ -73,7 +73,10 @@ func _run() -> void:
 	var side := _actor(1.4, 11, &"skeleton")
 	var wide := _actor(2.6, 11)
 	var distant := _actor(0, 21)
-	var far := _actor(0, 23.2)
+	var far := _actor(0, 91.0)
+	var flank := _actor(7.8, 90.0)
+	var beyond := _actor(0, Fire.RANGE + .2)
+	var outside := _actor(9.5, 90.0)
 	var observer := _actor(0, 4, &"")
 	observer.collision_layer = 4
 	observer.creative_mode = true
@@ -134,6 +137,26 @@ func _run() -> void:
 	_check(not fire._jet.visible and not fire._glow.visible, "Coast ends after cutoff")
 	await create_timer(4.3).timeout
 	_check(_hp(enemy) == 520 and not enemy.has_node("Burning"), "One four-second burn continues after release")
+	var barricade := _box(Vector3(0, 1, 70), Vector3(16, 4, .2))
+	await physics_frame
+	await physics_frame
+	fire.advance(1.0, mouth, Vector3.BACK, 1.0)
+	_check(absf(fire._reach - 69.9) < .01 and _hp(far) == 1000 and _hp(flank) == 1000,
+			"Long-range fire must stop at cover")
+	barricade.queue_free()
+	await process_frame
+	await physics_frame
+	fire.advance(.25, mouth, Vector3.BACK, 1.0)
+	_check(Fire.RANGE >= 92.0 and fire._front == Fire.RANGE and fire._reach == Fire.RANGE,
+			"Fire must sustain at least four times the old reach")
+	_check(fire._material.get_shader_parameter("reach") == Fire.RANGE and fire._jet.custom_aabb.end.y >= Fire.RANGE,
+			"Full-length fire must fit in the visible volume")
+	_check(_hp(far) == 900 and _hp(flank) == 900 and _hp(beyond) == 1000 and _hp(outside) == 1000,
+			"Far cone must burn once per pulse inside its range and width")
+	_check(fire._near_jet.visible and fire._far_jet.visible and fire._glow.position.distance_to(mouth) > 80.0,
+			"Long casts light the length of the stream")
+	fire.advance(.7, mouth, Vector3.ZERO, 0.0)
+	_check(not fire._near_jet.visible and not fire._far_jet.visible, "Extension lights must extinguish")
 	_stage.free()
 	await process_frame
 	print("Dragon breath ", "FAILED" if _failed else "passed")

@@ -3,11 +3,11 @@ extends Node3D
 ## Mouth, direction and hit positions are in world space. Both the volume
 ## and the damage cone stop at the first solid surface under the centre ray.
 
-const RANGE := 23.0
-const SPEED := 68.0
+const RANGE := 92.0
+const SPEED := 112.0
 const PULSE := 0.25
 const NOZZLE := 0.22
-const OPENING := 0.14
+const OPENING := 0.09
 const VOLUME := preload("res://assets/shaders/dragon_fire.gdshader")
 const WAKE := preload("res://assets/shaders/dragon_wake.gdshader")
 const BURN := preload("res://data/effects/burning.tres")
@@ -19,7 +19,9 @@ var _breath := SpellDef.new()
 var _jet := MeshInstance3D.new()
 var _material := ShaderMaterial.new()
 var _throat := OmniLight3D.new()
+var _near_jet := OmniLight3D.new()
 var _mid := OmniLight3D.new()
+var _far_jet := OmniLight3D.new()
 var _glow := OmniLight3D.new()
 var _cinders := CPUParticles3D.new()
 var _wake := CPUParticles3D.new()
@@ -61,14 +63,13 @@ func setup(owner_body: CharacterBody3D) -> void:
 	_build_volume()
 	_build_sparks()
 	_build_wake()
-	for light in [_throat, _mid, _glow]:
+	for light in [_throat, _near_jet, _mid, _far_jet, _glow]:
 		light.light_color = Color("ff8b35")
 		light.visible = false
 		add_child(light)
 	_throat.omni_range = 5.0
-	_mid.omni_range = 8.5
 	_mid.light_color = Color("ffb658")
-	_glow.omni_range = 9.0
+	_near_jet.light_color = _mid.light_color
 
 
 func _build_volume() -> void:
@@ -84,6 +85,7 @@ func _build_volume() -> void:
 	_material.set_shader_parameter("eddies", _eddies)
 	_material.set_shader_parameter("opening", OPENING)
 	_material.set_shader_parameter("nozzle", NOZZLE)
+	_material.set_shader_parameter("max_reach", RANGE)
 	var shell := CylinderMesh.new()
 	shell.height = 2.0
 	shell.top_radius = 1.0
@@ -147,7 +149,7 @@ func _build_wake() -> void:
 	_wake.amount = 48
 	_wake.lifetime = 2.45
 	_wake.lifetime_randomness = .36
-	_wake.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_wake.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_wake.spread = 48
 	_wake.damping_min = 1.2
 	_wake.damping_max = 2.7
@@ -191,11 +193,20 @@ func advance(delta: float, mouth: Vector3, direction: Vector3, strength: float) 
 	var drift := (_last_tip - end + Vector3.UP * radius * .15).slide(axis).limit_length(radius * .34)
 	_material.set_shader_parameter("drift", Vector2(drift.dot(frame.x), drift.dot(frame.z)))
 	_throat.position = mouth + axis * minf(_reach * 0.5, 0.52)
-	_mid.position = mouth + axis * _reach * .46 + drift * .21
-	_glow.position = mouth + axis * _reach * .89 + drift * .79
+	# Fill the gaps in a long cast with two unshadowed lights. Keep
+	# the last light close to the contact point even at full reach.
+	_near_jet.position = mouth + axis * _reach * .21 + drift * .044
+	_mid.position = mouth + axis * _reach * .46 + drift * .212
+	_far_jet.position = mouth + axis * _reach * .70 + drift * .49
+	_glow.position = mouth + axis * _reach * .94 + drift * .884
+	var span := maxf(8.5, _reach * .175)
+	_near_jet.omni_range = span
+	_mid.omni_range = span
+	_far_jet.omni_range = span
+	_glow.omni_range = maxf(9.0, span)
 	_illuminate(delta)
 
-	_shed_particles(mouth, axis, drift, hit)
+	_shed_particles(mouth, frame, drift, hit)
 	if not hit.is_empty() and _reach > 0.01 and _power > 0.22 and _cooldown <= 0.0:
 		_impact(end, hit.normal, _reach)
 
@@ -203,23 +214,26 @@ func advance(delta: float, mouth: Vector3, direction: Vector3, strength: float) 
 	while _tick + 0.000001 >= PULSE:
 		_tick -= PULSE
 		if _power > 0.22:
-			_damage(mouth, frame, minf(_reach, old_front + SPEED * (delta - _tick)))
+			_damage(mouth, frame, minf(_reach, old_front + SPEED * (delta - _tick)), drift)
 
 
-func _shed_particles(mouth: Vector3, axis: Vector3, drift: Vector3, hit: Dictionary) -> void:
+func _shed_particles(mouth: Vector3, frame: Basis, drift: Vector3, hit: Dictionary) -> void:
 	_cinders.emitting = _power > .22 and _reach > 1.0
 	_wake.emitting = _cinders.emitting
 	if not _wake.emitting:
 		return
 	var radius := NOZZLE + _reach * OPENING
-	_wake.position = mouth + axis * _reach * .65 + drift * .42
-	_wake.emission_sphere_radius = radius * .69
-	_wake.direction = (axis + Vector3.UP * .38).normalized()
-	_wake.initial_velocity_min = _reach * .12
-	_wake.initial_velocity_max = _reach * .38
-	_wake.scale_amount_min = radius * .70
-	_wake.scale_amount_max = radius * 1.56
-	_cinders.position = mouth + axis * (_reach - .24)
+	var axis := frame.y
+	# Spread a fixed particle budget along the plume. Once emitted, smoke
+	# drifts in world space independently of subsequent turns.
+	_wake.transform = Transform3D(frame, mouth + axis * _reach * .62 + drift * .38)
+	_wake.emission_box_extents = Vector3(radius * .32, _reach * .27, radius * .32)
+	_wake.direction = (axis + Vector3.UP * .38).normalized() * frame
+	_wake.initial_velocity_min = minf(_reach * .12, 4.0)
+	_wake.initial_velocity_max = minf(_reach * .38, 13.0)
+	_wake.scale_amount_min = radius * .60
+	_wake.scale_amount_max = radius * 1.31
+	_cinders.position = mouth + axis * (_reach - .24) + (drift if hit.is_empty() else Vector3.ZERO)
 	_cinders.direction = axis if hit.is_empty() else hit.normal
 
 
@@ -231,6 +245,9 @@ func _illuminate(delta: float) -> void:
 	_jet.visible = _pressure > .01 and _reach > .01
 	_throat.visible = _power > .01
 	_mid.visible = _jet.visible and _reach > 6.0
+	var extension := smoothstep(24.0, 48.0, _reach)
+	_near_jet.visible = _jet.visible and extension > 0.0
+	_far_jet.visible = _near_jet.visible
 	_glow.visible = _jet.visible and _reach > 0.2
 	_material.set_shader_parameter("age", _time)
 	_material.set_shader_parameter("power", _pressure)
@@ -238,6 +255,8 @@ func _illuminate(delta: float) -> void:
 	var flicker := 1.0 + 0.11 * sin(23 * _time) + 0.068 * sin(44 * _time)
 	_throat.light_energy = 5.5 * _power * flicker
 	_mid.light_energy = 10.0 * _pressure * _pressure * (1.0 + .13 * sin(25 * _time - .9))
+	_near_jet.light_energy = 9.0 * extension * _pressure * _power * flicker
+	_far_jet.light_energy = 11.0 * extension * _pressure * (1.0 + .12 * sin(23 * _time - 1.9))
 	_glow.light_energy = 13.0 * _pressure * flicker
 
 
@@ -259,10 +278,10 @@ func _solid(from: Vector3, to: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
-func _damage(mouth: Vector3, frame: Basis, reach: float) -> void:
+func _damage(mouth: Vector3, frame: Basis, reach: float, drift: Vector3) -> void:
 	if reach <= 0.01:
 		return
-	var radius := NOZZLE + reach * OPENING
+	var radius := NOZZLE + reach * OPENING + drift.length() + 0.3
 	_area.shape.size = Vector3(radius * 2, reach, radius * 2)
 	_area.transform = Transform3D(frame, mouth + frame.y * (reach * 0.5))
 	var seen := {}
@@ -280,7 +299,9 @@ func _damage(mouth: Vector3, frame: Basis, reach: float) -> void:
 			continue
 		# A shoulder can graze the jet even with the chest outside the core.
 		var width := (NOZZLE + along * OPENING) * lerpf(0.53, 1.0, _power) + 0.3
-		if point.distance_squared_to(mouth + frame.y * along) > width * width:
+		# Match the quadratic bend of the visible gas during a banking pass.
+		var s := along / _reach
+		if point.distance_squared_to(mouth + frame.y * along + drift * s * s) > width * width:
 			continue
 		if not _solid(mouth, point).is_empty():
 			continue
