@@ -55,6 +55,11 @@ static func height(x: float, z: float) -> float:
 	cut = lerpf(cut, 1.0, smoothstep(320.0, 340.0, z))
 	var crown := 0.055 * (1.0 - smoothstep(0.2, 3.2, d)) if z > 62.0 else 0.0
 	var surface := grade(z) + crown + HighroadTerrain.relief(x,z) * cut
+	# The flagstones outside the tomb rest on a narrow level shelf.
+	var lip := CatacombMouth.LIP
+	if absf(z - lip.z) < 6.0 and x > lip.x - 7.0 and x < lip.x + 5.0:
+		var blend := smoothstep(-7.0, -3.8, x - lip.x) * smoothstep(5.0, 0.0, x - lip.x)
+		surface = lerpf(surface, lip.y, blend * smoothstep(6.0, 3.0, absf(z - lip.z)))
 	return surface * smoothstep(62.0, 76.0, radius)
 
 

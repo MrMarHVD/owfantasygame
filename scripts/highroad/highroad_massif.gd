@@ -227,6 +227,16 @@ func _tor(site: Vector2, axis: Vector2, top: float, depth: float, span: float, n
 			y += cap * (tilt * p.dot(across) * r + roughness * warp)
 			if i == 0:
 				y = minf(y, HighroadTerrain.visual_height(q.x, q.y) - 11.)
+			# Some buried ledges run deeper than the tomb. Compress their
+			# submerged ends above the stair ceiling and the chamber vaults.
+			var lip := CatacombMouth.LIP
+			if near and q.x > lip.x and absf(q.y - lip.z) < 72.0 and y < lip.y + 6.0:
+				var slope := CatacombMouth.DROP / CatacombMouth.LENGTH
+				var roof := lip.y - CatacombMouth.DROP + 10.0
+				if absf(q.y - lip.z) < 10.0:
+					roof = maxf(roof, lip.y + 5.1 - (q.x - lip.x) * slope)
+				if y < roof + .7:
+					y = roof + .7 / (1.7 + roof - y)
 			_points.append(Vector3(q.x, y, q.y))
 			var shade := 1.8 * gouge + .42 * cuts[j] + .76 * bite / seam + .22 * (1.0 - t) - .23 * chip
 			_colors.append(Color(0., .5 + .25 * recess, clampf(shade, 0., 1.), 0.))

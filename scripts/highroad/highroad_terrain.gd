@@ -279,6 +279,11 @@ func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
 			paint[index] = Color(cover, clampf(0.5 + hollows * 0.22, 0, 1), 0)
 			if row == 0 or column == 0:
 				continue
+			# The barrow cap covers this cut. Omit the same cells in both
+			# physics and rendering so the underground stair has headroom.
+			var lip := CatacombMouth.LIP
+			if x > lip.x and x <= lip.x + 8 and z > lip.z - 3 and z <= lip.z + 3:
+				continue
 			indices[cursor] = index - width - 1
 			indices[cursor + 1] = index - width
 			indices[cursor + 2] = index - 1
@@ -286,6 +291,7 @@ func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
 			indices[cursor + 4] = index - width
 			indices[cursor + 5] = index
 			cursor += 6
+	indices.resize(cursor)
 
 	# Use exactly the triangles seen on screen for grounding props and feet.
 	var faces := PackedVector3Array()

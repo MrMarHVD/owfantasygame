@@ -54,6 +54,11 @@ func add_roots(feet: PackedVector4Array) -> void:
 
 
 func blocked(point: Vector3, radius: float) -> bool:
+	var lip := CatacombMouth.LIP
+	if point.x > lip.x - 8 - radius and point.x < lip.x + 13 + radius:
+		var width := 6.5 if point.x > lip.x - 4 - radius else 2.0
+		if absf(point.z - lip.z) < width + radius:
+			return true
 	var xz := Vector2(point.x, point.z)
 	var metre := Vector2i(xz.floor())
 	if _roots.has(metre):
