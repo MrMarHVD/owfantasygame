@@ -9,6 +9,9 @@ shader_type spatial;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D face_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D face_detail : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float freckles : hint_range(-1.0, 1.0) = 0.0;
+uniform float wrinkles : hint_range(-1.0, 1.0) = 0.0;
 uniform sampler2D stubble_texture : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float stubble_strength : hint_range(0.0, 1.0) = 1.0;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -41,6 +44,16 @@ void fragment() {
 		vec3 contrast = clamp(portrait.rgb - average, -0.18 * portrait.rgb, 0.18 * portrait.rgb);
 		portrait.rgb += 0.45 * contrast;
 		folds = (textureGrad(face_normal, face_uv, dx * 0.72, dy * 0.72).rg * 2.0 - 1.0) * coverage;
+		// Neutral values use the baked portrait directly. Only the affected
+		// areas change colour, with a warmer falloff for sun spots.
+		if (freckles != 0.0 || wrinkles != 0.0) {
+			vec3 marks = textureGrad(face_detail, face_uv, dx * 0.72, dy * 0.72).rgb;
+			float cavities = marks.g * wrinkles;
+			float pigment_shift = marks.r * freckles + 0.84 * cavities;
+			portrait.rgb *= exp2(-vec3(0.8, 1.6, 1.95) * pigment_shift);
+			portrait.a = clamp(portrait.a + 0.36 * cavities, 0.08, 0.92);
+			folds *= 1.0 + 0.85 * marks.b * wrinkles;
+		}
 		photo = mix(photo, portrait.rgb, coverage);
 		surface = (portrait.a - 0.5) * coverage;
 		roots = textureGrad(stubble_texture, face_uv, dx, dy).r * coverage * stubble_strength;

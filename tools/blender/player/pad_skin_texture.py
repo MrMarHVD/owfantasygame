@@ -10,7 +10,8 @@ islands of the base mesh (tools/sculta/player/base/base.obj) into a mask and gro
 island colours outward into the background (iterated masked averaging, 48 px).
 
 In:  tools/sculta/player/base/textures/skin_young_lightskinned_male_diffuse.png (CC0, MakeHuman)
-Out: assets/textures/player/skin_albedo.png, face_albedo.png (roughness in alpha), face_normal.png
+Out: assets/textures/player/skin_albedo.png, face_albedo.png (roughness in alpha),
+     face_normal.png and face_detail.png (freckles, cavities, wrinkle relief)
 Uses bpy only to read the PNG; numpy does the work.
 """
 import os
@@ -117,7 +118,8 @@ def portrait(image):
         box = np.s_[j-14:j+15, i-14:i+15]
         r2 = (x[box] - cx)**2 + ((y[box] - cy)*rng.uniform(.74, 1.32))**2
         freckles[box] += rng.uniform(.018, .15) * np.exp(-r2 / rng.uniform(2, 28))
-    pigment += freckles * (cheeks + .68*nose + .4*brow + .52*temples)
+    spots = freckles * (cheeks + .68*nose + .4*brow + .52*temples)
+    pigment += spots
     # Pores are wider around the nose and inner cheeks. Keep the lids softer.
     pores = np.maximum(noise(2)*.8 + noise(1)*.30 - .55, 0)
     pores *= np.clip(.52*skin + .53*cheeks + .65*nose - .48*eyes, 0, 1.2)
@@ -127,6 +129,7 @@ def portrait(image):
     # shallow raised lip on each side. Colour is only the residual cavity shade.
     height = (.12*grain - .48*pores) * skin
     cavities = np.zeros_like(x)
+    relief = np.zeros_like(x)
     broken = np.clip(.75 + .45*noise(22) + .26*noise(6), .1, 1.24)
     jitter = .16*noise(32) + .055*noise(8) + .019*noise(2)
 
@@ -137,6 +140,8 @@ def portrait(image):
         weight = amplitude * broken
         height[:] += weight * (.23*roll - core)
         cavities[:] += weight * core
+        # Include the raised edges so reducing wrinkles softens both slopes.
+        relief[:] += weight * (roll + core)
 
     # Discontinuous forehead lines and the vertical furrows between the brows.
     for level, span, phase, strength in [(403.5, 15, .6, .55), (407.6, 21, .1, .83),
@@ -176,7 +181,11 @@ def portrait(image):
     gy, gx = np.gradient(height)
     normal = np.dstack((-gx, gy, np.ones_like(gx)))
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-    return result, .5 + .5*normal
+    # One shared, half-resolution linear mask. Derive it from the exact marks
+    # above so the character sliders stay registered with the baked portrait.
+    detail = np.dstack((4*spots, .5*cavities, 2*relief)).clip(0, 1)
+    detail = detail.reshape(size//2, 2, size//2, 2, 3).mean(axis=(1, 3))
+    return result, .5 + .5*normal, detail
 
 
 def main():
@@ -198,9 +207,10 @@ def main():
         weight[fill] = 1.0
     result = np.where(weight[:, :, None] > 0, colour, pixels)
     write_png(OUT, result)
-    colour, normal = portrait(result)
+    colour, normal, detail = portrait(result)
     write_png(os.path.join(os.path.dirname(OUT), "face_albedo.png"), colour)
     write_png(os.path.join(os.path.dirname(OUT), "face_normal.png"), normal)
+    write_png(os.path.join(os.path.dirname(OUT), "face_detail.png"), detail)
     print("wrote", OUT, "island coverage %.1f%%" % (100.0 * mask.mean()))
 
 

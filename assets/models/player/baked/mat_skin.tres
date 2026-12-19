@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/textures/player/skin_albedo.png" id="2_mtw2h"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/skin_detail_normal.png" id="3_0v07j"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/face_albedo.png" id="4_a8mn5"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/face_detail.png" id="4_ppsse"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/stubble.png" id="5_mtw2h"]
 [ext_resource type="Texture2D" path="res://assets/textures/player/face_normal.png" id="6_folds"]
 
@@ -14,6 +15,9 @@ shader = ExtResource("1_61mp0")
 shader_parameter/albedo_texture = ExtResource("2_mtw2h")
 shader_parameter/face_texture = ExtResource("4_a8mn5")
 shader_parameter/face_normal = ExtResource("6_folds")
+shader_parameter/face_detail = ExtResource("4_ppsse")
+shader_parameter/freckles = 0.0
+shader_parameter/wrinkles = 0.0
 shader_parameter/stubble_texture = ExtResource("5_mtw2h")
 shader_parameter/stubble_strength = 1.0
 shader_parameter/detail_normal = ExtResource("3_0v07j")
