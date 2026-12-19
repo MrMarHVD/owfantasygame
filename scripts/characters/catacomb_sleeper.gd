@@ -34,7 +34,7 @@ class Vigil extends DenRoutine:
 			path.pop_back()
 			offset = (path.back() - actor.global_position).slide(Vector3.UP)
 		face = offset.normalized() if offset.length() > .18 else direction
-		if offset.length() < .05:
+		if offset.length() < .008:
 			if actor.combatant.action == &"ready":
 				remaining -= delta
 			return Vector3.ZERO
@@ -136,7 +136,7 @@ func _physics_process(delta: float) -> void:
 				velocity = Vector3.ZERO
 				_alarmed = false
 		return
-	if phase != Phase.RISING:
+	if not _alarmed:
 		_scan_left -= delta
 		if _scan_left <= 0.:
 			_scan_left = .23
@@ -156,6 +156,7 @@ func _physics_process(delta: float) -> void:
 	_progress = move_toward(_progress, 1. if rising else 0., delta / duration)
 	_pose()
 	if _progress >= 1.:
+		apply_floor_snap()
 		phase = Phase.WATCH
 		_vigil.remaining = _rng.randf_range(12., 26.)
 	elif _progress <= 0.:

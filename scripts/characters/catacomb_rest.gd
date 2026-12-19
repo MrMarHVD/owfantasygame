@@ -30,7 +30,7 @@ func pose(t: float, bed: Transform3D, actor: CharacterBody3D, model: Node3D) -> 
 	var turn := HALF_PI * swing
 	var yaw := bed.basis * Basis(Vector3.UP, turn)
 	var slide := SEAT * swing + (POST - SEAT) * step_out
-	actor.global_position = bed * Vector3(slide, .006, 0)
+	actor.global_position = bed * Vector3(slide, .001, 0)
 	model.global_basis = yaw
 	var capsule := _body.shape as CapsuleShape3D
 	capsule.radius = lerpf(.185, .30, stand)
@@ -49,23 +49,12 @@ func pose(t: float, bed: Transform3D, actor: CharacterBody3D, model: Node3D) -> 
 	var torso := Basis(Vector3.RIGHT, tilt)
 	var hips := Vector3(0, lerpf(HIP, PlayerRig.bone_head("Hips").y, stand), 0)
 	_set_global("Hips", Transform3D(torso * PlayerRig.rest_global("Hips").basis, hips))
+	# Tuck the chin and round the upper back before lifting the ribcage.
+	var curl := .16 * (smoothstep(.05, .25, t) - smoothstep(.28, .54, t))
+	_orient("Spine", torso * Basis(Vector3.RIGHT, .5 * curl) * PlayerRig.rest_global("Spine").basis)
+	_orient("Chest", torso * Basis(Vector3.RIGHT, curl) * PlayerRig.rest_global("Chest").basis)
 	var nod := .33 * (smoothstep(.02, .18, t) - sit) - .21 * (swing - stand)
-	_orient("Head", torso * Basis(Vector3.RIGHT, nod) * PlayerRig.rest_global("Head").basis)
-	for side: String in ["Right", "Left"]:
-		# Heels cannot drop until their arc has passed the lip of the bier.
-		var drop := smoothstep(.50 if side == "Left" else .44, .69, t)
-		var angle := -HALF_PI * (1. - stand)
-		var knee := angle + .18 * (drop - stand) + .089 * (1. - sit)
-		var shin := lerpf(-HALF_PI, 0., drop) + .32 * (step_out - stand) + .056 * (1. - sit)
-		_orient(side + "UpperLeg", Basis(Vector3.RIGHT, knee) * PlayerRig.rest_global(side + "UpperLeg").basis)
-		_orient(side + "LowerLeg", Basis(Vector3.RIGHT, shin) * PlayerRig.rest_global(side + "LowerLeg").basis)
-		if t > .59:
-			# Use the planted ankle as the constraint when the pelvis pushes forward.
-			var ankle := PlayerRig.bone_head(side + "Foot") + Vector3.BACK * (POST - slide)
-			var start := _global(side + "Foot").origin
-			ankle = start.lerp(ankle, smoothstep(.59, .69, t))
-			_solve(side + "UpperLeg", side + "LowerLeg", ankle, Vector3.BACK)
-		_orient(side + "Foot", Basis(Vector3.RIGHT, shin * (1. - drop)) * PlayerRig.rest_global(side + "Foot").basis)
+	_orient("Head", torso * Basis(Vector3.RIGHT, nod + curl) * PlayerRig.rest_global("Head").basis)
 
 	# Keep the point above the knees, then slide it into the combat grip.
 	var sword := Transform3D(Basis(Vector3.RIGHT, HALF_PI - stand * .50),
@@ -79,3 +68,25 @@ func pose(t: float, bed: Transform3D, actor: CharacterBody3D, model: Node3D) -> 
 	if blend > 0:
 		for b in _upright.size():
 			_rig.set_bone_pose(b, _rig.get_bone_pose(b).interpolate_with(_upright[b], blend))
+	# Solve legs after blending the torso so both feet hold their ground
+	# while the hips move from the edge of the slab to the combat stance.
+	for side: String in ["Left", "Right"]:
+		var thigh := side + "UpperLeg"
+		var shin := side + "LowerLeg"
+		var ankle := side + "Foot"
+		# The trailing heel has to clear the edge before it swings down.
+		var drop := smoothstep(.44 if side == "Left" else .50, .69, t)
+		var knee := -HALF_PI * (1. - stand) + .08 * (drop - stand) + .089 * (1. - sit)
+		var calf := lerpf(-HALF_PI, 0., drop) + .32 * (step_out - stand) + .056 * (1. - sit)
+		var upper := Basis(Vector3.RIGHT, knee) * PlayerRig.rest_global(thigh).basis
+		var lower := Basis(Vector3.RIGHT, calf) * PlayerRig.rest_global(shin).basis
+		var plant := smoothstep(.55, .69, t)
+		if plant > 0.:
+			var lead := 1. if side == "Left" else -1.
+			var foot := Vector3(lead * .195, .075, .014 + lead * .13 + POST - slide)
+			_solve(thigh, shin, foot, Vector3(lead * .25, 0., 1.))
+			upper = upper.slerp(_global(thigh).basis, plant)
+			lower = lower.slerp(_global(shin).basis, plant)
+		_orient(thigh, upper)
+		_orient(shin, lower)
+		_orient(ankle, Basis(Vector3.RIGHT, calf * (1. - drop)) * PlayerRig.rest_global(ankle).basis)
