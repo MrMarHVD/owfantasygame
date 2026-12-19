@@ -6,8 +6,12 @@ Start exploration with `./run --creative` or `godot --path . -- --creative`. Ord
 
 1. Press **P**. Each command shows its faction under the creature name. The knight command is selected on first open. Press **7**, **Right**, **8**, **Right**, **9** to bind the knight, skeleton warrior and skeletal mage to empty shortcuts. Mouse selection works too. **Enter** adds an item without assigning it. Remove a spell binding in the spellbook before reusing its slot.
 2. Close with **P** or **Esc**. Look down at clear ground and press **7**. Aim at the knight within 30 m and press **T** to pause. Click an armour piece or select with arrows and press Enter. **T** or **Esc** resumes play.
-3. Press **8** nearby. Press **9** behind the skeleton warrior to add a skeletal mage to its side. Both fight for Oreum against the knights. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears fighters. The selector also offers all four outfits to wear via **I**.
+3. Press **8** nearby. Press **9** behind the skeleton warrior to add a skeletal mage to its side. Both fight for Oreum against the knights. Spawn more on either side to test group tactics. The commands are reusable. **P** then **X** twice clears spawned characters. Equip armour or the villager’s tunic via **I**.
 4. Double-tap **Space** within 0.30 s to toggle flight. Hold Space to climb, Ctrl or C to descend, and Shift to boost. WASD flies level as you look around. Touching ground or entering deep water ends flight.
+
+Select **Villager** at the end of the Spawn tab. The villager wears a patched wool tunic over work trousers and laced shoes. A hit makes them run, approach cover quietly or crouch with their hands over their head. They can take damage but never fight back. They look for nearby hiding places around a single obstacle and return to walking when the danger passes.
+
+Knights and knight archers share a closed visor helm, fluted breastplate, articulated greaves and pointed sabatons. Equipping the cuirass also equips the gauntlets and shoulder cloak. Removing it restores the previous clothing.
 
 Humanoid placement uses the current camera's centre ray up to 48 m horizontally. Level aim over open ground falls back to about 7 m ahead. Water, steep slopes and obstructions reject placement. Repeated casts try nearby open positions. There is no fixed fighter count. Spawning leaves existing fighters and bodies in place. Actors more than 64 m away horizontally leave with the collision neighbourhood. Reloading resets the scene.
 
@@ -55,6 +59,9 @@ Each fighter with interchangeable armour owns a `PlayerInventory` in its `invent
 ```sh
 uv run tools/player/sculpt_skeleton.py
 godot --headless -s res://tools/clothing/bake_knight.gd
+sh tools/clothing/build.sh knight_cloak
+sh tools/clothing/build.sh villager_tunic
+godot --headless -s res://tools/sculta/clothing/villager_basics/bake.gd
 godot --headless -s res://tools/clothing/bake_rust_armor.gd
 for design in broken_plate torn_hide quilted; do
     godot --headless -s "res://tools/clothing/relics/$design.gd"
@@ -74,9 +81,12 @@ godot --headless --fixed-fps 60 -s res://tests/player_weapons.gd
 godot --headless --fixed-fps 60 -s res://tests/skeletal_mage.gd
 godot --headless --fixed-fps 60 -s res://tests/mage_tactics.gd
 godot --headless -s res://tests/mage_armor.gd
+for check in villager villager_damage villager_fear villager_cower knight_armor armor_loadout; do
+    godot --headless --fixed-fps 60 -s "res://tests/$check.gd"
+done
 ```
 
-The weapon test above runs 96 duels and one mixed battle. Append `-- --balance` to `faction_battle.gd` to run 96 duels, 48 two-on-two fights and 12 four-on-four fights on open ground. This uses the live controllers and sword contacts and skips cosmetic equipment. For an armour fit check, export the posed actors with `godot --headless -s tools/player/fighter_sheet.gd`, then run `tools/blender/player/fighter_sheet.py` in headless Blender. Pass `-- --mage` to both commands for the casting pose. The studio renders approximate the Godot materials.
+The weapon test above runs 96 duels and one mixed battle. Append `-- --balance` to `faction_battle.gd` to run 96 duels, 48 two-on-two fights and 12 four-on-four fights on open ground. This uses the live controllers and sword contacts and skips cosmetic equipment. For an armour fit check, export the posed actors with `godot --headless -s tools/player/fighter_sheet.gd`, then run `tools/blender/player/fighter_sheet.py` in headless Blender. Pass `-- --mage` to both commands for the casting pose. For civilian poses, pass `-- villagers` or `-- cower` to both `tools/player/human_study.gd` and `tools/blender/player/human_study.py`. For the knight, use `tools/player/knight_study.gd` and `tools/blender/player/knight_study.py`. The studio renders approximate the Godot materials.
 
 
 ## Siphon

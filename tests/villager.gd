@@ -24,8 +24,9 @@ func _check_outfit(actor: Villager) -> void:
 	var expected := HumanFeatures.for_npc(actor.appearance_seed)
 	_check(profile.body_type == expected.body_type and profile.jaw_width == expected.jaw_width,
 			"Villager appearance should follow the shared human seed")
-	_check(not actor.is_in_group(FighterGrid.GROUP) and not actor.has_node("Combatant"),
-			"Villager registered as a combatant")
+	_check(not actor.is_in_group(FighterGrid.GROUP) and actor.combatant.faction == &""
+			and actor.combatant.weapon_kind == &"",
+			"Villager armed or in a faction")
 	_check(not model.get_equipped(Slot.CLOAK) and not model.get_equipped(Slot.HELMET),
 			"Villager should have neither cape nor helmet")
 	var bag: PlayerInventory = actor.get_meta(&"inventory")
