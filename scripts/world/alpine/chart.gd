@@ -25,7 +25,7 @@ func _init(land: RefCounted) -> void:
 			var height: float = land.height(x, z)
 			var bank := absf(x - river) - radius
 			var color := LAKE
-			if bank > 0:
+			if bank > -1:
 				var shade := 0.0
 				if row and column:
 					shade = clampf((north[column] - west) * 0.14, -0.32, 0.28)
@@ -33,6 +33,7 @@ func _init(land: RefCounted) -> void:
 				color = color.lerp(HIGHLAND, smoothstep(48, 96, height))
 				color = BEACH.lerp(color, smoothstep(0, 4, bank))
 				color = color.lightened(shade) if shade > 0 else color.darkened(-shade)
+				color = LAKE.lerp(color, smoothstep(-1, 1, bank))
 			image.set_pixel(column, row, color)
 			north[column] = height
 			west = height
