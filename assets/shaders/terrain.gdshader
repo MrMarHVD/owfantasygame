@@ -20,6 +20,9 @@ uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, r
 uniform sampler2D rock_roughness : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 // Seamless tiling value noise used for macro variation and blend break-up.
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D caustics : filter_linear_mipmap, repeat_enable;
+// Horizontal offset per metre of water, then daylight reaching the surface.
+uniform vec3 bed_light = vec3(0.0);
 
 // Texture repeats per metre.
 uniform float grass_scale = 0.3;
@@ -180,6 +183,10 @@ void fragment() {
 	// lake banks the material grades from silt to small stones.
 	float sea_height = v_world_position.y - sea_level;
 	float lake_height = v_cover.a * 4.0 - 2.0;
+	float water_depth = -min(sea_height, lake_height);
+	vec2 surface_hit = world_xz + bed_light.xy * clamp(water_depth, 0.0, 2.0);
+	vec2 hit_dx = dFdx(surface_hit);
+	vec2 hit_dy = dFdy(surface_hit);
 	float wet = 0.0;
 	if (sea_height < ocean_sand.y || lake_height < lake_sand.y) {
 		bool lake = lake_height < sea_height;
@@ -253,10 +260,26 @@ void fragment() {
 
 	// Rock faces darken at the same waterline as the beach.
 	if (wet > 0.0) {
-		float film = wet * smoothstep(-0.65, -0.08, min(sea_height, lake_height));
+		float film = wet * (1.0 - smoothstep(0.08, 0.65, water_depth));
 		albedo *= mix(vec3(1.0), vec3(0.45, 0.50, 0.55), wet);
-		roughness = mix(roughness, 0.28, film * 0.88);
+		roughness = mix(roughness, 0.18 + 0.17 * grit, film * 0.93);
 		world_normal = normalize(mix(world_normal, geometry_normal, film * 0.35));
+
+		// Focus the light on the actual bed, so it stays put as the camera moves.
+		// The two wave trains shear each other and dissolve into deeper water.
+		float focus = bed_light.z * smoothstep(0.02, 0.28, water_depth)
+				* (1.0 - smoothstep(0.65, 1.92, water_depth))
+				* (1.0 - smoothstep(18.0, 44.0, camera_distance));
+		if (focus > 0.001) {
+			vec4 wave = textureGrad(caustics, surface_hit * 0.039 + TIME * vec2(-0.008, 0.003),
+					hit_dx * 0.039, hit_dy * 0.039);
+			vec2 bend = (wave.rg - 0.5) * 0.012;
+			float cross_wave = textureGrad(caustics, surface_hit.yx * 0.053 + bend + TIME * vec2(0.004, -0.006),
+					hit_dx.yx * 0.053, hit_dy.yx * 0.053).a;
+			vec3 incident = normalize(vec3(bed_light.x, 1.0, bed_light.y));
+			float lace = smoothstep(0.52, 1.92, wave.a + cross_wave);
+			albedo *= 1.0 + focus * max(dot(geometry_normal, incident), 0.0) * (lace * 0.95 - 0.12);
+		}
 	}
 
 	// Fade normal detail with distance to avoid shimmer.
@@ -264,7 +287,7 @@ void fragment() {
 	world_normal = normalize(mix(geometry_normal, world_normal, detail_strength));
 
 	ALBEDO = albedo;
-	ROUGHNESS = clamp(roughness, 0.35, 1.0);
+	ROUGHNESS = clamp(roughness, mix(0.35, 0.18, wet), 1.0);
 	SPECULAR = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_normal, 0.0)).xyz);
 }

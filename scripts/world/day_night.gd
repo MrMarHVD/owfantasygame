@@ -13,6 +13,7 @@ extends Node
 @onready var _light: DirectionalLight3D = $"../Sun"
 @onready var _environment: Environment = $"../WorldEnvironment".environment
 @onready var _sky: ShaderMaterial = _environment.sky.sky_material
+@onready var _ground: ShaderMaterial = $"../Terrain".material
 
 var _noon: Vector3
 var _west: Vector3
@@ -68,6 +69,10 @@ func _illuminate() -> void:
 	_light.light_energy = energy * (1.0 - _shelter)
 	_light.visible = _light.light_energy > 0.0
 	_sky.set_shader_parameter("solar_cycle", Vector4(sun.x, sun.y, sun.z, _shelter))
+	# Snell's law at a level water surface. Trace from the lake bed towards the sun.
+	var horizontal := Vector2(sun.x, sun.z) / 1.333
+	var offset := horizontal / sqrt(1.0 - horizontal.length_squared())
+	_ground.set_shader_parameter(&"bed_light", Vector3(offset.x, offset.y, day * (1.0 - _shelter)))
 
 	# The diffuse skylight fades into cool reflected light under stone. Keep
 	# torch colour, intensity and the actual sky beyond the entrance intact.
