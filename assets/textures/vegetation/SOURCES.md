@@ -19,6 +19,7 @@ All files are CC0 1.0 (public domain). Downloaded December 2026.
 | `leaf_cluster_conifer.png` (+ `_normal`) | Original: spruce spray drawn procedurally needle by needle by `scripts/world/flora_leaf_baker.gd` (no source image) | CC0 |
 | `leaf_cluster_*_normal.png` | Derived: per-leaf tangent-space normal maps written by the same baker (leaf tilt + edge curl over the scanned leaf silhouettes) | CC0 (derivative of CC0) |
 | `forest_flora.png` | Original fern, wood sorrel, bramble, plantain, oak and birch litter procedurally drawn by `tools/bake_forest_flora.gd` | CC0 |
+| `highroad_flora.png` | Three orthographic views of each original plant mesh from `tools/blender/highroad_flora/build.py` | CC0 |
 | `tree_atlas.png` | Rendered from the eight procedural tree variants with `tools/bake_tree_atlas.gd` using the bark and leaf textures above | CC0 (derivative of CC0) |
 
 `leaf_sources/` has a `.gdignore`; the files are only read by the baker.
