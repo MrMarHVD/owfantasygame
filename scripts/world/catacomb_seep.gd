@@ -4,6 +4,7 @@ extends RefCounted
 ## it. The sheet has no collider and shares its footprint with the wet stone.
 
 const LEVEL := .006
+const SECONDARY_DRIP := Vector2(-.40, .22)
 const NOISE := preload("res://assets/textures/player/detail_noise.tres")
 static var _surface: ShaderMaterial
 
@@ -46,6 +47,7 @@ static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) ->
 		_surface = ShaderMaterial.new()
 		_surface.shader = preload("res://assets/shaders/catacomb_seep.gdshader")
 		_surface.set_shader_parameter(&"field", NOISE)
+		_surface.set_shader_parameter(&"secondary_drip", SECONDARY_DRIP)
 	var center := Vector2(pool.x, pool.y)
 	var extent := Vector2(pool.z, pool.w) * 1.73
 	var lo := (center - extent).max(Vector2(-5.93, -5.93))
@@ -58,13 +60,20 @@ static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) ->
 	water.visibility_range_end = 38.0
 	water.set_instance_shader_parameter(&"seep", pool)
 	water.set_instance_shader_parameter(&"phase", (site_seed & 255) * .173)
-	water.set_instance_shader_parameter(&"fissure", kind == &"gallery")
+	var slit := room.get_node_or_null("Fissure") as MeshInstance3D
+	if slit:
+		var roof := slit.transform * slit.get_aabb().get_center()
+		water.set_instance_shader_parameter(&"skylight", roof - Vector3.UP * LEVEL)
 	# Retain the two actual fire positions even when the source flame is
 	# outside the camera. Exclude lights in the adjoining passages.
 	var count := 0
+	var phases := Vector2.ZERO
 	for child in room.get_children():
 		if child is OmniLight3D and child.has_node("Flame") and absf(child.position.x) < 6 and absf(child.position.z) < 6:
 			water.set_instance_shader_parameter(&"hearth_a" if count == 0 else &"hearth_b", child.position)
+			var flame := child.get_node("Flame") as MeshInstance3D
+			phases[count] = flame.get_instance_shader_parameter(&"phase")
 			count += 1
 			if count == 2:
 				break
+	water.set_instance_shader_parameter(&"flicker_phase", phases)
