@@ -4,7 +4,7 @@ render_mode cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_gg
 uniform sampler2D wind : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 shallows : source_color = vec3(0.25, 0.72, 0.64);
-uniform vec3 pool : source_color = vec3(0.032, 0.33, 0.39);
+uniform vec3 pool : source_color = vec3(0.024, 0.26, 0.32);
 uniform vec3 bubbles : source_color = vec3(0.87, 0.96, 0.98);
 
 varying vec3 surface;
@@ -38,14 +38,17 @@ void fragment() {
 	float wake = UV2.x;
 	float chute = UV2.y;
 	float churn = max(wake, chute);
+	vec4 curls = texture(wind, UV * vec2(0.058, 0.092) - TIME * vec2(0.001, 0.014));
+	float shear = curls.b - 0.5;
 	vec2 flow = vec2(UV.x, UV.y - 1.31 * TIME);
+	flow += (curls.rg - 0.5) * (0.08 + 0.43 * churn);
 	vec4 eddy = texture(wind, flow * vec2(0.064, 0.028));
 	flow.x += (eddy.b - 0.5) * (0.48 + churn * 0.35);
 	vec4 ripples = texture(wind, flow.yx * vec2(0.091, 0.072));
 	vec4 chop = texture(wind, (flow + TIME * vec2(0.08, 0.35)) * vec2(0.24, 0.17));
 	vec2 tilt = (ripples.gr - 0.5) + 0.57 * (chop.rg - 0.5);
 	tilt += 0.58 * (eddy.rg - 0.5);
-	tilt *= (0.35 + churn * 0.63) * mix(0.38, 1.0, detail);
+	tilt *= (0.45 + churn * 0.84) * mix(0.38, 1.0, detail);
 	vec3 up = normalize(mat3(INV_VIEW_MATRIX) * NORMAL + vec3(tilt.x, 0.0, tilt.y));
 	NORMAL = mat3(VIEW_MATRIX) * up;
 
@@ -54,18 +57,25 @@ void fragment() {
 	float lace = ripples.a * 0.46 + chop.a * 0.24 + eddy.a * 0.30;
 	float plume = (eddy.b - 0.5) * 1.6 + (ripples.b - 0.5) * 0.72;
 	float shore = 1.0 - smoothstep(0.0, 0.19 + eddy.b * 0.16, depth);
-	float jets = texture(wind, vec2(UV.x * 0.076, UV.y * 0.008)).b;
-	float white = max(wake * 0.83, chute * (0.22 + 0.86 * jets)) + crest * 0.16 + plume + lace * 0.56;
-	float foam = smoothstep(0.70, 1.28, white) * (0.19 + 0.81 * churn);
-	foam += shore * detail * smoothstep(0.21, 0.87, lace + plume * 0.43) * 0.76;
-	foam = clamp(foam + 0.14 * churn, 0.0, 1.0);
+	// Keep ribbons of dark water between the plunging jets. Surface
+	// breakup is strongest on impact with upturned shelves.
+	float jets = texture(wind, vec2((UV.x + shear * 0.6) * 0.076, UV.y * 0.014)).b;
+	float impact = smoothstep(0.69, 0.99, up.y) * chute;
+	float froth = smoothstep(0.22, 0.86, lace + shear * 0.76);
+	float white = max(wake * 0.79, chute * (0.042 + 0.97 * jets)) + impact * 0.21;
+	white += crest * 0.15 + plume * 0.91 + lace * 0.56 + shear * 0.68;
+	float foam = smoothstep(0.64, 1.21, white) * (0.18 + 0.82 * churn);
+	float wash = 1.0 - smoothstep(0.07, 0.62, depth + shear * 0.41);
+	foam += detail * (shore * 0.41 + wash * froth * 0.71);
+	foam *= 0.78 + froth * 0.34;
+	foam = clamp(foam + 0.085 * churn, 0.0, 1.0);
 
 	vec2 bottom = surface.xz - eye.xz * min(path, 5.0);
 	float light = texture(wind, bottom * 0.06 + tilt * 0.035).a;
 	float caustic = smoothstep(0.55, 0.95, light) * (1.0 - smoothstep(0.45, 2.4, path));
 	float transmission = exp(-path * 0.54);
 	vec3 water = mix(pool, shallows, transmission * (0.86 + caustic * 0.46));
-	water += shallows * (churn * 0.36 + max(0.0, crest) * 0.14);
+	water += shallows * (churn * 0.17 + max(0.0, crest) * 0.10);
 	float fresnel = pow(1.0 - clamp(abs(dot(eye, up)), 0.0, 1.0), 5.0);
 	ALBEDO = mix(water, bubbles, foam);
 	ROUGHNESS = mix(0.155 + 0.1 * (1.0 - detail), 0.74, foam);

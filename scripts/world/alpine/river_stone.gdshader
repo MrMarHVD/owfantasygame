@@ -14,7 +14,7 @@ void vertex() {
 	// Track the local water plane, including the grade along rapids.
 	waterline = offset.y - INSTANCE_CUSTOM.r + offset.z * INSTANCE_CUSTOM.g;
 	grain = mix(vec3(0.66, 0.80, 0.94), vec3(1.12, 0.92, 0.78), INSTANCE_CUSTOM.b);
-	grain *= mix(0.62, 1.54, INSTANCE_CUSTOM.a);
+	grain *= mix(0.60, 1.24, INSTANCE_CUSTOM.a);
 }
 
 void fragment() {
@@ -30,9 +30,16 @@ void fragment() {
 	vec2 z = texture(relief, p.xy).rg - 0.5;
 	vec3 bump = vec3(0.0, -x.y, x.x) * w.x + vec3(y.x, 0.0, -y.y) * w.y
 			+ vec3(z.x, -z.y, 0.0) * w.z;
-	float wet = 1.0 - smoothstep(0.04, 0.32, waterline + (rock.g - 0.14) * 0.58);
-	ALBEDO = mix(rock, vec3(rock.g), 0.54) * grain * (1.0 - 0.52 * wet);
-	ROUGHNESS = mix(0.83, 0.24 + rock.g * 0.32, wet);
+	// Pale quartz flecks and an irregular dark band left by high water.
+	vec2 bedding = position.xz * vec2(0.26, 0.51) + position.y * vec2(1.3, 4.8);
+	float grain_mask = texture(granite, bedding).g;
+	float band = waterline + (rock.g - 0.14) * 0.67 + grain_mask * 0.18;
+	float wet = 1.0 - smoothstep(0.17, 0.58, band);
+	float splash = 1.0 - smoothstep(0.03, 0.22, band);
+	rock *= 0.85 + 1.2 * grain_mask;
+	rock += vec3(0.18, 0.17, 0.16) * smoothstep(0.31, 0.55, grain_mask);
+	ALBEDO = mix(rock, vec3(rock.g), 0.54) * grain * (1.0 - 0.47 * wet - 0.19 * splash);
+	ROUGHNESS = mix(0.83, 0.28 + rock.g * 0.32 - 0.13 * splash, wet);
 	SPECULAR = 0.34;
 	NORMAL = mat3(VIEW_MATRIX) * normalize(n + bump * (1.58 - 0.55 * wet));
 }
