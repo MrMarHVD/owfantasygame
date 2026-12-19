@@ -59,10 +59,15 @@ func _run() -> void:
 		await physics_frame
 	_check(bear.state == &"alert", "Bear ignored nearby observer")
 	player.position = bear.global_position + Vector3.BACK * 3
+	# Observe the escape as it happens. At accelerated game speeds the bear
+	# can already be resting again by the end of the observation window.
+	var retreated := false
 	for frame in 150:
 		await physics_frame
-	_check(bear.state == &"flee" and bear.global_position.distance_to(player.position) > 7.0,
-			"Bear failed to retreat")
+		if bear.state == &"flee" and bear.global_position.distance_to(player.position) > 7.0:
+			retreated = true
+			break
+	_check(retreated, "Bear failed to retreat")
 	bear.combatant.sheet.stats.add_to_base_value(&"hp", -1000.0)
 	for frame in 180:
 		await physics_frame
