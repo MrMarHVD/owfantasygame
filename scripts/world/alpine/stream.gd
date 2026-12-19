@@ -23,28 +23,58 @@ var _tasks: Dictionary[Vector2i, Region] = {}
 var _wanted := {}
 var _queue: Array[Vector2i] = []
 var _last := Vector2.INF
+var _sky: Array[Region] = []
+var _sky_task := -1
 
 
-func start(land: Valley, trees: Dictionary, plants: Flowers) -> void:
+## The opening view is inside HOME, so no surrounding tile needs collision.
+## Generate its final terrain and trees while the resident valley is built.
+func prepare(land: Valley, trees: Dictionary) -> void:
 	_land = land
 	_trees = trees
+	_build_sky(Vector2(-35, 66), true)
+
+
+func start(plants: Flowers) -> void:
 	_plants = plants
-	_preview(Vector2(-35, 66))
+	_finish_sky(true)
 
 
-func _preview(focus: Vector2) -> void:
+## A teleport needs the full skyline immediately. Prepare coarse regions
+## first, except the occupied tile which gets its walking surface in follow().
+func _build_sky(focus: Vector2, initial: bool) -> void:
 	_refresh(focus)
-	# Establish the skyline before the first frame, even during a survey.
+	var occupied := Valley.tile_at(focus.x, focus.y)
 	for key: Vector2i in _wanted:
-		if _loaded.has(key):
-			continue
-		var region := Region.new(key, 12)
-		region.generate(_trees.radii, _rocks)
-		_install(region)
-	_refresh(_last)
+		if not _loaded.has(key) and key != occupied:
+			_sky.append(Region.new(key, _wanted[key] if initial else 12))
+	if not _sky.is_empty():
+		# A single background worker leaves cores free for the home scene.
+		# A jump has no independent work to overlap so use the full pool.
+		var workers := 1 if initial else WORKERS
+		_sky_task = WorkerThreadPool.add_group_task(_generate, _sky.size(), workers, true, "Alpine skyline")
+
+
+func _generate(i: int) -> void:
+	_sky[i].generate(_trees.radii, _rocks)
+
+
+func _finish_sky(install: bool) -> void:
+	if _sky_task >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_sky_task)
+		_sky_task = -1
+		for region in _sky:
+			if install:
+				_install(region)
+			else:
+				region.root.free()
+		_sky.clear()
+	if install:
+		_refresh(_last)
 
 
 func _exit_tree() -> void:
+	_finish_sky(false)
 	for region: Region in _tasks.values():
 		WorkerThreadPool.wait_for_task_completion(region.task)
 		region.root.free()
@@ -106,7 +136,8 @@ func _refresh(focus: Vector2) -> void:
 func follow(p: Vector3) -> void:
 	var focus := Vector2(p.x, p.z)
 	if focus.distance_squared_to(_last) > 420 * 420:
-		_preview(focus)
+		_build_sky(focus, false)
+		_finish_sky(true)
 	elif focus.distance_squared_to(_last) > 20 * 20:
 		_refresh(focus)
 	# Teleports and unusually fast flight may outrun the queue. Prioritize
