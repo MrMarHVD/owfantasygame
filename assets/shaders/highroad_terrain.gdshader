@@ -48,7 +48,8 @@ vec3 projected(vec2 x, vec2 y, vec2 z, vec3 w) {
 void fragment() {
 	vec3 n = normalize(face);
 	vec2 uv = point.xz;
-	vec4 imprint = highroad_contact(uv);
+	// The footprint map describes the ground below the projecting cliff faces.
+	vec4 imprint = highroad_contact(uv) * COLOR.a * (1.0 - smoothstep(18.0, 32.0, point.y));
 	vec2 oblique = uv + point.y * vec2(0.71, -0.42);
 	float region = texture(macro_noise, oblique * 0.0074).r;
 	float stain = texture(macro_noise, oblique * 0.0453 + 0.51).r;
@@ -116,7 +117,8 @@ void fragment() {
 	}
 
 	if (rock > 0.0) {
-		vec3 w = pow(abs(n), vec3(5.0));
+		vec3 w = n * n;
+		w *= w * abs(n);
 		w /= dot(w, vec3(1.0));
 		// Shear the fracture field to match the dip cut into the mesh.
 		// Each 32 m tile holds seven interrupted sedimentary beds. World
