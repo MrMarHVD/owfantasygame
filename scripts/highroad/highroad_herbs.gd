@@ -14,27 +14,9 @@ func build() -> Dictionary:
 	return {"plantain": rosette, "bracken": bracken, "fern": fern, "bramble": _finish(58.0)}
 
 
-## A compact crown keeps the stems on the same patch of soil. Start each
-## leaf at a node on its stem so the widest part clears the ground.
+## Match the world blooms, with a tighter crown for narrow banks.
 func flower(kind: String, material: Material) -> ArrayMesh:
-	var species: Dictionary = FloraGenerator.SPECIES[kind]
-	var heights: Vector2 = species.height
-	var stalks := TreeGenerator.SurfaceArrays.new()
-	for i in 4:
-		var outward := Vector3.RIGHT.rotated(Vector3.UP, i * 2.4)
-		var base := outward * (.029 * i) + Vector3.DOWN * .028
-		var height := _rng.randf_range(heights.x, heights.y)
-		var top := base + Vector3.UP * height + outward * .032 * i
-		var phase := _rng.randf()
-		FloraGenerator._add_stem(stalks, base, top, phase, height)
-		for j in 3:
-			var node := base.lerp(top, .16 + .078 * j)
-			FloraGenerator._add_leaf(stalks, _rng, node, height, phase)
-		FloraGenerator._add_head(stalks, _rng, species, top, (Vector3.UP + outward * .35).normalized(), phase, height)
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, stalks.to_mesh_arrays())
-	mesh.surface_set_material(0, material)
-	return mesh
+	return FloraGenerator.build_clump(FloraGenerator.SPECIES[kind], _rng.randi(), material, true)
 
 
 ## A sheath wraps the base of each shoot. Shared phase and flexibility
