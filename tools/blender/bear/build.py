@@ -199,7 +199,7 @@ for s in (-1,1):
     center = point(s*.111,1.55,1.062)
     hit,loc,normal,_ = body.ray_cast(center,Vector((0,1,0)))
     assert hit
-    f = -loc.y
+    f = -loc.y + .002
     oval(s*.111,f-.013,1.062,.019,.018,.012,'Lip')
     oval(s*.111,f-.009,1.062,.014,.016,.012,'Black')
     oval(s*.114,f+.002,1.062,.009,.006,.008,'Hazel')
