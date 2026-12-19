@@ -155,6 +155,12 @@ func _check_preview(viewer: Viewer, panel: Control) -> void:
 		var head := "Head" if fighter.faction == &"knight" else "Bones"
 		_check(model.skeleton.get_node(head).mesh == fighter.model.skeleton.get_node(head).mesh,
 				"Preview uses the inspected fighter’s body")
+		if fighter.faction == &"knight":
+			_check(model.features != null and model.features != fighter.model.features, "Local face profile")
+			for eye in ["LeftEye", "RightEye"]:
+				var index := model.skeleton.find_bone(eye)
+				_check(model.skeleton.get_bone_rest(index) == fighter.model.skeleton.get_bone_rest(index),
+						"Inspected eye pivot " + eye)
 		if kind == &"soldier":
 			var socket: BoneAttachment3D = model.skeleton.get_node("ShieldHand")
 			var hand := model.skeleton.find_bone("LeftHand")

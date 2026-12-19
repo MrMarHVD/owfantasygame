@@ -23,12 +23,8 @@ static func outfit(fighter: CharacterBody3D, kit_salt := 0) -> PlayerInventory:
 		var mage: bool = fighter.get("is_mage") == true
 		load("res://scripts/characters/skeleton_body.gd").apply(model, mage)
 		armor_set = "mage" if mage else "rust"
-	else:
-		var human := HumanFeatures.from_seed(fighter.fighter_seed)
-		if fighter.get("is_soldier") == true:
-			armor_set = "soldier"
-			human.beard = HumanFeatures.Beard.FULL
-		human.fit(model)
+	elif fighter.get("is_soldier") == true:
+		armor_set = "soldier"
 
 	# The caster already owns the pack its spell hands check at release.
 	var bag: PlayerInventory

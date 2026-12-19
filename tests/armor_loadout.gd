@@ -29,6 +29,7 @@ func _run() -> void:
 	for weapon: StringName in [&"longsword", &"shortsword", &"battleaxe", &"bow"]:
 		_test_fighter(&"knight", "knight", weapon)
 		_test_fighter(&"skeleton", "rust", weapon)
+	_test_faces()
 	_check(_test_player(), "Player finished")
 	print("Armor loadout ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
@@ -41,6 +42,7 @@ func _test_fighter(faction: StringName, armor_set: String, weapon: StringName) -
 	actor.weapon_kind = weapon
 	root.add_child(actor)
 	var model: PlayerAppearance = actor.model
+	_check((model.features == null) == (faction == &"skeleton"), "Only humans get profiles")
 	var bag := ArmorLoadout.outfit(actor)
 	_check(bag == actor.get_meta("inventory") and bag.item(0) == weapon, "Fighter pack holds " + weapon)
 	_check(actor.combatant.armored, "Chest armor filters surface wounds")
@@ -78,6 +80,7 @@ func _test_player() -> bool:
 	var model := MODEL.instantiate() as PlayerAppearance
 	player.add_child(model)
 	root.add_child(player)
+	_check(model.features == null, "Player keeps the original head")
 	var bag := PlayerInventory.new()
 	bag.add("knight_helm")
 	bag.add("rust_cuirass")
@@ -100,3 +103,32 @@ func _test_player() -> bool:
 	_check(default_chest.visible and default_cloak.visible, "Original garments restored")
 	player.free()
 	return true
+
+
+func _test_faces() -> void:
+	var partner := PARTNER.instantiate()
+	root.add_child(partner)
+	_check(partner.get_node("Model").features != null, "Duel partner needs a face without a loadout")
+	partner.free()
+
+	var faces := {}
+	for kind: StringName in [&"knight", &"soldier", &"knight_archer"]:
+		for identity in [0, 1]:
+			var actor := FighterSpawner.make_fighter(kind, identity, hash(kind)) as FactionFighter
+			actor.faction = ItemCatalog.SPAWN_FACTIONS[kind]
+			root.add_child(actor)
+			var model := actor.model as PlayerAppearance
+			var profile := model.features
+			var head := model.skeleton.get_node("Head") as MeshInstance3D
+			var mesh := head.mesh as ArrayMesh
+			var fingerprint := hash(mesh.surface_get_arrays(mesh.surface_find_by_name("skin"))[Mesh.ARRAY_VERTEX])
+			if faces.has(identity):
+				_check(faces[identity] == fingerprint, "Role or kit changed face shape")
+			faces[identity] = fingerprint
+			var bag := ArmorLoadout.outfit(actor)
+			_check(bag.toggle_armour(PACK) and bag.toggle_armour(1), "Toggle helmet " + kind)
+			_check(model.features == profile and head.mesh == mesh, "Equipment rerolled face")
+			_check(profile != null and profile.beard == HumanFeatures.from_seed(identity).beard,
+					"Role overrode beard " + kind)
+			actor.free()
+	_check(faces[0] != faces[1], "Distinct fighters share the same face")

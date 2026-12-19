@@ -261,7 +261,7 @@ func _show_preview() -> void:
 	if _fighter.faction == &"skeleton":
 		load("res://scripts/characters/skeleton_body.gd").apply(model, _fighter.is_mage)
 	else:
-		_copy_features(_fighter.get_node("Model/Skeleton3D"), model.skeleton)
+		_copy_features(_fighter.get_node("Model"), model)
 	ArmorLoadout.watch(model, _bag)
 	_bag.changed.connect(_refresh_preview)
 	_refresh_preview()
@@ -269,7 +269,12 @@ func _show_preview() -> void:
 
 ## Reuse the sculpted head, dyed materials and body proportions. The two
 ## models have independent bone transforms and equipment visibility.
-func _copy_features(source: Skeleton3D, rig: Skeleton3D) -> void:
+func _copy_features(actor: PlayerAppearance, preview: PlayerAppearance) -> void:
+	var source := actor.skeleton
+	var rig := preview.skeleton
+	if actor.features:
+		preview.features = actor.features.duplicate()
+		preview.features.fit_eyes(rig)
 	for bone in PlayerRig.BONE_ORDER:
 		rig.set_bone_skin_scale(rig.find_bone(bone), source.get_bone_skin_scale(source.find_bone(bone)))
 	for region in ["Head", "Hands", "Torso", "Legs", "Feet", "Hair"]:
