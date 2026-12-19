@@ -23,6 +23,9 @@ var _wet_at_sea := false
 var _original_environment: Environment
 var _underwater: Environment
 var _rippling := false
+var _sample_cell := Vector2i.MAX
+var _near_ceiling := INF
+var _terrain_seed := WorldGen.world_seed
 
 @onready var _terrain := get_node_or_null("../Terrain") as TerrainStreamer
 
@@ -75,6 +78,7 @@ func _process(_delta: float) -> void:
 	# Half-metre snap keeps close vertices fixed in world space. The shader
 	# samples world coordinates, independent of the camera's orientation.
 	_ocean.position = Vector3(snappedf(eye.x, 0.5), WorldGen.SEA_LEVEL, snappedf(eye.z, 0.5))
+	_ocean.visible = _ocean.mesh == _swell or not _ground_blocks_ocean(camera)
 	_camera_waterline(camera)
 	_wake(get_tree().get_first_node_in_group("player") as CharacterBody3D)
 
@@ -83,7 +87,6 @@ func _refresh(center: Vector2) -> void:
 	# From inland the horizon needs just two triangles. Include one full
 	# grid of margin for shoreline bends and motion until the next refresh.
 	_ocean.mesh = _swell if _near_sea(center) else _horizon
-	_ocean.visible = true
 
 	var area := Rect2(center - Vector2.ONE * LAKE_DISTANCE, Vector2.ONE * (LAKE_DISTANCE * 2))
 	var keep := {}
@@ -107,6 +110,60 @@ func _refresh(center: Vector2) -> void:
 			_lakes[point].queue_free()
 			_lakes.erase(point)
 			_pending.erase(point)
+
+
+## Only skip the screen-reading ocean when every view ray crosses opaque
+## ground first. A dry patch alone cannot rule out a distant visible coast.
+func _ground_blocks_ocean(camera: Camera3D) -> bool:
+	if not _terrain or camera.global_basis.z.y < 0.35 or camera.projection != Camera3D.PROJECTION_PERSPECTIVE:
+		return false
+	if _terrain.leaf_size != WorldGen.CHUNK_SIZE or _terrain.cells_per_node != WorldGen.CHUNK_SIZE \
+			or _terrain.global_transform != Transform3D.IDENTITY or WorldGen.world_seed != _terrain_seed \
+			or camera.is_physics_interpolated_and_enabled() or get_viewport().use_xr:
+		return false
+
+	var ground := _terrain.material as ShaderMaterial
+	if not ground or ground.shader != preload("res://assets/shaders/terrain.gdshader"):
+		return false
+
+	# Enclose the corners by at least one render pixel for jitter. Use the
+	# least downward slope and longest ray to cover all intermediate pixels.
+	var size := get_viewport().get_visible_rect().size * get_viewport().scaling_3d_scale
+	if minf(size.x, size.y) < 40.0:
+		return false
+	var view := camera.get_camera_transform()
+	var projection := camera.get_camera_projection()
+	var half_width := 1.05 / projection.x.x
+	var half_height := 1.05 / projection.y.y
+	var ray_length := sqrt(1.0 + half_width * half_width + half_height * half_height)
+	var down := view.basis.z.y - absf(view.basis.x.y) * half_width - absf(view.basis.y.y) * half_height
+	if down <= 0.0 or camera.near * ray_length >= 1.0:
+		return false
+
+	# A 3x3 block of full-resolution leaves contains at least one chunk
+	# in every direction. All rays must drop below the entire block within
+	# that distance, or end on the ocean beneath it. Skirts only lower AABBs.
+	var eye := view.origin
+	var limit := maxf(WorldGen.SEA_LEVEL, eye.y - WorldGen.CHUNK_SIZE * down / ray_length) + 0.5
+	var center := WorldGen.chunk_coord_for(eye)
+	for z in range(center.y - 1, center.y + 2):
+		for i in range(center.x - 1, center.x + 2):
+			var leaf := _terrain._ready_nodes.get(Vector3i(i, z, 0)) as MeshInstance3D
+			if not leaf or leaf is TerrainStreamer.CaveLeaf or not leaf.is_visible_in_tree() \
+					or leaf.material_override != ground or (leaf.layers & camera.cull_mask) == 0 \
+					or leaf.mesh.get_aabb().position.y <= limit:
+				return false
+
+	# The near plane lies within one metre of the eye. Bound every triangle
+	# touching that neighbourhood by its highest corner, including at seams.
+	var cell := Vector2i(floori(eye.x), floori(eye.z))
+	if cell != _sample_cell:
+		_sample_cell = cell
+		_near_ceiling = -INF
+		for z in range(cell.y - 1, cell.y + 3):
+			for i in range(cell.x - 1, cell.x + 3):
+				_near_ceiling = maxf(_near_ceiling, WorldGen.get_height(i, z))
+	return eye.y - camera.near * ray_length > _near_ceiling + 0.1
 
 
 func _near_sea(center: Vector2) -> bool:
