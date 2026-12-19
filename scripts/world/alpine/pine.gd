@@ -4,7 +4,7 @@ extends TreeGenerator
 
 const SITE := Vector2(-37.75, 59.0)
 const BARK := preload("res://assets/shaders/bark.gdshader")
-const NEEDLES := preload("res://assets/shaders/foliage.gdshader")
+const NEEDLES := preload("res://scripts/world/alpine/pine_needles.gdshader")
 
 var _wood := SurfaceArrays.new()
 var _sprays := SurfaceArrays.new()
@@ -14,7 +14,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_rng.seed = land.seed + 321
 	_params = TreeSpecies.SPRUCE.duplicate()
 	_params.root_flare = 0.27
-	_params.bark_tile = 0.63
+	_params.bark_tile = 0.81
 	_height = 4.5
 	near_trunk_segments = 48
 	_crown_center = Vector3(0.2, 3.6, 0)
@@ -28,13 +28,13 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	var bark := VegetationLibrary.bark_material("spruce", BARK)
 	bark.set_shader_parameter("bark_roughness", preload("res://assets/textures/vegetation/Bark012_1K-JPG_Roughness.jpg"))
 	bark.set_shader_parameter("weathering", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
-	bark.set_shader_parameter("tint", Color(0.91, 0.79, 0.7))
-	bark.set_shader_parameter("weather_contrast", 0.68)
+	bark.set_shader_parameter("tint", Color(0.82, 0.84, 0.9))
+	bark.set_shader_parameter("weather_contrast", 0.89)
+	bark.set_shader_parameter("moss_amount", 0.53)
+	bark.set_shader_parameter("normal_strength", 1.68)
+	bark.set_shader_parameter("bark_depth", 0.022)
 	var needles := ShaderMaterial.new()
 	needles.shader = NEEDLES
-	needles.set_shader_parameter("leaf_texture", preload("res://assets/textures/vegetation/leaf_cluster_conifer.png"))
-	needles.set_shader_parameter("leaf_normal", preload("res://assets/textures/vegetation/leaf_cluster_conifer_normal.png"))
-	needles.set_shader_parameter("tint", Color(1.25, 1.14, 0.87))
 	needles.set_shader_parameter("wind_strength", 0.34)
 	bark.set_shader_parameter("wind_strength", 0.34)
 	tree.mesh = build_mesh({"bark": _wood.to_mesh_arrays(), "leaves": _sprays.to_mesh_arrays()}, bark, needles)
@@ -58,7 +58,8 @@ func _trunk() -> void:
 		var p := trunk.points[i]
 		for side in stride:
 			var angle := TAU * side / near_trunk_segments + p.y * 0.98 + 0.21 * sin(p.y * 4.0)
-			var flute := 0.112 * sin(5.0 * angle) + 0.054 * cos(11.0 * angle + p.y)
+			var flute := 0.134 * sin(5.0 * angle) + 0.065 * cos(11.0 * angle + p.y)
+			flute += 0.028 * sin(17.0 * angle - 3.6 * p.y)
 			var v := start + i * stride + side
 			_wood.vertices[v] += (_wood.vertices[v] - p) * flute
 			_wood.uvs[v].x += p.y * 0.41 + sin(p.y * 3.2) * 0.084
@@ -118,36 +119,64 @@ func _crown() -> void:
 
 ## Keep the woody inner forks exposed, with fans of new growth at the ends.
 func _bough(path: Array[Vector3], thickness: float, shoots: int) -> void:
-	var limb := _limb(path, thickness)
+	var limb := _limb(path, thickness * 0.83)
+	# Torn lateral spurs on the windward side, some with surviving needles.
+	for i in 3:
+		var foot := limb.points[1 + i]
+		var crossing := Vector3(_rng.randf_range(-0.47, 0.47), _rng.randf_range(-0.47, 0.25),
+				_rng.randf_range(0.27, 0.59) * (1 if i % 2 else -1))
+		var knee := foot + crossing * 0.56
+		var point := foot + crossing + Vector3.UP * _rng.randf_range(0.08, 0.28)
+		_limb([foot, knee, point], thickness * 0.26)
+		_limb([knee, knee + crossing * 0.4, point + Vector3(0.12, -0.11, 0.02)], 0.012)
+		if _rng.randf() < 0.38:
+			_tuft(knee, point, 0.38)
 	for i in shoots:
-		var t := lerpf(0.32, 1.0, (i + _rng.randf()) / shoots)
+		var t := lerpf(0.18, 1.0, (i + _rng.randf()) / shoots)
 		var at := roundi(t * (limb.points.size() - 1))
 		var p := limb.points[at]
 		var along := (p - limb.points[at - 1]).normalized()
 		var azimuth := _rng.randf_range(0.38, 1.24) * (-1 if i % 2 else 1)
 		var heading := along.rotated(Vector3.UP, azimuth)
 		heading.y = _rng.randf_range(-0.36, 0.42)
-		var span := _rng.randf_range(0.26, 0.69) * (1.4 - 0.66 * t)
+		var span := _rng.randf_range(0.24, 0.72) * (1.4 - 0.66 * t)
 		var joint := p + heading * span * 0.51
 		var end := p + heading * span + Vector3.UP * _rng.randf_range(0.05, 0.22)
 		_limb([p, joint, end], 0.028 * (1.35 - t))
-		_crown_center = joint
-		_crown_radii = Vector3(0.64, 0.34, 0.64)
-		for j in 5:
-			var d := heading.rotated(Vector3.UP, 0.69 * (j - 2))
-			d.y = _rng.randf_range(0.08, 0.87)
+		var sun := _rng.randf_range(0.06, 0.8)
+		for j in 7:
+			var d := heading.rotated(Vector3.UP, 0.59 * (j - 3))
+			d.y = _rng.randf_range(0.24, 1.12)
 			var foot := joint.lerp(end, _rng.randf())
-			var tip := foot + d * _rng.randf_range(0.1, 0.27)
-			var twig := _limb([foot, tip], 0.009)
-			for k in 7:
-				var shoot := d.rotated(Vector3.UP, k * GOLDEN_ANGLE)
-				shoot.y += 0.56
-				_emit_leaf_card(_sprays, {
-					"position": foot.lerp(tip, k / 6.0),
-					"tangent": (shoot + d * 0.47).normalized(),
-					"size": _rng.randf_range(0.19, 0.37),
-					"sway": 0.1, "phase": twig.phase
-				}, {}, 0.0)
+			var tip := foot + d.normalized() * _rng.randf_range(0.21, 0.42)
+			_limb([foot, tip], 0.009)
+			_tuft(foot, tip, sun)
+
+
+## A spiral of individual tapered bundles. The last year's growth spreads
+## sideways, while fresh needles close around the terminal bud.
+func _tuft(foot: Vector3, tip: Vector3, sun: float) -> void:
+	var axis := (tip - foot).normalized()
+	var across := _perpendicular(axis)
+	var phase := _rng.randf()
+	var bend := _bend_weight(tip)
+	for i in 96:
+		var t := i / 95.0
+		var root := foot.lerp(tip, 0.18 + 0.82 * t)
+		var ray := across.rotated(axis, i * GOLDEN_ANGLE + phase * TAU)
+		var direction := (axis * (0.5 + t) + ray * (1.19 - 0.64 * t)).normalized()
+		var edge := axis.cross(ray).rotated(direction, _rng.randf_range(-1.35, 1.35))
+		var width := _rng.randf_range(0.0038, 0.008)
+		var point := root + direction * _rng.randf_range(0.071, 0.157)
+		var n := (ray * 0.68 + axis * t + Vector3.UP * 0.42).normalized()
+		var tint := clampf(sun + 0.34 * t + _rng.randf_range(-0.27, 0.13), 0, 1)
+		var wind := Vector2(bend, _rng.randf())
+		var weight := Color(0.05, 0.0, phase)
+		var start := _sprays.add_vertex(root - edge * width, n, edge, Vector2(tint, 0), wind, weight)
+		_sprays.add_vertex(root + edge * width, n, edge, Vector2(tint, 0), wind, weight)
+		weight.g = 0.22
+		_sprays.add_vertex(point, n, edge, Vector2(tint, 1), wind, weight)
+		_sprays.indices.append_array([start, start + 1, start + 2])
 
 
 func _limb(path: Array[Vector3], radius: float, depth := 1) -> Branch:
@@ -161,7 +190,8 @@ func _limb(path: Array[Vector3], radius: float, depth := 1) -> Branch:
 					path[mini(path.size() - 1, i + 2)], float(j) / steps)
 			var t := (i + float(j) / steps) / (path.size() - 1)
 			branch.points.append(p)
-			branch.radii.append(radius * pow(1.0 - t, 0.88))
+			var knot := 1.0 + 0.082 * sin(t * 25.0 + branch.phase * TAU)
+			branch.radii.append(radius * pow(1.0 - t, 0.88) * knot)
 			branch.sway.append(0.0)
 	branch.points.append(path[-1])
 	branch.radii.append(0)
