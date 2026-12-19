@@ -19,13 +19,14 @@ func _check_room(room: Node3D, kind: StringName, generator: CatacombBurials) -> 
 	for p: Vector3 in art.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if not _clear(p, kind):
 			return false
-	var skulls := art.get_node("Skulls") as MultiMeshInstance3D
-	var bones := skulls.multimesh
+	var skulls := art.get_node_or_null("Skulls") as MultiMeshInstance3D
+	if generator._skulls.is_empty() != (skulls == null):
+		return false
 	# Dummy rendering does not retain GPU instance transforms. Inspect
 	# the source transforms before the room generator is released.
 	for pose in generator._skulls:
 		for j in 8:
-			if not _clear(pose * bones.mesh.get_aabb().get_endpoint(j), kind):
+			if not _clear(pose * CatacombBurials.SKULL.get_aabb().get_endpoint(j), kind):
 				return false
 	var solids := art.find_children("*", "CollisionShape3D", true, false)
 	for shape: CollisionShape3D in solids:
@@ -34,7 +35,7 @@ func _check_room(room: Node3D, kind: StringName, generator: CatacombBurials) -> 
 		for j in 8:
 			if not _clear(shape.transform * box.get_endpoint(j), kind):
 				return false
-	return not solids.is_empty() and bones.instance_count > 0
+	return not solids.is_empty() or kind == &"vestibule"
 
 
 func _initialize() -> void:

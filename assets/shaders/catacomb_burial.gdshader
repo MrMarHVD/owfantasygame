@@ -30,20 +30,15 @@ void fragment() {
 	float dust = smoothstep(0.4, 0.68, lime) * max(axis.y, 0.0) * 0.38;
 	float wet = (1.0 - smoothstep(0.01, 0.32, point.y + (pit - 0.5) * 0.15));
 	float rough = 0.78 + 0.2 * pit;
-	float metal = 0.0;
-	if (id == 15 || id == 16) {
-		// Dull bronze with green salts in the porous surface.
-		vec3 oxide = id == 15 ? vec3(0.054, 0.124, 0.104) : vec3(0.125, 0.044, 0.021);
-		dye = mix(dye * (0.49 + grain * 0.9), oxide, stain * 0.95);
-		metal = 0.82 - 0.68 * stain;
-		rough = 0.39 + 0.43 * stain;
-		height *= 0.27;
-	} else if (id >= 45 || id == 20) {
-		dye *= (0.82 + pit * 0.28) * (1.0 - stain * 0.48);
-		rough = id == 255 ? 0.82 : 0.39 + 0.33 * stain;
-		height *= 0.14;
+	if (id == 255) {
+		// The skull mesh carries the original socket occlusion in its dye.
+		dye *= (0.74 + pit * 0.28) * (1.0 - stain * 0.56);
+		height *= 0.22;
 	} else {
-		dye *= 0.32 + 2.45 * vein;
+		// Silt collects along the foot of rough-hewn stone and old clay.
+		float luma = dot(dye, vec3(0.33, 0.55, 0.12));
+		dye = mix(dye, luma * vec3(1.0, 0.95, 0.89), 0.43);
+		dye *= 0.36 + 2.11 * vein;
 		dye *= mix(vec3(1.0), vec3(0.41, 0.34, 0.27), stain);
 	}
 	// Screen-space derivative of the same mineral vein avoids tangent seams.
@@ -54,5 +49,4 @@ void fragment() {
 	NORMAL = normalize(max(abs(area), 1e-10) * NORMAL - gradient);
 	ALBEDO = mix(dye, vec3(0.22, 0.18, 0.143), dust) * (1.0 - 0.46 * wet);
 	ROUGHNESS = mix(rough, 0.97, dust) - 0.16 * wet;
-	METALLIC = metal * (1.0 - dust);
 }
