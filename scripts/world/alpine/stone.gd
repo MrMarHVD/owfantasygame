@@ -5,7 +5,7 @@ extends RefCounted
 const GROUND := preload("res://assets/shaders/terrain_material.tres")
 const ARCH_YAW := -0.39
 const VARIANTS := 5
-enum Kind { NEEDLE, SLAB, CHIP, FIN }
+enum Kind { NEEDLE, SLAB, CHIP, FIN, LEDGE }
 
 var _land: RefCounted
 var _rng := RandomNumberGenerator.new()
@@ -31,21 +31,27 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_spires(frame)
 	_outcrops()
 	_ledges()
+	_terraces(frame)
+	var plants := {}
 	for key: int in _batches:
 		var kind := floori(float(key) / VARIANTS)
 		var placements: Array = _batches[key]
-		var batch := MultiMesh.new()
-		batch.mesh = _block(kind)
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.instance_count = placements.size()
-		for index in placements.size():
-			batch.set_instance_transform(index, placements[index])
-		var view := MultiMeshInstance3D.new()
-		view.name = ["Pinnacles", "Granite", "Scree", "Fins"][kind] + str(key % VARIANTS)
-		view.multimesh = batch
+		# Bake the sheared and non-uniformly scaled faces before calculating
+		# normals. Otherwise the projections smear along the axis of a spire.
+		var block := _block(kind)
+		var shell := Shell.new(0)
+		for t: Transform3D in placements:
+			var detail := kind == Kind.LEDGE or kind == Kind.NEEDLE
+			shell.append(block, t, _land.height(t.origin.x, t.origin.z), _noise if detail else null)
+		var view := MeshInstance3D.new()
+		view.mesh = shell.finish(_stone)
+		view.name = ["Pinnacles", "Granite", "Scree", "Fins", "Ledges"][kind] + str(key % VARIANTS)
 		if kind == Kind.CHIP:
 			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if kind == Kind.LEDGE:
+			_root_plants(view.mesh, placements, plants)
 		parent.add_child(view)
+	_plant(parent, plants)
 	_batches.clear()
 
 
@@ -140,7 +146,8 @@ func _tower(p: Vector3, radius: float, top: float) -> void:
 	p.y = _land.height(p.x, p.z) - radius * 1.25
 	if top <= p.y or absf(p.x - _land.river_x(p.z)) < _land.width(p.z) + 3.5 + radius:
 		return
-	var size := Vector3(radius, top - p.y, radius * _rng.randf_range(.74, 1.27))
+	radius = maxf(radius, .069 * (top - p.y))
+	var size := Vector3(radius, top - p.y, radius * _rng.randf_range(.85, 1.27))
 	_place(Kind.NEEDLE, p, size, ARCH_YAW + _rng.randf_range(-.44, .44))
 
 
@@ -203,7 +210,7 @@ func _ledges() -> void:
 			var r := site.y / (1.0 + j * .79)
 			var p := anchor + Vector3.RIGHT.rotated(Vector3.UP, TAU * _rng.randf()) * site.y * minf(1.3, j)
 			p.y = _land.height(p.x, p.z) - .37 * r
-			_place(Kind.SLAB, p, Vector3(1.12, .94, .71) * r, -.54 + _rng.randf_range(-.25, .25))
+			_place(Kind.LEDGE, p, Vector3(1.12, .94, .71) * r, -.54 + _rng.randf_range(-.25, .25))
 
 	for drop: Vector2 in [Vector2(-36, 4), Vector2(-83, 7)]:
 		for i in 62:
@@ -215,7 +222,7 @@ func _ledges() -> void:
 			var r := _rng.randf_range(.69, 2.54) * minf(1, bank + .29)
 			foot.y -= r * 1.3
 			var h := maxf(_land.water(z) - foot.y, r * 1.33) + r * _rng.randf_range(.2, 1.35)
-			_place(Kind.SLAB, foot, Vector3(r, h, r * .74), _rng.randf_range(-.49, .22))
+			_place(Kind.LEDGE, foot, Vector3(r, h, r * .74), _rng.randf_range(-.49, .22))
 
 
 func _scree(center: Vector3, r: float, count: int) -> void:
@@ -231,6 +238,10 @@ func _scree(center: Vector3, r: float, count: int) -> void:
 
 
 func _place(kind: Kind, base: Vector3, size: Vector3, yaw: float) -> void:
+	if size.x > .28 or (kind == Kind.LEDGE and size.x > .12):
+		var foot := _ground(base.x, base.z)
+		if base.y < foot.y + .12 and base.y + size.y > foot.y:
+			_land.register_rock(foot, sqrt(size.x * size.z) * .93)
 	var key := kind * VARIANTS + _rng.randi_range(0, VARIANTS - 1)
 	var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(size)
 	# Shear the vertical joints as a group, so the ridge leans with the strata.
@@ -242,9 +253,9 @@ func _place(kind: Kind, base: Vector3, size: Vector3, yaw: float) -> void:
 
 ## Weld successive cross sections. The pinched rows are eroded beds,
 ## the long notches are fractures continuing through several beds.
-func _block(kind: Kind) -> ArrayMesh:
-	var sides: int = [19, 12, 7, 10][kind]
-	var rows: int = [21, 6, 3, 8][kind]
+func _block(kind: Kind) -> Shell:
+	var sides: int = [22, 12, 7, 10, 24][kind]
+	var rows: int = [24, 6, 3, 8, 12][kind]
 	var shell := Shell.new(sides)
 	var tint := _rng.randf_range(.11, .94)
 	var phase := _rng.randf_range(0, TAU)
@@ -252,7 +263,8 @@ func _block(kind: Kind) -> ArrayMesh:
 	var cut := _rng.randf_range(.06, .23)
 	var taper := _rng.randf_range(.24, .55) if kind == Kind.FIN else .13
 	if kind == Kind.NEEDLE:
-		taper = _rng.randf_range(.38, .70)
+		taper = _rng.randf_range(.21, .46)
+		cut *= .19
 	for i in rows + 1:
 		var t := float(i) / rows
 		var bevel := .30 * smoothstep(.83, 1, t) + .19 * smoothstep(.17, 0, t)
@@ -267,11 +279,12 @@ func _block(kind: Kind) -> ArrayMesh:
 			var width := 1.0 - bevel - taper * pow(t, 1.7)
 			width = maxf(.12, width) * (1.0 + .14 * flake + .12 * sin(3 * a + phase))
 			width *= 1.0 - .15 * fault - .18 * seam
-			var y := t + cut * width * d.x + .044 * flake
+			var y := t + cut * width * d.x + (.012 if kind == Kind.NEEDLE else .044) * flake
 			var p := Vector3(width * d.x + lean * t, y, width * d.y)
 			var ao := (.76 + .24 * t) * (1 - .22 * fault) * (1 - .24 * seam)
 			shell.add(p, Color(ao, tint, minf(1, t * 2.1)))
-	return shell.finish(_stone)
+	shell.close()
+	return shell
 
 
 class Shell:
@@ -304,9 +317,34 @@ class Shell:
 			var b := start + (j + 1) % _sides
 			_indices.append_array([tip, a, b] if top else [tip, b, a])
 
-	func finish(material: ShaderMaterial) -> ArrayMesh:
+	func close() -> void:
 		_cap(_vertices.size() - _sides, true)
 		_cap(0, false)
+
+	func append(block: Shell, t: Transform3D, ground_y: float, erosion: FastNoiseLite) -> void:
+		var start := _vertices.size()
+		var points := t * block._vertices
+		var radius := minf(2, t.basis.x.length())
+		for i in points.size():
+			var tint := block._colors[i]
+			if erosion:
+				# Bedding follows the same dip as the shared fracture map.
+				var p := points[i]
+				var bed := p.y - .15 * p.x + .243 * p.z
+				var fracture := erosion.get_noise_3d(p.x, 5.8 * bed, p.z)
+				var chip := erosion.get_noise_3dv(p * 6.4)
+				var axis := (p - t.origin) * Vector3(1, 0, 1)
+				points[i] += axis.normalized() * radius * (.14 * fracture + .09 * chip)
+				tint.r *= .92 + fracture * .22
+			tint.b = clampf((points[i].y - ground_y) * 1.4, 0, 1)
+			_colors.append(tint)
+		_vertices.append_array(points)
+		for i in block._indices:
+			_indices.append(i + start)
+
+	func finish(material: ShaderMaterial) -> ArrayMesh:
+		if _sides > 0:
+			close()
 		var normals := PackedVector3Array()
 		normals.resize(_vertices.size())
 		for i in range(0, _indices.size(), 3):
@@ -329,3 +367,79 @@ class Shell:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, material)
 		return mesh
+
+
+## Fans of stepped beds spread out from the piers into a broken cliff where
+## the terrace falls into the ravine. Keep the middle of the pass low.
+func _terraces(frame: Transform3D) -> void:
+	for i in 68:
+		var along := _rng.randf_range(-31, 26)
+		var offset := _rng.randf_range(12, 41)
+		var near_pier := smoothstep(13, 23, absf(along)) * smoothstep(32, 13, offset)
+		var p := frame * Vector3(along, 0, offset)
+		if _land.slope(p.x, p.z) < .38 and near_pier < .3:
+			continue
+		if p.x - _land.river_x(p.z) < 7 + _land.width(p.z):
+			continue
+		var r := _rng.randf_range(1.6, 4.7)
+		var rise := r * (.5 + near_pier * 2.9 + _rng.randf_range(.08, .61))
+		var crown := _ground(p.x, p.z) + Vector3.UP * rise
+		for j in 4:
+			var dx := _rng.randf_range(-.65, .65) * r
+			var foot := _ground(p.x + dx, p.z + j * .39 * r)
+			foot.y -= r * .9
+			var h := maxf(1.1 * r, crown.y - foot.y - rise * j * .24)
+			var w := r * (1.0 - j * .16)
+			_place(Kind.LEDGE, foot, Vector3(w, h, w * .87), ARCH_YAW + _rng.randf_range(-.26, .26))
+		_scree(p, r, 12)
+
+	# Chips, angular slabs and detached spalls below the ribs at the falls.
+	for i in 84:
+		var z := _rng.randf_range(-97, -70)
+		var side := -1 if i % 2 else 1
+		var bank := _rng.randf_range(1.7, 11.0)
+		var x: float = _land.river_x(z) + side * (_land.width(z) + bank)
+		var r := _rng.randf_range(.52, 2.44)
+		var p := _ground(x, z)
+		if _land.slope(x, z) > .29:
+			_place(Kind.LEDGE, p - Vector3.UP * r, Vector3(1.27, 2.1, .89) * r, ARCH_YAW)
+		_scree(p, r, 7)
+
+
+## Root plants on the uppermost shelf along the probe ray, respecting
+## weathered lips and the height of the glacial stream.
+func _root_plants(mesh: ArrayMesh, placements: Array, plants: Dictionary) -> void:
+	var surface := mesh.generate_triangle_mesh()
+	for t: Transform3D in placements:
+		var w := t.basis.x.length()
+		if w < .28:
+			continue
+		for trial in 3:
+			var ray := t * Vector3(_rng.randf_range(-.86, .86), 1.45, _rng.randf_range(.2, .81))
+			var hit := surface.intersect_ray(ray, Vector3.DOWN)
+			if hit.is_empty() or hit.normal.y < .72:
+				continue
+			var p: Vector3 = hit.position
+			if p.y < maxf(_land.height(p.x, p.z), _land.water(p.z)) + .12:
+				continue
+			var scale := minf(1.58, w * .96) * _rng.randf_range(.59, 1.12)
+			var axis := Basis(Quaternion(Vector3.UP, hit.normal)) * Basis(Vector3.UP, _rng.randf() * TAU)
+			var kind := "fern" if _rng.randf() < .36 else "bramble"
+			var sprout := Transform3D(axis.scaled(Vector3.ONE * scale), p - hit.normal * .025)
+			plants.get_or_add(kind, []).append(sprout)
+
+
+func _plant(parent: Node3D, plants: Dictionary) -> void:
+	var clumps := ForestFlora.new().build_clumps()
+	for kind: String in plants:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = clumps[kind]
+		batch.mesh.surface_get_material(0).set_shader_parameter("fade_end", 168.0)
+		batch.instance_count = plants[kind].size()
+		for i in batch.instance_count:
+			batch.set_instance_transform(i, plants[kind][i])
+		var view := MultiMeshInstance3D.new()
+		view.name = "Ledge" + kind.capitalize()
+		view.multimesh = batch
+		parent.add_child(view)
