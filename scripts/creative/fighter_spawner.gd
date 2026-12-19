@@ -15,6 +15,7 @@ const TITLES := {
 	&"soldier": "Soldier",
 	&"aptyne": "Aptyne",
 	&"dragon": "Red Dragon",
+	&"villager": "Villager",
 }
 const MELEE_WEAPONS: Array[StringName] = [&"longsword", &"shortsword", &"battleaxe"]
 const REACH := 48.0
@@ -56,11 +57,11 @@ static func clear(player: CharacterBody3D) -> String:
 		return "Creative mode only"
 	var host := player.get_parent().get_node_or_null("CreativeFighters")
 	if not host or not host.get_child_count():
-		return "No fighters to clear"
+		return "No spawns to clear"
 	# The same host owns in-flight spells and their fading effects.
 	for child in host.get_children():
 		child.queue_free()
-	return "Fighters cleared"
+	return "Spawns cleared"
 
 
 func _place(kind: StringName) -> String:
@@ -92,11 +93,16 @@ func _place(kind: StringName) -> String:
 		var aptyne := AptyneCaster.new()
 		aptyne.appearance_seed = actor_seed
 		aptyne.rotation.y = yaw
+		aptyne.faction = ItemCatalog.SPAWN_FACTIONS[kind]
 		actor = aptyne
 	else:
-		actor = _fighter(kind, actor_seed)
+		if kind == &"villager":
+			actor = load("res://scenes/characters/villager.tscn").instantiate()
+			actor.appearance_seed = actor_seed
+		else:
+			actor = _fighter(kind, actor_seed)
+			actor.faction = ItemCatalog.SPAWN_FACTIONS[kind]
 		actor.get_node("Model").rotation.y = yaw
-	actor.faction = ItemCatalog.SPAWN_FACTIONS[kind]
 	actor.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
 	actor.position = to_local(spot + Vector3.UP * 0.08)
 	add_child(actor)

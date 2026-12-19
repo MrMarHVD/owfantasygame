@@ -1,9 +1,10 @@
 extends "res://tools/player/fighter_sheet.gd"
 ## Export the dressed idle pose using the same skinning as the combat proofs.
-## Pass -- npcs or -- women to both scripts for the fighter or female study.
+## Pass -- npcs, -- women or -- villagers to both scripts for a specific study.
 
 const STUDY := "res://screenshots/humans/"
 const MODEL := preload("res://scenes/player/player_model.tscn")
+const VILLAGER_SEEDS := [9402, 515]
 const FIGHTERS := [
 	[&"knight", 3], [&"soldier", 13], [&"knight_archer", 16],
 	[&"knight", 2], [&"soldier", 21], [&"knight_archer", 7],
@@ -14,6 +15,10 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(STUDY))
 	if "npcs" in OS.get_cmdline_user_args():
 		quit(0 if _capture_npcs() else 1)
+		return
+	if "villagers" in OS.get_cmdline_user_args():
+		var ok := await _capture_villagers()
+		quit(0 if ok else 1)
 		return
 	var model := MODEL.instantiate() as PlayerAppearance
 	root.add_child(model)
@@ -63,6 +68,41 @@ func _capture_women(model: PlayerAppearance) -> bool:
 		if not _capture_profile(model, "woman%d" % i, profiles):
 			return false
 	return _write_profiles("women", profiles)
+
+
+func _capture_villagers() -> bool:
+	var scene := load("res://scenes/characters/villager.tscn") as PackedScene
+	var profiles := []
+	for i in VILLAGER_SEEDS.size():
+		var actor := scene.instantiate()
+		actor.appearance_seed = VILLAGER_SEEDS[i]
+		root.add_child(actor)
+		# Keep the NPC's seeded idle and wardrobe but suspend navigation and gravity.
+		actor.set_physics_process(false)
+		for frame in 12:
+			await physics_frame
+		var model := actor.get_node("Model") as PlayerAppearance
+		var tunic := model.get_equipped(PlayerAppearance.Slot.CHEST)
+		if not tunic or tunic.name != &"VillagerTunic" or not tunic.is_visible_in_tree():
+			push_error("Villager %d did not equip the work tunic." % VILLAGER_SEEDS[i])
+			actor.free()
+			return false
+		var label := "villager%d" % i
+		var details := {"seed": VILLAGER_SEEDS[i], "dyes": {}}
+		for surface in tunic.mesh.get_surface_count():
+			var mat := tunic.get_active_material(surface) as ShaderMaterial
+			if mat and mat.resource_name != "skin":
+				details.dyes[mat.resource_name] = _rgb(mat.get_shader_parameter("albedo"))
+				if mat.resource_name == "wool":
+					details.seam_file = label + "_seams.bin"
+					if not _capture_uv2(tunic, surface, details.seam_file):
+						actor.free()
+						return false
+		var ok := _capture_profile(model, label, profiles, details)
+		actor.free()
+		if not ok:
+			return false
+	return _write_profiles("villagers", profiles)
 
 
 func _capture_npcs() -> bool:
@@ -123,13 +163,17 @@ func _capture_hair(model: PlayerAppearance, filename := "hair.bin") -> bool:
 	# UV.y can start halfway into a strand atlas tile.
 	# UV2.y gives the actual distance along each card for the shader's root fade.
 	var scalp := model.skeleton.get_node("Hair") as MeshInstance3D
-	var uv2: PackedVector2Array = scalp.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
-	var lengths := FileAccess.open(STUDY + filename, FileAccess.WRITE)
-	if not lengths:
+	return _capture_uv2(scalp, 0, filename)
+
+
+func _capture_uv2(node: MeshInstance3D, surface: int, filename: String) -> bool:
+	var uv2: PackedVector2Array = node.mesh.surface_get_arrays(surface)[Mesh.ARRAY_TEX_UV2]
+	var file := FileAccess.open(STUDY + filename, FileAccess.WRITE)
+	if not file:
 		push_error(error_string(FileAccess.get_open_error()))
 		return false
-	lengths.store_buffer(uv2.to_byte_array())
-	lengths.close()
+	file.store_buffer(uv2.to_byte_array())
+	file.close()
 	return true
 
 

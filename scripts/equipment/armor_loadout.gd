@@ -69,25 +69,31 @@ func _sync() -> void:
 	for i in SLOTS.size():
 		var slot: PlayerAppearance.Slot = SLOTS[i]
 		var id := _bag.item(PlayerInventory.PACK + i)
-		var armor_set: String = ItemCatalog.ITEMS.get(id, {}).get("armor_set", "")
-		if _worn.get(slot, "") == armor_set:
+		var definition: Dictionary = ItemCatalog.ITEMS.get(id, {})
+		var armor_set: String = definition.get("armor_set", "")
+		var garment: String = definition.get("garment", "")
+		var use_default := armor_set.is_empty() and garment.is_empty()
+		if _worn.get(slot, "") == id:
 			continue
-		_worn[slot] = armor_set
-		if armor_set.is_empty():
+		_worn[slot] = id
+		if use_default:
 			_restore(slot)
+		elif _pieces.has(id):
+			_model.equip(slot, _pieces[id])
+		elif not garment.is_empty():
+			_pieces[id] = _model.equip_garment(load(garment))
 		else:
-			if not _pieces.has(id):
-				var factory := load("res://scripts/equipment/%s_armor.gd" % armor_set)
-				if armor_set == "rust":
-					_pieces[id] = factory.make_piece(slot, _bag.get_meta(&"rust_design", -1))
-				else:
-					_pieces[id] = factory.make_piece(slot)
+			var factory := load("res://scripts/equipment/%s_armor.gd" % armor_set)
+			if armor_set == "rust":
+				_pieces[id] = factory.make_piece(slot, _bag.get_meta(&"rust_design", -1))
+			else:
+				_pieces[id] = factory.make_piece(slot)
 			_model.equip(slot, _pieces[id])
 		if slot == Slot.CHEST:
 			var hands := _model.skeleton.get_node("Hands") as MeshInstance3D
 			hands.material_override = load("res://assets/models/clothing/soldier/gloves.tres") \
 					if armor_set == "soldier" else _bare_hands
-			if armor_set.is_empty():
+			if use_default:
 				_restore(Slot.CLOAK)
 			else:
 				_model.unequip(Slot.CLOAK)

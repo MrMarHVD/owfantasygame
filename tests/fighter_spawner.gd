@@ -146,6 +146,16 @@ func _run() -> void:
 		_check(rig.get_node("Hands").material_override == gloves, "Restore gloves")
 	FighterSpawner.clear(player)
 	await process_frame
+	result = FighterSpawner.spawn(player, ItemCatalog.ITEMS.spawn_villager.spawn)
+	_check(result == "Villager spawned" and host.get_child_count() == 1, "Villager placement " + result)
+	if host.get_child_count():
+		var villager := host.get_child(0) as Villager
+		_check(villager and not villager.has_node("Combatant"), "Villager is a civilian")
+		var bag: PlayerInventory = villager.get_meta("inventory")
+		_check(bag.item(PlayerInventory.PACK + 1) == "villager_tunic", "Villager wears the tunic")
+	FighterSpawner.clear(player)
+	await process_frame
+	_check(host.get_child_count() == 0, "Clear removes villagers")
 	for i in 2:
 		result = FighterSpawner.spawn(player, ItemCatalog.ITEMS.spawn_aptyne.spawn)
 		_check(result == "Aptyne spawned", "Aptyne placement " + result)

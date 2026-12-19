@@ -1,6 +1,7 @@
 """Render posed Godot geometry from tools/player/human_study.gd with Cycles.
 Run headless with -- draft for previews. Materials approximate the Godot shaders.
 Pass -- npcs to both scripts for six fighters or -- women for the female study.
+Use -- villagers for two villagers wearing the work tunic, with tailoring details.
 After the women export, use -- women_fit for the three full-length views.
 """
 import json
@@ -80,6 +81,40 @@ def face_detail(tree, uv, base, profile):
     return result.outputs[0]
 
 
+def stitches(tree, coords, base, seam=False):
+    # UV.x is distance to the free edge or signed distance to a seam. UV.y is arc length.
+    node, link = tree.nodes.new, tree.links.new
+    uv = node('ShaderNodeSeparateXYZ')
+    if seam:
+        distance = node('ShaderNodeVectorMath')
+        distance.operation = 'ABSOLUTE'
+        link(coords, distance.inputs[0])
+        coords = distance.outputs[0]
+    link(coords, uv.inputs[0])
+    stitch = node('ShaderNodeMath')
+    stitch.operation = 'COMPARE'
+    link(uv.outputs[0], stitch.inputs[0])
+    stitch.inputs[1].default_value = .005 if seam else .0045
+    stitch.inputs[2].default_value = .0008 if seam else .00055
+    dash = node('ShaderNodeMath')
+    dash.operation = 'MODULO'
+    link(uv.outputs[1], dash.inputs[0])
+    dash.inputs[1].default_value = .011 if seam else .0056
+    gap = node('ShaderNodeMath')
+    gap.operation = 'LESS_THAN'
+    link(dash.outputs[0], gap.inputs[0])
+    gap.inputs[1].default_value = .007 if seam else .004
+    row = node('ShaderNodeMath')
+    row.operation = 'MULTIPLY'
+    link(stitch.outputs[0], row.inputs[0])
+    link(gap.outputs[0], row.inputs[1])
+    thread = node('ShaderNodeMixRGB')
+    link(row.outputs[0], thread.inputs[0])
+    link(base, thread.inputs[1])
+    thread.inputs[2].default_value = (.57, .37, .14, 1) if seam else (.26, .19, .10, 1)
+    return thread.outputs[0]
+
+
 def paint(mesh, info, colors, profile=None):
     sheet.material(mesh, info, colors)
     if info.get('shader') == 'knight.gdshader':
@@ -108,9 +143,32 @@ def paint(mesh, info, colors, profile=None):
         vc = node('ShaderNodeVertexColor')
         vc.layer_name = attr.name
     if info.get('shader') == 'soldier.gdshader':
-        link(vc.outputs[0], inputs['Base Color'])
+        base = vc.outputs[0]
         link(vc.outputs['Alpha'], inputs['Metallic'])
         inputs['Roughness'].default_value = .39
+        if info['node'] in ('FeetCloth', 'LegsCloth'):
+            # The civilian trousers and shoes use soldier.gdshader's non-metal finishes.
+            rough = np.array([.33, .28, .73, .43, .46, .54, .36, .44, .78, .90, .76], 'f')
+            finish = mesh.attributes.new(name='Rough', type='FLOAT', domain='POINT')
+            finish.data.foreach_set('value', rough[idx])
+            texture = node('ShaderNodeAttribute')
+            texture.attribute_name = finish.name
+            link(texture.outputs['Fac'], inputs['Roughness'])
+            noise = node('ShaderNodeTexNoise')
+            noise.inputs['Scale'].default_value = .05  # the shader's UVs are in mm
+            noise.inputs['Detail'].default_value = 6
+            link(coord.outputs['UV'], noise.inputs[0])
+            grain = node('ShaderNodeMixRGB')
+            grain.blend_type = 'OVERLAY'
+            grain.inputs[0].default_value = .4
+            link(base, grain.inputs[1])
+            link(noise.outputs[0], grain.inputs[2])
+            base = grain.outputs[0]
+            bump = node('ShaderNodeBump')
+            bump.inputs['Distance'].default_value = .00037
+            link(noise.outputs[0], bump.inputs['Height'])
+            link(bump.outputs[0], inputs['Normal'])
+        link(base, inputs['Base Color'])
         return
     if name in ('skin', 'eye'):
         mix = node('ShaderNodeMixRGB')
@@ -233,9 +291,12 @@ def paint(mesh, info, colors, profile=None):
             link(strands.outputs[0], color.inputs['Scale'])
             link(color.outputs[0], inputs['Base Color'])
         return
-    if info['node'] == 'LeatherTunic' and name in ('belt', 'twill'):
+    villager = info['node'] == 'VillagerTunic'
+    dyes = (profile or {}).get('dyes', {}) if villager else {}
+    if (info['node'] == 'LeatherTunic' and name in ('belt', 'twill')) or (
+            villager and name in ('belt', 'wool', 'patch')):
         # Approximate rest-space triplanar grain on the posed study.
-        fabric = 'wool' if name == 'twill' else 'leather'
+        fabric = 'leather' if name == 'belt' else 'wool'
         grain = node('ShaderNodeTexImage')
         grain.image = bpy.data.images.load(str(Path.cwd() / f'assets/textures/clothing/{fabric}_albedo.jpg'),
                                            check_existing=True)
@@ -243,7 +304,7 @@ def paint(mesh, info, colors, profile=None):
         grain.projection_blend = .37
         size = node('ShaderNodeVectorMath')
         size.operation = 'SCALE'
-        size.inputs['Scale'].default_value = 3.5 if name == 'twill' else 3
+        size.inputs['Scale'].default_value = 3 if name == 'belt' else (3.8 if villager else 3.5)
         link(coord.outputs['Object'], size.inputs[0])
         link(size.outputs[0], grain.inputs[0])
         luminance = node('ShaderNodeRGBToBW')
@@ -253,32 +314,9 @@ def paint(mesh, info, colors, profile=None):
         link(luminance.outputs[0], shade.inputs['Scale'])
         link(shade.outputs[0], inputs['Base Color'])
         if name == 'belt':
-            shade.inputs[0].default_value = (1.66, .65, .28)
-            # The leather stores edge distance and arc length in metres.
-            uv = node('ShaderNodeSeparateXYZ')
-            link(coord.outputs['UV'], uv.inputs[0])
-            stitch = node('ShaderNodeMath')
-            stitch.operation = 'COMPARE'
-            link(uv.outputs[0], stitch.inputs[0])
-            stitch.inputs[1].default_value = .0045
-            stitch.inputs[2].default_value = .00055
-            dash = node('ShaderNodeMath')
-            dash.operation = 'MODULO'
-            link(uv.outputs[1], dash.inputs[0])
-            dash.inputs[1].default_value = .0056
-            gap = node('ShaderNodeMath')
-            gap.operation = 'LESS_THAN'
-            link(dash.outputs[0], gap.inputs[0])
-            gap.inputs[1].default_value = .004
-            row = node('ShaderNodeMath')
-            row.operation = 'MULTIPLY'
-            link(stitch.outputs[0], row.inputs[0])
-            link(gap.outputs[0], row.inputs[1])
-            thread = node('ShaderNodeMixRGB')
-            link(row.outputs[0], thread.inputs[0])
-            link(shade.outputs[0], thread.inputs[1])
-            thread.inputs[2].default_value = (.26, .19, .10, 1)
-            link(thread.outputs[0], inputs['Base Color'])
+            shade.inputs[0].default_value = [c/.03968 for c in dyes[name]] if name in dyes else (1.66, .65, .28)
+            leather = stitches(tree, coord.outputs['UV'], shade.outputs[0])
+            link(leather, inputs['Base Color'])
             inputs['Roughness'].default_value = .53
             bump = node('ShaderNodeBump')
             bump.inputs['Distance'].default_value = .004
@@ -293,14 +331,23 @@ def paint(mesh, info, colors, profile=None):
         chart.inputs[2].default_value = (0, 1-1/.192, 0)
         link(coord.outputs['UV'], chart.inputs[0])
         weave = node('ShaderNodeTexImage')
-        weave.image = bpy.data.images.load(str(Path.cwd() / 'assets/textures/clothing/tunic_weave.png'),
+        atlas = 'villager_weave.png' if villager else 'tunic_weave.png'
+        weave.image = bpy.data.images.load(str(Path.cwd() / 'assets/textures/clothing' / atlas),
                                            check_existing=True)
         link(chart.outputs[0], weave.inputs[0])
         yarn = node('ShaderNodeVectorMath')
-        yarn.operation = 'SCALE'
-        yarn.inputs['Scale'].default_value = 1/.18157
+        yarn.operation = 'MULTIPLY'
+        yarn.inputs[1].default_value = [c/.18157 for c in dyes.get(name, (1, 1, 1))]
         link(weave.outputs[0], yarn.inputs[0])
         link(yarn.outputs[0], shade.inputs[0])
+        if villager and name == 'wool' and profile and profile.get('seam_file'):
+            uv2 = np.fromfile(sheet.OUT / profile['seam_file'], '<f4').reshape(-1, 2)
+            seam = mesh.attributes.new(name='Seam', type='FLOAT_VECTOR', domain='POINT')
+            seam.data.foreach_set('vector', np.pad(uv2, ((0, 0), (0, 1))).ravel())
+            seam_attr = node('ShaderNodeAttribute')
+            seam_attr.attribute_name = seam.name
+            flax = stitches(tree, seam_attr.outputs['Vector'], shade.outputs[0], seam=True)
+            link(flax, inputs['Base Color'])
         inputs['Sheen Weight'].default_value = .12
         inputs['Roughness'].default_value = .89
         bump = node('ShaderNodeBump')
@@ -309,7 +356,7 @@ def paint(mesh, info, colors, profile=None):
         link(shade.outputs[0], bump.inputs['Height'])
         link(bump.outputs[0], inputs['Normal'])
         return
-    rgb = FABRIC.get(name, (.14, .078, .036))
+    rgb = dyes.get(name, FABRIC.get(name, (.14, .078, .036)))
     if name == 'wool' and info['node'] == 'WoolCape':
         rgb = (.16, .017, .011)
     if name in ('brass', 'iron', 'bronze'):
@@ -394,6 +441,27 @@ def render_women_fit():
     render('women_fit', (0, .91, 0), 2.37, 0, 1896, 1576)
 
 
+def render_villagers():
+    profiles = json.loads((sheet.OUT / 'villagers.json').read_text())
+    details = []
+    for i, profile in enumerate(profiles):
+        pieces = sheet.fighter(f'villager{i}', partial(paint, profile=profile), include_beard=True)
+        # Set each pair of soles on the studio floor before turning the figure.
+        ground = min(corner[1] for obj in pieces for corner in obj.bound_box)
+        for obj in pieces:
+            obj.location.y = -.01 - ground
+        if i == 0:
+            render('villager_collar', (-.005, 1.54, .03), .685, -1.4, 864, 864)
+            details.append(frame_pixels())
+            render('villager_belt', (.019, .87, .12), .76, .85, 864, 864)
+            details.append(frame_pixels())
+        for obj in pieces:
+            obj.rotation_euler.y = (.16, -.49)[i]
+            obj.location.x = (-.39, .39)[i]
+    render('villager_figures', (0, .92, 0), 2.01, 0, 1512, 1728)
+    write_png(sheet.OUT / 'villagers.png', np.hstack((frame_pixels(), np.vstack(details))))
+
+
 def render_npcs():
     profiles = json.loads((sheet.OUT / 'npcs.json').read_text())
     portraits = []
@@ -408,49 +476,56 @@ def render_npcs():
     write_png(sheet.OUT / 'npcs.png', np.vstack(rows))
 
 
-sheet.studio()
-scene.cycles.transparent_max_bounces = 16
-scene.cycles.samples = 10 if sheet.DRAFT else 26
-scene.view_settings.exposure = -.78
-scene.world.node_tree.nodes['Background'].inputs[0].default_value = (.32, .34, .37, 1)
-for obj in scene.objects:
-    if obj.type == 'LIGHT' and obj.location.z < 0:
-        obj.data.energy *= .18
-    if obj.name.startswith("Plane"):
-        obj.data.materials[0].node_tree.nodes['Principled BSDF'].inputs[0].default_value = (.22, .19, .17, 1)
-presets = not {'npcs', 'women', 'women_fit'}.intersection(sys.argv)
-if 'npcs' in sys.argv:
-    render_npcs()
-elif not presets:
-    if 'women' in sys.argv:
-        render_women()
-    if 'women_fit' in sys.argv:
-        render_women_fit()
-else:
-    pieces = sheet.fighter('C', paint, include_beard=True)
-    if 'tunic' in sys.argv:
-        render('tunic', (0, 1.174, .03), 1.42, .86, 1024, 1550)
-    render('portrait', (.015, 1.657, .066), .386, 3.9, 900, 972)
-    render('figure', (0, .92, .03), 1.98, .12, 610, 1250)
-if 'angles' in sys.argv and presets:
-    # Rotate around each head centre rather than the model origin.
-    copies = []
-    for i, yaw in enumerate((0, 1.39, 2.65)):
-        group = pieces if i == 0 else [obj.copy() for obj in pieces]
-        for obj in group:
-            if i:
-                scene.collection.objects.link(obj)
-                copies.append(obj)
-            obj.rotation_euler.y = yaw
-            obj.location = Vector(((i-1)*.345, 0, 0)) - obj.rotation_euler.to_matrix() @ Vector((.01, 0, .045))
-    render('angles', (0, 1.679, .04), 1.04, 0, 1780, 600)
-    for obj in copies:
-        bpy.data.objects.remove(obj, do_unlink=True)
-if 'lineup' in sys.argv and presets:
-    for obj in pieces:
-        obj.rotation_euler.y = 0
-        obj.location = (.68, 0, 0)
-    for name, x in [('A', -.68), ('B', 0)]:
-        for obj in sheet.fighter(name, paint, include_beard=True):
-            obj.location.x = x
-    render('lineup', (0, .92, .03), 2.16, 0, 1350, 1215)
+def studio():
+    sheet.studio()
+    scene.cycles.transparent_max_bounces = 16
+    scene.cycles.samples = 10 if sheet.DRAFT else 26
+    scene.view_settings.exposure = -.78
+    scene.world.node_tree.nodes['Background'].inputs[0].default_value = (.32, .34, .37, 1)
+    for obj in scene.objects:
+        if obj.type == 'LIGHT' and obj.location.z < 0:
+            obj.data.energy *= .18
+        if obj.name.startswith("Plane"):
+            obj.data.materials[0].node_tree.nodes['Principled BSDF'].inputs[0].default_value = (.22, .19, .17, 1)
+
+
+if __name__ == "__main__":
+    studio()
+    presets = not {'npcs', 'women', 'women_fit', 'villagers'}.intersection(sys.argv)
+    if 'npcs' in sys.argv:
+        render_npcs()
+    elif 'villagers' in sys.argv:
+        render_villagers()
+    elif not presets:
+        if 'women' in sys.argv:
+            render_women()
+        if 'women_fit' in sys.argv:
+            render_women_fit()
+    else:
+        pieces = sheet.fighter('C', paint, include_beard=True)
+        if 'tunic' in sys.argv:
+            render('tunic', (0, 1.174, .03), 1.42, .86, 1024, 1550)
+        render('portrait', (.015, 1.657, .066), .386, 3.9, 900, 972)
+        render('figure', (0, .92, .03), 1.98, .12, 610, 1250)
+    if 'angles' in sys.argv and presets:
+        # Rotate around each head centre rather than the model origin.
+        copies = []
+        for i, yaw in enumerate((0, 1.39, 2.65)):
+            group = pieces if i == 0 else [obj.copy() for obj in pieces]
+            for obj in group:
+                if i:
+                    scene.collection.objects.link(obj)
+                    copies.append(obj)
+                obj.rotation_euler.y = yaw
+                obj.location = Vector(((i-1)*.345, 0, 0)) - obj.rotation_euler.to_matrix() @ Vector((.01, 0, .045))
+        render('angles', (0, 1.679, .04), 1.04, 0, 1780, 600)
+        for obj in copies:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    if 'lineup' in sys.argv and presets:
+        for obj in pieces:
+            obj.rotation_euler.y = 0
+            obj.location = (.68, 0, 0)
+        for name, x in [('A', -.68), ('B', 0)]:
+            for obj in sheet.fighter(name, paint, include_beard=True):
+                obj.location.x = x
+        render('lineup', (0, .92, .03), 2.16, 0, 1350, 1215)

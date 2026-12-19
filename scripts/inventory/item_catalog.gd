@@ -8,6 +8,7 @@ const SPAWN_FACTIONS := {
 	&"knight": &"knight", &"knight_archer": &"knight", &"soldier": &"knight",
 	&"skeleton": &"skeleton", &"skeleton_archer": &"skeleton",
 	&"mage": &"skeleton", &"aptyne": &"skeleton", &"dragon": &"dragon",
+	&"villager": &"neutral",
 }
 
 const ITEMS := {
@@ -64,6 +65,8 @@ const ITEMS := {
 		"description": "Summon an Aptyne of Oreum to drain life and cast Fireball, Ice Storm and Spark Lance."},
 	"spawn_dragon": {"name": "Red Dragon", "category": "Command", "spawn": &"dragon",
 		"description": "Call a fire-breathing dragon. Aim over open ground to summon it on foot, or look up to summon it in flight."},
+	"spawn_villager": {"name": "Spawn villager", "category": "Command", "spawn": &"villager",
+		"description": "Place a neutral villager who wanders the nearby ground."},
 	"knight_helm": {"name": "Knight’s helm", "category": "Head", "armor_set": "knight", "slot": 24,
 		"description": "An open helm with a gilt rim framing the face."},
 	"knight_cuirass": {"name": "Knight’s cuirass", "category": "Chest", "armor_set": "knight", "slot": 25,
@@ -96,6 +99,9 @@ const ITEMS := {
 		"description": "Pointed silver greaves, a leather belt and an embroidered sash."},
 	"soldier_boots": {"name": "Soldier’s boots", "category": "Feet", "armor_set": "soldier", "slot": 27,
 		"description": "Laced brown marching boots with reinforced soles."},
+	"villager_tunic": {"name": "Villager’s tunic", "category": "Chest", "slot": 25,
+		"garment": "res://assets/models/clothing/villager_tunic/villager_tunic.tres",
+		"description": "A patched wool tunic with rolled linen sleeves and a drawstring purse."},
 }
 
 ## Known through the spellbook. These never occupy physical pack slots.

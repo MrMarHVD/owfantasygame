@@ -129,7 +129,7 @@ func _spawn_mage(player: CharacterBody3D) -> void:
 
 func _spawn_dragon(player: CharacterBody3D, bag: PlayerInventory) -> void:
 	# The last selection was Mage. Wrap left past Knight to reach Red Dragon.
-	for code in [KEY_P, KEY_X, KEY_X, KEY_LEFT, KEY_LEFT, KEY_LEFT, KEY_0, KEY_P]:
+	for code in [KEY_P, KEY_X, KEY_X, KEY_LEFT, KEY_LEFT, KEY_LEFT, KEY_LEFT, KEY_0, KEY_P]:
 		_tap(code)
 	await process_frame
 	_check(bag.item(PlayerInventory.BAR + 9) == "spawn_dragon", "Bind dragon to the last shortcut")

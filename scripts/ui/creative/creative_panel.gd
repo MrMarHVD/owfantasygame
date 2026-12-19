@@ -24,7 +24,7 @@ const RUST := Color("eda784")
 const FACTION_CAPTION := 11
 const ARMOR_GROUP := {
 	"knight": 0, "skeleton": 1, "mage": 2,
-	"knight_archer": 0, "skeleton_archer": 1, "soldier": 3,
+	"knight_archer": 0, "skeleton_archer": 1, "soldier": 3, "villager": 4,
 }
 
 var _pages: Array = [[], [], []]
@@ -49,7 +49,7 @@ func _ready() -> void:
 			continue
 		if definition.has("spawn"):
 			_pages[Page.SPAWN].append(id)
-		elif definition.has("armor_set"):
+		elif definition.has("armor_set") or definition.has("garment"):
 			_pages[Page.ARMOUR].append(id)
 		elif definition.has("slot"):
 			supplies[3].append(id)
@@ -150,7 +150,8 @@ func _change_page(step: int) -> void:
 			index = group * ARMOR.size()
 		else:
 			# Commands without an outfit keep their relative position down the list.
-			index = floori(float(_selection[_page]) * _pages[next].size() / _pages[_page].size())
+			var ratio: float = float(_selection[_page]) / (_pages[_page].size() - 1)
+			index = roundi(ratio * (_pages[next].size() - 1))
 	elif _page == Page.ARMOUR and next == Page.SPAWN:
 		var group := floori(float(_selection[_page]) / ARMOR.size())
 		if group != _armor_group(index):
@@ -170,8 +171,8 @@ func _item_rect(page: Page, index: int) -> Rect2:
 	if page == Page.SPAWN:
 		return Rect2(31, 159 + index * 50, 409, 50)
 	if page == Page.ARMOUR:
-		var gap := floori(float(index) / ARMOR.size()) * 9
-		return Rect2(31, 145 + index * 27 + gap, 409, 27)
+		var gap := floori(float(index) / ARMOR.size()) * 6
+		return Rect2(31, 145 + index * 26 + gap, 409, 26)
 	var pitch := 37.0 / 1.5
 	var top := roundi(index * pitch)
 	return Rect2(31, 145 + top + _supply_offsets[index], 409, roundi((index + 1) * pitch) - top)
@@ -230,7 +231,7 @@ func _draw() -> void:
 	_begin_layout(true)
 	_menu_background()
 	_heading("Creative catalogue")
-	_button(CLEAR, "X", "Confirm clear" if _confirm_clear else "Clear fighters", HEALTH if _confirm_clear else PAPER)
+	_button(CLEAR, "X", "Confirm clear" if _confirm_clear else "Clear spawns", HEALTH if _confirm_clear else PAPER)
 	_button(INVENTORY, "I", "Inventory")
 	_inventory_close(_hover == CLOSE)
 	_tabs()
@@ -287,7 +288,11 @@ func _entry(index: int) -> void:
 	var after := x + title_width + 13
 	if _page == Page.SPAWN:
 		var faction: StringName = ItemCatalog.SPAWN_FACTIONS[definition.spawn]
-		var tint := AZURE if faction == &"knight" else (RUST if faction == &"skeleton" else HEALTH)
+		var tint := PAPER
+		match faction:
+			&"knight": tint = AZURE
+			&"skeleton": tint = RUST
+			&"dragon": tint = HEALTH
 		_caps(ItemCatalog.faction_name(faction), 320, y + 4, 90, FACTION_CAPTION, tint, HORIZONTAL_ALIGNMENT_RIGHT)
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:
@@ -320,7 +325,7 @@ func _details() -> void:
 	var owned := "Equipped" if id in _equipped else "Owned    %d" % _counts.get(id, 0)
 	var status := "%s       Pack    %d / %d" % [owned, _used, PACK]
 	if _confirm_clear:
-		status = "Clear all fighters? Press X again to confirm or select an item to cancel."
+		status = "Clear all spawns? Press X again to confirm or select an item to cancel."
 	elif not _message.is_empty():
 		status = _message
 	_text(status, 667, 594, 580, 14, GOLD if _confirm_clear or not _message.is_empty() else SILVER, HORIZONTAL_ALIGNMENT_CENTER)

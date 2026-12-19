@@ -13,7 +13,7 @@ const ICONS := ["longsword", "axe", "apple", "tonic", "hide", "wood", "helm", "c
 	"spawn_mage", "mage_hood", "mage_robes", "mage_skirt", "mage_boots",
 	"shortsword", "battleaxe", "bow", "spawn_knight_archer", "spawn_skeleton_archer",
 	"spawn_soldier", "soldier_helm", "soldier_cuirass", "soldier_greaves", "soldier_boots",
-	"spawn_aptyne", "oreic_keys", "spawn_dragon"]
+	"spawn_aptyne", "oreic_keys", "spawn_dragon", "spawn_villager", "villager_tunic"]
 const ARMOR := ["Head", "Chest", "Legs", "Feet"]
 const GLYPH_CELL := 80
 const GLYPH_COLUMNS := 7
@@ -24,6 +24,7 @@ const GLYPHS := [
 	"spawn_knight", "spawn_skeleton", "spawn_mage", "spawn_knight_archer", "spawn_skeleton_archer", "spawn_soldier", "spawn_aptyne",
 	"spawn_dragon", "helm", "cuirass", "greaves", "boots", "spark_lance", "brace",
 	"mend", "rally", "hush", "second_sight", "oreic_keys", "lock", "glow",
+	"spawn_villager", "villager_tunic",
 ]
 const PORTRAIT_CAPACITY := 12
 const INVENTORY_CLOSE_RECT := Rect2(1124, 40, 98, 36)
