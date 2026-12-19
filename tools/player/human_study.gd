@@ -1,12 +1,20 @@
 extends "res://tools/player/fighter_sheet.gd"
 ## Export the dressed idle pose using the same skinning as the combat proofs.
+## Add -- npcs here and to tools/blender/player/human_study.py for the fighter study.
 
 const STUDY := "res://screenshots/humans/"
 const MODEL := preload("res://scenes/player/player_model.tscn")
+const FIGHTERS := [
+	[&"knight", 3], [&"soldier", 13], [&"knight_archer", 16],
+	[&"knight", 2], [&"soldier", 21], [&"knight_archer", 7],
+]
 
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(STUDY))
+	if "npcs" in OS.get_cmdline_user_args():
+		quit(0 if _capture_npcs() else 1)
+		return
 	var model := MODEL.instantiate() as PlayerAppearance
 	root.add_child(model)
 	var player := AnimationPlayer.new()
@@ -17,18 +25,10 @@ func _run() -> void:
 	player.pause()
 	for frame in 12:
 		await physics_frame
-	# Shared by every preset. UV.y can start halfway into a strand atlas tile.
-	# UV2.y gives the actual distance along each card for the shader's root fade.
-	var scalp := model.skeleton.get_node("Hair") as MeshInstance3D
-	var uv2: PackedVector2Array = scalp.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
-	var lengths := FileAccess.open(STUDY + "hair.bin", FileAccess.WRITE)
-	if not lengths:
-		push_error(error_string(FileAccess.get_open_error()))
+	if not _capture_hair(model):
 		model.free()
 		quit(1)
 		return
-	lengths.store_buffer(uv2.to_byte_array())
-	lengths.close()
 	for preset in ["C", "A", "B"]:
 		if preset != "C":
 			var path := "lean" if preset == "A" else "stocky"
@@ -40,6 +40,63 @@ func _run() -> void:
 			return
 	model.free()
 	quit()
+
+
+func _capture_npcs() -> bool:
+	var profiles := []
+	for i in FIGHTERS.size():
+		var kind: StringName = FIGHTERS[i][0]
+		var fighter_seed: int = FIGHTERS[i][1]
+		var actor := FighterSpawner.make_fighter(kind, fighter_seed, 0) as FactionFighter
+		actor.faction = ItemCatalog.SPAWN_FACTIONS[kind]
+		root.add_child(actor)
+		actor.set_physics_process(false)
+		var bag := ArmorLoadout.outfit(actor)
+		var model := actor.model as PlayerAppearance
+		if not bag.toggle_armour(PlayerInventory.PACK) or (i == 0 and not _capture_hair(model)):
+			actor.free()
+			return false
+		actor.animator.active = false
+		var player := model.get_node("AnimationPlayer") as AnimationPlayer
+		player.play("idle")
+		player.seek(0.3, true)
+		player.pause()
+		# Read the actual fitted materials, including per-surface overrides.
+		var head := model.skeleton.get_node("Head") as MeshInstance3D
+		var profile := {"kind": kind, "seed": fighter_seed}
+		for surface in head.mesh.get_surface_count():
+			var mat := head.get_active_material(surface) as ShaderMaterial
+			if mat.resource_name == "skin":
+				for key in ["stubble_strength", "wrinkles", "freckles"]:
+					profile[key] = mat.get_shader_parameter(key)
+			elif mat.resource_name == "eye":
+				profile.iris = _rgb(mat.get_shader_parameter("iris_pigment"))
+		profiles.append(profile)
+		var ok := _capture(model, "npc%d" % i)
+		actor.free()
+		if not ok:
+			return false
+	var file := FileAccess.open(STUDY + "npcs.json", FileAccess.WRITE)
+	if not file:
+		push_error(error_string(FileAccess.get_open_error()))
+		return false
+	file.store_string(JSON.stringify(profiles))
+	file.close()
+	return true
+
+
+func _capture_hair(model: PlayerAppearance) -> bool:
+	# Shared by every preset. UV.y can start halfway into a strand atlas tile.
+	# UV2.y gives the actual distance along each card for the shader's root fade.
+	var scalp := model.skeleton.get_node("Hair") as MeshInstance3D
+	var uv2: PackedVector2Array = scalp.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+	var lengths := FileAccess.open(STUDY + "hair.bin", FileAccess.WRITE)
+	if not lengths:
+		push_error(error_string(FileAccess.get_open_error()))
+		return false
+	lengths.store_buffer(uv2.to_byte_array())
+	lengths.close()
+	return true
 
 
 func _capture(model: PlayerAppearance, preset: String) -> bool:

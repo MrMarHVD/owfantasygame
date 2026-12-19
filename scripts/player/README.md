@@ -167,19 +167,45 @@ godot --headless --fixed-fps 60 -s tools/player/human_study.gd
 The Cycles previews in `screenshots/humans/` use the posed game meshes with
 approximate materials. The lineup runs A, B, C from left to right.
 
-For a spawned human, call `HumanFeatures.apply(model, seed_value)` once after
-the model enters the tree. For an authored character, start with
-`HumanFeatures.new()` or `HumanFeatures.from_seed(seed_value)`, set its
-exported values and call `features.fit(model)`. Reapplying starts from the
-original head, including when switching between shaved, short and full beards.
+Human fighters fit their profile on entering the scene. The fighter seed
+determines appearance independently of weapons and armour. Fixed sparring
+partners use their scene path. Prisoners use their appearance seed and
+adjust the build and complexion. The inspection panel reuses the sculpted
+head and materials and copies the eye positions to its own rig.
 
-All lengths in the portrait deformation use millimetres relative to the
-1.80 m baked human. Eight face controls shape the jaw, chin, cheekbones, brow
-depth and arch, nose width and profile, and mouth width. The eye sockets and
-neck seam stay in place. A local skin material spans the hands, head and body.
-Arm, leg, chest, shoulder and waist proportions use bone skin scales so existing
-skinned armour follows automatically. Bone origins, character reach and
-collision shapes stay unchanged.
+`HumanFeatures.controls()` returns an ordered dictionary keyed by the saved
+resource properties. Each entry provides a group, label, type and default.
+Sliders include minimum, maximum and step, and beard options map IDs to
+labels. The 18 shape sliders cover the jaw, chin, cheeks, brows, eye spacing
+and height, nose and mouth. Wrinkles and freckles use a shared mask. Skin,
+hair and iris colours and beard style complete the 24 facial controls.
+The five build sliders adjust the arms, legs, chest, shoulders and waist.
+
+Use a new profile or duplicate the fitted profile for a designer preview.
+Apply the edits when the model is ready. Save the resource with
+`ResourceSaver` to preserve the exact settings.
+
+```gdscript
+var profile := HumanFeatures.from_seed(231)
+profile.set_control("eye_spacing", 0.35)
+profile.set_control("freckles", 0.6)
+profile.set_control("beard", HumanFeatures.Beard.SHORT)
+profile.fit(model)
+```
+
+Each fit starts from the baked head. Positions are computed in millimetres
+relative to the 1.80 m human. Eyelids and lashes move with each eye pivot.
+The neck seam, limb reach and collisions stay fixed. Bone skin scales carry
+the build through to skinned equipment. The model keeps its own editable
+`model.features` so changing a preset on one actor leaves others untouched.
+
+To compare two knights, soldiers and archers with their helmets removed,
+export the fitted meshes and render the studio sheet in `screenshots/humans/npcs.png`.
+
+```sh
+godot --headless --fixed-fps 60 -s tools/player/human_study.gd -- npcs
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/player/human_study.py -- npcs
+```
 
 After rebaking the player or changing proportion ranges, run
 `godot --headless -s res://tests/human_features.gd`. Check the nose, cheeks

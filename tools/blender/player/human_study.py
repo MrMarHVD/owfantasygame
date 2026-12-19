@@ -1,7 +1,10 @@
 """Render posed Godot geometry from tools/player/human_study.gd with Cycles.
 Run headless with -- draft for previews. Materials approximate the Godot shaders.
+Add -- npcs to both the Godot export and Blender render for six unhelmeted fighters.
 """
+import json
 import sys
+from functools import partial
 from pathlib import Path
 
 import bpy
@@ -10,6 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
 import fighter_sheet as sheet
+from pngio import write_png
 
 scene = sheet.scene
 sheet.OUT = Path.cwd() / "screenshots/humans"
@@ -18,14 +22,81 @@ FABRIC = dict(leather=(.105, .04, .018), linen=(.31, .245, .17), belt=(.039, .01
               bronze=(.34, .14, .041), brass=(.52, .27, .076))
 
 
-def paint(mesh, info, colors):
+def iris_color(tree, uv, base, iris):
+    # Mirror character_eye.gdshader's two iris islands after the importer's V flip.
+    node, link = tree.nodes.new, tree.links.new
+    nearest = node('ShaderNodeMath')
+    nearest.operation = 'MINIMUM'
+    for i, center in enumerate((.297, .703)):
+        radius = node('ShaderNodeVectorMath')
+        radius.operation = 'DISTANCE'
+        radius.inputs[1].default_value = (center, center, 0)
+        link(uv, radius.inputs[0])
+        link(radius.outputs['Value'], nearest.inputs[i])
+    mask = node('ShaderNodeMapRange')
+    mask.interpolation_type = 'SMOOTHSTEP'
+    mask.inputs['From Min'].default_value = .105
+    mask.inputs['From Max'].default_value = .116
+    link(nearest.outputs[0], mask.inputs[0])
+    value = node('ShaderNodeRGBToBW')
+    link(base, value.inputs[0])
+    dye = node('ShaderNodeVectorMath')
+    dye.operation = 'SCALE'
+    dye.inputs[0].default_value = [5*c for c in iris]
+    link(value.outputs[0], dye.inputs['Scale'])
+    mix = node('ShaderNodeMixRGB')
+    link(mask.outputs[0], mix.inputs[0])
+    link(dye.outputs[0], mix.inputs[1])
+    link(base, mix.inputs[2])
+    return mix.outputs[0]
+
+
+def face_detail(tree, uv, base, profile):
+    # Use the same two signed pigmentation masks as character_skin.gdshader.
+    node, link = tree.nodes.new, tree.links.new
+    marks = node('ShaderNodeTexImage')
+    marks.extension = 'CLIP'
+    marks.image = bpy.data.images.load(str(Path.cwd() / 'assets/textures/player/face_detail.png'),
+                                       check_existing=True)
+    marks.image.colorspace_settings.name = 'Non-Color'
+    link(uv, marks.inputs[0])
+    shift = node('ShaderNodeVectorMath')
+    shift.operation = 'DOT_PRODUCT'
+    link(marks.outputs[0], shift.inputs[0])
+    shift.inputs[1].default_value = (profile['freckles'], .84 * profile['wrinkles'], 0)
+    # exp2(-channel * shift) = exp2(-channel) ** shift.
+    pigment = node('ShaderNodeCombineXYZ')
+    for i, channel in enumerate((.8, 1.6, 1.95)):
+        contrast = node('ShaderNodeMath')
+        contrast.operation = 'POWER'
+        contrast.inputs[0].default_value = 2**-channel
+        link(shift.outputs['Value'], contrast.inputs[1])
+        link(contrast.outputs[0], pigment.inputs[i])
+    result = node('ShaderNodeVectorMath')
+    result.operation = 'MULTIPLY'
+    link(base, result.inputs[0])
+    link(pigment.outputs[0], result.inputs[1])
+    return result.outputs[0]
+
+
+def paint(mesh, info, colors, profile=None):
     sheet.material(mesh, info, colors)
+    if info.get('shader') == 'knight.gdshader':
+        return
     name = info['material']
     tree = mesh.materials[0].node_tree
     inputs = tree.nodes['Principled BSDF'].inputs
     link = tree.links.new
     node = tree.nodes.new
     coord = node('ShaderNodeTexCoord')
+    if info.get('shader') == 'soldier.gdshader':
+        # TINT and LUSTRE in soldier.gdshader, indexed by the finish on each vertex.
+        palette = np.array([[.57,.51,.46], [.78,.43,.148], [.035,.014,.007], [.076,.105,.14],
+                            [.196,.152,.112], [.105,.047,.022], [.125,.097,.074], [.82,.449,.142],
+                            [.13,.06,.029], [.051,.037,.033], [.139,.062,.027]])
+        metal = np.array([.82, .78, .02, .53, .72, .03, .78, .29, 0, 0, 0])
+        idx = (colors[:, 0] * 10).round().astype(int)
+        colors = np.column_stack((palette[idx] * colors[:, 1:2], metal[idx])).astype('f')
     if len(colors):
         attr = mesh.color_attributes.new(name='Paint', type='FLOAT_COLOR', domain='POINT')
         if name == 'hair':
@@ -34,6 +105,11 @@ def paint(mesh, info, colors):
         attr.data.foreach_set('color', colors.ravel())
         vc = node('ShaderNodeVertexColor')
         vc.layer_name = attr.name
+    if info.get('shader') == 'soldier.gdshader':
+        link(vc.outputs[0], inputs['Base Color'])
+        link(vc.outputs['Alpha'], inputs['Metallic'])
+        inputs['Roughness'].default_value = .39
+        return
     if name in ('skin', 'eye'):
         mix = node('ShaderNodeMixRGB')
         mix.blend_type = 'MULTIPLY'
@@ -42,6 +118,8 @@ def paint(mesh, info, colors):
         link(vc.outputs[0], mix.inputs[2])
         link(mix.outputs[0], inputs['Base Color'])
         if name == 'eye':
+            if profile:
+                link(iris_color(tree, coord.outputs['UV'], mix.outputs[0], profile['iris']), inputs['Base Color'])
             inputs['Roughness'].default_value = .125
             inputs['Coat Weight'].default_value = .46
             inputs['Coat Roughness'].default_value = .06
@@ -54,9 +132,16 @@ def paint(mesh, info, colors):
             mask.image.colorspace_settings.name = 'Non-Color'
             portrait_uv = next(n for n in tree.nodes if n.type == 'VECT_MATH' and n.operation == 'MULTIPLY_ADD')
             link(portrait_uv.outputs[0], mask.inputs[0])
+            base = mix.outputs[0]
+            if profile and (profile['freckles'] or profile['wrinkles']):
+                base = face_detail(tree, portrait_uv.outputs[0], base, profile)
+            strength = node('ShaderNodeMath')
+            strength.operation = 'MULTIPLY'
+            strength.inputs[1].default_value = .78 * profile['stubble_strength'] if profile else 1
+            link(mask.outputs[0], strength.inputs[0])
             roots = node('ShaderNodeMixRGB')
-            link(mask.outputs[0], roots.inputs[0])
-            link(mix.outputs[0], roots.inputs[1])
+            link(strength.outputs[0], roots.inputs[0])
+            link(base, roots.inputs[1])
             roots.inputs[2].default_value = (.014, .009, .006, 1)
             link(roots.outputs[0], inputs['Base Color'])
         inputs['Subsurface Weight'].default_value = .16
@@ -252,6 +337,26 @@ def render(label, center, span, yaw, width, height):
     bpy.ops.render.render(write_still=True)
 
 
+def render_npcs():
+    profiles = json.loads((sheet.OUT / 'npcs.json').read_text())
+    portraits = []
+    for i, profile in enumerate(profiles):
+        label = f'npc{i}'
+        pieces = sheet.fighter(label, partial(paint, profile=profile), include_beard=True)
+        render(label, (.012, 1.657, .066), .386, .9, 560, 610)
+        # Separate renders give each portrait the same lighting and crop.
+        frame = bpy.data.images.load(scene.render.filepath)
+        width, height = frame.size
+        pixels = np.empty((height, width, 4), 'f')
+        frame.pixels.foreach_get(pixels.ravel())
+        portraits.append(pixels[::-1])
+        bpy.data.images.remove(frame)
+        for obj in pieces:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    rows = [np.hstack(portraits[i:i+3]) for i in range(0, len(portraits), 3)]
+    write_png(sheet.OUT / 'npcs.png', np.vstack(rows))
+
+
 sheet.studio()
 scene.cycles.transparent_max_bounces = 16
 scene.cycles.samples = 10 if sheet.DRAFT else 26
@@ -262,12 +367,15 @@ for obj in scene.objects:
         obj.data.energy *= .18
     if obj.name.startswith("Plane"):
         obj.data.materials[0].node_tree.nodes['Principled BSDF'].inputs[0].default_value = (.22, .19, .17, 1)
-pieces = sheet.fighter('C', paint, include_beard=True)
-if 'tunic' in sys.argv:
-    render('tunic', (0, 1.174, .03), 1.42, .86, 1024, 1550)
-render('portrait', (.015, 1.657, .066), .386, 3.9, 900, 972)
-render('figure', (0, .92, .03), 1.98, .12, 610, 1250)
-if 'angles' in sys.argv:
+if 'npcs' in sys.argv:
+    render_npcs()
+else:
+    pieces = sheet.fighter('C', paint, include_beard=True)
+    if 'tunic' in sys.argv:
+        render('tunic', (0, 1.174, .03), 1.42, .86, 1024, 1550)
+    render('portrait', (.015, 1.657, .066), .386, 3.9, 900, 972)
+    render('figure', (0, .92, .03), 1.98, .12, 610, 1250)
+if 'angles' in sys.argv and 'npcs' not in sys.argv:
     # Rotate around each head centre rather than the model origin.
     copies = []
     for i, yaw in enumerate((0, 1.39, 2.65)):
@@ -281,7 +389,7 @@ if 'angles' in sys.argv:
     render('angles', (0, 1.679, .04), 1.04, 0, 1780, 600)
     for obj in copies:
         bpy.data.objects.remove(obj, do_unlink=True)
-if 'lineup' in sys.argv:
+if 'lineup' in sys.argv and 'npcs' not in sys.argv:
     for obj in pieces:
         obj.rotation_euler.y = 0
         obj.location = (.68, 0, 0)
