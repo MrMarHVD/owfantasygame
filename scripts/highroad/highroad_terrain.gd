@@ -3,6 +3,7 @@ extends Node3D
 ## A fixed mountain pass. Resolution follows the walking corridor, with
 ## shared samples across changes of step so even oblique views have no seams.
 
+const Massif := preload("res://scripts/highroad/highroad_massif.gd")
 const GROUND := preload("res://assets/shaders/terrain_material.tres")
 const SURFACE := preload("res://assets/shaders/highroad_terrain.gdshader")
 const CELLS := 64
@@ -14,6 +15,9 @@ const EAST := [
 	[114, 1], [146, 2], [194, 4], [446, 12],
 ]
 const SOUTH := [[-608, 0], [-224, 12], [32, 2], [304, 0.5], [340, 2], [400, 4], [592, 12]]
+
+var surface := ShaderMaterial.new()
+var _massif := Massif.new()
 
 static var _xs := _axis(EAST)
 static var _zs := _axis(SOUTH)
@@ -69,6 +73,14 @@ static func relief(x: float, z: float) -> float:
 	var hill := 3.0 + 3.0 * sin(0.047 * x + 0.022 * z + fold) + 4.6 * fold + 0.52 * shards
 	if ridge <= 0.0:
 		return hill
+	# Erode chutes out of the softer beds behind the ribs of harder rock.
+	if x > 10.0 and z > 40.0 and z < 280.0:
+		var face := smoothstep(10., 16., x) * smoothstep(.0, 5., ridge)
+		face *= smoothstep(40., 100., z) * smoothstep(280., 209., z)
+		var valley := smoothstep(.57, .05, absf(_fold.get_noise_2d(u * .41, v * 1.23)))
+		ridge *= 1.0 - face * (.11 + .16 * valley + .75 * smoothstep(62., 27., x))
+	elif z < -76.0:
+		ridge *= 1.0 - .22 * smoothstep(-76., -130., z) * smoothstep(0., 100., ridge)
 	var rock := smoothstep(0, 22, ridge)
 	# Fluted buttresses are narrow across the beds and long down the cliff.
 	var flutes := absf(_fracture.get_noise_2d(u * 0.45, v * 0.89))
@@ -137,14 +149,19 @@ func build() -> void:
 			for i in _xs.size():
 				grid[j * _xs.size() + i] = HighroadPlan.height(_xs[i], _zs[j])
 		_heights = grid
-	var surface := ShaderMaterial.new()
 	surface.shader = SURFACE
+	surface.set_shader_parameter("fracture", preload("res://assets/textures/highroad/fracture.png"))
 	for param in [&"grass_albedo", &"grass_normal", &"grass_roughness", &"dirt_albedo", &"dirt_normal",
 			&"dirt_roughness", &"rock_albedo", &"rock_normal", &"rock_roughness", &"macro_noise"]:
 		surface.set_shader_parameter(param, GROUND.get_shader_parameter(param))
 	for z in range(0, _zs.size() - 1, CELLS):
 		for x in range(0, _xs.size() - 1, CELLS):
 			_patch(x, z, _xs, _zs, _heights, surface)
+	_massif.build(self, surface)
+
+
+func cliff_plants(library: VegetationLibrary) -> void:
+	_massif.plant(self, library)
 
 
 func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
