@@ -127,6 +127,16 @@ func _scatter() -> void:
 					_stone(bank + _side() * offset / _land.width(z),
 							z + _random.randf_range(-radius, radius), radius * _random.randf_range(0.3, 0.6))
 
+	# Low clusters projecting out of the banks break up the waterline.
+	for i in 75:
+		var z := _random.randf_range(-32, 4)
+		var side := _side()
+		var size := _random.randf_range(0.26, 1.26)
+		var bank := side * _random.randf_range(.87, 1.32)
+		_stone(bank, z, size)
+		for j in 5:
+			_stone(bank + _random.randfn(0, .065), z + _random.randfn(0, size), size * _random.randf_range(.13, .59), true)
+
 	# Gravel bars. Draw small stones in pockets on the dry bank and into
 	# the shallows, leaving intermittent stretches of exposed sand.
 	for reach in range(-154, 94, 3):

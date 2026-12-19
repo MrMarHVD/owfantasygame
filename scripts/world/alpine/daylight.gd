@@ -1,0 +1,77 @@
+extends RefCounted
+## Warm side light, blue air over the pass and pockets of mist in the folds.
+
+const WEATHER := preload("res://assets/shaders/daylight_noise.tres")
+
+
+func build(parent: Node3D, _land: RefCounted) -> void:
+	var sun := DirectionalLight3D.new()
+	sun.name = "Afternoon"
+	sun.basis = Basis.looking_at(Vector3(0.8, -0.56, -0.33).normalized())
+	sun.light_color = Color("ffe6bf")
+	sun.light_energy = 3.63
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.024
+	sun.shadow_normal_bias = 0.8
+	sun.directional_shadow_max_distance = 265.0
+	sun.directional_shadow_split_1 = 0.034
+	sun.directional_shadow_split_2 = 0.114
+	sun.directional_shadow_split_3 = 0.35
+	sun.directional_shadow_blend_splits = true
+	parent.add_child(sun)
+	var sky := Sky.new()
+	var air := ShaderMaterial.new()
+	air.shader = preload("res://assets/shaders/highroad_light_sky.gdshader")
+	air.set_shader_parameter("weather", WEATHER)
+	sky.sky_material = air
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.05
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.07
+	env.ssao_enabled = true
+	env.ssao_radius = 1.07
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.52
+	env.ssao_detail = 0.95
+	env.ssao_light_affect = 0.21
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.48
+	env.glow_intensity = 0.22
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 10.0
+	env.fog_depth_end = 985.0
+	env.fog_depth_curve = 0.87
+	env.fog_density = 0.52
+	env.fog_light_color = Color("91b7ef")
+	env.fog_sun_scatter = 0.18
+	env.fog_aerial_perspective = 0.25
+	env.fog_sky_affect = 0.0
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0
+	env.volumetric_fog_length = 440
+	env.volumetric_fog_detail_spread = 1.5
+	env.volumetric_fog_ambient_inject = 0.35
+	env.volumetric_fog_gi_inject = 0.0
+	var world := WorldEnvironment.new()
+	world.environment = env
+	parent.add_child(world)
+	var mist := ShaderMaterial.new()
+	mist.shader = preload("res://assets/shaders/highroad_light_mist.gdshader")
+	mist.set_shader_parameter("weather", WEATHER)
+	for point: Vector3 in [Vector3(-92, 39, -132), Vector3(-32, 52, -263),
+			Vector3(151, 72, -182), Vector3(-137, 83, -209), Vector3(65, 60, -296)]:
+		var cloud := FogVolume.new()
+		cloud.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+		cloud.size = Vector3(144, 15, 61)
+		cloud.position = point
+		cloud.material = mist
+		parent.add_child(cloud)

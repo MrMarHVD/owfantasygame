@@ -30,6 +30,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_bridge(parent, frame)
 	_spires(frame)
 	_outcrops()
+	_ledges()
 	for key: int in _batches:
 		var kind := floori(float(key) / VARIANTS)
 		var placements: Array = _batches[key]
@@ -189,6 +190,32 @@ func _outcrops() -> void:
 		var r := _rng.randf_range(.39, 1.85)
 		if _can_scatter(p, r):
 			_scree(p, r, 12)
+
+
+## Pale beds of exposed granite break the lip of the overlook and buttress
+## the steep riverbanks. The largest slabs lie across the flow at the falls.
+func _ledges() -> void:
+	for site: Vector3 in [Vector3(-38.5, 1.3, 60.8), Vector3(-37, .75, 60.6),
+			Vector3(-31.6, .91, 61.6), Vector3(-30.2, 1.31, 62.1), Vector3(-29, .74, 62.8),
+			Vector3(-32.5, .54, 62.75), Vector3(-35, .33, 62.5), Vector3(-36.7, .48, 61.5)]:
+		var anchor := _ground(site.x, site.z)
+		for j in 11:
+			var r := site.y / (1.0 + j * .79)
+			var p := anchor + Vector3.RIGHT.rotated(Vector3.UP, TAU * _rng.randf()) * site.y * minf(1.3, j)
+			p.y = _land.height(p.x, p.z) - .37 * r
+			_place(Kind.SLAB, p, Vector3(1.12, .94, .71) * r, -.54 + _rng.randf_range(-.25, .25))
+
+	for drop: Vector2 in [Vector2(-36, 4), Vector2(-83, 7)]:
+		for i in 62:
+			var z := drop.x + _rng.randf_range(-1.38, 1.52) * drop.y
+			var side := 1.0 if i % 2 == 0 else -1.0
+			var bank := _rng.randf_range(.68, 1.82) if i > 7 else _rng.randf_range(.12, .78)
+			var x: float = _land.river_x(z) + side * bank * _land.width(z)
+			var foot := _ground(x, z)
+			var r := _rng.randf_range(.69, 2.54) * minf(1, bank + .29)
+			foot.y -= r * 1.3
+			var h := maxf(_land.water(z) - foot.y, r * 1.33) + r * _rng.randf_range(.2, 1.35)
+			_place(Kind.SLAB, foot, Vector3(r, h, r * .74), _rng.randf_range(-.49, .22))
 
 
 func _scree(center: Vector3, r: float, count: int) -> void:

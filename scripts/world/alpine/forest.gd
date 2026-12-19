@@ -4,7 +4,7 @@ extends RefCounted
 
 const SPACING := 4.0
 const TILE_SIZE := 64
-const DETAIL := Vector4(-2.0, -1.0, 48.0, 64.0)
+const DETAIL := Vector4(-2.0, -1.0, 49.0, 56.0)
 const DISTANT := Vector4(DETAIL.z, DETAIL.w, 1300.0, 1400.0)
 const NEEDLES := preload("res://assets/textures/vegetation/leaf_cluster_conifer.png")
 const ATLAS := preload("res://assets/textures/vegetation/tree_atlas.png")
