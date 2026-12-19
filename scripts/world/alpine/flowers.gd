@@ -3,6 +3,7 @@ extends RefCounted
 ## and sunny meadows draw from different plant communities.
 
 const Spires := preload("res://scripts/world/alpine/flowers_spires.gd")
+const Woodland := preload("res://scripts/world/alpine/flowers_woodland.gd")
 const WIND := preload("res://assets/shaders/foliage_flower.gdshader")
 const OPEN := ["lupine", "daisy", "buttercup", "rose", "silver", "campion"]
 const WOOD := ["fern", "fern", "bramble", "plantain", "campion"]
@@ -27,7 +28,8 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	var meshes := Spires.new().build(material)
 	for kind: String in ["daisy", "buttercup", "campion"]:
 		meshes[kind] = FloraGenerator.build_clump(FloraGenerator.SPECIES[kind], _rng.randi(), material, true)
-	meshes.merge(ForestFlora.new().build_clumps())
+	var woodland := Woodland.new()
+	meshes.merge(woodland.meshes())
 
 	_lookout()
 	_banks()
@@ -35,6 +37,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	for tile: Vector2i in _tiles:
 		for kind: String in _tiles[tile]:
 			_batch(parent, kind, meshes[kind], _tiles[tile][kind])
+	woodland.build(parent, land, meshes)
 	_tiles.clear()
 	_roots.clear()
 	_land = null
@@ -105,6 +108,9 @@ func _drift(center: Vector2, kind: String, radius: float, count: int, vigor: flo
 			continue
 		var root := Vector3(p.x, _land.height(p.x, p.y) - .022, p.y)
 		var frame := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)
+		# Preserve the colony seed stream when rock or tree placement changes.
+		if _land.blocked(p.x, p.y):
+			continue
 		var tile := Vector2i((p / TILE).floor())
 		var plot: Dictionary = _tiles.get_or_add(tile, {})
 		plot.get_or_add(kind, []).append(Transform3D(frame, root))
