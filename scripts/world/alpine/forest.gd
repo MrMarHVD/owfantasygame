@@ -4,7 +4,10 @@ extends RefCounted
 
 const SPACING := 4.0
 const TILE_SIZE := 64
-const DETAIL := Vector4(-2.0, -1.0, 49.0, 56.0)
+const Conifer := preload("res://scripts/world/alpine/forest_conifer.gd")
+const CLOSE := Vector4(-2, -1, 20, 21)
+const DETAIL := Vector4(CLOSE.z, CLOSE.w, 61, 61.6)
+const ROOTS := Vector4(-2, -1, 35, 36)
 const DISTANT := Vector4(DETAIL.z, DETAIL.w, 1300.0, 1400.0)
 const NEEDLES := preload("res://assets/textures/vegetation/leaf_cluster_conifer.png")
 const ATLAS := preload("res://assets/textures/vegetation/tree_atlas.png")
@@ -27,8 +30,12 @@ class Groves extends Node3D:
 
 
 class Tile:
-	var trees: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	var trees: Array[PackedFloat32Array] = []
+	var roots := PackedFloat32Array()
 	var distant := PackedFloat32Array()
+
+	func _init() -> void:
+		trees.resize(6)
 
 
 func build(parent: Node3D, land: RefCounted) -> void:
@@ -44,27 +51,35 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	material.set_shader_parameter("atlas", ATLAS)
 	crown.material = material
 
-	var tiles := _scatter(land)
+	var tiles := _scatter(land, meshes.radii)
 	for coord: Vector2i in tiles:
 		var tile: Tile = tiles[coord]
 		var center := _center(coord)
-		for species in tile.trees.size():
-			var buffer := tile.trees[species]
+		for variant in tile.trees.size():
+			var buffer := tile.trees[variant]
 			if buffer.is_empty():
 				continue
-			var batch := ForestBatch.new()
-			batch.position = center
-			batch.multimesh = _multimesh(meshes[species], buffer, false)
-			batch.prepare(buffer, DETAIL, TILE_SIZE)
-			batch.set_instance_shader_parameter("lod_fade_range", DETAIL)
-			forest.add_child(batch)
-			forest.batches.append(batch)
+			_batch(forest, center, meshes.close[variant], buffer, CLOSE)
+			_batch(forest, center, meshes.mid[variant], buffer, DETAIL)
+		if not tile.roots.is_empty():
+			_batch(forest, center, meshes.roots, tile.roots, ROOTS)
 		var stand := MultiMeshInstance3D.new()
 		stand.position = center
 		stand.multimesh = _multimesh(crown, tile.distant, true)
 		stand.set_instance_shader_parameter("lod_fade_range", DISTANT)
 		stand.extra_cull_margin = 12.0
 		forest.add_child(stand)
+
+
+func _batch(forest: Groves, center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, band: Vector4) -> void:
+	var batch := ForestBatch.new()
+	batch.position = center
+	batch.multimesh = _multimesh(mesh, buffer, false)
+	batch.prepare(buffer, band, TILE_SIZE)
+	batch.set_instance_shader_parameter("lod_fade_range", band)
+	batch.visibility_range_end = band.w + 90.0
+	forest.add_child(batch)
+	forest.batches.append(batch)
 
 
 func _multimesh(mesh: Mesh, buffer: PackedFloat32Array, custom_data: bool) -> MultiMesh:
@@ -81,7 +96,7 @@ func _center(coord: Vector2i) -> Vector3:
 	return Vector3(coord.x + 0.5, 0, coord.y + 0.5) * TILE_SIZE
 
 
-func _scatter(land: RefCounted) -> Dictionary:
+func _scatter(land: RefCounted, radii: PackedFloat32Array) -> Dictionary:
 	var tiles := {}
 	var rng := RandomNumberGenerator.new()
 	var aspect := FastNoiseLite.new()
@@ -95,7 +110,7 @@ func _scatter(land: RefCounted) -> Dictionary:
 			var x := (column + rng.randf_range(0.08, 0.92)) * SPACING
 			var z := (row + rng.randf_range(0.08, 0.92)) * SPACING
 			var cover: float = land.tree_cover(x, z)
-			if rng.randf() >= cover:
+			if rng.randf() >= cover or land.blocked(x, z):
 				continue
 			var site := _surface(land, x, z)
 			var slope := Vector2(site.x, site.z).length()
@@ -121,13 +136,26 @@ func _scatter(land: RefCounted) -> Dictionary:
 			if not tiles.has(coord):
 				tiles[coord] = Tile.new()
 			var tile: Tile = tiles[coord]
-			var root := Vector3(x, site.y - 0.12, z) - _center(coord)
+			var root := Vector3(x, site.y, z) - _center(coord)
+			var variant := species + 3 * (rng.randi() % 2)
+			var radius := radii[variant] * width
+			land.register_tree(Vector3(x, site.y, z), radius)
 			var angle := rng.randf() * TAU
 			var c := cos(angle) * width
 			var s := sin(angle) * width
-			tile.trees[species].append_array([
+			tile.trees[variant].append_array([
 				c, 0, s, root.x, 0, growth, 0, root.y, -s, 0, c, root.z])
 
+			# Shear each root fan onto the local tangent plane. Preserve
+			# the vertical axis so downhill shoulders stay joined to the trunk.
+			if radius > 0.09:
+				var size := radius / 0.30
+				var rx := cos(angle) * size
+				var rz := sin(angle) * size
+				tile.roots.append_array([
+					rx, 0, rz, root.x,
+					rx * site.x - rz * site.z, size, rz * site.x + rx * site.z, root.y,
+					-rz, 0, rx, root.z])
 			var cell := 1.0 if species == Species.FIR else 0.0
 			var hue := clampf(0.43 + exposure, 0.0, 1.0)
 			tile.distant.append_array([
@@ -159,10 +187,14 @@ func _surface(land: RefCounted, x: float, z: float) -> Vector3:
 	return Vector3(dx, base + (x - x0) * dx + (z - z0) * dz, dz)
 
 
-func _grow_trees() -> Array[ArrayMesh]:
-	var bark := VegetationLibrary.bark_material("spruce", preload("res://assets/shaders/bark.gdshader"))
+func _grow_trees() -> Dictionary:
+	var bark := VegetationLibrary.bark_material("oak", preload("res://assets/shaders/bark.gdshader"))
 	bark.set_shader_parameter("weathering", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
-	bark.set_shader_parameter("bark_roughness", preload("res://assets/textures/vegetation/Bark012_1K-JPG_Roughness.jpg"))
+	bark.set_shader_parameter("bark_roughness", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Roughness.jpg"))
+	bark.set_shader_parameter("tint", Color(0.74, 0.70, 0.65))
+	bark.set_shader_parameter("normal_strength", 1.65)
+	bark.set_shader_parameter("moss_amount", 0.61)
+	bark.set_shader_parameter("weather_contrast", 0.75)
 	var needles := ShaderMaterial.new()
 	needles.shader = preload("res://assets/shaders/foliage.gdshader")
 	needles.set_shader_parameter("leaf_texture", NEEDLES)
@@ -170,14 +202,20 @@ func _grow_trees() -> Array[ArrayMesh]:
 	needles.set_shader_parameter("cool_tint", Color(0.8, 0.97, 1.16))
 	needles.set_shader_parameter("translucency", 0.81)
 	needles.set_shader_parameter("leaf_specular", 0.14)
-	var trees: Array[ArrayMesh] = []
-	for species in [Species.SPRUCE, Species.FIR, Species.PINE]:
+	needles.set_shader_parameter("alpha_cutoff", 0.55)
+	var generator := Conifer.new()
+	generator.near_trunk_segments = 38
+	var trees := {"close": [], "mid": [], "radii": PackedFloat32Array(), "roots": generator.root_fan(bark)}
+	for variant in 6:
+		var species := variant % 3
 		var shape := TreeSpecies.SPRUCE.duplicate(true)
 		var tint := Color(0.91, 0.97, 1.05)
 		var growth_seed := 707
 		# The decimated wood still carries a full crown of fine sprays.
-		shape.leaf_size = 0.81
-		shape.leaf_density = 8.1
+		shape.leaf_size = 0.72
+		shape.leaf_density = 13.0
+		shape.root_flare = 0.66
+		shape.leader_foliage = 0.17
 		shape.branch_start = 0.13
 		if species == Species.FIR:
 			growth_seed = 808
@@ -198,8 +236,19 @@ func _grow_trees() -> Array[ArrayMesh]:
 			shape.wobble[0] = 0.02
 			shape.tip_lift[1] = 0.78
 			tint = Color(1.01, 1.03, 0.91)
+		if variant >= 3:
+			growth_seed += 341
+			shape.branch_start *= 0.74
+			shape.children[0] += 10
+			shape.trunk_lean *= 1.75
+			shape.down_angle[1] += 6.0
+			shape.length_ratio[1] *= 0.87
+			tint *= Color(0.96, 0.96, 1.04)
 		var material := needles.duplicate()
 		material.set_shader_parameter("tint", tint)
-		var tree := TreeGenerator.new().generate(shape, growth_seed, TreeGenerator.Lod.FAR)
-		trees.append(TreeGenerator.build_mesh(tree, bark, material))
+		var close := generator.generate(shape, growth_seed, TreeGenerator.Lod.NEAR)
+		var mid := generator.generate(shape, growth_seed, TreeGenerator.Lod.FAR)
+		trees.radii.append(close.trunk_radius)
+		trees.close.append(TreeGenerator.build_mesh(close, bark, material))
+		trees.mid.append(TreeGenerator.build_mesh(mid, bark, material))
 	return trees

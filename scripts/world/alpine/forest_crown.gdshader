@@ -3,6 +3,7 @@ render_mode cull_disabled, skip_vertex_transform, diffuse_lambert_wrap, specular
 
 #include "res://assets/shaders/vegetation_lod_fade.gdshaderinc"
 
+varying float seed;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 
 // Each 24 m atlas cell has two metres of room beneath the trunk. Use just
@@ -13,6 +14,7 @@ void vertex() {
 	lod_fade_in = fade.x;
 	lod_fade_out = fade.y;
 	float cell = INSTANCE_CUSTOM.x;
+	seed = INSTANCE_CUSTOM.w * 63.0;
 	vec2 margin = mix(vec2(0.274, 0.20), vec2(0.21, 0.088), cell);
 	vec2 uv = mix(margin, vec2(1.0 - margin.x, 1.0), UV);
 	vec2 stem = (uv - vec2(0.5, 22.0 / 24.0)) * vec2(24.0, -24.0);
@@ -39,13 +41,21 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 dx = dFdx(UV);
-	vec2 dy = dFdy(UV);
+	// Vary the reach of individual whorls without displacing the leader.
+	vec2 uv = UV;
+	float axis = fract(uv.x * 4.0) - 0.5;
+	float tier = sin(uv.y * 186.0 + seed) + 0.52 * sin(uv.y * 396.0 - seed);
+	uv.x += axis * tier * 0.018;
+	uv.y += abs(axis) * sin(uv.y * 151.0 + seed) * 0.019;
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
 	lod_fade_fragment(FRAGCOORD.xy);
-	vec4 tree = textureGrad(atlas, UV, dx, dy);
+	vec4 tree = textureGrad(atlas, uv, dx * 0.77, dy * 0.77);
 	if (tree.a < 0.32) {
 		discard;
 	}
-	ALBEDO = tree.rgb * COLOR.rgb;
+	float stem = smoothstep(0.0, 0.028, tree.r - tree.g);
+	vec3 grain = mix(tree.rgb, vec3(dot(tree.rgb, vec3(0.24, 0.49, 0.27))), stem * 0.78);
+	ALBEDO = grain * COLOR.rgb * (0.90 + 0.09 * tier);
 	ROUGHNESS = 0.95;
 }
