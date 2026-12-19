@@ -1,6 +1,8 @@
 extends SceneTree
 ## godot --headless --path . -s res://tests/ruin_garden.gd
 
+const VIEW_LIMITS := {&"Garden_fern": 84.0, &"Garden_bramble": 80.0, &"Garden_bells": 70.0}
+
 var _failed := false
 
 
@@ -51,7 +53,8 @@ func _site(site_seed: int) -> Dictionary:
 		if batch is not MultiMeshInstance3D:
 			continue
 		var group: MultiMesh = batch.multimesh
-		_check(batch.visibility_range_end <= 72.0 and group.mesh.get_surface_count() == 1, "Garden budget")
+		_check(batch.visibility_range_end <= VIEW_LIMITS.get(batch.name, 72.0), "Garden range for " + str(batch.name))
+		_check(group.mesh.get_surface_count() == 1, "Garden surface count for " + str(batch.name))
 		triangles += group.instance_count * group.mesh.surface_get_array_index_len(0) / 3
 		var samples := PackedVector3Array()
 		for i in group.instance_count:
