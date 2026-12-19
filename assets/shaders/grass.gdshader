@@ -11,6 +11,7 @@
 // field colour so the meadow stays a continuous carpet.
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
+#include "res://assets/shaders/foliage_light.gdshaderinc"
 
 uniform vec3 color_lush : source_color = vec3(0.23, 0.34, 0.145);
 uniform vec3 color_dry : source_color = vec3(0.395, 0.365, 0.205);
@@ -155,8 +156,8 @@ void vertex() {
 		// Rounded normals bent toward up: soft canopy-like shading, and fully up at
 		// distance to match the terrain's lighting.
 		vec3 bent_normal = NORMAL;
-		bent_normal.y -= dot(NORMAL.xz, wind_offset.xz) * height;
-		v_world_normal = normalize(mix(bent_normal, vec3(0.0, 1.0, 0.0), mix(0.62, 0.92, v_far)));
+		bent_normal.y -= dot(NORMAL.xz, wind_offset.xz + push_offset.xz) * height;
+		v_world_normal = normalize(mix(bent_normal, vec3(0.0, 1.0, 0.0), mix(0.56, 0.96, v_far)));
 	}
 }
 
@@ -168,7 +169,7 @@ void fragment() {
 	albedo = mix(albedo, color_tip * mix(0.8, 1.05, COLOR.r), tip * (COLOR.g > 0.75 ? 0.0 : 1.0));
 	// Only resolve the blade fold and lighter margins at close range.
 	float fold = abs(UV.x * 2.0 - 1.0);
-	float detail = 1.0 - smoothstep(0.08, 0.52, fwidth(fold));
+	float detail = 1.0 - smoothstep(0.08, 0.52, 2.0 * fwidth(UV.x));
 	float ridge = 1.0 - smoothstep(0.0, 0.24, fold);
 	albedo *= 1.0 + detail * (0.16 * ridge + 0.12 * smoothstep(0.76, 1.0, fold) - 0.03);
 	if (is_stalk) {
@@ -177,11 +178,19 @@ void fragment() {
 	}
 	albedo = mix(albedo, far_color, v_far * 0.6);
 	ALBEDO = albedo;
-	ROUGHNESS = 0.7;
-	SPECULAR = 0.17 * (1.0 - v_far);
-	// Thin blades transmit light: bright, warm-green glow when backlit.
-	BACKLIGHT = albedo * vec3(0.75, 0.85, 0.45) * (0.4 + 0.6 * v_height);
+	// The central vein and rolled edges change the surface slope. Fade
+	// these to the rounded blade normal before they become subpixel.
+	float side = UV.x * 2.0 - 1.0;
+	float roll = side * (0.24 + 0.46 * ridge) * detail;
+	NORMAL = normalize(mat3(VIEW_MATRIX) * v_world_normal + TANGENT * roll);
+	float wax = (is_stalk ? 0.06 : 0.21) * (1.0 - v_far) * (1.0 - 0.55 * COLOR.b);
+	ROUGHNESS = mix(0.84, 0.62, detail * (1.0 - COLOR.b));
+	SPECULAR = wax * smoothstep(0.0, 0.35, dot(NORMAL, VIEW));
 	AO = v_ao;
 	AO_LIGHT_AFFECT = 0.3;
-	NORMAL = normalize((VIEW_MATRIX * vec4(v_world_normal, 0.0)).xyz);
+	// Thin green tips transmit much more than dry seed heads or roots.
+	float thin = (is_stalk ? 0.36 : 1.0) * (0.24 + 0.76 * v_height) * v_ao;
+	leaf_scatter = mix(vec3(0.88, 1.0, 0.45), vec3(0.85, 0.72, 0.4), COLOR.b)
+		* thin * (1.0 - v_far) * (1.0 - 0.24 * detail * ridge);
+	leaf_response = vec2(0.23 * (1.0 - v_far), wax);
 }

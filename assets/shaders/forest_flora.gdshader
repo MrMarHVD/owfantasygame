@@ -2,6 +2,7 @@ shader_type spatial;
 // Folded, vertex-tinted woodland leaves. UV2 contains branch phase and
 // flexibility. The litter material skips wind and light transmission.
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://assets/shaders/foliage_light.gdshaderinc"
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 
@@ -50,6 +51,13 @@ void vertex() {
 
 void fragment() {
 	vec4 leaf = texture(leaves, UV);
+	// Recover fine vein relief from the scanned leaves in metres. Take
+	// derivatives before discard and suppress cutout-edge gradients.
+	float height = dot(leaf.rgb, vec3(0.21, 0.72, 0.07)) * 0.0008;
+	vec3 px = dFdx(VERTEX);
+	vec3 py = dFdy(VERTEX);
+	vec2 gradient = vec2(dFdx(height), dFdy(height));
+	float detail = 1.0 - smoothstep(0.04, 0.32, fwidth(leaf.a));
 	// Keep these cards in the opaque pass and shade only covered texels.
 	if (leaf.a < 0.45) {
 		discard;
@@ -57,12 +65,15 @@ void fragment() {
 	vec3 tint = leaf.rgb * COLOR.rgb;
 	float luma = dot(tint, vec3(0.299, 0.587, 0.114));
 	ALBEDO = mix(vec3(luma), tint, 0.89);
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
+	vec3 u = cross(py, NORMAL);
+	vec3 v = cross(NORMAL, px);
+	float area = dot(px, u);
+	vec3 slope = (u * gradient.x + v * gradient.y) * sign(area) / max(abs(area), 1e-10);
+	NORMAL = normalize(NORMAL - slope * (detail * inversesqrt(1.0 + 6.0 * dot(slope, slope))));
 	ROUGHNESS = fallen ? 0.94 : 0.85 - 0.22 * COLOR.a;
 	SPECULAR = 0.19 * smoothstep(0.0, 0.45, dot(NORMAL, VIEW));
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.35;
-	BACKLIGHT = ALBEDO * vec3(0.78, 0.69, 0.39) * (fallen ? 0.0 : COLOR.a);
+	leaf_scatter = vec3(0.89, 0.97, 0.46) * (fallen ? 0.0 : COLOR.a);
+	leaf_response = fallen ? vec2(0.08, 0.05) : vec2(0.32, 0.24);
 }

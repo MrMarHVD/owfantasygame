@@ -3,6 +3,7 @@ shader_type spatial;
 // sway increasing with height, translucent petals, and a per-vertex distance
 // fade that shrinks flowers into the grass instead of popping.
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://assets/shaders/foliage_light.gdshaderinc"
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 
@@ -34,12 +35,11 @@ void vertex() {
 void fragment() {
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
 	ALBEDO = mix(vec3(luma), COLOR.rgb, 0.91);
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
 	ROUGHNESS = mix(0.78, 0.63, UV.y);
 	SPECULAR = mix(0.12, 0.23, UV.y) * smoothstep(0.0, 0.45, dot(NORMAL, VIEW));
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.3;
-	BACKLIGHT = ALBEDO * translucency * mix(1.65, 0.87, UV.y);
+	leaf_scatter = mix(vec3(2.8, 2.7, 2.6), vec3(1.72, 2.08, 1.18), UV.y)
+		* translucency * COLOR.a;
+	leaf_response = vec2(0.28, mix(0.12, 0.23, UV.y));
 }

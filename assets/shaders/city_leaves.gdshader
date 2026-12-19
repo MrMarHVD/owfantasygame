@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://assets/shaders/foliage_light.gdshaderinc"
 
 #include "res://assets/shaders/foliage_wind.gdshaderinc"
 
@@ -87,5 +88,8 @@ void fragment() {
 	ALBEDO = mix(vec3(luma), tint, 0.89);
 	ROUGHNESS = mix(0.79, 0.62, UV2.x);
 	SPECULAR = 0.2 * smoothstep(0.0, 0.4, dot(NORMAL, VIEW));
-	BACKLIGHT = ALBEDO * vec3(0.74, 0.69, 0.41) * mix(0.5, 1.0, UV2.x);
+	AO = mix(0.71, 1.0, UV2.x);
+	AO_LIGHT_AFFECT = 0.25;
+	leaf_scatter = vec3(0.89, 0.97, 0.46) * mix(0.42, 1.0, UV2.x) * (id == CYPRESS ? 0.65 : 1.0);
+	leaf_response = vec2(0.4, mix(0.09, 0.23, detail));
 }
