@@ -25,6 +25,7 @@ func _check(ok: bool, message: String) -> void:
 func _run() -> void:
 	TerrainSurface.warm_up()
 	_check_pixels()
+	_check_symbols()
 	_check_seams()
 	if "--preview" in OS.get_cmdline_user_args():
 		_preview()
@@ -63,17 +64,37 @@ func _check_pixels() -> void:
 		_check(samples[kind] > 0, "Missing " + kind)
 
 
+func _check_symbols() -> void:
+	# Default seed has a ridge east of spawn and a forest to the north-west.
+	var ridge := Tile._symbols(Vector2i.ZERO, 1)
+	var forest := Tile._symbols(Vector2i(-560, -280), 1)
+	var snow := 0
+	var needles := 0
+	for y in Tile.EDGE:
+		for x in Tile.EDGE:
+			var rock := ridge.get_pixel(x, y)
+			var tree := forest.get_pixel(x, y)
+			if rock.a > 0.9 and rock.r > 0.9 and rock.g > 0.85:
+				snow += 1
+			if tree.a > 0.9 and tree.g > tree.r:
+				needles += 1
+	_check(snow > 0 and needles > 0, "Expected snow caps and firs on the starting chart")
+	_check(Tile._symbols(Vector2i.ZERO, 1).get_data() == ridge.get_data(), "Symbols moved on redraw")
+
+
 func _check_seams() -> void:
 	# Interior and filtering skirt should match byte for byte.
 	var a := Tile.new()
 	var b := Tile.new()
-	for step in [1, 16]:
-		a.paint(Vector3i(-1, -1, step))
-		b.paint(Vector3i(0, -1, step))
+	for key: Vector3i in [
+			Vector3i(-1, -1, 1), Vector3i(-1, -1, 16), Vector3i(0, 0, 1), Vector3i(0, 0, 2),
+			Vector3i(0, 0, 4), Vector3i(0, 0, 8), Vector3i(0, 0, 16), Vector3i(0, 0, 64)]:
+		a.paint(key)
+		b.paint(key + Vector3i(1, 0, 0))
 		for i in Tile.EDGE:
 			for j in 2:
 				_check(a.image.get_pixel(SIZE + j, i) == b.image.get_pixel(j, i), "Horizontal seam")
-		b.paint(Vector3i(-1, 0, step))
+		b.paint(key + Vector3i(0, 1, 0))
 		for i in Tile.EDGE:
 			for j in 2:
 				_check(a.image.get_pixel(i, SIZE + j) == b.image.get_pixel(i, j), "Vertical seam")
