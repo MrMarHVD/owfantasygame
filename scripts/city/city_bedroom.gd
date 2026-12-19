@@ -3,6 +3,8 @@ extends RefCounted
 ## Upper chambers use the rear or stair-side wall for the bed heads.
 ## Keep a cross aisle between the footboards and the storage by the door.
 
+const Joinery := preload("res://scripts/city/city_joinery.gd")
+
 const TIMBER := [&"oak", &"walnut", &"wood"]
 const DYES := [&"blue", &"navy", &"terracotta", &"lavender", &"leaf_dark"]
 const FLOOR := 0.007
@@ -101,12 +103,12 @@ static func _bed(m: CityMesh, rng: RandomNumberGenerator, width: float, wood: St
 	var half := width * 0.5
 	m.collider(Vector3(0, 0.31, 1.07), Vector3(width + 0.09, 0.62, 2.14))
 	m.box(Vector3(0, 0.295, 1.07), Vector3(width, 0.17, 2.02), wood)
-	m.box(Vector3(0, 0.47, 1.07), Vector3(width - 0.04, 0.20, 1.96), &"linen")
+	Joinery.board(m, Vector3(0, 0.47, 1.07), Vector3(width - 0.04, 0.20, 1.96), &"linen", .039)
 	for end in 2:
 		var z := 0.06 + 2.02 * end
 		var height := 0.88 if end == 0 else 0.56
 		m.box(Vector3(0, height * 0.5 + 0.1, z), Vector3(width, height - 0.2, 0.07), wood)
-		m.box(Vector3(0, height, z), Vector3(width, 0.052, 0.098), &"walnut")
+		Joinery.board(m, Vector3(0, height, z), Vector3(width, 0.052, 0.098), &"walnut")
 		m.box(Vector3(0, height - 0.068, z), Vector3(width, 0.014, 0.076), &"cedar")
 		if end == 1:
 			var panels := 3 if width > 1.2 else 2
@@ -120,21 +122,22 @@ static func _bed(m: CityMesh, rng: RandomNumberGenerator, width: float, wood: St
 		for s: float in [-1.0, 1.0]:
 			var x := s * (half - 0.018)
 			m.box(Vector3(x, height * 0.5, z), Vector3(0.095, height, 0.095), &"walnut")
-			m.box(Vector3(x, height, z), Vector3(0.114, 0.058, 0.114), wood)
-			m.cylinder(Vector3(x, height + 0.026, z), Vector3(x, height + 0.092, z),
-					0.041, 0.018, &"gold", 6)
+			Joinery.board(m, Vector3(x, height, z), Vector3(0.114, 0.058, 0.114), wood)
+			m.lathe(Vector3(x, height + .028, z), [Vector2(.043, 0), Vector2(.03, .016),
+					Vector2(.034, .025), Vector2(.039, .047), Vector2(.026, .068),
+					Vector2(0, .089)], &"walnut", 12, {1: &"gold"})
 	var pillows := 2 if width > 1.2 else 1
 	for i in pillows:
 		var x := (i - (pillows - 1) * 0.5) * 0.705
 		var old := m.frame
 		m.frame = old.translated_local(Vector3(x, 0.65, 0.34)).rotated_local(Vector3.UP, rng.randf_range(-0.09, 0.09))
-		m.ball(Vector3.ZERO, Vector3(0.351, 0.123, 0.225), &"white", 12, 6)
+		_pillow(m)
 		m.frame = old
 
 	var turn := rng.randf_range(0.61, 0.85)
 	var run := 1.995 - turn
 	m.box(Vector3(0, 0.586, turn + run * 0.5), Vector3(width, 0.052, run), dye)
-	m.box(Vector3(0, 0.614, turn + 0.068), Vector3(width, 0.038, 0.145), &"linen")
+	Joinery.board(m, Vector3(0, 0.614, turn + 0.068), Vector3(width, 0.038, 0.145), &"linen")
 	for side: float in [-1.0, 1.0]:
 		var prev := Vector3.ZERO
 		for i in 13:
@@ -159,16 +162,37 @@ static func _bed(m: CityMesh, rng: RandomNumberGenerator, width: float, wood: St
 		_diamond(m, Vector3((i - 2) * width * 0.18, 0.615, 1.755), 0.085, 0.077, &"gold")
 
 
+## Puff the middle, pinch a seam and lift the corners above the mattress.
+static func _pillow(m: CityMesh) -> void:
+	var previous := PackedVector3Array()
+	for j in 7:
+		var ring := PackedVector3Array()
+		var spread: float = [.40, .79, .93, 1.0, .91, .75, .45][j]
+		var y: float = [-.088, -.052, -.02, .0, .016, .067, .091][j]
+		for i in 20:
+			var angle := TAU * i / 20.0
+			var x := signf(cos(angle)) * sqrt(absf(cos(angle)))
+			var z := signf(sin(angle)) * sqrt(absf(sin(angle)))
+			var lift := .043 * x * x * z * z * spread + .007 * sin(3 * angle)
+			ring.append(Vector3(.351 * spread * x, y + lift, .219 * spread * z))
+		for i in 20:
+			if j > 0:
+				m.quad(previous[i - 1], ring[i - 1], ring[i], previous[i], &"white")
+			if j == 6:
+				m.tri(Vector3.UP * .094, ring[i], ring[i - 1], &"white")
+		previous = ring
+
+
 static func _stand(m: CityMesh, wood: StringName, candle: bool) -> void:
 	m.collider(Vector3(0, 0.32, 0.23), Vector3(0.49, 0.64, 0.46))
 	for x: float in [-0.18, 0.18]:
 		for z: float in [0.065, 0.395]:
-			m.box(Vector3(x, 0.30, z), Vector3(0.046, 0.60, 0.046), wood)
+			Joinery.leg(m, Vector3(x, 0, z), .44, .03, wood)
 	m.box(Vector3(0, 0.14, 0.23), Vector3(0.42, 0.036, 0.38), wood)
 	m.box(Vector3(0, 0.51, 0.23), Vector3(0.42, 0.17, 0.38), &"walnut")
 	m.box(Vector3(0, 0.51, 0.429), Vector3(0.375, 0.115, 0.02), wood)
 	m.ball(Vector3(0, 0.51, 0.453), Vector3.ONE * 0.022, &"gold", 6, 3)
-	m.box(Vector3(0, 0.615, 0.23), Vector3(0.49, 0.05, 0.46), wood)
+	Joinery.board(m, Vector3(0, 0.615, 0.23), Vector3(0.49, 0.05, 0.46), wood)
 	if candle:
 		m.cylinder(Vector3(0, 0.64, 0.25), Vector3(0, 0.675, 0.25), 0.08, 0.1, &"gold")
 		m.cylinder(Vector3(0, 0.675, 0.25), Vector3(0, 0.85, 0.25), 0.046, 0.041, &"linen")
@@ -191,7 +215,7 @@ static func _books(m: CityMesh, base: Vector3) -> void:
 static func _coffer(m: CityMesh, wood: StringName, with_books: bool) -> void:
 	m.collider(Vector3(0, 0.25, 0.24), Vector3(0.94, 0.5, 0.48))
 	m.box(Vector3(0, 0.21, 0.24), Vector3(0.89, 0.42, 0.44), wood)
-	m.box(Vector3(0, 0.454, 0.24), Vector3(0.94, 0.084, 0.48), &"walnut")
+	Joinery.board(m, Vector3(0, 0.454, 0.24), Vector3(0.94, 0.084, 0.48), &"walnut")
 	for x: float in [-0.314, 0.314]:
 		m.box(Vector3(x, 0.25, 0.25), Vector3(0.055, 0.5, 0.48), &"iron")
 		for y: float in [0.044, 0.36, 0.458]:
@@ -205,14 +229,15 @@ static func _wardrobe(m: CityMesh, wood: StringName, height: float) -> void:
 	m.collider(Vector3(0, height / 2, 0.27), Vector3(1.07, height, 0.54))
 	m.box(Vector3(0, height * 0.5, 0.27), Vector3(1.0, height - 0.1, 0.49), &"walnut")
 	for y: float in [0.065, height - 0.065]:
-		m.box(Vector3(0, y, 0.27), Vector3(1.08, 0.13, 0.54), wood)
-		m.box(Vector3(0, y, 0.27), Vector3(1.11, 0.044, 0.55), &"walnut")
+		Joinery.board(m, Vector3(0, y, 0.27), Vector3(1.08, 0.13, 0.54), wood)
+		Joinery.board(m, Vector3(0, y, 0.27), Vector3(1.11, 0.044, 0.55), &"walnut")
 	for s: float in [-1.0, 1.0]:
 		var x := s * 0.246
 		m.box(Vector3(x, height * 0.5, 0.53), Vector3(0.473, height - 0.315, 0.044), wood)
 		for y: float in [height * 0.30, height * 0.70]:
 			m.box(Vector3(x, y, 0.561), Vector3(0.35, height * 0.4 - 0.13, 0.023), &"walnut")
-			m.box(Vector3(x, y, 0.575), Vector3(0.294, height * 0.4 - 0.19, 0.021), wood)
+			Joinery.board(m, Vector3(x, y, .575), Vector3(.294, .021, height * .4 - .19),
+					wood, .008, Basis(Vector3.RIGHT, PI * .5))
 			m.box(Vector3(s * 0.425, y, 0.577), Vector3(0.145, 0.036, 0.018), &"iron")
 		m.ball(Vector3(s * 0.069, height * 0.5, 0.574), Vector3.ONE * 0.03, &"gold", 7, 4)
 

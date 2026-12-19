@@ -5,6 +5,9 @@ extends RefCounted
 
 enum Trade { SCRIBE, HERBALIST, WEAVER }
 
+const Joinery := preload("res://scripts/city/city_joinery.gd")
+const Pottery := preload("res://scripts/city/city_pottery.gd")
+
 const DYES: Array[StringName] = [&"blue", &"navy", &"terracotta", &"walnut", &"leaf_dark"]
 const TIMBERS: Array[StringName] = [&"cedar", &"oak", &"wood"]
 const GLAZES: Array[StringName] = [&"blue", &"terracotta", &"cream", &"leaf_dark"]
@@ -62,13 +65,11 @@ func _furnish(width: float, depth: float) -> void:
 func _workbench() -> void:
 	_m.collider(Vector3(0, 0.38, 0), Vector3(1.86, 0.76, 0.78))
 	for i in 4:
-		_m.box(Vector3(0, 0.72, (i - 1.5) * 0.195), Vector3(1.86, 0.08, 0.192), _wood)
+		Joinery.board(_m, Vector3(0, 0.72, (i - 1.5) * 0.195), Vector3(1.86, 0.08, 0.192), _wood)
 	for s: float in [-1.0, 1.0]:
 		_m.box(Vector3(0, 0.61, s * 0.30), Vector3(1.64, 0.14, 0.07), &"walnut")
 		for end: float in [-1.0, 1.0]:
-			var leg := Vector3(s * 0.77, 0.34, end * 0.30)
-			_m.box(leg, Vector3(0.11, 0.68, 0.11), _wood)
-			_m.box(leg + Vector3.DOWN * 0.25, Vector3(0.13, 0.055, 0.13), &"walnut")
+			Joinery.leg(_m, Vector3(s * .77, 0, end * .30), .687, .065, _wood)
 		_m.box(Vector3(s * 0.77, 0.18, 0), Vector3(0.065, 0.10, 0.60), &"wood")
 		_m.box(Vector3(s * 0.39, 0.611, 0.342), Vector3(0.59, 0.113, 0.025), _wood)
 		_m.cylinder(Vector3(s * 0.39, 0.61, 0.353), Vector3(s * 0.39, 0.61, 0.39), 0.018, 0.024, &"gold", 7)
@@ -77,8 +78,9 @@ func _workbench() -> void:
 
 func _stool() -> void:
 	_m.collider(Vector3(0, 0.23, 0), Vector3(0.43, 0.46, 0.43))
-	_m.cylinder(Vector3.UP * 0.39, Vector3.UP * 0.46, 0.21, 0.23, _wood, 10)
-	_m.cylinder(Vector3.UP * 0.46, Vector3.UP * 0.49, 0.204, 0.18, _dye, 10)
+	_m.lathe(Vector3.ZERO, [Vector2(0, .39), Vector2(.19, .39), Vector2(.22, .401),
+			Vector2(.224, .44), Vector2(.216, .46), Vector2(.192, .46), Vector2(.18, .477),
+			Vector2(.132, .486), Vector2(0, .491)], _wood, 20, {5: _dye, 6: _dye, 7: _dye})
 	for i in 3:
 		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 3)
 		_m.cylinder(radial * 0.18, radial * 0.13 + Vector3.UP * 0.4, 0.024, 0.037, &"walnut", 6)
@@ -112,9 +114,8 @@ func _manuscript() -> void:
 func _mortar() -> void:
 	for i in 4:
 		_vessel(Vector3(-0.72 + i * 0.26, 0.76, -0.224), _rng.randf_range(0.14, 0.28), GLAZES[i])
-	_m.cylinder(Vector3(0, 0.76, 0.15), Vector3(0, 0.9, 0.15), 0.082, 0.146, &"marble")
-	_m.cylinder(Vector3(0, 0.9, 0.15), Vector3(0, 0.901, 0.15), 0.119, 0.119, &"leaf_dark")
-	_m.cylinder(Vector3(0, 0.90, 0.15), Vector3(0.176, 1.075, 0.15), 0.035, 0.024, &"sand", 7)
+	Pottery.dish(_m, Vector3(0, .76, .15), .082, .146, .14, .125, &"marble", &"leaf_dark")
+	_m.cylinder(Vector3(0, 0.875, 0.15), Vector3(0.176, 1.075, 0.15), 0.035, 0.024, &"sand", 7)
 	_vessel(Vector3(0.6, 0.76, -0.089), 0.32, _dye)
 	for i in 11:
 		var tip := Vector3(0.6 + _rng.randf_range(-0.19, 0.19), _rng.randf_range(1.29, 1.57), _rng.randf_range(-0.22, 0.08))
@@ -131,19 +132,14 @@ func _thread() -> void:
 		_m.cylinder(base, base + Vector3.UP * 0.24, 0.035, 0.035, _wood, 7)
 		_m.cylinder(base + Vector3.UP * 0.02, base + Vector3.UP * 0.22, 0.076, 0.076, DYES[i], 9)
 	for i in 3:
-		_m.box(Vector3(0.52, 0.794 + 0.068 * i, 0.0), Vector3(0.49, 0.068, 0.41), &"linen" if i == 1 else _dye)
+		Joinery.board(_m, Vector3(0.52, 0.794 + 0.068 * i, 0.0), Vector3(0.49, 0.068, 0.41), &"linen" if i == 1 else _dye)
 	for i in 2:
 		var center := Vector3(-0.30, 0.78, 0.052 + 0.08 * i)
 		_m.cylinder(center - Vector3.RIGHT * 0.32, center + Vector3.RIGHT * 0.32, 0.02, 0.02, &"cedar", 7)
 
 
 func _vessel(base: Vector3, height: float, glaze: StringName) -> void:
-	var shoulder := base + Vector3.UP * height * 0.62
-	var rim := base + Vector3.UP * height * 0.86
-	_m.cylinder(base, shoulder, height * 0.26, height * 0.36, glaze, 8)
-	_m.cylinder(shoulder, rim, height * 0.36, height * 0.17, glaze, 8)
-	_m.cylinder(rim, base + Vector3.UP * height, height * 0.18, height * 0.18, glaze, 8)
-	_m.cylinder(base + Vector3.UP * height, base + Vector3.UP * (height + 0.008), height * 0.19, height * 0.19, &"gold", 8)
+	Pottery.jar(_m, base, height, glaze, false)
 
 
 ## Either a scriptorium book press or open shelving for glazed herb jars.
@@ -156,7 +152,7 @@ func _rack(trade: int, rows := 4) -> void:
 	_m.box(Vector3(0, height - 0.04, 0.215), Vector3(1.62, 0.08, 0.49), &"walnut")
 	for row in rows:
 		var y := 0.14 + 0.44 * row
-		_m.box(Vector3(0, y - 0.032, 0.23), Vector3(1.41, 0.064, 0.415), _wood)
+		Joinery.board(_m, Vector3(0, y - 0.032, 0.23), Vector3(1.41, 0.064, 0.415), _wood)
 		if trade == Trade.HERBALIST:
 			for i in 5:
 				var jar := Vector3((i - 2) * 0.265, y, _rng.randf_range(0.21, 0.30))
@@ -196,7 +192,7 @@ func _chest() -> void:
 	_m.collider(Vector3(0, 0.31, 0), Vector3(1.21, 0.62, 0.57))
 	for i in 4:
 		_m.box(Vector3(0, 0.065 + i * 0.13, 0), Vector3(1.18, 0.127, 0.54), _wood)
-	_m.box(Vector3(0, 0.57, 0), Vector3(1.21, 0.10, 0.57), &"walnut")
+	Joinery.board(_m, Vector3(0, 0.57, 0), Vector3(1.21, 0.10, 0.57), &"walnut")
 	for x: float in [-0.45, 0.45]:
 		_m.box(Vector3(x, 0.313, 0), Vector3(0.067, 0.626, 0.586), &"iron")
 		for i in 4:
