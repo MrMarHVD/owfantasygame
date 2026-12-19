@@ -125,8 +125,7 @@ static func _fountain(m: CityMesh) -> void:
 	# Octagonal apron, jets that spill from a scalloped upper bowl, and a fluted pier.
 	m.cylinder(Vector3.DOWN * 0.08, Vector3.UP * 0.10, 2.10, 2.06, &"trim", 8)
 	m.cylinder(Vector3.UP * 0.10, Vector3.UP * 0.16, 1.93, 1.90, &"cream", 8)
-	m.cylinder(Vector3.UP * 0.16, Vector3.UP * 0.59, 1.72, 1.72, &"water", 8)
-	_turn(m, Vector3.ZERO, [Vector2(1.60, 0.56), Vector2(1.60, 0.69), Vector2(1.64, 0.73),
+	_turn(m, Vector3.ZERO, [Vector2(1.60, 0.16), Vector2(1.60, 0.69), Vector2(1.64, 0.73),
 			Vector2(1.83, 0.73), Vector2(1.88, 0.68), Vector2(1.88, 0.63), Vector2(1.81, 0.60),
 			Vector2(1.81, 0.26), Vector2(1.87, 0.22), Vector2(1.87, 0.15)],
 			[&"limestone", &"trim", &"marble", &"trim", &"cream", &"sand", &"limestone", &"trim", &"cream"], 8)
@@ -143,35 +142,62 @@ static func _fountain(m: CityMesh) -> void:
 	m.collider(Vector3.UP * 0.37, Vector3(2.36, 0.74, 2.36))
 	m.collider(Vector3.UP * 1.31, Vector3(1.08, 2.62, 1.08))
 	_turn(m, Vector3.ZERO, [Vector2(0.082, 2.48), Vector2(0.215, 2.24), Vector2(0.16, 2.16),
-			Vector2(0.14, 1.94), Vector2(0.29, 1.85), Vector2(0.82, 1.85), Vector2(0.84, 1.80),
+			Vector2(0.14, 1.94), Vector2(0.29, 1.74), Vector2(0.805, 1.74), Vector2(0.805, 1.85),
+			Vector2(0.82, 1.85), Vector2(0.84, 1.80),
 			Vector2(0.84, 1.72), Vector2(0.73, 1.67), Vector2(0.58, 1.48), Vector2(0.34, 1.38),
 			Vector2(0.34, 1.31), Vector2(0.24, 1.24), Vector2(0.26, 0.84), Vector2(0.46, 0.75),
-			Vector2(0.54, 0.55)], [&"marble", &"gold", &"trim", &"marble", &"water", &"trim",
+			Vector2(0.54, 0.55)], [&"marble", &"gold", &"trim", &"marble", &"marble", &"trim", &"trim", &"trim",
 			&"gold", &"cream", &"trim", &"marble", &"gold", &"limestone", &"cream", &"trim", &"cream"], 24)
 	m.ball(Vector3.UP * 2.48, Vector3(0.132, 0.151, 0.132), &"gold", 12, 8)
 	for i in 16:
 		var radial := _radial(i / 16.0)
 		m.cylinder(radial * 0.26 + Vector3.UP * 0.825, radial * 0.24 + Vector3.UP * 1.26, 0.042, 0.04, &"marble", 6)
 		m.beam(radial * 0.49 + Vector3.UP * 1.47, radial * 0.765 + Vector3.UP * 1.7, 0.054, 0.075, &"cream")
-		if i % 2 == 0:
-			_jet(m, radial, 0.785, 1.85, 0.48, 0.59, 0.035)
-			_jet(m, radial, 0.16, 2.25, 0.44, 1.85, 0.018)
 
 
-static func _jet(m: CityMesh, radial: Vector3, radius: float, y: float, reach: float, level: float, thickness: float) -> void:
-	var point := radial * radius + Vector3.UP * y
-	for i in 10:
-		var t := (i + 1) / 10.0
-		var next := radial * (radius + t * reach) + Vector3.UP * (y + 0.57 * t - (y - level + 0.57) * t * t)
-		var r := thickness * (1.0 - t * 0.42)
-		m.cylinder(point, next, r * 1.05, r, &"water", 5)
-		point = next
-	m.ball(point, Vector3(0.061, 0.035, 0.061), &"water", 7, 4)
-	for i in 2:
-		var r := 0.093 + i * 0.089
-		for j in 14:
-			var c := point + Vector3.UP * (0.003 - i * 0.002)
-			m.beam(c + _radial(j / 14.0) * r, c + _radial((j + 1) / 14.0) * r, 0.009, 0.009, &"water")
+## UV2 stores basin coordinates for the two sheets, and flight time and a
+## phase above 3 for each stream. Both tiers share one transparent draw.
+static func fountain_flow(m: CityMesh) -> void:
+	_turn(m, Vector3.ZERO, [Vector2(0.44, 0.59), Vector2(1.605, 0.59)], [&"water"], 8)
+	_turn(m, Vector3.ZERO, [Vector2(0.185, 1.85), Vector2(0.806, 1.85)], [&"water"], 24)
+	for v in m.vertices:
+		var local := v - m.frame.origin
+		m.stock.append(Vector2(local.x, local.z))
+	for i in 8:
+		var radial := _radial(i / 8.0)
+		_jet(m, radial, 0.785, 1.85, 0.48, 0.59, 0.035, 3.0 + i * 1.73)
+		_jet(m, radial, 0.16, 2.25, 0.44, 1.85, 0.018, 4.0 + i * 2.17)
+
+
+# Sweep a smooth tube around a ballistic arc. Faster falling water narrows
+# towards the basin, and the last ring runs just below the surface.
+static func _jet(m: CityMesh, radial: Vector3, radius: float, y: float, reach: float,
+		level: float, thickness: float, phase: float) -> void:
+	const STEPS := 20
+	const SIDES := 9
+	var side := radial.cross(Vector3.UP)
+	var last: Array[Vector3] = []
+	var previous := Vector3.ZERO
+	for i in STEPS + 1:
+		var t := float(i) / STEPS
+		var point := radial * (radius + t * reach) + Vector3.UP * (y + 0.57 * t - (y - level + 0.60) * t * t)
+		var velocity := radial * reach + Vector3.UP * (0.57 - 2.0 * (y - level + 0.60) * t)
+		var across := velocity.normalized().cross(side)
+		var r := thickness * sqrt(0.7 / velocity.length())
+		var ring: Array[Vector3] = []
+		for j in SIDES:
+			var angle := TAU * j / SIDES
+			ring.append((side * cos(angle) + across * sin(angle)) * r)
+		if i > 0:
+			for j in SIDES:
+				var k := (j + 1) % SIDES
+				m.quad(previous + last[j], previous + last[k], point + ring[k], point + ring[j], &"water")
+				for normal in [last[j], last[k], ring[k], ring[j]]:
+					var index := m.stock.size()
+					m.normals[index] = m.frame.basis * normal.normalized()
+					m.stock.append(Vector2(t - 1.0 / STEPS if index % 4 < 2 else t, phase))
+		previous = point
+		last = ring
 
 
 static func _wash_lines(m: CityMesh, plan: Dictionary) -> void:

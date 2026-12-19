@@ -18,6 +18,15 @@ func _run() -> void:
 		push_error("Incomplete town or forest")
 		quit(1)
 		return
+	# The town replaces exterior finishes after construction. The fountain
+	# must keep the same transparent shader and flow data as the city preview.
+	var flow := scene.town.city.get_node_or_null("Market/FountainWater") as MeshInstance3D
+	if not flow or flow.material_override.shader != preload("res://assets/shaders/fountain.gdshader") \
+			or not flow.material_override.get_shader_parameter("wind") \
+			or not (flow.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TEX_UV2):
+		push_error("Fountain water lost its material or stream coordinates")
+		quit(1)
+		return
 	if not _check_ground(scene):
 		push_error("Incomplete contact or moisture coverage")
 		quit(1)

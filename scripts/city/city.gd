@@ -34,6 +34,14 @@ func generate_plan(layout: Dictionary) -> void:
 
 
 func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
+	if label == "FountainWater":
+		# Parent to the basin so exterior material swaps leave the water intact.
+		var water := ShaderMaterial.new()
+		water.shader = preload("res://assets/shaders/fountain.gdshader")
+		water.set_shader_parameter(&"wind", preload("res://assets/textures/water/wind.png"))
+		var flow := mesh.instantiate(get_node("Market"), label, water)
+		flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
 	var batch := mesh.instantiate(self, label, _material, layer)
 	if label.begins_with("Rooms"):
 		var right := mesh.frame.basis.x
@@ -58,6 +66,10 @@ static func build(layout: Dictionary, emit: Callable, interactive := false) -> v
 	var square := CityMesh.new()
 	CityProps.build(square, layout)
 	emit.call(square, "Market", 2)
+	var water := CityMesh.new()
+	water.frame.origin = layout.plaza
+	CityProps.fountain_flow(water)
+	emit.call(water, "FountainWater", 0)
 	var outskirts := CityMesh.new()
 	CityBackdrop.build(outskirts, layout)
 	emit.call(outskirts, "Gardens", 2)
