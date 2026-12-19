@@ -33,8 +33,10 @@ func build(library: VegetationLibrary, plan: Dictionary, exclusion: RefCounted) 
 	_rng.seed = HighroadPlan.SEED + 134
 	for center: Vector2 in OUTCROPS:
 		_talus(center, 0.96)
-	_rng.seed = HighroadPlan.SEED + 135
+	_talus(Vector2(-6.54, 61.30), 0.63)
+	_talus(Vector2(-11.35, 67.05), 0.7)
 	for i in 420:
+		_rng.seed = hash([HighroadPlan.SEED, i, 135])
 		var center := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(49, 95)
 		if center.y < 69 and _drifts.get_noise_2d(center.x, center.y) < 0.13:
 			_talus(center, _rng.randf_range(0.22, 0.73))
@@ -43,6 +45,7 @@ func build(library: VegetationLibrary, plan: Dictionary, exclusion: RefCounted) 
 	for z in range(-LIMIT, 80, CELL):
 		for x in range(-LIMIT, LIMIT, CELL):
 			_bank(x, z)
+	_pockets()
 	_cover.emit_plants(library)
 	plant_feet = _cover.plant_feet
 	_exclusion = null
@@ -158,11 +161,33 @@ func _bank(x: int, z: int) -> void:
 				continue
 			var drift := _drifts.get_noise_2d(p.x, p.y)
 			var patch := _drifts.get_noise_2d(p.y * 3.4, p.x * 3.4)
-			var cover := 0.68 + 0.44 * drift + 0.32 * patch
+			var cover := 0.68 + 0.44 * drift + 0.32 * patch + 0.16 * south
 			cover *= 1.0 - smoothstep(84, LIMIT, p.length())
 			cover *= 1.0 - smoothstep(68, 79, p.y)
 			if _rng.randf() < cover:
 				_sprout(p, drift, patch)
+
+
+## Small crowns can root in the soil pockets along the lower, sheltered
+## rim of the rock where there is no clearance for a full-sized clump.
+func _pockets() -> void:
+	_rng.seed = HighroadPlan.SEED + 136
+	for rock in stone_feet:
+		if rock.w < 0.22:
+			continue
+		var bed := HighroadTerrain.visual_ground(rock.x, rock.z)
+		var lee := Vector2(bed.x, bed.z).angle() if bed.y < 0.99 else _rng.randf() * TAU
+		for i in ceili(rock.w * 18.0):
+			var yaw := lee + _rng.randfn(0.0, 1.07)
+			var kind := "sedge" if _rng.randf() < 0.8 else "plantain"
+			var size := _rng.randf_range(0.52, 1.12)
+			var spread: float = HighroadForestFloor.SPREAD[kind] * size
+			var distance := rock.w * 1.08 + spread + _rng.randf_range(0.01, 0.3)
+			var p := Vector2(rock.x, rock.z) + Vector2.from_angle(yaw) * distance
+			var g := HighroadTerrain.visual_ground(p.x, p.y)
+			var point := Vector3(p.x, g.w, p.y)
+			if g.y > 0.6 and not _reserved(p, spread) and not _exclusion.blocked(point, spread):
+				_cover.plant(kind, point, Vector3(g.x, g.y, g.z), size, yaw)
 
 
 func _sprout(p: Vector2, drift: float, patch: float) -> void:
