@@ -70,7 +70,7 @@ func _run() -> void:
 	_check(paused and controller.opened, "Inventory pauses")
 	_press(KEY_E)
 	_check(player.combatant.using_axe, "No sword input in menu")
-	_press(KEY_RIGHT)
+	_press(KEY_DOWN)
 	_check(controller.selected == 1, "Keyboard navigation")
 	_press(KEY_0)
 	_check(bag.item(37) == "axe" and bag.item(29) == "", "Bind 0")
@@ -79,8 +79,19 @@ func _run() -> void:
 	for i in PlayerInventory.PACK:
 		if bag.item(i) == "helm":
 			helm = i
+	_press(KEY_UP)
+	_check(controller.selected < PlayerInventory.PACK, "Up returns from belt to pack")
+	_press(KEY_RIGHT)
+	_check(panel._tab == 1, "Right opens armour")
+	_press(KEY_LEFT)
+	_check(panel._tab == 0, "Left opens pack")
+	for i in PlayerInventory.PACK:
+		if controller.selected == helm:
+			break
+		_press(KEY_DOWN)
+	_check(controller.selected == helm and panel._slot_rect(helm).has_area(), "Reveal helm by scrolling")
 	var source: Vector2 = panel._offset() + panel._slot_rect(helm).get_center() * panel._scale_factor()
-	var target: Vector2 = panel._offset() + panel._slot_rect(24).get_center() * panel._scale_factor()
+	var target: Vector2 = panel._offset() + panel._inventory_tab_rect(1).get_center() * panel._scale_factor()
 	_button(source, MOUSE_BUTTON_LEFT, true)
 	var drag := InputEventMouseMotion.new()
 	drag.position = target
@@ -88,6 +99,8 @@ func _run() -> void:
 	root.push_input(drag, true)
 	_button(target, MOUSE_BUTTON_LEFT, false)
 	_check(bag.item(24) == "helm", "Equip armour via drag")
+	_check(panel._tab == 1, "Dragging to Armour reveals equipment")
+	target = panel._offset() + panel._slot_rect(24).get_center() * panel._scale_factor()
 	_button(target, MOUSE_BUTTON_RIGHT, true)
 	_button(target, MOUSE_BUTTON_RIGHT, false)
 	_check(bag.item(24) == "", "Unequip armour")
