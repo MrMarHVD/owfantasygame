@@ -7,15 +7,18 @@ const STONE := [&"slate_light", &"cobble_dark", &"slate", &"mountain", &"mortar"
 const ROOT := [&"shadow", &"walnut", &"ink", &"shadow"]
 var _m := CityMesh.new()
 var _rng := RandomNumberGenerator.new()
+var _flora := RandomNumberGenerator.new()
 
 
 static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) -> void:
 	var decay := CatacombDecay.new()
 	decay._rng.seed = site_seed ^ 0xDECA7
+	decay._flora.seed = site_seed ^ 0xFE72
 	var rise := CatacombVault.crown_height(site_seed, kind) + .24 - CatacombVault.SPRING
 	var kept := kind in [&"archive", &"lab", &"sanctum"]
 	var breached := kind in [&"ossuary", &"gallery", &"vestibule"]
 	decay._weather(rise, doors, kept, breached)
+	decay._undergrowth(room, CatacombSeep.basin(site_seed, kind, doors))
 	var debris := decay._m.instantiate(room, "Rootfall", OreicFurnishings.material())
 	debris.visibility_range_end = 32.0
 	debris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -44,11 +47,134 @@ func _weather(rise: float, doors: int, kept: bool, breached: bool) -> void:
 				_fragment(Vector3(-x, .019, -5.54))
 		if breached and not (doors & (1 << side)):
 			_scree(Vector3(-sign_x * 2.97, 0, -5.58), 8)
+			_moss(Vector3(-sign_x * 2.97, 0, -5.42), .19)
 		if side < 2 and doors & (1 << side) and not kept:
 			# Stay off the corridor's centre seam and its narrow relief pilaster.
 			_m.frame = _m.frame.translated_local(Vector3(1.405 * sign_x, 0, -8.5))
 			_m.frame = _m.frame.rotated_local(Vector3.UP, PI * .5)
 			_scree(Vector3(_rng.randf_range(-1.6, 1.6), 0, 0), 6)
+
+
+## Plant at chipped flagstone edges. The brightest plants follow the actual
+## shaft of light, while smaller colonies cling to the margins of seepage.
+func _undergrowth(room: Node3D, pool: Vector4) -> void:
+	var seams: PackedVector3Array = room.get_meta(&"floor_seams", PackedVector3Array())
+	room.remove_meta(&"floor_seams")
+	var light := room.get_node_or_null("Daybreak") as SpotLight3D
+	if seams.is_empty() or (not light and pool == Vector4.ZERO):
+		return
+	_m.frame = Transform3D.IDENTITY
+	var sun := Vector3.ZERO
+	if light:
+		sun = light.position - light.basis.z * (light.position.y / light.basis.z.y)
+	var bright := PackedVector3Array()
+	var damp := PackedVector3Array()
+	for point in seams:
+		point.y = 0
+		# A narrow shoulder between the traversable cross and the grave goods.
+		var lane := minf(absf(point.x), absf(point.z))
+		if lane < .94 or lane > 1.79 or maxf(absf(point.x), absf(point.z)) > 3.89:
+			continue
+		if pool != Vector4.ZERO:
+			var radius := (Vector2(point.x - pool.x, point.z - pool.y) / Vector2(pool.z, pool.w)).length()
+			if radius < 1.08:
+				continue
+			if radius < 1.36:
+				damp.append(point)
+		if light and point.distance_squared_to(sun) < 2.73:
+			bright.append(point)
+	var planted := PackedVector3Array()
+	_colonies(bright, planted, 4, .39)
+	_colonies(damp, planted, 3 if light else 2, .23)
+
+
+func _colonies(sites: PackedVector3Array, planted: PackedVector3Array, limit: int, size: float) -> void:
+	if sites.is_empty():
+		return
+	var start := _flora.randi_range(0, sites.size() - 1)
+	for i in sites.size():
+		var at := sites[(start + i) % sites.size()]
+		var clear := true
+		for root in planted:
+			if root.distance_squared_to(at) < .16:
+				clear = false
+				break
+		if not clear:
+			continue
+		planted.append(at)
+		var length := size * _flora.randf_range(.71, 1.15)
+		_moss(at, length * .71)
+		var count := _flora.randi_range(5, 7) if size > .3 else 4
+		var phase := _flora.randf_range(0, TAU)
+		for j in count:
+			var direction := Vector3.RIGHT.rotated(Vector3.UP, phase + j * 2.4)
+			_frond(at, direction, length * _flora.randf_range(.67, 1.16))
+		limit -= 1
+		if limit == 0:
+			break
+
+
+## A dark stem arcs away from the crown, with alternate rounded leaflets.
+## Each leaflet folds around its midrib and cups towards the light.
+func _frond(at: Vector3, outward: Vector3, length: float) -> void:
+	var side := outward.cross(Vector3.UP)
+	var lean := _flora.randf_range(.37, .99)
+	var curl := _flora.randf_range(-.23, .23)
+	var count := clampi(roundi(length * 22), 5, 9)
+	var last := at + Vector3.DOWN * .055
+	var width := side * .0038
+	var tint := &"leaf" if _flora.randf() < .54 else &"hill"
+	for i in count + 1:
+		var t := .21 + .79 * i / count
+		var p := at + outward * (length * lean * t * t) + side * (length * curl * t * t)
+		p.y += length * t * (1.32 - lean * .94 * t)
+		var w := side * (.0036 - .0026 * t)
+		_m.quad(last - width, last + width, p + w, p - w, &"leaf_dark")
+		var axis := (p - last).normalized()
+		var up := side.cross(axis).normalized()
+		if i > 0:
+			var span := length * (.042 + .094 * sin(PI * t))
+			for sign_x: float in [-1., 1.]:
+				var foot := p.lerp(last, .29 if sign_x > 0 else .63)
+				var reach := (side * sign_x + axis * .38 + up * _flora.randf_range(.04, .33)) * span
+				_pinna(foot, reach, axis * span * .37, up, &"grass" if t > .8 else tint)
+			if i == count:
+				_pinna(p, axis * span * 1.74, side * span * .62, up, &"leaf_light")
+		last = p
+		width = w
+
+
+func _pinna(foot: Vector3, reach: Vector3, wing: Vector3, up: Vector3, tint: StringName) -> void:
+	var ridge := foot + reach * .63 + up * reach.length() * .12
+	var tip := foot + reach
+	for edge: float in [-1., 1.]:
+		var flank := foot + reach * .53 + wing * edge
+		_m.tri(foot, flank, ridge, tint)
+		_m.quad(ridge, flank, tip - reach * .17 + wing * edge * .72, tip, tint)
+
+
+## Low overlapping cushions with uneven scalloped edges and new shoots.
+func _moss(at: Vector3, radius: float) -> void:
+	for i in 17:
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, _flora.randf_range(0, TAU))
+		var center := at + axis * radius * sqrt(i / 17.0)
+		var r := radius * _flora.randf_range(.14, .45)
+		var crown := center + Vector3.UP * (.009 + r * .19)
+		var tint := &"leaf" if _flora.randf() < .45 else &"sage"
+		var fringe := PackedVector3Array()
+		var mat := PackedVector3Array()
+		var tuft := PackedVector3Array()
+		for j in 11:
+			var ray := axis.rotated(Vector3.UP, j * TAU / 11) * r * _flora.randf_range(.68, 1.24)
+			fringe.append(center + ray - Vector3.UP * .018)
+			mat.append(center + ray * .77 + Vector3.UP * _flora.randf_range(.0, .012))
+			tuft.append(crown + ray * .36 - Vector3.UP * _flora.randf_range(.0, .009))
+		CatacombVault.skin(_m, [fringe, mat, tuft], tint)
+		for j in 11:
+			_m.tri(tuft[j-1], tuft[j], crown, tint)
+			var p := tuft[j].lerp(mat[j], _flora.randf())
+			var tip := p + (p - center) * .19 + Vector3.UP * _flora.randf_range(.003, .013)
+			_m.tri(p, p + (mat[j-1] - mat[j]) * .28, tip, &"grass")
 
 
 func _roots(rise: float, j: int, length: float) -> void:

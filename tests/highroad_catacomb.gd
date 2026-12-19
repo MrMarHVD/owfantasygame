@@ -50,6 +50,7 @@ func _run() -> void:
 			_check(actor.phase == CatacombSleeper.Phase.ASLEEP, "Idle skeleton should sleep")
 	_check(casters == 4 and guards == 8, "Expected four Aptynes and eight sleeping guards")
 	_check(cat.find_children("GraveGoods", "", true, false).size() == 2, "Treasure vaults")
+	_check_weathering()
 	_check_passages()
 	var first := cat.plan.rooms[Vector2i.UP]
 	_check(first.kind == &"crypt", "Highroad's first crypt")
@@ -81,6 +82,34 @@ func _walk_to(goal: Vector3) -> bool:
 	_check(reached, "Walk to %s stopped at %s" % [goal, player.position])
 	print("Player at ", player.position)
 	return reached
+
+
+## Verify the actual streamed rooms, including material overrides and
+## the handoff from the flagstone mesh to the plant scatter.
+func _check_weathering() -> void:
+	var leaf := CityPaint.COLORS.keys().find(&"leaf_dark")
+	var finish := CatacombVault.material()
+	for slot in [&"fracture", &"rock", &"sandstone", &"grit", &"cut", &"noise_field"]:
+		var texture := finish.get_shader_parameter(slot) as Texture2D
+		_check(texture != null and texture == CatacombBurials.material().get_shader_parameter(slot),
+				"Stone detail missing from masonry or burial slabs: " + slot)
+	for cell in cat.chambers:
+		var room := cat.chambers[cell]
+		var info := cat.plan.rooms[cell]
+		var vault := room.get_node("Vault") as MeshInstance3D
+		_check(vault.get_instance_shader_parameter(&"passages") == info.doors, "Recess shading")
+		_check(room.get_node("Bedrock").material_override == finish, "Bedrock material")
+		var wet := CatacombSeep.basin(info.seed_value, info.kind, info.doors) != Vector4.ZERO
+		_check(room.has_node("Seep") == wet, "Pool placement in " + room.name)
+		_check(not room.has_meta(&"floor_seams"), "Temporary planting data retained")
+		var debris := room.get_node("Rootfall") as MeshInstance3D
+		var colours: PackedColorArray = debris.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var planted := false
+		for colour in colours:
+			if roundi(colour.a * 255.0) == leaf:
+				planted = true
+				break
+		_check(planted == (wet or room.has_node("Daybreak")), "Ground cover in " + room.name)
 
 
 func _check_passages() -> void:

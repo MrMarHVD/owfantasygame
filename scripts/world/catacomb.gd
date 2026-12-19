@@ -69,6 +69,7 @@ func _excavate() -> void:
 		chambers[info.cell] = shell
 		CatacombVault.build(shell, key, info.kind, info.doors)
 		CatacombLamps.build(shell, key, info.kind, info.doors)
+		CatacombSeep.build(shell, key, info.kind, info.doors)
 		_phase = 1
 		return
 	var room := chambers[info.cell]
