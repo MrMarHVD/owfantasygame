@@ -44,18 +44,18 @@ static func build(room: Node3D, seed_value: int, kind: StringName, doors: int) -
 	var vault := CatacombVault.new()
 	vault._rng.seed = seed_value ^ 0xCE71
 	vault._rise = crown_height(seed_value, kind) + 0.24 - SPRING
-	vault._construct(room, doors, kind == &"vestibule")
+	vault._construct(room, doors, kind)
 
 
-func _construct(room: Node3D, doors: int, entrance: bool) -> void:
+func _construct(room: Node3D, doors: int, kind: StringName) -> void:
 	_pave(12.0, 12.0)
 	for i in 4:
 		var direction := Basis(Vector3.UP, -PI * 0.5 * i)
 		_wall.frame = Transform3D(direction, Vector3.ZERO)
-		_vault()
+		_vault(room if i == 3 and kind in [&"vestibule", &"gallery"] else null)
 		_wall.frame = _wall.frame.translated_local(Vector3.FORWARD * SIDE)
 		if doors & (1 << i):
-			_gateway(entrance and i == 2)
+			_gateway(kind == &"vestibule" and i == 2)
 			if i < 2:
 				_tunnel()
 		else:
@@ -299,7 +299,7 @@ func _pave(width: float, length: float) -> void:
 	_floor.frame = old
 
 
-func _vault() -> void:
+func _vault(skylight: Node3D) -> void:
 	var previous := PackedVector3Array()
 	for i in 9:
 		var angle := i * PI / 16
@@ -316,10 +316,49 @@ func _vault() -> void:
 				p.z += _rng.randf_range(-0.14, 0.14)
 			row.append(p)
 			if i > 0 and j > 0:
+				if skylight and i == 5 and j in [6, 7]:
+					if j == 7:
+						_breach(skylight, [previous[5], previous[6], previous[7], p, row[6], row[5]])
+					continue
 				_wall.tri(previous[j - 1], previous[j], p, &"slate")
 				if i < 8:
 					_wall.tri(previous[j - 1], p, row[j - 1], &"slate")
 		previous = row
+
+
+## Continue the broken vault up into a narrow, tapered light well. The
+## irregular lip is shared with the roof so it seals at every vault height.
+func _breach(room: Node3D, rim: Array[Vector3]) -> void:
+	var sky := CityMesh.new()
+	sky.frame = _wall.frame
+	var center := Vector3(0, SPRING + _rise + .78, -4.21)
+	for i in rim.size():
+		var a := rim[i - 1]
+		var b := rim[i]
+		var top_a := center + (a - Vector3.FORWARD * 3.78).slide(Vector3.UP) * .68
+		var top_b := center + (b - Vector3.FORWARD * 3.78).slide(Vector3.UP) * .68
+		_wall.quad(a, b, top_b, top_a, &"mountain")
+		sky.tri(center, top_a, top_b, &"slate")
+	var light := StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light.albedo_color = Color(3.6, 2.8, 1.8)
+	sky.instantiate(room, "Fissure", light, 0)
+	var beam := SpotLight3D.new()
+	beam.name = "Daybreak"
+	beam.position = _wall.frame * Vector3(0, SPRING + _rise * .77 - .44, -3.78)
+	beam.basis = Basis.looking_at(Vector3(.48, -1, .15).normalized())
+	beam.light_color = Color("ffdfac")
+	beam.light_energy = 11.
+	beam.light_volumetric_fog_energy = 3.5
+	beam.spot_range = 10.
+	beam.spot_angle = 16.
+	beam.spot_attenuation = .58
+	beam.shadow_enabled = true
+	beam.distance_fade_enabled = true
+	beam.distance_fade_begin = 14.
+	beam.distance_fade_shadow = 14.
+	beam.distance_fade_length = 6.
+	room.add_child(beam)
 
 
 func _tunnel() -> void:

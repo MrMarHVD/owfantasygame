@@ -14,7 +14,7 @@ static func build(room: Node3D, site_seed: int, kind: StringName, doors: int) ->
 	decay._rng.seed = site_seed ^ 0xDECA7
 	var rise := CatacombVault.crown_height(site_seed, kind) + .24 - CatacombVault.SPRING
 	var kept := kind in [&"archive", &"lab", &"sanctum"]
-	var breached := kind in [&"ossuary", &"gallery"]
+	var breached := kind in [&"ossuary", &"gallery", &"vestibule"]
 	decay._weather(rise, doors, kept, breached)
 	var debris := decay._m.instantiate(room, "Rootfall", OreicFurnishings.material())
 	debris.visibility_range_end = 32.0
@@ -30,7 +30,12 @@ func _weather(rise: float, doors: int, kept: bool, breached: bool) -> void:
 		var sign_x := -1 if _rng.randi() & 1 else 1
 		for j in (3 if kept else (8 if breached else 6)):
 			var length := _rng.randf_range(1.4, 2.19) if breached else _rng.randf_range(1.03, 1.88)
-			_roots(rise, j, .92 if kept else length)
+			# Only a few long runners reach human height beside the niches.
+			if j == 0 or (not kept and j == 4):
+				length += 1.15 + rise * .34
+			elif kept:
+				length *= .73
+			_roots(rise, j, length)
 		if i < count:
 			_web(rise)
 			var x := sign_x * _rng.randf_range(3.0, 4.42)
