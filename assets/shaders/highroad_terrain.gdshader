@@ -15,6 +15,8 @@ uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_roughness : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fracture : filter_linear_mipmap, repeat_enable;
+uniform sampler2D horizon : filter_linear, repeat_disable;
+uniform vec3 horizon_scale;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 
 varying vec3 point;
@@ -134,6 +136,19 @@ void fragment() {
 		vec4 z = textureGrad(fracture, q.xy, sx.xy, sy.xy);
 		vec2 strata = x.ba * w.x + y.ba * w.y + z.ba * w.z;
 		vec3 joint = projected(x.rg * 2.0 - 1.0, y.rg * 2.0 - 1.0, z.rg * 2.0 - 1.0, w);
+		// Secondary faults run at an angle across strata. Only the most
+		// exposed wall projection needs the longer-wavelength detail.
+		bool east = w.x > w.z;
+		vec2 plane = vec2(east ? -q.z : q.x, q.y);
+		vec2 du = vec2(east ? -sx.z : sx.x, sx.y);
+		vec2 dv = vec2(east ? -sy.z : sy.x, sy.y);
+		const mat2 cross_dip = mat2(vec2(0.46, -0.26), vec2(0.26, 0.46));
+		vec4 fault = textureGrad(fracture, cross_dip * plane, cross_dip * du, cross_dip * dv);
+		vec2 fissure = (fault.rg * 2.0 - 1.0) * cross_dip;
+		float wall = (1.0 - w.y) * smoothstep(0.0, 0.42, abs(w.x - w.z));
+		joint += (east ? vec3(0.0, fissure.y, -fissure.x) : vec3(fissure, 0.0)) * wall;
+		strata.x *= mix(1.0, fault.b, 0.72 * wall);
+		strata.y += (fault.a - 0.5) * wall * 0.48;
 		joint.xz += dip.xz * joint.y;
 		vec3 p = point * 0.213 + vec3(0.51, 0.33, -0.43) * (region - 0.5);
 		vec3 dx = dp * 0.213;
@@ -160,7 +175,14 @@ void fragment() {
 		moss *= (1.0 - bare) * smoothstep(0.25, 0.83, strata.x);
 		stone = mix(stone, vec3(0.38, 0.54, 0.17) * (0.048 + mineral), moss);
 		float stone_r = 0.81 - seep * 0.24;
-		vec3 g = joint * (0.45 + 0.22 * bare);
+		vec3 g = joint * (0.56 + 0.39 * bare);
+		// Dynamic cascades cover the pass. Cross-fade into the broad
+		// baked mountain shadow only near the end of their range.
+		vec2 h_uv = vec2(point.x - horizon_scale.y * point.z, point.z) * horizon_scale.xz + 0.5;
+		vec2 cover = textureLod(horizon, h_uv, 0.0).rg * 255.0 - 32.0 - point.y;
+		vec2 shelter = smoothstep(vec2(3.5), vec2(14.0, 23.0), cover);
+		float shade = shelter.r * smoothstep(140.0, 186.0, range_m);
+		occlusion *= 1.0 - rock * (0.14 * shelter.g + 0.20 * min(shelter.r, shelter.g));
 		if (detail > 0.0) {
 			vec2 a = relief(textureGrad(rock_normal, p.zy, dx.zy, dy.zy).rgb);
 			vec2 b = relief(textureGrad(rock_normal, p.xz, dx.xz, dy.xz).rgb);
@@ -171,6 +193,7 @@ void fragment() {
 		float snow = smoothstep(84.0, 127.0, height + 17.0 * hollow - 9.0 * n.z);
 		snow *= smoothstep(0.57, 0.80, n.y + 0.15 * grain + 0.26 * hollow);
 		stone = mix(stone, vec3(0.66, 0.74, 0.83) * (0.88 + 0.17 * grain), snow);
+		stone *= mix(vec3(1.0), vec3(0.40, 0.49, 0.62), shade);
 		occlusion *= mix(1.0, (1.0 - 0.40 * seam) * strata.x, rock);
 		gradient = mix(gradient, g * (1.0 - 0.63 * snow), rock);
 		color = mix(color, stone, rock);
