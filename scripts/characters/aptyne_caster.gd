@@ -22,6 +22,7 @@ var combatant := Combatant.new()
 var target: CharacterBody3D
 
 var _senses := FighterSenses.new()
+var _patrol := preload("res://scripts/characters/idle_patrol.gd").new()
 var _rng := RandomNumberGenerator.new()
 var _cues := AptyneCues.new()
 var _siphon := AptyneSiphon.new()
@@ -58,6 +59,7 @@ func _ready() -> void:
 	combatant.struck.connect(_on_struck)
 	model.add_child(_cues)
 	_senses.setup(self)
+	_patrol.setup(self)
 
 
 func _on_struck(attacker: Combatant, _point: Vector3, direction: Vector3,
@@ -87,6 +89,8 @@ func _physics_process(delta: float) -> void:
 	_wait -= delta
 	var visible_foe := _senses.update(delta)
 	_summon.advance(delta)
+	if visible_foe != target or _senses.searching:
+		_patrol.interrupt()
 	if visible_foe != target:
 		# Redirect a gathering spell when the front rank changes. The
 		# Siphon link and a lance committed to a line cannot retarget.
@@ -122,6 +126,9 @@ func _physics_process(delta: float) -> void:
 		var facing := routine.facing(self)
 		bearing = atan2(facing.x, facing.z)
 		activity = routine.activity(self)
+	elif cast_release <= 0.0:
+		motion = _patrol.motion(self, global_basis.z, delta)
+		bearing = atan2(_patrol.facing.x, _patrol.facing.z)
 
 	# Turning carries a little momentum. Ease out of a bank instead of
 	# stopping instantly as the target crosses the centre of the view.

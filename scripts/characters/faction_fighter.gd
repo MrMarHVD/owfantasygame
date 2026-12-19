@@ -15,6 +15,7 @@ var is_soldier := false
 var spells: MageHands
 
 var _senses := FighterSenses.new()
+var _patrol := preload("res://scripts/characters/idle_patrol.gd").new()
 var _tactics: FighterTactics
 var _contacts: BladePass
 var _probe := PhysicsShapeQueryParameters3D.new()
@@ -52,6 +53,7 @@ func _ready() -> void:
 	sphere.radius = 0.30
 	_probe.shape = sphere
 	_senses.setup(self)
+	_patrol.setup(self)
 	_probe.collision_mask = 2 if routine and not combatant.intruder else 2 | 4
 
 
@@ -101,6 +103,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var visible_foe := _senses.update(delta, _look_yaw)
+	if visible_foe != target or _senses.searching:
+		_patrol.interrupt()
 	if visible_foe != target:
 		combatant.set_guard(false)
 		_bypass.clear()
@@ -113,6 +117,7 @@ func _physics_process(delta: float) -> void:
 			_tactics.reset()
 		target = visible_foe
 	var motion := Vector3.ZERO
+	var patrolling := false
 	if target:
 		# Lead a lateral step slightly. Early commitment leaves a deliberate
 		# window to reverse direction or slip the attack.
@@ -140,13 +145,20 @@ func _physics_process(delta: float) -> void:
 	elif routine:
 		motion = routine.motion(self, delta)
 		_turn_toward(global_position + routine.facing(self), delta)
+	elif is_on_floor() and combatant.action == &"ready" and not (spells and spells.casting()):
+		patrolling = true
+		motion = _patrol.motion(self, model.global_basis.z, delta)
+		_turn_toward(global_position + _patrol.facing, delta, true)
 
 	combatant.advance(delta, is_on_floor())
 	if combatant.action in [&"ready", &"guard"]:
 		motion *= maxf(0.0, combatant.sheet.get_stat(&"move_speed"))
 		var horizontal := Vector3(velocity.x, 0, velocity.z)
 		var rate := 16.0 if motion.length() > horizontal.length() else 25.0
-		motion = horizontal.move_toward(_steer(motion, delta), rate * delta)
+		if patrolling:
+			motion = horizontal.move_toward(motion, 4.8 * delta)
+		else:
+			motion = horizontal.move_toward(_steer(motion, delta), rate * delta)
 	else:
 		motion = combatant.movement_velocity(model.global_basis.z)
 	# Brake even a committed dodge before the feet cross a bank.
@@ -166,13 +178,15 @@ func _physics_process(delta: float) -> void:
 	_look_around(delta)
 
 
-func _turn_toward(point: Vector3, delta: float) -> void:
+func _turn_toward(point: Vector3, delta: float, relaxed := false) -> void:
 	var tracking := combatant.winding_up() and combatant.elapsed < 0.20 and combatant.action != &"spin"
 	if combatant.action not in [&"ready", &"guard", &"parry"] and not tracking:
 		return
 	var offset := point - global_position
 	var angle := angle_difference(model.global_rotation.y, atan2(offset.x, offset.z))
 	var speed := 3.2 if tracking else 6.4
+	if relaxed:
+		speed = 2.2
 	model.rotation.y += clampf(angle * (1.0 - exp(-14.0 * delta)), -speed * delta, speed * delta)
 
 
