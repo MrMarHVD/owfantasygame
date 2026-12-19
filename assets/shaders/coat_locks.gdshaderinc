@@ -2,6 +2,10 @@
 // with the root at y=1. Use the existing atlas for all fine strand detail.
 uniform sampler2D locks : filter_linear_mipmap, repeat_disable;
 
+#ifndef SHORT_COAT
+uniform vec2 lock_fade = vec2(7., 13.);
+#endif
+
 void fragment() {
 #ifdef SHORT_COAT
 	vec4 fiber = texture(locks, UV2, -.75);
@@ -9,7 +13,7 @@ void fragment() {
 	float coverage = smoothstep(.035, .47, fiber.a);
 #else
 	vec4 fiber = texture(locks, UV2);
-	float fade = 1. - smoothstep(7., 13., length(VERTEX));
+	float fade = 1. - smoothstep(lock_fade.x, lock_fade.y, length(VERTEX));
 	float coverage = smoothstep(.12, .72, fiber.a);
 #endif
 	if (coverage * fade <= 0.) { discard; }

@@ -22,6 +22,10 @@ const PROFILES := {
 		"radius": .286, "span": .31, "hoof": .038, "cheek": .155,
 		"muzzle": Vector4(0, -.16, .21, .087), "tail": Vector4(0, -.20, -.05, .06),
 	},
+	&"BearRig": {
+		"radius": .395, "span": .53, "hoof": .10, "cheek": .235,
+		"muzzle": Vector4(0, -.08, .42, .10), "tail": Vector4(0, -.1, -.125, .07),
+	},
 	&"WolfRig": {
 		"radius": .198, "span": .27, "hoof": .055, "cheek": .18,
 		"muzzle": Vector4(0, -.025, .263, .075), "tail": Vector4(0, -.43, -.26, .075),
