@@ -24,6 +24,7 @@ func _run() -> void:
 	var city := City.new()
 	root.add_child(city)
 	city.generate(City.DEFAULT_SEED if args.is_empty() else int(args[0]))
+	_check(city.has_node("Ground") and city.has_node("Gardens"), "Missing standalone city surroundings")
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.30
 	capsule.height = 1.80

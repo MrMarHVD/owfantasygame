@@ -14,8 +14,6 @@ var finish := create_finish()
 
 class MountainDistrict extends City:
 	func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
-		if label == "Ground" or label == "Gardens":
-			return
 		if label.begins_with("House"):
 			Facades.dress_ashlar(mesh, plan.houses[label.trim_prefix("House").to_int()])
 		super._add_batch(mesh, label, layer)
@@ -33,7 +31,8 @@ func build(library: VegetationLibrary) -> void:
 	city = MountainDistrict.new()
 	city.name = "City"
 	add_child(city)
-	city.generate_plan(plan)
+	# The pass supplies its own terrain, gardens and wooded skyline.
+	city.generate_plan(plan, false)
 	for batch in city.get_children():
 		if batch is MeshInstance3D and not batch.name.begins_with("Rooms"):
 			batch.material_override = finish
