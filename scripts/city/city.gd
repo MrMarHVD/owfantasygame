@@ -22,6 +22,11 @@ func generate_plan(layout: Dictionary) -> void:
 	for i in plan.houses.size():
 		var lot: Dictionary = plan.houses[i]
 		var rooms := get_node("Rooms%02d" % i) as MeshInstance3D
+		# The outer shell and the room partitions have separate materials.
+		var shell := get_node("House%02d" % i) as MeshInstance3D
+		var pattern := float(lot.seed % 997) / 997.0
+		shell.set_instance_shader_parameter(&"wall_seed", pattern)
+		rooms.set_instance_shader_parameter(&"wall_seed", pattern)
 		var door := CityDoorway.new()
 		add_child(door)
 		door.install(lot, _material, rooms)

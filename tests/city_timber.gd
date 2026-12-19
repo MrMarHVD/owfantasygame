@@ -28,9 +28,44 @@ func _initialize() -> void:
 		_check(absf(_axis(cuts[0]).dot(m.frame.basis * tilt.x)) > .999, "Sloping rail grain")
 		_check(absf(_axis(cuts[48]).dot(m.frame.basis.z)) > .999, "Turned tabletop grain")
 		parent.free()
+		for bench in [false, true]:
+			_check_seating(m.frame.basis, bench)
 	if not _failed:
-		print("City timber materials and grain directions passed")
+		print("City timber materials, grain directions and seating passed")
 	quit(int(_failed))
+
+
+func _seat(basis: Basis, origin: Vector3, bench: bool) -> CityMesh:
+	var m := CityMesh.new()
+	m.frame = Transform3D(basis, origin)
+	CityDining._seat(m, 1.44 if bench else .44, &"oak", bench)
+	if basis.determinant() < 0:
+		m.reverse_winding()
+	return m
+
+
+func _check_seating(basis: Basis, bench: bool) -> void:
+	var m := _seat(basis, Vector3.ZERO, bench)
+	var repeat := _seat(basis, Vector3.ZERO, bench)
+	_check(m.vertices == repeat.vertices and m.indices == repeat.indices, "Unstable seating geometry")
+	var offset := basis.x * 2.0
+	var other := _seat(basis, offset, bench)
+	var varied := other.vertices.size() != m.vertices.size()
+	for i in mini(m.vertices.size(), other.vertices.size()):
+		if m.vertices[i].distance_to(other.vertices[i] - offset) > .001:
+			varied = true
+			break
+	_check(varied, "Identical seating at different placements")
+	for n in m.normals:
+		_check(n.is_normalized(), "Invalid seating normal")
+	for i in range(0, m.indices.size(), 3):
+		var a := m.indices[i]
+		var b := m.indices[i + 1]
+		var c := m.indices[i + 2]
+		var face := (m.vertices[c] - m.vertices[a]).cross(m.vertices[b] - m.vertices[a])
+		if face.dot(m.normals[a] + m.normals[b] + m.normals[c]) <= 0:
+			_check(false, "Reversed or degenerate seat triangle %d" % (i / 3))
+			return
 
 
 func _axis(data: Vector2) -> Vector3:

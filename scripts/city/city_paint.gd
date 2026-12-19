@@ -60,8 +60,18 @@ const COLORS: Dictionary[StringName, Color] = {
 	&"porcelain": Color("f8e7ca"),
 	&"umber": Color("704235"),
 	&"ink": Color("272634"),
+	# Woven wool has its own response even where the hue matches a glaze.
+	&"indigo": Color("334c68"),
+	&"madder": Color("974934"),
+	&"sage": Color("596343"),
+	&"heather": Color("765466"),
+	&"woad": Color("487078"),
+	&"ochre": Color("b18045"),
+	&"plaster": Color("c39868"),
 }
 
+
+const WOOL := [&"indigo", &"madder", &"sage", &"heather", &"woad", &"ochre"]
 
 static var _leaves: ShaderMaterial
 
@@ -75,6 +85,7 @@ static func material() -> ShaderMaterial:
 	finish.set_shader_parameter(&"bark", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Color.jpg"))
 	finish.set_shader_parameter(&"bark_normal", preload("res://assets/textures/vegetation/Bark001_1K-JPG_NormalGL.jpg"))
 	finish.set_shader_parameter(&"bark_roughness", preload("res://assets/textures/vegetation/Bark001_1K-JPG_Roughness.jpg"))
+	finish.set_shader_parameter(&"stains", preload("res://assets/textures/highroad_village/worn_mossy_plasterwall_diff_1k.jpg"))
 	bind_timber(finish)
 	return finish
 

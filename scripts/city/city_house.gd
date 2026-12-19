@@ -70,7 +70,7 @@ static func _entrance(m: CityMesh, width: float, height: float, door_x: float) -
 static func _panel(m: CityMesh, left: float, right: float, low: float, high: float) -> void:
 	var center := Vector3((left + right) * 0.5, (low + high) * 0.5, -WALL * 0.5)
 	var size := Vector3(right - left, high - low, WALL)
-	m.box(center, size, &"cream")
+	m.box(center, size, &"cream", Basis.IDENTITY, &"plaster")
 	m.collider(center, size)
 	m.occlude_wall(center, size)
 	m.quad(Vector3(left, low, 0.001), Vector3(right, low, 0.001),

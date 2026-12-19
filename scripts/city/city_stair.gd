@@ -38,9 +38,9 @@ static func build(m: CityMesh, lot: Dictionary) -> void:
 	var spine := left + WIDTH * 0.5
 	var length := FRONT - BACK - BACK_WALL
 	_solid(m, Vector3(left + SIDE_WALL * 0.5, height * 0.5, FRONT - length * 0.5),
-			Vector3(SIDE_WALL, height, length), &"cream")
+			Vector3(SIDE_WALL, height, length), &"plaster")
 	_solid(m, Vector3(spine, height * 0.5, BACK + BACK_WALL * 0.5),
-			Vector3(WIDTH, height, BACK_WALL), &"limestone")
+			Vector3(WIDTH, height, BACK_WALL), &"plaster")
 	m.box(Vector3(left + SIDE_WALL * 0.5, height * 0.5, FRONT), Vector3(0.11, height, 0.09), &"walnut")
 	m.collider(Vector3(spine, height * 0.5, (TURN + FRONT) * 0.5),
 			Vector3(0.11, height, FRONT - TURN + 0.08))

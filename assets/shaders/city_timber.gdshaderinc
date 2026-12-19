@@ -16,8 +16,13 @@ vec2 timber_frame(vec2 stock, vec3 n, inout vec3 u, inout vec3 v) {
 	if (abs(alignment) > .985) {
 		return vec2(cut, 1.0);
 	}
-	v = normalize(axis - alignment * n);
-	u = cross(v, n);
+	// Keep the projection fixed along a bowed rail. Rotating it with each
+	// facet shifts the grain by metres on houses far from the district centre.
+	vec3 reference = abs(axis.y) < .985 ? vec3(0., 1., 0.) : vec3(board_axis.x, 0., board_axis.y);
+	vec3 first = normalize(cross(reference, axis));
+	vec3 second = cross(axis, first);
+	v = axis;
+	u = abs(dot(first, n)) < abs(dot(second, n)) ? first : second;
 	return vec2(cut, 0.0);
 }
 
@@ -51,7 +56,15 @@ void sawn_wood(vec2 p, vec2 dx, vec2 dy, vec2 cut, bool paint, bool outside,
 		value = mix(value, 1.0, .32);
 		relief *= .68;
 	}
-	color *= value * (.88 + .21 * offset.x);
+	// Old oil pools independently of the cut. The high spots catch
+	// light where the finish has been rubbed thin by hands and boots.
+	vec2 soak = vec2(.88, -.41);
+	float oil = textureGrad(stains, p * soak + offset.yx, dx * soak, dy * soak).g;
+	float worn = smoothstep(.23, .38, oil + .065 * polish - .06 * pore);
+	float dark = 1.0 - smoothstep(.047, .187, oil);
+	color *= value * (.88 + .21 * offset.x) * (1.0 - .31 * dark);
+	color = mix(color, vec3(.47, .285, .122) * value, worn * (paint ? .08 : .16));
+	rough = max(.27, rough - .115 * worn + .06 * dark);
 	color = mix(color, color * vec3(1.13, 1.25, 1.42), polish * .42);
 	rough = min(.98, rough);
 }

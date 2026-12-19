@@ -135,7 +135,8 @@ func finish_stock(first: int, center: Vector3, size: Vector3, mat: StringName, b
 		stock[i] = data
 
 
-func box(center: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTITY) -> void:
+func box(center: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTITY,
+		back_finish: StringName = &"") -> void:
 	var first := vertices.size()
 	var axes := frame.basis * basis
 	var x := axes.x * size.x
@@ -146,7 +147,7 @@ func box(center: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTIT
 	var c := b + y
 	var d := a + y
 	var col: Color = _swatches[mat]
-	_face(d, c, b, a, col)
+	_face(d, c, b, a, col if back_finish == &"" else _swatches[back_finish])
 	_face(a + z, b + z, c + z, d + z, col)
 	_face(a, a + z, d + z, d, col)
 	_face(b + z, b, c, c + z, col)
@@ -170,7 +171,9 @@ func beam(a: Vector3, b: Vector3, width: float, depth: float, mat: StringName) -
 func cylinder(a: Vector3, b: Vector3, r0: float, r1: float, mat: StringName, sides := 10) -> void:
 	if a == b:
 		return
-	var axes := frame.basis * _axes(b - a)
+	var first := vertices.size()
+	var rotation := _axes(b - a)
+	var axes := frame.basis * rotation
 	var start := frame * a
 	var end := frame * b
 	var col: Color = _swatches[mat]
@@ -193,11 +196,13 @@ func cylinder(a: Vector3, b: Vector3, r0: float, r1: float, mat: StringName, sid
 			_triangle(end, t, q, col)
 		p = s
 		q = t
+	finish_stock(first, (a + b) * .5, Vector3.UP, mat, rotation)
 
 
 ## Revolve a radius/height section from the foot up, then back down the inside.
 ## A zero radius closes an end. A band overrides the finish of one segment.
 func lathe(base: Vector3, profile: Array[Vector2], mat: StringName, sides := 16, bands := {}) -> void:
+	var first := vertices.size()
 	var directions := PackedVector3Array()
 	for i in sides:
 		var a := TAU * i / sides
@@ -228,6 +233,7 @@ func lathe(base: Vector3, profile: Array[Vector2], mat: StringName, sides := 16,
 		join_rings(lower, upper, sides, profile[j].x == 0, profile[j + 1].x == 0)
 		lower = upper
 		previous = finish
+	finish_stock(first, base, Vector3.UP, mat)
 
 
 func _ring(base: Vector3, p: Vector2, tangent: Vector2, directions: PackedVector3Array,

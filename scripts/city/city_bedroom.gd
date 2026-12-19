@@ -6,7 +6,6 @@ extends RefCounted
 const Joinery := preload("res://scripts/city/city_joinery.gd")
 
 const TIMBER := [&"oak", &"walnut", &"wood"]
-const DYES := [&"blue", &"navy", &"terracotta", &"lavender", &"leaf_dark"]
 const FLOOR := 0.007
 
 
@@ -14,7 +13,7 @@ static func build(m: CityMesh, lot: Dictionary, level: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(lot.seed) ^ 0xBEDD1 ^ level
 	var wood: StringName = TIMBER[rng.randi_range(0, TIMBER.size() - 1)]
-	var dye: StringName = DYES[rng.randi_range(0, DYES.size() - 1)]
+	var dye: StringName = CityPaint.WOOL[lot.seed % CityPaint.WOOL.size()]
 	var original := m.frame
 	m.frame = original.translated_local(Vector3(-lot.width * 0.23, 2.7, 0.25 - lot.depth))
 	_drapes(m, dye)

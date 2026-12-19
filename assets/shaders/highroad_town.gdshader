@@ -15,7 +15,9 @@ const int LINEN = 19, POTTERY = 20, LEAF = 21, LAVENDER = 27, WATER = 28;
 const int COBBLE = 29, CURB = 32, SOIL = 34, BARK = 37;
 
 #include "res://assets/shaders/city_pottery.gdshaderinc"
+#include "res://assets/shaders/city_cloth.gdshaderinc"
 #include "res://assets/shaders/city_timber.gdshaderinc"
+#include "res://assets/shaders/city_plaster.gdshaderinc"
 
 varying vec3 local;
 varying vec3 face;
@@ -55,7 +57,9 @@ void fragment() {
 	vec4 contact = highroad_contact(world.xz);
 	bool paving = (id >= COBBLE && id <= CURB);
 	bool roof = id >= SLATE && id <= LIGHT_SLATE;
-	if (id >= BISQUE && id <= INK) {
+	if (id == PLASTER) {
+		limewash(p, dx, dy, stains, mineral_normal, color, rough, relief);
+	} else if (id >= BISQUE && id <= INK) {
 		pottery(id, local, n, limestone, .36, color, rough, relief);
 	} else if (id <= LIGHT_SLATE || paving || id == POTTERY || id == SOIL) {
 		// Fine fissures in cut stone and larger patches of damp plaster
@@ -140,9 +144,8 @@ void fragment() {
 			metal = .92 - .57 * oxide;
 			relief *= .35;
 		}
-	} else if (id == LINEN || id == NAVY) {
-		float thread = 1. - smoothstep(.001, .005, max(length(dx), length(dy)));
-		color *= .84 + textureGrad(stains, p, dx, dy).g + thread * .14 * sin(p.x * 1100.) * sin(p.y * 1100.);
+	} else if (id == LINEN || id == NAVY || (id >= INDIGO && id <= OCHRE)) {
+		woven_cloth(id, p, dx, dy, color, rough, relief);
 	} else if (id == WATER) {
 		relief = textureGrad(mineral_normal, p * .87 + TIME * vec2(.017, .029), dx * .87, dy * .87).rg - .54;
 		rough = .12;

@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // CityPaint.COLORS indices travel with the mesh, so a district block needs
 // one opaque surface alongside the leaf cutouts.
+uniform sampler2D stains : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -38,7 +39,9 @@ const int HILL = 35;
 const int MOUNTAIN = 36;
 const int BARK = 37;
 #include "res://assets/shaders/city_pottery.gdshaderinc"
+#include "res://assets/shaders/city_cloth.gdshaderinc"
 #include "res://assets/shaders/city_timber.gdshaderinc"
+#include "res://assets/shaders/city_plaster.gdshaderinc"
 
 varying vec3 position_m;
 varying vec3 face;
@@ -81,7 +84,9 @@ void fragment() {
 	vec2 relief = vec2(0.0);
 	bool slate = id >= SLATE && id <= SLATE_LIGHT;
 	bool paving = id >= COBBLE && id <= CURB;
-	if (id >= BISQUE && id <= INK) {
+	if (id == PLASTER) {
+		limewash(p, dx, dy, stains, grain, color, roughness, relief);
+	} else if (id >= BISQUE && id <= INK) {
 		pottery(id, position_m, n, stone, 0.18, color, roughness, relief);
 	} else if (id == GRASS || id == HILL) {
 		// Reuse the surrounding biome's turf between buildings. Broad
@@ -179,11 +184,8 @@ void fragment() {
 			metal = 0.91 - 0.54 * tarnish;
 			relief *= 0.21;
 		}
-	} else if (id == NAVY || id == LINEN) {
-		float weave_visibility = 1.0 - smoothstep(0.001, 0.004, footprint);
-		vec2 weave = sin(p * 1220.0);
-		color *= 1.0 + 0.16 * weave.x * weave.y * weave_visibility;
-		roughness = 0.91;
+	} else if (id == LINEN || id == NAVY || (id >= INDIGO && id <= OCHRE)) {
+		woven_cloth(id, p, dx, dy, color, roughness, relief);
 	} else if (id >= LEAF && id <= LAVENDER) {
 		float dappling = textureGrad(stone, p, dx, dy).g;
 		color *= 0.75 + 1.5 * dappling;

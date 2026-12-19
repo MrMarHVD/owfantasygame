@@ -16,22 +16,29 @@ var _rng := RandomNumberGenerator.new()
 var _m: CityMesh
 var _wood: StringName
 var _dye: StringName
+var _cloth: StringName
+var trade: Trade
 
 
-static func build(m: CityMesh, lot: Dictionary, level: int) -> void:
+static func for_house(lot: Dictionary) -> CityStudio:
 	var atelier := CityStudio.new()
-	atelier._m = m
-	atelier._rng.seed = int(lot.seed) ^ 0xA713 ^ level
+	atelier._cloth = CityPaint.WOOL[lot.seed % CityPaint.WOOL.size()]
+	atelier._rng.seed = int(lot.seed) ^ 0xA713 ^ 2
 	atelier._wood = TIMBERS[atelier._rng.randi_range(0, TIMBERS.size() - 1)]
 	atelier._dye = DYES[atelier._rng.randi_range(0, DYES.size() - 1)]
+	atelier.trade = atelier._rng.randi_range(0, Trade.size() - 1) as Trade
+	return atelier
+
+
+func build(m: CityMesh, lot: Dictionary) -> void:
+	_m = m
 	var saved := m.frame
 	m.frame = saved.translated_local(Vector3(0.25 - lot.width * 0.5, 0.007, 0.25 - lot.depth))
-	atelier._furnish(lot.width - 3.1, lot.depth - 2.37)
+	_furnish(lot.width - 3.1, lot.depth - 2.37)
 	m.frame = saved
 
 
 func _furnish(width: float, depth: float) -> void:
-	var trade := _rng.randi_range(0, 2)
 	var room := _m.frame
 	# Origin at the left rear corner. Centre on a window, but keep the
 	# corner clear of the shelf unit on even the smallest lot.
@@ -80,7 +87,7 @@ func _stool() -> void:
 	_m.collider(Vector3(0, 0.23, 0), Vector3(0.43, 0.46, 0.43))
 	_m.lathe(Vector3.ZERO, [Vector2(0, .39), Vector2(.19, .39), Vector2(.22, .401),
 			Vector2(.224, .44), Vector2(.216, .46), Vector2(.192, .46), Vector2(.18, .477),
-			Vector2(.132, .486), Vector2(0, .491)], _wood, 20, {5: _dye, 6: _dye, 7: _dye})
+			Vector2(.132, .486), Vector2(0, .491)], _wood, 20, {5: _cloth, 6: _cloth, 7: _cloth})
 	for i in 3:
 		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 3)
 		_m.cylinder(radial * 0.18, radial * 0.13 + Vector3.UP * 0.4, 0.024, 0.037, &"walnut", 6)
@@ -130,9 +137,9 @@ func _thread() -> void:
 	for i in 4:
 		var base := Vector3(-0.69 + i * 0.21, 0.76, -0.17)
 		_m.cylinder(base, base + Vector3.UP * 0.24, 0.035, 0.035, _wood, 7)
-		_m.cylinder(base + Vector3.UP * 0.02, base + Vector3.UP * 0.22, 0.076, 0.076, DYES[i], 9)
+		_m.cylinder(base + Vector3.UP * 0.02, base + Vector3.UP * 0.22, 0.076, 0.076, CityPaint.WOOL[i], 9)
 	for i in 3:
-		Joinery.board(_m, Vector3(0.52, 0.794 + 0.068 * i, 0.0), Vector3(0.49, 0.068, 0.41), &"linen" if i == 1 else _dye)
+		Joinery.board(_m, Vector3(0.52, 0.794 + 0.068 * i, 0.0), Vector3(0.49, 0.068, 0.41), &"linen" if i == 1 else _cloth)
 	for i in 2:
 		var center := Vector3(-0.30, 0.78, 0.052 + 0.08 * i)
 		_m.cylinder(center - Vector3.RIGHT * 0.32, center + Vector3.RIGHT * 0.32, 0.02, 0.02, &"cedar", 7)
@@ -179,7 +186,7 @@ func _loom() -> void:
 		_m.cylinder(Vector3(-0.82, y, 0.20), Vector3(0.82, y, 0.20), 0.074, 0.074, &"walnut", 10)
 	for i in 34:
 		_m.box(Vector3((i - 16.5) * 0.032, 1.15, 0.224), Vector3(0.007, 1.42, 0.007), &"linen")
-	_m.box(Vector3(0, 0.76, 0.25), Vector3(1.09, 0.82, 0.026), _dye)
+	_m.box(Vector3(0, 0.76, 0.25), Vector3(1.09, 0.82, 0.026), _cloth)
 	_m.box(Vector3(0, 1.19, 0.24), Vector3(1.22, 0.045, 0.09), &"cedar")
 	for i in 5:
 		_m.box(Vector3((i - 2) * 0.203, 0.745, 0.264), Vector3(0.13, 0.13, 0.008),
@@ -203,7 +210,7 @@ func _chest() -> void:
 
 
 func _rug(length: float) -> void:
-	_m.box(Vector3.ZERO, Vector3(1.55, 0.004, length), _dye)
+	_m.box(Vector3.ZERO, Vector3(1.55, 0.004, length), _cloth)
 	for s: float in [-1.0, 1.0]:
 		_m.box(Vector3(s * 0.683, 0.003, 0), Vector3(0.04, 0.003, length - 0.16), &"sand")
 		_m.box(Vector3(0, 0.003, s * (length * 0.5 - 0.10)), Vector3(1.32, 0.003, 0.04), &"sand")

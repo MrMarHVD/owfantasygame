@@ -26,7 +26,10 @@ static func board(m: CityMesh, center: Vector3, size: Vector3, wood: StringName,
 			ring[i] = center + basis * ring[i]
 		if j > 0:
 			for i in 8:
+				var start := m.vertices.size()
 				m.quad(prev[i - 1], ring[i - 1], ring[i], prev[i], wood)
+				if j == 3 and wood in [&"oak", &"cedar", &"wood", &"walnut"]:
+					rub(m, start, .09)
 		if cap:
 			var face := ring.duplicate()
 			if j == 3:
@@ -44,3 +47,11 @@ static func leg(m: CityMesh, base: Vector3, h: float, r: float, wood: StringName
 			Vector2(r * .59, h * .11), Vector2(r * .83, h * .58), Vector2(r * .62, h * .65),
 			Vector2(r, h * .72), Vector2(r, h * .77), Vector2(r * .76, h * .81),
 			Vector2(r * .88, h)], wood, 8 if r < .05 else 12, {5: &"walnut"})
+
+
+## High points lose stain first. Preserve the finish ID in vertex alpha.
+static func rub(m: CityMesh, first: int, amount: float) -> void:
+	for i in range(first, m.vertices.size()):
+		var c := m.colors[i]
+		var grain := .48 + .52 * sin(m.vertices[i].dot(Vector3(12.7, 31.1, 47.6)))
+		m.colors[i] = c.lerp(Color(.87, .69, .46, c.a), amount * grain)

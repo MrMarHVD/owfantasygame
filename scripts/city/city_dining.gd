@@ -4,6 +4,7 @@ extends RefCounted
 ## Fit everything between the kitchen aisle and the stair enclosure.
 
 const Joinery := preload("res://scripts/city/city_joinery.gd")
+const Seating := preload("res://scripts/city/city_seating.gd")
 const Food := preload("res://scripts/city/city_food.gd")
 const Pottery := preload("res://scripts/city/city_pottery.gd")
 
@@ -21,7 +22,8 @@ static func build(m: CityMesh, lot: Dictionary, level: int) -> void:
 	var right := 0.5 * float(lot.width) - 2.85
 	var back := -float(lot.depth) + 0.25
 	var front := -2.15
-	var cloth: StringName = [&"navy", &"terracotta", &"leaf_dark"][rng.randi_range(0, 2)]
+	var cloth: StringName = CityPaint.WOOL[lot.seed % CityPaint.WOOL.size()]
+	var glaze: StringName = [&"navy", &"terracotta", &"leaf_dark"][rng.randi_range(0, 2)]
 	var wood: StringName = [&"oak", &"wood", &"walnut"][rng.randi_range(0, 2)]
 	var center := (left + right) * 0.5
 	# Hang the woven panel in the bay between the window and stair.
@@ -57,11 +59,11 @@ static func build(m: CityMesh, lot: Dictionary, level: int) -> void:
 		for seat in places:
 			var x := (seat - (places - 1) * 0.5) * SEAT_PITCH
 			if not bench:
-				m.frame = base.translated_local(Vector3(x, 0, rng.randf_range(-0.71, -0.68)))
-				m.frame = m.frame.rotated_local(Vector3.UP, rng.randf_range(-0.09, 0.09))
+				m.frame = base.translated_local(Vector3(x, 0, rng.randf_range(-0.74, -0.675)))
+				m.frame = m.frame.rotated_local(Vector3.UP, rng.randf_range(-0.127, 0.127))
 				_seat(m, 0.44, wood, false)
 			m.frame = base.translated_local(Vector3(x + rng.randf_range(-0.025, 0.025), TOP, -0.26))
-			_setting(m, cloth, rng)
+			_setting(m, glaze, rng)
 	m.frame = table.translated_local(Vector3.UP * (TOP + 0.002))
 	_centerpiece(m, rng)
 	m.frame = old
@@ -111,7 +113,15 @@ static func _hanging(m: CityMesh, dye: StringName, half: float) -> void:
 static func _table(m: CityMesh, length: float, wood: StringName, cloth: StringName) -> void:
 	var plank := BOARD_WIDTH / 5.0
 	for i in range(-2, 3):
-		Joinery.board(m, Vector3(i * plank, TOP - 0.036, 0), Vector3(plank - 0.002, 0.072, length), wood, .003)
+		# Unequal end trimming, with plugged holes over the trestles.
+		var overhang := .005 * sin(i * 5.1 + length * 3.8)
+		Joinery.board(m, Vector3(i * plank, TOP - .036, overhang * .5),
+				Vector3(plank - .002, .072, length + overhang), wood, .003)
+		if i != 0:
+			for side: float in SIDES:
+				var plug := Vector3(i * plank + .012 * sin(i * side), TOP, side * (length * .5 - .24))
+				m.cylinder(plug - Vector3.UP * .003, plug + Vector3.UP * .0008, .012, .011,
+						&"oak" if wood == &"walnut" else &"walnut", 8)
 	var end := length * 0.5
 	m.box(Vector3(0, 0.21, 0), Vector3(0.09, 0.13, length - 0.23), &"wood")
 	for side: float in SIDES:
@@ -134,8 +144,8 @@ static func _runner_end(m: CityMesh, side: float, end: float, cloth: StringName)
 		var x: float = [-.1, -.095, -.067, -.034, 0, .033, .067, .095, .1][i]
 		var ripple := sin(2.7 * i + side) * .007
 		var ring := PackedVector3Array()
-		for row: Vector2 in [Vector2(0, .002), Vector2(end - .012, .002),
-				Vector2(end + .003, -.001), Vector2(end + .009, -.011),
+		for row: Vector2 in [Vector2(0, .002), Vector2(end - .006, .002),
+				Vector2(end + .005, .0015), Vector2(end + .010, -.009),
 				Vector2(end + .013, -.188), Vector2(end + .013, -.2),
 				Vector2(end + .014, -.218), Vector2(end + .014, -.226),
 				Vector2(end + .015, -.268 + ripple)]:
@@ -152,46 +162,7 @@ static func _runner_end(m: CityMesh, side: float, end: float, cloth: StringName)
 
 ## Local +Z faces the tabletop.
 static func _seat(m: CityMesh, width: float, wood: StringName, bench: bool) -> void:
-	var half := width * 0.5
-	for side: float in SIDES:
-		var x := side * (half - (0.12 if bench else 0.04))
-		for end: float in SIDES:
-			Joinery.leg(m, Vector3(x, 0, end * 0.16), 0.427, 0.032, wood)
-		if not bench:
-			var post := Vector3(x, 0.47, -0.16)
-			m.lathe(post, [Vector2(.026, 0), Vector2(.022, .28), Vector2(.027, .34),
-					Vector2(.028, .435), Vector2(.021, .445), Vector2(.027, .462),
-					Vector2(.018, .482), Vector2(0, .489)], wood, 9, {4: &"walnut"})
-		m.box(Vector3(x, 0.18, 0), Vector3(0.035, 0.046, 0.32), wood)
-	Joinery.board(m, Vector3(0, 0.447, 0), Vector3(width, 0.055, 0.38), wood)
-	if bench:
-		m.box(Vector3(0, 0.19, 0), Vector3(width - 0.15, 0.063, 0.044), &"wood")
-	else:
-		# Bow the top rail into a low arch, capped with dark heartwood.
-		var last := Vector3.ZERO
-		for i in 9:
-			var u := (i - 4) / 4.0
-			var p := Vector3(.18 * u, .964 - .079 * u * u, -.16)
-			if i > 0:
-				var drop := Vector3.DOWN * .075
-				var edge := Vector3.BACK * .018
-				m.quad(last + drop + edge, p + drop + edge, p + edge, last + edge, wood)
-				m.quad(last - edge, p - edge, p + drop - edge, last + drop - edge, wood)
-				m.quad(last + drop - edge, p + drop - edge, p + drop + edge, last + drop + edge, wood)
-				var crown := Vector3.UP * .025
-				m.quad(last + edge, p + edge, p + edge + crown, last + edge + crown, &"walnut")
-				m.quad(last - edge + crown, p - edge + crown, p - edge, last - edge, &"walnut")
-				m.quad(last + edge + crown, p + edge + crown, p - edge + crown, last - edge + crown, &"walnut")
-			last = p
-		for i in range(-1, 2):
-			var x := .091 * i
-			var base := Vector3(x, .47, -.16)
-			m.lathe(base, [Vector2(.022, 0), Vector2(.018, .039), Vector2(.012, .18),
-					Vector2(.02, .23), Vector2(.014, .26), Vector2(.019, .43)], wood, 8)
-		m.box(Vector3(0, .931, -.16), Vector3(.051, .051, .046),
-				&"sand", Basis(Vector3.BACK, PI * .25))
-	var height := 0.47 if bench else 0.92
-	m.collider(Vector3(0, height * 0.5, 0), Vector3(width, height, 0.38))
+	Seating.build(m, width, wood, bench)
 
 
 ## Den mess tables share this entry point and specify their old facet count.
@@ -250,6 +221,14 @@ static func _rug(m: CityMesh, length: float, cloth: StringName) -> void:
 	m.box(Vector3(0, 0.011, 0), Vector3(1.86, 0.007, span), cloth)
 	for s: float in SIDES:
 		m.box(Vector3(s * 0.896, 0.015, 0), Vector3(0.016, 0.003, span), &"sand")
+		# Bound ends and short, uneven tassels.
+		var hem := s * (span * .5 - .028)
+		m.box(Vector3(0, .015, hem), Vector3(1.81, .003, .013), &"linen")
+		for k in 43:
+			var tuft := Vector3((k - 21) * .042, .011, s * span * .5)
+			var tip := tuft + Vector3(.009 * sin(k * 1.7), -.003, s * (.047 + .014 * cos(k * 4.8)))
+			var dx := Vector3.RIGHT * .009 * s
+			m.quad(tuft - dx, tip - dx * .58, tip + dx * .58, tuft + dx, &"linen")
 		var tip := s * (span * 0.5 - 0.085)
 		for i in range(-5, 6):
 			var x := i * 0.15
