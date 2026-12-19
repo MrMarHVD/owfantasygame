@@ -1,6 +1,7 @@
 extends Node3D
 ## A walkable pass with an authored route and deterministic roadside detail.
 
+const Contact := preload("res://scripts/highroad/highroad_contact.gd")
 const PLAYER := preload("res://scenes/player/player.tscn")
 # Station along the road, target X and Z, camera elevation in degrees.
 const VIEWS := [
@@ -21,7 +22,10 @@ func _ready() -> void:
 	_previous_culling = get_viewport().use_occlusion_culling
 	get_viewport().use_occlusion_culling = true
 	# Sample the final terrain triangles before fitting the road, rocks and roots.
-	for part in [HighroadLight.new(), HighroadTerrain.new(), HighroadLane.new(), HighroadWalls.new()]:
+	var terrain := HighroadTerrain.new()
+	var lane := HighroadLane.new()
+	var walls := HighroadWalls.new()
+	for part in [HighroadLight.new(), terrain, lane, walls]:
 		_attach(part)
 		part.build()
 	var forest := HighroadForest.new()
@@ -32,6 +36,9 @@ func _ready() -> void:
 	rocks.build(forest.library.forest_plants)
 	_attach(town)
 	town.build(forest.library)
+	var contact := Contact.new().bake(forest, rocks.stone_feet, walls, town.city.plan.houses)
+	for material: ShaderMaterial in [terrain.surface, lane.soil, lane.paving, rocks.surface, town.finish]:
+		material.set_shader_parameter(&"contact_map", contact)
 
 	player = PLAYER.instantiate()
 	player.creative_mode = true
