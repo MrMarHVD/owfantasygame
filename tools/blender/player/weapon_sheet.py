@@ -272,13 +272,14 @@ def render(name, yaw):
         bpy.data.objects.remove(part, do_unlink=True)
 
 
-studio()
-angles = {'shortsword': -30, 'battleaxe': -57, 'bow': 53, 'skeleton_archer': 68, 'bow_back': -128}
-if 'soldier' in sys.argv:
-    field_studio()
-    angles = {'soldier': 19, 'soldier_armed': -28}
-    chosen = []
-else:
-    chosen = [name for name in angles if name in sys.argv]
-for name in chosen or angles:
-    render(name, angles[name])
+if __name__ == '__main__':
+    studio()
+    angles = {'shortsword': -30, 'battleaxe': -57, 'bow': 53, 'skeleton_archer': 68, 'bow_back': -128}
+    if 'soldier' in sys.argv:
+        field_studio()
+        angles = {'soldier': 19, 'soldier_armed': -28}
+        chosen = []
+    else:
+        chosen = [name for name in angles if name in sys.argv]
+    for name in chosen or angles:
+        render(name, angles[name])

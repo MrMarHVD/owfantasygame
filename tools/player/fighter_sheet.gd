@@ -117,6 +117,9 @@ func _export_mesh(file: FileAccess, node: MeshInstance3D, rig: Skeleton3D) -> vo
 			info.rough = mat.roughness
 		elif mat is ShaderMaterial:
 			info.shader = mat.shader.resource_path.get_file()
+			if info.shader == "knight_gauntlets.gdshader":
+				for i in points.size():
+					points[i] += normals[i] * .0016
 			if info.shader == "mage.gdshader":
 				var cloth: PackedColorArray = data[Mesh.ARRAY_COLOR]
 				for i in points.size():
