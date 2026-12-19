@@ -285,7 +285,7 @@ func _pack_list() -> void:
 		if _dragging and _source == index:
 			color.a = 0.4
 		_glyph(item.id, Rect2(67, center - 10, 20, 20), color)
-		_serif(item.name, 103, center + 6, 242, 19, color)
+		_serif(item.name, 103, center + 6, 242, 19, color, HORIZONTAL_ALIGNMENT_LEFT, chosen)
 		var hand: String = item.get("hand", "")
 		if hand != "":
 			var label := "Both hands" if hand == "LR" else ("Left hand" if hand == "L" else "Right hand")
@@ -313,7 +313,8 @@ func _armour_list() -> void:
 		else:
 			_portrait(item.id, Rect2(68, center - 35, 74, 70))
 		_caps(ARMOR[index - PACK], 160, center - 11, 270, 11, GOLD if chosen else SILVER)
-		_serif(item.get("name", "Empty"), 160, center + 17, 320, 23, GOLD if chosen else PAPER)
+		_serif(item.get("name", "Empty"), 160, center + 17, 320, 23,
+				GOLD if chosen else PAPER, HORIZONTAL_ALIGNMENT_LEFT, chosen)
 
 
 func _details() -> void:
