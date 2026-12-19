@@ -3,7 +3,7 @@ extends RefCounted
 ## Staggered sight and sound checks for one faction fighter. A clue gives the
 ## controller a place to search, never a live target to strike through cover.
 
-const GROUP := &"faction_fighters"
+const GROUP := FighterGrid.GROUP
 const SIGHT := 28.0
 const AWARENESS := 10.0
 const PERIPHERAL_COS := 0.216  # 155 degree horizontal field of view.
@@ -95,8 +95,8 @@ func _enemy(body: CharacterBody3D) -> bool:
 
 
 func _scan() -> void:
-	var fighters := _actor.get_tree().get_nodes_in_group(GROUP)
 	var origin := _actor.global_position
+	var fighters := FighterGrid.nearby(_actor.get_tree(), origin, SIGHT)
 	# Spread across nearby opponents when allies have already paired off.
 	var engaged := {}
 	for ally: CharacterBody3D in fighters:
