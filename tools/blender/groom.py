@@ -17,6 +17,26 @@ def stroke(species, p, normal, rng):
     elif species == 'sheep':
         length, lift = .020, .76
         flow = Vector((x * .81, .39, -1))
+    elif species == 'bear':
+        # Shaggy, clumped mane, finer cuffs and short nap on the face.
+        if f > 1.38 or (1.099 < f < 1.2 and abs(abs(x)-.125) < .033 and abs(z-1.068)<.026):
+            return
+        length, lift = .121, .31
+        flow = Vector((x*.61, .68, -.87 + .31*sin(f*17 + z*11)))
+        if f > 1.03:
+            length = .028 if f < 1.17 else .018
+            flow = Vector((x*6, .81, .19 if z > 1.06 else -.46))
+        elif f > .84 and z > .69:
+            length = .041 if f > .989 or z > 1.18 else .086
+            flow = Vector((x*4, .69, -.74 if z < 1.12 else .26))
+        elif z < .59:
+            flow = Vector((x*.42, .23, -1))
+            length = min(.114, z*.19)
+        elif f > .22:
+            length, lift = .156, .29
+            flow.z = -1.24
+        if rng.random() < .18:
+            length *= 1.21
     elif species == 'wolf':
         if f > .77 or z < .14:
             return
@@ -76,12 +96,14 @@ def stroke(species, p, normal, rng):
         span *= 1.35 if outer else 2.12
         if z < .52:
             span *= .64
+    if species == 'bear':
+        span *= rng.uniform(.12, .55) if z > .26 and f < .85 else rng.uniform(.43, 1)
     return direction * length, side * span
 
 
 def grow(body, species):
     rng = random.Random(3186)
-    count = dict(horse=24000, cattle=22500, sheep=15500, wolf=14500)[species]
+    count = dict(horse=24000, cattle=22500, sheep=15500, wolf=14500, bear=37200)[species]
     mesh = body.data
     mesh.calc_loop_triangles()
     # Ignore the wolf's existing isolated single-triangle guard hairs.
@@ -90,6 +112,10 @@ def grow(body, species):
         neighbors[loop.vertex_index] += 1
     faces = [t for t in mesh.loop_triangles if t.material_index == 0 and neighbors[t.vertices[0]] > 1]
     roots = rng.choices(faces, weights=[t.area for t in faces], k=count)
+    if species == 'bear':
+        # Denser, shorter nap along the brow, cheeks and cuffs.
+        detail = [t for t in faces if -t.center.y > .89 or t.center.z < .24]
+        roots += rng.choices(detail, weights=[t.area for t in detail], k=14800)
     if species == 'sheep':
         short = [t for t in mesh.loop_triangles if mesh.materials[t.material_index].name == 'Hair']
         roots += rng.choices(short, weights=[t.area for t in short], k=5200)
