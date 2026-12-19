@@ -15,14 +15,21 @@ const VETERANS := [
 ]
 const NEAR := Vector4(-2, -1, 20, 30)
 const FAR := Vector4(NEAR.z, NEAR.w, DistantTrees.FOREST_FADE.x, DistantTrees.FOREST_FADE.y)
-const CUSTOM_OAK := 8
+const Roots := preload("res://scripts/highroad/highroad_roots.gd")
+const FITTED := 8
+const VETERAN := 16
 const CELL := 5.0
 const TILE := WorldGen.CHUNK_SIZE
 
 var library := VegetationLibrary.new()
 var tree_count := 0
+# World position and contact radius, consumed by the soil and understorey passes.
+var tree_feet := PackedVector4Array()
+var root_feet := PackedVector4Array()
+var _roots := Roots.new()
 var _rng := RandomNumberGenerator.new()
 var _root_samples := {}
+var _foot_rings := {}
 var _sites := {}
 var _groves := {}
 var _batches: Array[ForestBatch] = []
@@ -31,6 +38,15 @@ var _focus := Vector3.INF
 
 func build() -> void:
 	library.generate_now()
+	# This library belongs to the pass. Let the photographed grain show through
+	# the white birch paper, especially over the dark broken bark at its foot.
+	var birch: ShaderMaterial = library.bark_materials.birch
+	birch.set_shader_parameter("birch_white", Color("b4ac99"))
+	birch.set_shader_parameter("birch_markings", 0.68)
+	birch.set_shader_parameter("weather_contrast", 0.78)
+	birch.set_shader_parameter("normal_strength", 1.65)
+	for kind in ["birch", "ash", "oak"]:
+		library.bark_materials[kind].set_shader_parameter("moss_amount", 0.58)
 	_rng.seed = HighroadPlan.SEED ^ 0x628f
 	for oak: Vector4 in VETERANS:
 		var yaw := -0.57 if oak.z == 1 else PI
@@ -40,12 +56,16 @@ func build() -> void:
 		_plant(HighroadPlan.road_x(oak.y) + oak.x, oak.y, int(oak.z), oak.w, yaw, true)
 	_scatter()
 	_build_groves()
+	root_feet = _roots.contacts
+	_roots.finish(self)
+	_roots = null
 	_groves.clear()
 	_sites.clear()
 	_root_samples.clear()
+	_foot_rings.clear()
 	var floor_cover := HighroadForestFloor.new()
 	add_child(floor_cover)
-	floor_cover.build(library)
+	floor_cover.build(library, tree_feet)
 
 
 func _scatter() -> void:
@@ -111,19 +131,31 @@ func _plant(x: float, z: float, kind: int, size: float, yaw: float, veteran := f
 		var lean := 0.09 if kind >= 4 else 0.27
 		axes = Basis(Quaternion(Vector3.UP, Vector3.UP.slerp(normal, lean))) * axes
 	var pose := Transform3D(axes.scaled(Vector3.ONE * size), origin)
-	if veteran:
-		_veteran(pose, kind)
-	elif kind < 4:
+	var fitted := absf(dx) < 26.0
+	# Only the distant trees use the shared, rigid buttresses.
+	if not fitted and kind < 4:
 		var lift := _exposure(kind, pose)
 		if lift > 0.24 * size:
-			# A ledge too narrow for buttresses can support a light birch.
 			kind = 4 + kind % 2
 		else:
 			pose.origin.y -= lift
+	var tree: Dictionary = library.trees[TreeSpecies.TREE_VARIANTS[kind].name]
+	# At a lip, the centre can sit on flat ground with half a trunk over
+	# the drop. Seat the lowest ring below grade even on the downhill side.
+	if not _foot_rings.has(kind):
+		var points: PackedVector3Array = tree.woods_near.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		_foot_rings[kind] = points.slice(0, tree.trunk_stride)
+	for vertex: Vector3 in _foot_rings[kind]:
+		var p := pose * vertex
+		pose.origin.y -= maxf(0.0, p.y - HighroadTerrain.visual_height(p.x, p.z) + 0.02)
+	var stem: float = tree.trunk_radius * size
+	tree_feet.append(Vector4(x, soil.w, z, stem))
+	if fitted:
+		_roots.grow(pose, tree, stem, kind, absf(dx), veteran)
 	var tile := Vector2i((point / TILE).round())
 	var grove: Dictionary = _groves.get_or_add(tile, {})
-	# Keep the large trees together, their close meshes are custom fitted.
-	grove.get_or_add(kind + (CUSTOM_OAK if veteran else 0), []).append(pose)
+	var group := VETERAN if veteran else (FITTED if fitted else 0)
+	grove.get_or_add(kind + group, []).append(pose)
 	tree_count += 1
 	return true
 
@@ -147,28 +179,17 @@ func _exposure(kind: int, pose: Transform3D) -> float:
 	return lift
 
 
-## Fit the actual forked roots to the bank. Deform only the root span of
-## the close mesh, preserving the trunk, climbing ivy and wind channels.
-func _veteran(pose: Transform3D, kind: int) -> void:
-	var source: ArrayMesh = library.trees[TreeSpecies.TREE_VARIANTS[kind].name].near
-	var roots: Vector4i = source.get_meta("root_span")
+## Omit only the generic root triangles on trees with terrain-fitted roots.
+## Preserve the contiguous vertex indices for ivy emitted after the roots.
+func _stem(source: ArrayMesh) -> ArrayMesh:
+	if not source.has_meta("root_span"):
+		return source
+	var span: Vector4i = source.get_meta("root_span")
 	var bark := source.surface_get_arrays(0)
-	var points: PackedVector3Array = bark[Mesh.ARRAY_VERTEX]
-	var inverse := pose.affine_inverse()
-	for i in range(roots.x, roots.z):
-		var local := points[i]
-		var ground := pose * Vector3(local.x, 0, local.z)
-		ground.y = HighroadTerrain.visual_height(ground.x, ground.z)
-		points[i] = inverse * ground + Vector3.UP * local.y
-	bark[Mesh.ARRAY_VERTEX] = points
-	var tree := MeshInstance3D.new()
-	tree.mesh = TreeGenerator.build_mesh({"bark": bark, "leaves": source.surface_get_arrays(1)},
+	var indices: PackedInt32Array = bark[Mesh.ARRAY_INDEX]
+	bark[Mesh.ARRAY_INDEX] = indices.slice(0, span.y) + indices.slice(span.w)
+	return TreeGenerator.build_mesh({"bark": bark, "leaves": source.surface_get_arrays(1)},
 			source.surface_get_material(0), source.surface_get_material(1))
-	tree.transform = pose
-	tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tree.set_instance_shader_parameter("lod_fade_range", NEAR)
-	tree.visibility_range_end = NEAR.w + 24
-	add_child(tree)
 
 
 func _build_groves() -> void:
@@ -186,6 +207,7 @@ func _build_groves() -> void:
 	atlas.mesh = quad
 	atlas.instance_count = tree_count
 	var index := 0
+	var stems := {}
 	for tile: Vector2i in _groves:
 		var body := StaticBody3D.new()
 		body.collision_layer = 2
@@ -193,7 +215,7 @@ func _build_groves() -> void:
 		body.position = Vector3(tile.x * TILE, 0, tile.y * TILE)
 		add_child(body)
 		for variant: int in _groves[tile]:
-			var kind := variant % CUSTOM_OAK
+			var kind := variant % FITTED
 			var tree: Dictionary = library.trees[TreeSpecies.TREE_VARIANTS[kind].name]
 			var buffer := PackedFloat32Array()
 			for pose: Transform3D in _groves[tile][variant]:
@@ -207,8 +229,10 @@ func _build_groves() -> void:
 						b.x.y, b.y.y, b.z.y, p.y,
 						b.x.z, b.y.z, b.z.z, p.z]))
 				_trunk(body, tree, p, b)
-			if variant < CUSTOM_OAK:
-				_batch(body.position, tree.woods_near, buffer, NEAR)
+			if not stems.has(variant):
+				var source: ArrayMesh = tree.near if variant >= VETERAN else tree.woods_near
+				stems[variant] = _stem(source) if variant >= FITTED else source
+			_batch(body.position, stems[variant], buffer, NEAR)
 			_batch(body.position, tree.woods_far, buffer, FAR, tree.shadow)
 	var horizon := MultiMeshInstance3D.new()
 	horizon.multimesh = atlas
