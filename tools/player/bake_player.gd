@@ -82,7 +82,8 @@ const MATERIALS := {
 ## strings ending in .png are texture paths below TEXTURE_DIR.
 const DETAIL_MATERIALS := {
 	"skin": {"shader": "res://assets/shaders/character_skin.gdshader", "albedo_texture": "skin_albedo.png",
-		"face_texture": "face_albedo.png", "stubble_texture": "stubble.png", "stubble_strength": 1.0,
+		"face_texture": "face_albedo.png", "face_normal": "face_normal.png",
+		"stubble_texture": "stubble.png", "stubble_strength": 1.0,
 		"detail_normal": "skin_detail_normal.png", "tint": Color(0.82, 0.75, 0.70), "saturation": 0.75, "roughness": 0.5,
 		"detail_strength": 1.2, "detail_scale": 45.0, "sss_strength": 0.3, "specular": 0.4},
 	"eye": {"shader": "res://assets/shaders/character_eye.gdshader", "iris_texture": "eye_brownlight.png", "brightness": 0.75,

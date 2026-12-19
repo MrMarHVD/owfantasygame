@@ -33,6 +33,7 @@ func _run() -> void:
 	var hair := rig.get_node("Hair") as MeshInstance3D
 	var groom := hair.get_active_material(0) as ShaderMaterial
 	_check(groom.get_shader_parameter("strand_texture") is Texture2D, "Missing strand atlas")
+	_check(HumanFeatures.SKIN.get_shader_parameter("face_normal") is Texture2D, "Missing facial relief")
 	_check(HumanFeatures.SKIN.get_shader_parameter("stubble_texture") is Texture2D, "Missing beard roots")
 	for preset in ["lean", "stocky"]:
 		var features := load("res://data/characters/" + preset + ".tres") as HumanFeatures

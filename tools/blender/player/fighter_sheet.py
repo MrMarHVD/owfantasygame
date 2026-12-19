@@ -56,7 +56,38 @@ def apply_skin(tree, texture, inputs, info):
         portrait.image.alpha_mode = 'CHANNEL_PACKED'
         tree.links.new(scale.outputs[0], portrait.inputs['Vector'])
         mix = tree.nodes.new('ShaderNodeMixRGB')
-        tree.links.new(portrait.outputs['Alpha'], mix.inputs[0])
+        # Match the game's 6% feather at the tile edge. Alpha carries roughness.
+        center = tree.nodes.new('ShaderNodeVectorMath')
+        center.operation = 'SUBTRACT'
+        center.inputs[1].default_value = (.5, .5, 0)
+        tree.links.new(scale.outputs[0], center.inputs[0])
+        distance = tree.nodes.new('ShaderNodeVectorMath')
+        distance.operation = 'ABSOLUTE'
+        tree.links.new(center.outputs[0], distance.inputs[0])
+        xy = tree.nodes.new('ShaderNodeSeparateXYZ')
+        tree.links.new(distance.outputs[0], xy.inputs[0])
+        edge = tree.nodes.new('ShaderNodeMath')
+        edge.operation = 'MAXIMUM'
+        tree.links.new(xy.outputs[0], edge.inputs[0])
+        tree.links.new(xy.outputs[1], edge.inputs[1])
+        coverage = tree.nodes.new('ShaderNodeMapRange')
+        coverage.interpolation_type = 'SMOOTHSTEP'
+        coverage.inputs['From Min'].default_value = .44
+        coverage.inputs['From Max'].default_value = .50
+        coverage.inputs['To Min'].default_value = 1
+        coverage.inputs['To Max'].default_value = 0
+        tree.links.new(edge.outputs[0], coverage.inputs[0])
+        tree.links.new(coverage.outputs[0], mix.inputs[0])
+        dry = tree.nodes.new('ShaderNodeMath')
+        dry.operation = 'MULTIPLY_ADD'
+        dry.inputs[1].default_value = .35
+        dry.inputs[2].default_value = .325
+        tree.links.new(portrait.outputs['Alpha'], dry.inputs[0])
+        roughness = tree.nodes.new('ShaderNodeMixRGB')
+        tree.links.new(coverage.outputs[0], roughness.inputs[0])
+        roughness.inputs[1].default_value = (.5, .5, .5, 1)
+        tree.links.new(dry.outputs[0], roughness.inputs[2])
+        tree.links.new(roughness.outputs[0], inputs['Roughness'])
         tree.links.new(base, mix.inputs[1])
         tree.links.new(portrait.outputs['Color'], mix.inputs[2])
         base = mix.outputs[0]

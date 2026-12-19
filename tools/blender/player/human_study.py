@@ -72,7 +72,23 @@ def paint(mesh, info, colors):
         link(scale.outputs[0], tex.inputs[0])
         normal = node('ShaderNodeNormalMap')
         normal.inputs[0].default_value = .72
-        link(tex.outputs[0], normal.inputs['Color'])
+        detail = tex.outputs[0]
+        if info['node'] == 'Head':
+            folds = node('ShaderNodeTexImage')
+            folds.extension = 'CLIP'
+            folds.image = bpy.data.images.load(str(Path.cwd() / 'assets/textures/player/face_normal.png'),
+                                               check_existing=True)
+            folds.image.colorspace_settings.name = 'Non-Color'
+            link(portrait_uv.outputs[0], folds.inputs[0])
+            blend = node('ShaderNodeMixRGB')
+            blend.blend_type = 'LINEAR_LIGHT'
+            blend.use_clamp = True
+            blend.use_alpha = True
+            blend.inputs[0].default_value = .65
+            link(detail, blend.inputs[1])
+            link(folds.outputs[0], blend.inputs[2])
+            detail = blend.outputs[0]
+        link(detail, normal.inputs['Color'])
         link(normal.outputs[0], inputs['Normal'])
         return
     if name in ('lash', 'brow', 'hair', 'beard', 'beard_shell'):

@@ -8,6 +8,7 @@ shader_type spatial;
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D face_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D stubble_texture : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float stubble_strength : hint_range(0.0, 1.0) = 1.0;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -29,10 +30,12 @@ void fragment() {
 	float coverage = smoothstep(0.0, 0.06, min(edge.x, edge.y));
 	vec2 dx = dFdx(face_uv);
 	vec2 dy = dFdy(face_uv);
+	vec2 folds = vec2(0.0);
 	float surface = 0.0;
 	float roots = 0.0;
 	if (coverage > 0.0) {
 		vec4 portrait = textureGrad(face_texture, face_uv, dx, dy);
+		folds = (textureGrad(face_normal, face_uv, dx, dy).rg * 2.0 - 1.0) * coverage;
 		photo = mix(photo, portrait.rgb, coverage);
 		surface = (portrait.a - 0.5) * coverage;
 		roots = textureGrad(stubble_texture, face_uv, dx, dy).r * coverage * stubble_strength;
@@ -53,7 +56,7 @@ void fragment() {
 	float dry = clamp(0.5 + surface + 0.22 * roots - 0.48 * oiliness + 0.27 * crease, 0.0, 1.0);
 	ROUGHNESS = clamp(roughness + 0.35 * (dry - 0.5) + 0.18 * pigment.y, 0.29, 0.76);
 	SPECULAR = specular * mix(1.10, 0.85, dry);
-	NORMAL_MAP = vec3(slope * 0.5 + 0.5, 1.0);
+	NORMAL_MAP = vec3(clamp(slope + 1.3 * folds, vec2(-0.98), vec2(0.98)) * 0.5 + 0.5, 1.0);
 	ALBEDO *= 1.0 - 0.21 * detail_strength * crease;
 	// Soften the relief on the oily T-zone. Fade microstructure at distance
 	// with filtered normals instead of undersampling the pore map.
