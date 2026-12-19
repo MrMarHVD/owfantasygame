@@ -30,8 +30,9 @@ func _run() -> void:
 	_check(first == _world.get_chunk_root(Vector2i.ZERO), "Replaced a stationary content root")
 	# The camera and player can move independently.
 	var grass: GrassField = _world.get_node("Grass")
-	var tile: MultiMeshInstance3D = grass._tiles[Vector2i.ZERO]
+	var tile: GrassField.Tile = grass._tiles[Vector2i.ZERO]
 	var clumps := tile.multimesh.buffer
+	_check_grass_transitions(grass, tile)
 	_camera.position.x = -16.0
 	await _settle()
 	_check(tile.multimesh.mesh == grass._low_mesh and tile.multimesh.buffer == clumps, "Low LOD changed grass placement")
@@ -81,6 +82,36 @@ func _check_foliage_distance() -> void:
 				if d > 480.0 and d < 520.0 and not _world.get_chunk_root(WorldGen.chunk_coord_for(point)):
 					beyond_content = true
 	_check(beyond_content, "No distant shrubs outside interactive chunks")
+
+
+## All layers share a mesh level and density, but not the same rank distribution.
+func _check_grass_transitions(grass: GrassField, tile: GrassField.Tile) -> void:
+	_check(tile.understory != null, "Expected mixed grass at the origin")
+	var original := grass.far_density_fraction
+	# Near mesh changes at full density, then density changes on the far mesh.
+	_check_grass_layer_counts(grass, tile, 8.0, 1)
+	_check_grass_layer_counts(grass, tile, 16.0, 2)
+	_check_grass_layer_counts(grass, tile, 40.0, 2)
+	_check_grass_layer_counts(grass, tile, 80.0, 2)
+	grass.far_density_fraction = 0.5
+	_check_grass_layer_counts(grass, tile, 80.0, 2)
+	_check_grass_layer_counts(grass, tile, grass.radius, 2)
+	_check_grass_layer_counts(grass, tile, 80.0, 2)
+	grass.far_density_fraction = original
+	_check_grass_layer_counts(grass, tile, 0.0, 0)
+
+
+func _check_grass_layer_counts(grass: GrassField, tile: GrassField.Tile, distance: float, level: int) -> void:
+	grass._set_lod(tile, distance)
+	var density := grass.density_at(maxf(0.0, distance - GrassField.LOD_STEP))
+	while tile:
+		var count := 0
+		for i in range(14, tile.clumps.size(), GrassField.FLOATS_PER_INSTANCE):
+			if density > 0.0 and tile.clumps[i] <= density:
+				count += 1
+		_check(tile.multimesh.mesh == tile.meshes[level], "Wrong grass mesh at %s m" % distance)
+		_check(tile.multimesh.visible_instance_count == count, "Wrong grass density at %s m" % distance)
+		tile = tile.understory
 
 
 func _settle() -> void:

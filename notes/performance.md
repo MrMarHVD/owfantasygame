@@ -76,3 +76,18 @@ For manual review, launch `./run --forest`, read the top-right FPS counter and p
 A headless forest run on `4e34c5e` measured 269.5 MiB world startup memory and 2.69 s to settle. Player loop p50 was 1.50 ms in the glade, 1.35 ms while sprinting and 1.50 ms under the canopy. Sprint p95 was 3.31 ms. A single run is sensitive to background activity. Water and map GPU costs remain unmeasured.
 
 Sampling 490,000 nearby terrain heights took about 0.33 s with the new worker cache versus 0.22 s before water. Use a separate `WorldGen.HeightSampler` per worker scanning a region. The minimap uses one worker, the expanded map uses up to four while the game is paused. Map texture storage is bounded. The ocean mesh falls back to a two-triangle horizon inland. Each lake shares its mesh with other lakes of the same detail level.
+
+### Streamed grass updates
+
+Each tile now reuses the last mesh level and exact density cutoff across all its grass layers. If either changes, each layer still selects its own mesh and counts its own sorted clumps. This avoids repeating hundreds of rank searches in the constant-density outer ring.
+
+Run `godot --headless --path . --fixed-fps 60 res://scenes/dev/world_benchmark.tscn -- --forest` on `bcd9a0b` and this revision. Six runs per version on Godot 4.8 measured 1,200 moving world and vegetation updates per run. Median results across runs follow.
+
+| CPU callback time | Before | After |
+|---|---:|---:|
+| Mean | 1.410 ms | 0.749 ms |
+| p50 | 0.071 ms | 0.088 ms |
+| p95 | 6.022 ms | 3.064 ms |
+| p99 | 11.707 ms | 7.534 ms |
+
+Worker timing varied substantially. Individual p95 values ranged from 4.73–8.43 ms before and 1.81–4.60 ms after. Even on the original revision, grass counts at a stop varied between runs. Refreshing LOD at identical camera positions gave matching grass counts of 68,782, 64,959 and 79,713 clumps at 0, 64 and 160 m. An isolated comparison also matched all 684 layer buffers and their mesh choices and counts across 720 snapshots. The streaming test checks mixed layers, density and mesh transitions and re-entry from zero density. Rendered FPS, GPU time and visual review in motion remain outstanding.
