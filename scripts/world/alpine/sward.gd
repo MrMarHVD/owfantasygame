@@ -70,10 +70,12 @@ func _tufts(coord: Vector2i) -> MultiMeshInstance3D:
 	for i in 365:
 		var x := (coord.x + rng.randf()) * CELL
 		var z := (coord.y + rng.randf()) * CELL
-		var bank: float = absf(x - _land.river_x(z)) - _land.width(z)
-		if bank < 0.9 or absf(x) > 80 or z < -150 or z > 100:
+		var bank: float = _land.bank(x, z)
+		if bank < 0.9:
 			continue
 		var y: float = _land.height(x, z)
+		if y - _land.datum(z) > 128:
+			continue
 		var slope: float = _land.slope(x, z)
 		if slope > 0.86 or _land.blocked(x, z):
 			continue
