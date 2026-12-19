@@ -43,7 +43,7 @@ texture creation. The map continues loading tiles while gameplay is paused.
 `landmark_survey.gd` resolves generated locations without loading their scenes.
 Keep point features in world coordinates and register new symbols in
 `landmark_icons.gd` and the corresponding sheet in `tools/cinematic/map_landmarks.cjs`.
-Dens appear as caves until approached. Discovery lasts for the current session and seed.
+The debug map displays each site’s true type immediately, including Oreic Dens.
 
 Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
 and `tests/inventory.gd` when changing presentation or interaction. Check

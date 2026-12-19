@@ -32,7 +32,6 @@ var landmarks: Array[Survey.Site] = []
 var has_caves := true
 var has_ruins := true
 var _surveys: Dictionary[Vector3i, Survey] = {}
-var _visited: Dictionary[Vector2, bool] = {}
 
 # A key stores horizontal tile coordinates and the sample spacing in metres.
 var _cache: Dictionary[Vector3i, Texture2D] = {}
@@ -91,7 +90,6 @@ func request(center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
 		_cancel()
 		_cache.clear()
 		_surveys.clear()
-		_visited.clear()
 		_seed = WorldGen.world_seed
 		WorldGen.get_height(center.x, center.y)
 	if region == _region and spacing == _spacing:
@@ -152,25 +150,21 @@ func _process(_delta: float) -> void:
 		changed.emit()
 
 
-## Include only the sites at the active resolution. A den looks like any
-## other cave until the player has approached its mouth in this world.
-func visible_sites(player: Vector2) -> Array[Survey.Site]:
+## Report the actual type immediately, including dens outside loaded chunks.
+func visible_sites() -> Array[Survey.Site]:
 	if _spacing == 0:
 		return landmarks
-	var sites: Array[Survey.Site] = []
+	var sites: Array[Survey.Site] = landmarks.duplicate()
 	for z in range(_region.position.y, _region.end.y):
 		for x in range(_region.position.x, _region.end.x):
 			var survey := _surveys.get(Vector3i(x, z, _spacing)) as Survey
 			if not survey:
 				continue
 			for site in survey.sites:
-				if (site.kind == &"ruin" and not has_ruins) or (site.kind != &"ruin" and not has_caves):
+				if site.kind == &"ruin" and not has_ruins:
 					continue
-				if site.kind == &"den" and not _visited.has(site.position):
-					if player.distance_squared_to(site.position) > 25 * 25:
-						sites.append(Survey.Site.new(&"cave", site.position, "Cave"))
-						continue
-					_visited[site.position] = true
+				if site.kind in [&"cave", &"den"] and not has_caves:
+					continue
 				sites.append(site)
 	return sites
 
@@ -182,7 +176,6 @@ func legend_kinds() -> Array[StringName]:
 			kinds.append(&"ruin")
 		if has_caves:
 			kinds.append(&"cave")
-		if not _visited.is_empty():
 			kinds.append(&"den")
 	for mark in landmarks:
 		if mark.kind not in kinds:

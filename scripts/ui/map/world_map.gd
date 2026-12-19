@@ -14,6 +14,8 @@ const HOME := Rect2(1036, 634, 185, 40)
 const MINUS := Rect2(189, 634, 31, 40)
 const PLUS := Rect2(220, 634, 31, 40)
 const ROSE := Vector2(1144, 175)
+const COMPASS_AREA := Rect2(1085, 96, 120, 140)
+const TITLE_AREA := Rect2(0, 0, 480, 126)
 const NIGHT := Color("060c0e")
 const SCALES := [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
 const LEGEND := {
@@ -292,19 +294,6 @@ func _pointer(pos: Vector2, direction: Vector2, colour: Color, factor := 1.0) ->
 	draw_colored_polygon(PackedVector2Array([tip, notch, tail + side]), Color("efbd66") if colour == PAPER else Color("d69745"))
 
 
-## A town stands for its whole district at regional scales. Resolve it
-## into the actual tower and fountain once there is room between them.
-func _kinds() -> Array[StringName]:
-	var kinds := _atlas.legend_kinds()
-	if &"town" in kinds:
-		if _units() > .45:
-			kinds.erase(&"tower")
-			kinds.erase(&"fountain")
-		else:
-			kinds.erase(&"town")
-	return kinds
-
-
 ## One centre per grid cell. Adjacent cells can still overlap at a cell
 ## boundary, so check the immediate neighbours before reserving a mark.
 static func _reserve_mark(pos: Vector2, diameter: float, cells: Dictionary[Vector2i, Vector2]) -> bool:
@@ -320,34 +309,59 @@ static func _reserve_mark(pos: Vector2, diameter: float, cells: Dictionary[Vecto
 	return true
 
 
+static func _place_mark(anchor: Vector2, diameter: float, cells: Dictionary[Vector2i, Vector2],
+		frame: Rect2, player: Vector2, full: bool) -> Vector2:
+	var radius := diameter * .5
+	# The full-screen terrain extends underneath the heading and legend.
+	var center := anchor
+	if full:
+		center.y = clampf(center.y, 90, 550 - radius)
+		if TITLE_AREA.grow(radius).has_point(center):
+			center.y = TITLE_AREA.end.y + radius
+	for ring in 4:
+		var count := maxi(1, ring * 8)
+		for i in count:
+			var point := center + Vector2.RIGHT.rotated(i * TAU / count) * (diameter + 1) * ring
+			if point.distance_to(player) < radius + (22 if full else 12):
+				continue
+			if full:
+				if not frame.grow(-radius).has_point(point) or point.y > 550 - radius or point.y < 90:
+					continue
+				if COMPASS_AREA.grow(radius).has_point(point) or TITLE_AREA.grow(radius).has_point(point):
+					continue
+			elif point.distance_to(player) > frame.size.x * .5 - radius:
+				continue
+			if _reserve_mark(point, diameter, cells):
+				return point
+	return center
+
+
 func _landmarks(player: Vector2) -> void:
 	var frame := _frame()
-	var sites := _atlas.visible_sites(_player_point())
+	var sites := _atlas.visible_sites()
 	if sites.is_empty():
 		return
-	var kinds := _kinds()
+	var kinds := _atlas.legend_kinds()
 	var diameter := clampf(60 / sqrt(_units()), 20, 46) if expanded else 24.0
 	if &"fountain" in kinds:
-		diameter = minf(diameter, 10 / _units())
+		diameter = minf(diameter, maxf(20.0, 10 / _units()))
 	var occupied: Dictionary[Vector2i, Vector2] = {}
 	var labels: Dictionary[Vector2, String] = {}
-	var compass := Rect2(1085, 96, 120, 140)
-	var title := Rect2(0, 0, 480, 126)
-	var blocked: Array[Rect2] = [Rect2(player - Vector2.ONE * 26, Vector2.ONE * 52), compass, title]
+	var blocked: Array[Rect2] = [Rect2(player - Vector2.ONE * 26, Vector2.ONE * 52), COMPASS_AREA, TITLE_AREA]
 	for site in sites:
-		if site.kind not in kinds:
-			continue
 		var pos := frame.get_center() + (site.position - _center) / _units()
-		if not expanded:
-			if pos.distance_to(player) > frame.size.x * .5 - diameter * .5:
+		if expanded:
+			if not frame.has_point(pos):
 				continue
-		elif not frame.grow(-diameter * .5).has_point(pos) or pos.y > 550 or pos.y < 90:
+		elif pos.distance_to(player) > frame.size.x * .5:
 			continue
-		elif compass.grow(diameter * .5).has_point(pos) or title.grow(diameter * .5).has_point(pos):
-			continue
-
-		if not _reserve_mark(pos, diameter, occupied):
-			continue
+		# Keep nearby symbols distinct, even when a town and its fountain
+		# share a centre. The leader points to the exact surveyed position.
+		var anchor := pos
+		pos = _place_mark(anchor, diameter, occupied, frame, player, expanded)
+		if pos != anchor:
+			draw_line(anchor, pos, NIGHT, 3, true)
+			draw_line(anchor, pos, GOLD, 1, true)
 		Icons.draw(self, site.kind, pos, diameter)
 		if expanded and _units() <= 2:
 			blocked.append(Rect2(pos - Vector2.ONE * diameter * .5, Vector2.ONE * diameter))
@@ -415,7 +429,7 @@ func _draw_panel() -> void:
 	_compass()
 	_scale_bar()
 	x = 75.0
-	var kinds := _kinds()
+	var kinds := _atlas.legend_kinds()
 	for label: String in _legend:
 		if StringName(label.to_lower()) in kinds:
 			continue

@@ -45,7 +45,7 @@ func _click(where: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	_mouse(where, false, button)
 
 
-func _check_discovery() -> void:
+func _check_landmarks() -> void:
 	var seed := WorldGen.world_seed
 	WorldGen.world_seed = 1337
 	var atlas := Atlas.new()
@@ -56,31 +56,35 @@ func _check_discovery() -> void:
 	while atlas.has_pending() and Time.get_ticks_msec() < deadline:
 		await process_frame
 		OS.delay_msec(1)
-	for distance: int in [26, 25, 200]:
-		var near := atlas.visible_sites(mouth + Vector2.RIGHT * distance)
-		var found := false
-		for mark in near:
-			if mark.position != mouth:
-				continue
+	var found := false
+	for mark in atlas.visible_sites():
+		if mark.position == mouth:
 			found = true
-			var known := distance != 26
-			_check(mark.kind == (&"den" if known else &"cave"), "Den icon disclosure")
-			_check(mark.label == ("Oreic Den" if known else "Cave"), "Den label disclosure")
-			_check((&"den" in atlas.legend_kinds()) == known, "Legend tracks discoveries")
-		_check(found, "Worker missed the default den")
+			_check(mark.kind == &"den" and mark.label == "Oreic Den", "Show a den before visiting it")
+	_check(found and &"den" in atlas.legend_kinds(), "Den and key visible on first survey")
 	WorldGen.world_seed += 1
 	atlas.request(mouth, Vector2(130, 130), 1.0)
-	_check(&"den" not in atlas.legend_kinds(), "Discovery leaked across worlds")
+	_check(atlas.visible_sites().is_empty(), "No stale sites after seed change")
 	atlas.free()
 	WorldGen.world_seed = seed
 	var cells: Dictionary[Vector2i, Vector2] = {}
 	_check(Chart._reserve_mark(Vector2(39, 80), 40, cells), "First icon")
 	_check(not Chart._reserve_mark(Vector2(41, 80), 40, cells), "Adjacent cells cannot overlap")
 	_check(Chart._reserve_mark(Vector2(81, 80), 40, cells), "Separated icons fit")
+	for anchor in [Vector2(12, 5), Vector2(600, 700)]:
+		var point := Chart._place_mark(anchor, 32, cells, Chart.CHART, Chart.CHART.get_center(), true)
+		_check(point.y > 126 and point.y < 550, "Edge sites clear the heading and key")
+	for full in [true, false]:
+		cells.clear()
+		var frame := Chart.CHART if full else Rect2(0, 0, Chart.MINI_SIZE, Chart.MINI_SIZE)
+		var point: Vector2 = frame.get_center()
+		for i in 3:
+			var placed := Chart._place_mark(point, 24, cells, frame, point, full)
+			_check(placed != point and cells.size() == i + 1, "Separate coincident sites from player")
 
 
 func _run() -> void:
-	await _check_discovery()
+	await _check_landmarks()
 	for path in ["main", "dev/longsword_duel"]:
 		change_scene_to_file("res://scenes/" + path + ".tscn")
 		await scene_changed
