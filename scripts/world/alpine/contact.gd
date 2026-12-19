@@ -6,10 +6,16 @@ const SIZE := Vector2i(256, 320)
 const OFFSET := Vector2(128, 184)
 const SCALE := 8
 var _soil: Image
+var _offset := OFFSET
 
 
 func bake(land: RefCounted) -> ImageTexture:
-	_soil = Image.create(SIZE.x * SCALE, SIZE.y * SCALE, false, Image.FORMAT_RGBA8)
+	return ImageTexture.create_from_image(paint(land, Rect2i(-Vector2i(OFFSET), SIZE)))
+
+
+func paint(land: RefCounted, area: Rect2i) -> Image:
+	_offset = -Vector2(area.position)
+	_soil = Image.create(area.size.x * SCALE, area.size.y * SCALE, false, Image.FORMAT_RGBA8)
 	for foot: Vector4 in land.tree_feet:
 		_stamp(foot, true)
 	for foot: Vector4 in land.wood_feet:
@@ -17,11 +23,11 @@ func bake(land: RefCounted) -> ImageTexture:
 	for foot: Vector4 in land.rock_feet:
 		_stamp(foot, false)
 	_soil.generate_mipmaps()
-	return ImageTexture.create_from_image(_soil)
+	return _soil
 
 
 func _stamp(p: Vector4, organic: bool) -> void:
-	var center := (Vector2(p.x, p.z) + OFFSET) * SCALE - Vector2.ONE * 0.5
+	var center := (Vector2(p.x, p.z) + _offset) * SCALE - Vector2.ONE * 0.5
 	var core := p.w * SCALE * (1.26 if organic else 0.73)
 	var rim := core + SCALE * clampf(p.w * (3.6 if organic else 0.67), 0.18, 1.9)
 	if center.x < -rim or center.x > _soil.get_width() + rim:

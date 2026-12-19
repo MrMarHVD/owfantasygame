@@ -76,7 +76,7 @@ void fragment() {
 	float height = point.y + (region - 0.5) * 27.0 + (stain - 0.5) * 7.0;
 #ifdef ALPINE_BANKS
 	// The alpine belt starts considerably higher than the village pastures.
-	height *= 0.49;
+	height = (height - UV2.x) * 0.49;
 #endif
 	float slope = 1.0 - n.y + (grain - 0.5) * 0.19 + (stain - 0.5) * 0.21;
 	float rock = max(1.0 - COLOR.a, max(smoothstep(0.14, 0.36, slope), smoothstep(24.0, 44.0, height)));
@@ -211,8 +211,15 @@ void fragment() {
 			g += projected(a, b, c, w) * detail;
 			stone_r = mix(stone_r, granite(rock_roughness, p, w, dx, dy).r - 0.25 * seep, detail);
 		}
+#ifdef ALPINE_BANKS
+		// Snow collects below broken ridges and on the sheltered faces.
+		float frost = smoothstep(65.0, 110.0, height + 24.0 * hollow + 9.0 * shade);
+		float snow = smoothstep(.86, .97, n.y + .39 * frost + .21 * hollow + .16 * grain + .21 * slope);
+		snow *= smoothstep(.04, .37, frost);
+#else
 		float snow = smoothstep(84.0, 127.0, height + 17.0 * hollow - 9.0 * n.z);
 		snow *= smoothstep(0.57, 0.80, n.y + 0.15 * grain + 0.26 * hollow);
+#endif
 		stone = mix(stone, vec3(0.66, 0.74, 0.83) * (0.88 + 0.17 * grain), snow);
 		stone *= mix(vec3(1.0), vec3(0.40, 0.49, 0.62), shade);
 		occlusion *= mix(1.0, (1.0 - 0.40 * seam) * strata.x, rock);

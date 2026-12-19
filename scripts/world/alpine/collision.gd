@@ -6,10 +6,15 @@ extends RefCounted
 func build(scene: Node3D, land: RefCounted) -> void:
 	for surface: MeshInstance3D in scene.get_node("Ground").get_children():
 		_solid(surface, 1)
+	props(scene, land)
+
+
+func props(scene: Node3D, land: RefCounted) -> void:
 	for part in scene.get_node("Stone").get_children():
 		if part is MeshInstance3D and not part.name.begins_with("Scree"):
 			_solid(part, 2)
-	_river(scene.get_node("River"))
+	if scene.has_node("River"):
+		_river(scene.get_node("River"))
 	_trunks(scene.get_node("Forest"), land.tree_feet)
 
 
