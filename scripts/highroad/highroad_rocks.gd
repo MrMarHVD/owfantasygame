@@ -23,6 +23,7 @@ const CRAGS := [
 const SURFACE := preload("res://assets/shaders/highroad_rocks.gdshader")
 const CLEAR := 4.8
 
+var herb_ledges: Array[Transform3D] = []
 ## xyz = terrain contact, w = radius used to weather the underlying soil.
 var stone_feet := PackedVector4Array()
 var surface := ShaderMaterial.new()
@@ -474,6 +475,9 @@ func _try_ledge(probe: Vector3, shells: Array, occupied: Dictionary, fern := fal
 		_bramble.append(sprout)
 	elif kind < .78:
 		_ferns.append(sprout)
+	elif n.y > .83 and kind > .86:
+		# Reserve some of the tested low rosette seats for rock specialists.
+		herb_ledges.append(sprout)
 	else:
 		_sorrel.append(sprout)
 

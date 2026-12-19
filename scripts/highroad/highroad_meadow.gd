@@ -73,7 +73,7 @@ func _reserve(plan: Dictionary) -> void:
 		_lots.append(Rect2(Vector2(p.x, p.z), Vector2.ZERO).grow(1.1))
 
 
-func _reserved(p: Vector2, clearance: float) -> bool:
+func reserved(p: Vector2, clearance: float) -> bool:
 	if p.y > 44:
 		var verge := absf(p.x - HighroadPlan.road_x(p.y))
 		# Reserve the slanted garden walls, then the road and embankment.
@@ -94,7 +94,7 @@ func _reserved(p: Vector2, clearance: float) -> bool:
 ## Low, exposed beds split into progressively finer, flatter chips down
 ## the slope. Fit each stone individually to the triangle under its centre.
 func _talus(center: Vector2, width: float) -> void:
-	if _reserved(center, width):
+	if reserved(center, width):
 		return
 	var soil := HighroadTerrain.visual_ground(center.x, center.y)
 	var line := Vector2(soil.x, soil.z).normalized()
@@ -106,7 +106,7 @@ func _talus(center: Vector2, width: float) -> void:
 		var p := center
 		if i > 0:
 			p += width * (strike * _rng.randfn(0, 1.15) + line * _rng.randf_range(-0.3, 2.8))
-		if _reserved(p, r) or p.y > 70.0:
+		if reserved(p, r) or p.y > 70.0:
 			continue
 		var ground := HighroadTerrain.visual_ground(p.x, p.y)
 		var foot := Vector3(p.x, ground.w, p.y)
@@ -161,7 +161,7 @@ func _bank(x: int, z: int) -> void:
 	for row in grid:
 		for col in grid:
 			var p := Vector2(x, z) + Vector2(col + _rng.randf(), row + _rng.randf()) * pitch
-			if _reserved(p, 0.1):
+			if reserved(p, 0.1):
 				continue
 			var drift := _drifts.get_noise_2d(p.x, p.y)
 			var patch := _drifts.get_noise_2d(p.y * 3.4, p.x * 3.4)
@@ -190,7 +190,7 @@ func _pockets() -> void:
 			var p := Vector2(rock.x, rock.z) + Vector2.from_angle(yaw) * distance
 			var g := HighroadTerrain.visual_ground(p.x, p.y)
 			var point := Vector3(p.x, g.w, p.y)
-			if g.y > 0.6 and not _reserved(p, spread) and not _exclusion.blocked(point, spread):
+			if g.y > 0.6 and not reserved(p, spread) and not _exclusion.blocked(point, spread):
 				_cover.plant(kind, point, Vector3(g.x, g.y, g.z), size, yaw)
 
 
@@ -221,6 +221,6 @@ func _sprout(p: Vector2, drift: float, patch: float) -> void:
 	elif patch < -0.2 or roll < 0.19:
 		kind = "sedge"
 	var spread: float = HighroadForestFloor.SPREAD.get(kind, 0.32)
-	if _exclusion.blocked(root, size * spread) or (spread > 0.5 and _reserved(p, size * spread)):
+	if _exclusion.blocked(root, size * spread) or (spread > 0.5 and reserved(p, size * spread)):
 		return
 	_cover.plant(kind, root, normal, size, _rng.randf() * TAU)

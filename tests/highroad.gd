@@ -142,7 +142,66 @@ func _check_planting(scene: Node) -> bool:
 				return false
 			if verge.has_point(Vector2(p.x, p.z)):
 				herbs += 1
-	return stones >= 4 and herbs >= 20
+	return stones >= 4 and herbs >= 20 and _check_wildflowers(scene, clearance)
+
+
+## Check the CPU placement records. The headless rendering backend returns
+## identity transforms for MultiMesh instances, even for nonzero positions.
+func _check_wildflowers(scene: Node, clearance: Clearance) -> bool:
+	var flora := scene.get_node("Wildflowers") as HighroadWildflowers
+	var meadow := scene.get_node("Meadow") as HighroadMeadow
+	var seats := {}
+	for seat: Transform3D in scene.get_node("Walls").cap_joints + scene.get_node("Rocks").herb_ledges:
+		seats[seat.origin] = seat.basis.y.normalized()
+	var counts := {}
+	var expected := 0
+	var distant := 0
+	for batch: MultiMeshInstance3D in flora.get_children():
+		var mesh := batch.multimesh
+		if batch.has_meta(&"species"):
+			var kind: StringName = batch.get_meta(&"species")
+			counts[kind] = counts.get(kind, 0) + mesh.instance_count
+			if batch.visibility_range_end < flora.Batches.DETAIL - .001:
+				return false
+		else:
+			if not mesh.use_custom_data or batch.visibility_range_end < flora.Batches.REACH:
+				return false
+			distant += mesh.instance_count
+	for kind: StringName in flora.Batches.SPECIES:
+		var poses: Array = flora.colonies.get(kind, [])
+		if poses.is_empty() or counts.get(kind, 0) != poses.size():
+			return false
+		expected += poses.size()
+		var roadside := false
+		for pose: Transform3D in poses:
+			var p := pose.origin
+			var verge := absf(p.x - HighroadPlan.road_x(p.z))
+			roadside = roadside or (p.z > 55 and verge < 8)
+			if seats.has(p):
+				if pose.basis.y.normalized().dot(seats[p]) < .999:
+					return false
+				continue
+			var radius: float = flora.REACH[kind] * pose.basis.y.length()
+			if p.z > 44 and verge * absf(HighroadPlan.heading(p.z).z) < 3.15 + radius:
+				return false
+			if p.z < 70 and meadow.reserved(Vector2(p.x, p.z), radius):
+				return false
+			if absf(HighroadTerrain.visual_height(p.x, p.z) - p.y) > .001 or clearance.blocked(p, radius):
+				return false
+			var shade := flora._shade(Vector2(p.x, p.z))
+			var wet := HighroadPlan.moisture(p.x, p.z)
+			if kind in flora.WOOD and shade < .37:
+				return false
+			if kind in flora.SUNNY and (shade > .55 or wet > .56):
+				return false
+			if kind in flora.DAMP and wet < .59:
+				return false
+			if kind == &"pennywort" or kind == &"houseleek":
+				return false
+		if not roadside:
+			return false
+	print("Highroad wildflowers: ", expected, " clumps across ", counts.size(), " species")
+	return expected == distant
 
 
 ## Check the live material overrides, including the final tree LOD. Batch

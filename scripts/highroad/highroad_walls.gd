@@ -13,6 +13,7 @@ const RUNS := [
 ]
 const SIDES := [-1.0, 1.0]
 
+var cap_joints: Array[Transform3D] = []
 var _rng := RandomNumberGenerator.new()
 var _stone := ShaderMaterial.new()
 var _detail := CityPaint.material()
@@ -82,7 +83,7 @@ func _run(side: float, lo: float, hi: float, count: int, dressed: bool) -> void:
 			var span := absf((b - a).dot(axes.x))
 			var rise := (b.y - a.y) * side / span
 			var size := Vector3(span + .018, thickness + .016, width + _rng.randf_range(-.06, .06))
-			_block(Transform3D(axes, center), size, rise, row == 0, coping)
+			_block(Transform3D(axes, center), size, rise, row == 0, coping, coping and z > lo + trim)
 			z += length
 			a = b
 		course += thickness
@@ -122,7 +123,7 @@ func _batch(mesh: CityMesh, label: String, mat: Material, reach: float) -> void:
 
 ## Eight fractured corners, a rough outer face and two separate chipped
 ## bevels. Sloping the beds keeps the mortar line closed over a rise.
-func _block(frame: Transform3D, size: Vector3, rise: float, damp: bool, cap: bool) -> void:
+func _block(frame: Transform3D, size: Vector3, rise: float, damp: bool, cap: bool, joint_seat := false) -> void:
 	var x := .5 * size.x
 	var y := .5 * size.y
 	var z := .5 * size.z
@@ -155,6 +156,14 @@ func _block(frame: Transform3D, size: Vector3, rise: float, damp: bool, cap: boo
 				_blocks._triangle(row[j-1], row[j], frame * (Vector3.DOWN * y), joint)
 			elif level == 3:
 				_blocks._triangle(row[j], row[j-1], frame * (Vector3.UP * y), tint if cap else joint)
+		if joint_seat and level == 3:
+			# Sample inside the chipped upper triangle beside the mortar seam.
+			var top := frame * (Vector3.UP * y)
+			var seat := top.lerp(row[7].lerp(row[0], .55), .74)
+			var up := (row[7] - top).cross(row[0] - top).normalized()
+			if up.y < 0:
+				up = -up
+			cap_joints.append(Transform3D(Basis(Quaternion(Vector3.UP, up)), seat))
 		prev = row
 
 

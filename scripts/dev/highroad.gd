@@ -57,6 +57,9 @@ func _ready() -> void:
 	meadow.build(forest.library, town.city.plan, exclusion)
 	forest.build(exclusion)
 	meadow.plant(forest.library)
+	var flowers := HighroadWildflowers.new()
+	_attach(flowers)
+	flowers.build(forest, meadow, rocks, walls, exclusion)
 	var contact := Contact.new().bake(forest, meadow, rocks.stone_feet, walls, town.city.plan.houses)
 	for material: ShaderMaterial in [terrain.surface, lane.soil, lane.paving, rocks.surface, town.finish]:
 		material.set_shader_parameter(&"contact_map", contact)

@@ -193,4 +193,13 @@ The clothing, facial shading and vegetation branches are merged locally. See `no
 
 Run `./run --highroad -- --survey` from a graphical session for a repeatable tour of all eleven stations. It saves HUD-free PNGs and a `frames.csv` log in a dated folder under `screenshots/highroad/` and exits. Each station settles for 45 frames, then logs the next 60 frames before screenshot readback. Compare at the same window size, VSync setting and render scale. F8 toggles native resolution during interactive play. The survey skips image output on a headless display.
 
-To check the map without a window, run `godot --headless --fixed-fps 60 -s res://tests/highroad.gd`. This verifies the shared material bindings and ground contacts, visits the stations and walks the road through the gate into the square.
+To inspect the wildflowers in `./run --highroad`, jump to a station and look down along both verges.
+
+| Station | Habitat | Plants to look for |
+| --- | --- | --- |
+| F1 | Shaded woodland | Wood anemone, wild ginger, maidenhair fern |
+| F2 | Shrine walls and rocky banks | Wall pennywort, houseleek, harebell |
+| F3 | Open saddle | Poppy, wild carrot, quaking grass |
+| F10 | Damp bend | Marsh marigold, woodland horsetail, meadowsweet |
+
+To check the map without a window, run `godot --headless --fixed-fps 60 -s res://tests/highroad.gd`. This checks wildflower habitats, clearance, ground contacts and material bindings, visits the stations and walks the road through the gate into the square.

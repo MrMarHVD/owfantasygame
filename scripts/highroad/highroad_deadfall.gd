@@ -71,6 +71,14 @@ func _fall(x: float, z: float) -> bool:
 			return false
 		if height < -.2 * radius or height > radius + .06:
 			return false
+	if _exclusion:
+		# Reserve the fallen trunk for later passes of ground cover.
+		var contacts := PackedVector4Array()
+		var steps := ceili(a.distance_to(b) / radius)
+		for i in steps + 1:
+			var point := a.lerp(b, float(i) / steps)
+			contacts.append(Vector4(point.x, point.y, point.z, radius))
+		_exclusion.add_roots(contacts)
 	var wet := HighroadPlan.moisture(x, z)
 	var axis := a.direction_to(b)
 	var flank := axis.cross(Vector3.UP).normalized()
