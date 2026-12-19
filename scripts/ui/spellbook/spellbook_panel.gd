@@ -21,6 +21,12 @@ var _selected := ""
 var _hover := Rect2()
 var _first := [0, 0, 0]
 var _rows_per_tier := 4
+var _status_font: SystemFont
+
+
+func _ready() -> void:
+	_status_font = _font(true).duplicate()
+	_status_font.font_italic = true
 
 
 func render(pages: Array, slots: Array, message: String) -> void:
@@ -242,10 +248,10 @@ func _tier(index: int, tier: Dictionary) -> void:
 	var end := 438.0
 	if empty:
 		var status: String = tier.status
-		end -= _measure(status, 17, true) + 26
+		end -= _status_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 26
 		if status != "Unlocked":
 			_glyph("lock", Rect2(end, y - 7, 14, 14), SILVER)
-		_serif(status, end + 24, y + 6, 440 - end - 24, 17, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
+		_line_text(_status_font, status, end + 24, y + 6, 416 - end, 17, SILVER, HORIZONTAL_ALIGNMENT_RIGHT)
 	elif tier.spells.size() > _rows_per_tier:
 		var range_text := "%d–%d / %d" % [_first[index] + 1, _first[index] + _rows(index), tier.spells.size()]
 		end -= 80
