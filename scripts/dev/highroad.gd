@@ -65,7 +65,7 @@ func _ready() -> void:
 	player.creative_mode = true
 	player.position = _position_at(HighroadPlan.START)
 	player.get_node("Inventory/Map").configure(HighroadChart.new(town.city.plan),
-			"The Highroad", HighroadChart.KEY, [0.15, 0.4, 0.8], 0.65)
+			"The Highroad", HighroadChart.KEY, [0.15, 0.68, 0.8], 0.65)
 	player.get_node("CameraRig/Pitch/Eyes").fov = 65
 	add_child(player)
 	player.set_first_person(true)
