@@ -49,6 +49,7 @@ var _shadow_materials: Dictionary = {}
 var flower_material: ShaderMaterial
 var rock_material: ShaderMaterial
 
+var near_trunk_segments := 0
 var _task_id := -1
 var _generated: Dictionary = {}
 var _ready := false
@@ -107,6 +108,7 @@ func _generate_all_plants() -> void:
 	var all_variants: Array = TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
 	for variant: Dictionary in all_variants:
 		var generator := TreeGenerator.new()
+		generator.near_trunk_segments = near_trunk_segments
 		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR, true)
 		var far := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.FAR, true)
 		_generated[variant["name"]] = {"near": near, "far": far}

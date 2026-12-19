@@ -1,18 +1,17 @@
-extends RefCounted
+extends ForestFlora
 ## Exposed buttresses and their feeder roots follow the local triangle sheet.
 ## Bake into strips along the bends, keeping individual stems instanced.
 
 const Surface := TreeGenerator.SurfaceArrays
 const ROOT := preload("res://assets/shaders/highroad_roots.gdshader")
-const BARK := "res://assets/textures/vegetation/Bark001_1K-JPG_"
+const SPECIES := ["oak", "ash", "birch"]
 
 var contacts := PackedVector4Array()
-var _rng := RandomNumberGenerator.new()
 var _trunks := {}
 var _grain := {}
+var _flutes := {}
 var _patches := {}
 var _debris := {}
-var _leaf: Surface
 var _sprout := RandomNumberGenerator.new()
 var _wood: Surface
 var _moss := 0.0
@@ -24,64 +23,97 @@ func grow(pose: Transform3D, tree: Dictionary, radius: float, kind: int, setback
 	if radius < 0.105:
 		return
 	var origin := pose.origin
-	var tile := Vector2i(floori(origin.x / 24.0), floori(origin.z / 24.0))
+	var tile := Vector2i(floori(origin.x / 32.0), floori(origin.z / 32.0))
 	if not _patches.has(tile):
-		_patches[tile] = Surface.new()
+		_patches[tile] = {}
 		_debris[tile] = Surface.new()
-	_wood = _patches[tile]
-	_leaf = _debris[tile]
+	var species: String = SPECIES[kind / 2]
+	if not _patches[tile].has(species):
+		_patches[tile][species] = Surface.new()
+	_wood = _patches[tile][species]
+	_surface = _debris[tile]
 	_rng.seed = hash([HighroadPlan.SEED, origin.x, origin.z])
 	_sprout.seed = _rng.seed ^ 0x14fb
-	_detailed = veteran or setback < 15.0
+	_detailed = veteran or setback < 18.0 or origin.z < 110.0
 	_near_road = setback < 12.0
 	var soil := HighroadTerrain.visual_ground(origin.x, origin.z)
 	origin.y = soil.w
 	var downhill := Vector3(soil.x, 0, soil.z)
-	var phase := _rng.randf() * TAU
-	var count := _rng.randi_range(5, 7) if radius > 0.42 else _rng.randi_range(3, 5)
-	var scale := 1.0 if kind < 4 else 0.74
+	if not _trunks.has(kind):
+		_cache_stem(tree, kind)
+	var scale := 1.0 if kind < 4 else 0.82
 	var moisture := HighroadPlan.moisture(origin.x, origin.z)
-	for i in count:
-		var angle := phase + (i + _rng.randf_range(-.27, .27)) * TAU / count
-		var axis := Vector3.RIGHT.rotated(Vector3.UP, angle)
+	# Continue each ridge of the actual trunk, favouring exposed downhill
+	# roots. The collars on the uphill side dive into the bank sooner.
+	for shoulder: Vector3 in _flutes[kind]:
+		var axis := (pose.basis * shoulder).slide(Vector3.UP).normalized()
 		var exposure := downhill.dot(axis)
-		var start := origin + axis * radius * .59
-		var length := minf(3.6, radius * _rng.randf_range(2.6, 5.1) + .22)
-		var width := radius * _rng.randf_range(.32, .53) * scale
-		var lift := radius * _rng.randf_range(1.38, 2.21) * scale + radius * exposure
+		var start := pose.origin + axis * radius * .45
+		var length := minf(3.6, radius * _rng.randf_range(2.85, 5.2) + .21)
+		var width := radius * _rng.randf_range(.38, .56) * scale
+		var lift := radius * (_rng.randf_range(1.25, 1.91) * scale + .82 * exposure)
 		_moss = clampf(_rng.randf_range(.14, .62) + .48 * moisture + .19 * axis.z - .3 * exposure, .16, 1.)
 		var first := _wood.vertices.size()
 		_ridge(start, axis, length, width, lift, false)
-		if kind < 2:
-			_match_collar(tree, kind, pose, axis, first)
+		_match_collar(tree, kind, pose, axis, first)
 	if veteran or (_detailed and radius > .22 and _sprout.randf() < .44 * moisture):
 		_creeper(tree, kind, pose, origin, veteran)
 
 
-## The oak trunk shader retiles the scan by tree scale and offsets it
-## by growth phase. Project that same scan onto each raised shoulder. Keep
-## U unwrapped around the root axis, including across the trunk's UV seam.
+## Find the crests of the flared ring by distance from its centre.
+## A fixed fan of roots can otherwise emerge between two buttresses.
+func _cache_stem(tree: Dictionary, kind: int) -> void:
+	var arrays: Array = tree.woods_near.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var stride: int = tree.trunk_stride
+	_trunks[kind] = points.slice(0, 9 * stride)
+	var repeats: float = arrays[Mesh.ARRAY_TEX_UV][stride - 1].x
+	_grain[kind] = Vector3(repeats, repeats / (TAU * tree.trunk_radius), arrays[Mesh.ARRAY_COLOR][0].b)
+	var sides := stride - 1
+	var center := Vector3.ZERO
+	for i in sides:
+		center += points[stride + i] / sides
+	var flutes := PackedVector3Array()
+	for i in sides:
+		var p := points[stride + i]
+		var r := center.distance_squared_to(p)
+		if r > center.distance_squared_to(points[stride + (i + sides - 1) % sides]) \
+				and r >= center.distance_squared_to(points[stride + (i + 1) % sides]):
+			flutes.append(p)
+	_flutes[kind] = flutes
+
+
+## Project each species' bark scan over the root. Account for trunk lean
+## and keep U continuous across the seam of the original bark mesh.
 func _match_collar(tree: Dictionary, kind: int, pose: Transform3D, axis: Vector3, first: int) -> void:
 	var size := pose.basis.y.length()
-	if not _grain.has(kind):
-		var arrays: Array = tree.woods_near.surface_get_arrays(0)
-		var repeats: float = arrays[Mesh.ARRAY_TEX_UV][tree.trunk_stride - 1].x
-		_grain[kind] = Vector3(repeats, repeats / (TAU * tree.trunk_radius), arrays[Mesh.ARRAY_COLOR][0].b)
+	var trunk: PackedVector3Array = _trunks[kind]
+	var stride: int = tree.trunk_stride
+	var base := Vector3.ZERO
+	var upper := Vector3.ZERO
+	for i in stride - 1:
+		base += trunk[stride + i]
+		upper += trunk[2 * stride + i]
+	base /= stride - 1
+	var up := (upper / (stride - 1) - base).normalized()
+	var zero := (trunk[stride] - base).slide(up).normalized()
+	var step := (trunk[stride] - trunk[0]).length()
 	var grain: Vector3 = _grain[kind]
 	var density := maxf(size, 1.0)
 	var repeats := roundf(grain.x * density)
 	var offset := Vector2(5.7, 11.3) * size + Vector2.ONE * grain.z
 	var inverse := pose.affine_inverse()
-	var center := (inverse.basis * axis).slide(Vector3.UP).normalized()
-	var start := Vector3.FORWARD.signed_angle_to(center, Vector3.UP)
+	var center := (inverse.basis * axis).slide(up).normalized()
+	var start := zero.signed_angle_to(center, up)
 	for i in range(first, _wood.vertices.size()):
 		var p := inverse * _wood.vertices[i]
-		var radial := p.slide(Vector3.UP)
-		var collar := 1.0 - smoothstep(1.26, 1.93, radial.length() / tree.trunk_radius)
+		var radial := (p - base).slide(up)
+		var collar := 1.0 - smoothstep(1.53, 2.29, radial.length() / tree.trunk_radius)
 		# Keep UV2 continuous across the last partially blended triangle.
 		# Even its zero-weight corner contributes to interpolated UVs.
-		var angle := start + center.signed_angle_to(radial, Vector3.UP)
-		_wood.uv2s[i] = offset + Vector2(angle * repeats / TAU, (p.y + .6) * density * grain.y)
+		var angle := start + center.signed_angle_to(radial, up)
+		var along := step + (p - base).dot(up)
+		_wood.uv2s[i] = offset + Vector2(angle * repeats / TAU, along * density * grain.y)
 		_wood.colors[i].r = collar
 
 
@@ -89,15 +121,13 @@ func _match_collar(tree: Dictionary, kind: int, pose: Transform3D, axis: Vector3
 ## diagonal as TreeGenerator so the stems follow irregular flutes and lean.
 func _creeper(tree: Dictionary, kind: int, pose: Transform3D, foot: Vector3, veteran: bool) -> void:
 	var stride: int = tree.trunk_stride
-	if not _trunks.has(kind):
-		var points: PackedVector3Array = tree.woods_near.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		_trunks[kind] = points.slice(0, 9 * stride)
 	var trunk: PackedVector3Array = _trunks[kind]
 	var base := _sprout.randf() * TAU
 	var height := _sprout.randf_range(1.9, 3.15) if veteran else _sprout.randf_range(.84, 1.86)
 	var bend := _sprout.randf_range(1.35, 2.75) * (-1.0 if kind % 2 else 1.0)
 	var step := trunk[0].distance_to(trunk[stride])
 	var count := ceili(height / .113)
+	var previous := foot - Vector3.UP * .035
 	for i in count:
 		var t := float(i) / count
 		var angle := base + bend * t + .13 * sin(11.0 * t + base)
@@ -113,7 +143,10 @@ func _creeper(tree: Dictionary, kind: int, pose: Transform3D, foot: Vector3, vet
 		var axis := (side * _sprout.randf_range(.12, 1.35) + n * .44 + Vector3.UP).normalized()
 		var length := _sprout.randf_range(.24, .39) * (1.0 - .45 * t * t * t)
 		var tint := Color(.62, .70, .55, .78).lerp(Color(.9, .87, .49, .94), _sprout.randf())
-		_card(pose * p - n * .007, axis, n.cross(axis).normalized(), length, .51, ForestFlora.BRAMBLE, tint)
+		var node := pose * p + n * .007
+		_stem(previous, node, side, .006, .005, .0, Color(.46, .49, .28))
+		_sprig(node, axis, n.cross(axis).normalized(), length, tint)
+		previous = node
 
 
 func _ridge(start: Vector3, axis: Vector3, length: float, girth: float, lift: float, fork: bool) -> void:
@@ -121,8 +154,8 @@ func _ridge(start: Vector3, axis: Vector3, length: float, girth: float, lift: fl
 	var bend := _rng.randf_range(-.15, .15)
 	var wave := _rng.randf_range(-.05, .05)
 	var phase := _rng.randf() * TAU
-	var steps := maxi(5, ceili(length / .21)) if _detailed else 5
-	var sides := 8 if _detailed and girth > .125 else 4
+	var steps := maxi(7, ceili(length / .15)) if _detailed else 6
+	var sides := (10 if girth > .125 else 6) if _detailed else 4
 	var split := _rng.randi_range(steps / 3, steps * 2 / 3)
 	var fork_start := Vector3.ZERO
 	var uv_start := Vector2(_rng.randf(), _rng.randf())
@@ -131,17 +164,22 @@ func _ridge(start: Vector3, axis: Vector3, length: float, girth: float, lift: fl
 	var previous := Vector3.ZERO
 	for row in steps + 1:
 		var t := float(row) / steps
-		var warp := bend * sin(PI * t) + wave * sin(2.0 * PI * t)
-		var point := start + (axis * t + side * warp) * length
-		var skew := PI * (bend * cos(PI * t) + 2.0 * wave * cos(2.0 * PI * t))
+		# Keep the shoulder plumb, then let the exposed knuckle wander.
+		var curl := bend * sin(PI * t) + wave * sin(TAU * t)
+		var point := start + (axis * t + side * curl * t) * length
+		var skew := curl + t * (PI * bend * cos(PI * t) + TAU * wave * cos(TAU * t))
 		var across := (side - axis * skew).normalized()
 		var width := girth * pow(1.0 - .88 * t, 1.2) * (1.0 + .09 * sin(17 * t + phase))
+		width *= .46 + .54 * smoothstep(.0, .14, t)
 		# A tall shoulder above the soil gradually rolls over into an exposed
 		# knuckle, then the finer end disappears below the humus.
-		var height := width * (.65 + .31 * sin(13 * t + phase)) + lift * pow(1.0 - t, 5.0)
-		var burial := .082 * smoothstep(.76, 1.0, t)
+		var height := width * (.69 + .26 * sin(13 * t + phase)) + lift * exp(-4.75 * t)
+		# Expose islands of bark between buried sections. Each fork starts
+		# within the parent and vanishes into the soil at its own pace.
+		var burial := .09 * smoothstep(.75, 1.0, t)
+		burial += girth * .32 * smoothstep(.32, .58, t) * smoothstep(.12, .97, sin(12 * t + phase))
 		if fork and row == 0:
-			burial += height + .014
+			burial += height + .012
 		if _near_road:
 			# Go underground before the road cut. Measure normal clearance
 			# across the entire row so no raised corner cuts through paving.
@@ -158,7 +196,7 @@ func _ridge(start: Vector3, axis: Vector3, length: float, girth: float, lift: fl
 		for j in sides + 1:
 			var u := float(j) / sides
 			var theta := PI * (u - .5)
-			var crest := pow(maxf(.0, cos(theta)), 1.22)
+			var crest := pow(maxf(.0, cos(theta)), 1.55)
 			var v := point + across * (width * sin(theta))
 			var ground := HighroadTerrain.visual_height(v.x, v.z)
 			if j == sides / 2 and height > burial and width > .035:
@@ -178,6 +216,10 @@ func _ridge(start: Vector3, axis: Vector3, length: float, girth: float, lift: fl
 		var turn := _rng.randf_range(.50, 1.15) * (-1. if bend < 0 else 1.)
 		_ridge(fork_start, axis.rotated(Vector3.UP, turn), length * _rng.randf_range(.32, .6),
 				girth * .42, .0, true)
+		if girth > .17 and _rng.randf() < .76:
+			var joint := first + (split - 1) * (sides + 1) + sides / 2
+			_ridge(_wood.vertices[joint], axis.rotated(Vector3.UP, -turn * .84),
+					length * _rng.randf_range(.38, .67), girth * .33, .0, true)
 
 
 ## Reconstruct the tangent frame after projection. This lets light catch the
@@ -215,8 +257,7 @@ func _deposit(first: int, steps: int, sides: int, girth: float) -> void:
 			var outward := (-axis + n * .72).rotated(n, _sprout.randf_range(-.78, .78)).normalized()
 			var width := n.cross(outward).normalized()
 			var tint := Color(.63, .72, .47, .70).lerp(Color(.95, .86, .45, .84), _sprout.randf())
-			_card(_wood.vertices[contact] - n * .019, outward, width, _sprout.randf_range(.18, .39),
-					.52, ForestFlora.BRAMBLE, tint)
+			_sprig(_wood.vertices[contact] - n * .009, outward, width, _sprout.randf_range(.18, .39), tint)
 		if _sprout.randf() > .76:
 			continue
 		var edge := _wood.vertices[i - bank * sides / 2]
@@ -233,6 +274,13 @@ func _deposit(first: int, steps: int, sides: int, girth: float) -> void:
 					.3 if oak else .48, ForestFlora.OAK if oak else ForestFlora.BIRCH, tint)
 
 
+## A short petiole separates the broad leaf from its parent stem or root.
+func _sprig(base: Vector3, axis: Vector3, side: Vector3, length: float, tint: Color) -> void:
+	var node := base + axis * (.19 * length)
+	_stem(base, node + axis * .018, side, .004, .0025, .0, Color(.51, .62, .28))
+	_card(node, axis, side, length * .84, .51, ForestFlora.BRAMBLE, tint)
+
+
 func _card(base: Vector3, axis: Vector3, across: Vector3, length: float, width: float,
 		tile: Rect2, tint: Color) -> void:
 	var up := axis.cross(across)
@@ -241,27 +289,34 @@ func _card(base: Vector3, axis: Vector3, across: Vector3, length: float, width: 
 			var p := base + (axis * row + across * width * column + up * absf(column) * .054) * length
 			var uv := (tile.position + tile.size * Vector2(.5 + .5 * column, 1 - row)) / ForestFlora.ATLAS.get_size()
 			var normal := (up - across * column * .18).normalized()
-			var i := _leaf.add_vertex(p, normal, across, uv, Vector2.ZERO, tint)
+			var i := _surface.add_vertex(p, normal, across, uv, Vector2.ZERO, tint)
 			if row and column >= 0:
-				_leaf.indices.append_array([i - 4, i, i - 1, i - 4, i - 3, i])
+				_surface.indices.append_array([i - 4, i, i - 1, i - 4, i - 3, i])
 
 
 func finish(host: Node3D) -> void:
-	var bark := ShaderMaterial.new()
-	bark.shader = ROOT
-	bark.set_shader_parameter("bark_albedo", load(BARK + "Color.jpg"))
-	bark.set_shader_parameter("bark_normal", load(BARK + "NormalGL.jpg"))
-	bark.set_shader_parameter("moss", preload("res://assets/textures/terrain/leafy_grass_diff_2k.jpg"))
+	var materials := {}
+	for species in SPECIES:
+		var bark := ShaderMaterial.new()
+		var prefix: String = VegetationLibrary.TEXTURE_DIR + VegetationLibrary.BARK_TEXTURES[species]
+		bark.shader = ROOT
+		bark.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
+		bark.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
+		bark.set_shader_parameter("tint", VegetationLibrary.BARK_TINTS[species])
+		bark.set_shader_parameter("moss", HighroadTerrain.GROUND.get_shader_parameter("grass_albedo"))
+		bark.set_shader_parameter("duff", HighroadTerrain.GROUND.get_shader_parameter("dirt_albedo"))
+		materials[species] = bark
 	var debris := ShaderMaterial.new()
 	debris.shader = ForestFlora.SHADER
 	debris.set_shader_parameter("leaves", ForestFlora.ATLAS)
 	debris.set_shader_parameter("fallen", true)
 	debris.set_shader_parameter("fade_end", 1e6)
 	for key in _patches:
-		var patch: Surface = _patches[key]
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, patch.to_mesh_arrays())
-		mesh.surface_set_material(0, bark)
+		for species in _patches[key]:
+			var patch: Surface = _patches[key][species]
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, patch.to_mesh_arrays())
+			mesh.surface_set_material(mesh.get_surface_count() - 1, materials[species])
 		var roots := MeshInstance3D.new()
 		roots.name = "Buttresses%d_%d" % [key.x, key.y]
 		roots.mesh = mesh
