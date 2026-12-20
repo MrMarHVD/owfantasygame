@@ -43,11 +43,17 @@ texture creation. The map continues loading tiles while gameplay is paused.
 `landmark_survey.gd` resolves generated locations without loading their scenes.
 Keep point features in world coordinates and register new symbols in
 `landmark_icons.gd` and the corresponding sheet in `tools/cinematic/map_landmarks.cjs`.
+The additional landscape and town plate is `assets/textures/map/survey.svg`.
+Below one metre per sample, tile keys store negative samples per metre.
+Use `sample_step(key.z)` in tile painters. Keep terrain data immutable while
+tile jobs run. Density filters can use `view_units` and `view_bounds` in world
+coordinates to keep the minimap and full survey legible.
+
 The debug map displays each site’s true type immediately, including Oreic Dens.
 
 Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
 and `tests/inventory.gd` when changing presentation or interaction. Check
-`tests/spellbook.gd`, `tests/tier_one.gd`, `tests/map_ui.gd` and
+`tests/spellbook.gd`, `tests/tier_one.gd`, `tests/map_ui.gd`, `tests/map_zoom.gd` and
 `tests/map_atlas.gd` for the associated menus.
 
 ## Creative controls
