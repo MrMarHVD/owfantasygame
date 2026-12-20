@@ -38,7 +38,7 @@ func _verify(patches: Node3D, ground: Ground) -> bool:
 			if points.size() != width * depth or indices.size() != (width - 1) * (depth - 1) * 6:
 				return false
 			var far := Ground._distant(Vector2i(width, depth), data)
-			if far.size() < indices.size() * .9:
+			if far.size() < indices.size() * (1.0 - Ground.MIN_SAVING):
 				if not _stitched(far, width, depth):
 					return false
 				distant += far.size() / 3
