@@ -6,6 +6,18 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, radius: float, _woods: b
 	super._emit_tube(surface, branch, radius, true)
 
 
+## Leave the low boughs intact. Where several sprays nearly coincide,
+## keep one per pocket above the player, using the original twig positions,
+## orientation, colour and wind. Isolated needles survive on the silhouette.
+func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: Dictionary, spacing: float) -> void:
+	if spacing == 0.0:
+		if _lod == Lod.FAR:
+			spacing = .54
+		elif attachment.position.y > 4.0:
+			spacing = .27
+	super._emit_leaf_card(surface, attachment, occupied, spacing)
+
+
 ## Young shoots spiral up the exposed leader between the last whorls.
 ## Shorten the sprays toward the growing tip to keep a fine silhouette.
 func _collect_leaf_attachments() -> Array[Dictionary]:
