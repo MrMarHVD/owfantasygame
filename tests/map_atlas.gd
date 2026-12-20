@@ -6,6 +6,8 @@ const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
 const Tile := Atlas.Tile
 const SIZE := Tile.SIZE
 const MINI := Vector2(130, 130)
+# For the default seed the shoreline crosses this 3 m tile west of spawn.
+const SHORE := Vector3i(-827, 0, -32)
 
 var _failed := false
 var _atlas := Atlas.new()
@@ -41,24 +43,31 @@ func _check_pixels() -> void:
 	# inland lakes. Colour channels distinguish water from the whole land ramp.
 	var samples := { "ocean": 0, "lake": 0, "forest": 0, "meadow": 0 }
 	var tile := Tile.new()
-	for key: Vector3i in [Vector3i(-1, -1, 4), Vector3i(0, 0, 4), Vector3i(-1, -1, 32), Vector3i(0, 0, 32)]:
+	for key: Vector3i in [Vector3i(-1, -1, 4), Vector3i(0, 0, 4), Vector3i(-1, -1, 32), Vector3i(0, 0, 32), SHORE]:
 		tile.paint(key)
+		var step := Tile.sample_step(key.z)
+		var wet := false
+		var dry := false
 		for z in range(0, SIZE, 3):
 			for x in range(0, SIZE, 3):
-				var wx := (key.x * SIZE + x + 0.5) * key.z
-				var wz := (key.y * SIZE + z + 0.5) * key.z
+				var wx := (key.x * SIZE + x + 0.5) * step
+				var wz := (key.y * SIZE + z + 0.5) * step
 				var water := WorldGen.get_water_level(wx, wz)
 				var color := tile.image.get_pixel(x + 1, z + 1)
 				var blue := color.b > color.r and color.b > color.g * 0.85
 				if is_finite(water):
+					wet = true
 					samples["ocean" if water == WorldGen.SEA_LEVEL else "lake"] += 1
 					_check(blue, "Water missing at %s" % Vector2(wx, wz))
 				elif WorldGen.get_canopy(wx, wz) < 0.01:
+					dry = true
 					samples.meadow += 1
 					_check(not blue, "Meadow flooded on map at %s" % Vector2(wx, wz))
 				elif WorldGen.get_canopy(wx, wz) > 0.99 and color.g > color.r:
 					samples.forest += 1
 					_check(color.b < color.g, "Forest colour missing")
+		if key == SHORE:
+			_check(wet and dry, "Deep zoom must resolve both sides of a 3 m shore tile")
 	print("Map samples ", samples)
 	for kind in samples:
 		_check(samples[kind] > 0, "Missing " + kind)
@@ -88,7 +97,7 @@ func _check_seams() -> void:
 	var b := Tile.new()
 	for key: Vector3i in [
 			Vector3i(-1, -1, 1), Vector3i(-1, -1, 16), Vector3i(0, 0, 1), Vector3i(0, 0, 2),
-			Vector3i(0, 0, 4), Vector3i(0, 0, 8), Vector3i(0, 0, 16), Vector3i(0, 0, 64)]:
+			Vector3i(0, 0, 4), Vector3i(0, 0, 8), Vector3i(0, 0, 16), Vector3i(0, 0, 64), SHORE, Vector3i(11, -15, -8)]:
 		a.paint(key)
 		b.paint(key + Vector3i(1, 0, 0))
 		for i in Tile.EDGE:
@@ -129,6 +138,24 @@ func _check_cache() -> void:
 	var key := Vector3i(floori(point.x / (SIZE * 2)), floori(point.y / (SIZE * 2)), 2)
 	_check(_atlas._cache.has(key) and _atlas._cache.size() <= Atlas.CAPACITY, "Paused pan did not settle")
 	_check(_atlas._cache.has(Vector3i(-1, 0, 8)), "Missing regional preview")
+	# Switch grids while paused. A den on the boundary of negative-Z tiles
+	# must remain present exactly once, even during sub-metre surveys.
+	var den := Vector2(429, -339)
+	var view := Vector2(1280, 720) * .02
+	_atlas.request(den, view, .02)
+	await _settle()
+	_check(_atlas._spacing == -32 and _atlas._cache.has(Vector3i(143, -113, -32)), "Missing detail tile")
+	_check(_atlas._cache.has(Vector3i(35, -29, -8)), "Missing sub-metre preview")
+	var matches := 0
+	for site in _atlas.visible_sites():
+		if site.position == den:
+			matches += 1
+	_check(matches == 1 and &"den" in _atlas.legend_kinds(), "Detail survey lost or repeated a landmark")
+	_atlas.request(den, view * 1.01, .0202)
+	_check(not _atlas.has_pending(), "Small pinches should reuse the grid")
+	_check(_atlas.view_units == .0202 and _atlas.view_bounds.get_center().is_equal_approx(den), "Stale precise chart bounds")
+	_atlas.request(den, Vector2(4800, 1440) * .03125, .03125)
+	_check(_atlas._pending.size() < Atlas.CAPACITY, "Oversized view would evict visible tiles")
 	var seed := WorldGen.world_seed
 	WorldGen.world_seed += 1
 	_atlas.request(Vector2.ZERO, MINI, 1)

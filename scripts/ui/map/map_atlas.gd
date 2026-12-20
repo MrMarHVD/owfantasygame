@@ -14,7 +14,8 @@ const LAKE := Tile.LAKE
 const OCEAN := Tile.OCEAN
 const CAPACITY := 256
 const PREVIEW := 4
-const COARSER := [2, PREVIEW]
+const MARGIN := 28.0
+const FINEST := 1.0 / 32.0
 
 ## Survey in the same worker job as the matching relief. Previews coarser
 ## than any selectable scale need only the terrain, never a regional census.
@@ -23,17 +24,20 @@ class SurveyedTile extends Tile:
 
 	func paint(key: Vector3i) -> void:
 		super(key)
-		if key.z <= 16:
-			var span := Vector2.ONE * SIZE * key.z
+		var step := sample_step(key.z)
+		if step <= 16:
+			var span := Vector2.ONE * SIZE * step
 			survey.survey(Rect2(Vector2(key.x, key.y) * span, span))
 
 
 var landmarks: Array[Survey.Site] = []
 var has_caves := true
 var has_ruins := true
+var view_bounds := Rect2()
+var view_units := 1.0
 var _surveys: Dictionary[Vector3i, Survey] = {}
 
-# A key stores horizontal tile coordinates and the sample spacing in metres.
+# A key stores horizontal tile coordinates and a Tile.sample_step level.
 var _cache: Dictionary[Vector3i, Texture2D] = {}
 var _pending: Array[Vector3i] = []
 var _jobs: Dictionary[Vector3i, int] = {}
@@ -72,20 +76,41 @@ func has_pending() -> bool:
 
 
 static func _bounds(rect: Rect2, spacing: int) -> Rect2i:
-	var size := Tile.SIZE * spacing
+	var size := Tile.SIZE * Tile.sample_step(spacing)
 	var start := Vector2i((rect.position / size).floor())
 	var end := Vector2i((rect.end / size).ceil())
 	return Rect2i(start, end - start)
 
 
+static func _level(step: float) -> int:
+	return -roundi(1.0 / step) if step < 1.0 else roundi(step)
+
+
+## Pan and pinch keep the same grid until crossing a power of two. Leave
+## room for previews and in-flight jobs even on an ultrawide display.
+func _grid(span: Vector2, units: float) -> int:
+	var step := FINEST
+	while true:
+		if step >= units:
+			# Partial tiles can add one extra row and column.
+			var padded := span / step + Vector2.ONE * (2.0 * MARGIN)
+			var count := (padded / Tile.SIZE).ceil() + Vector2.ONE
+			if count.x * count.y <= CAPACITY * .75:
+				break
+		step *= 2.0
+	return _level(step)
+
+
 ## span is the full extent of the view in metres. The narrow HUD prefetches
 ## one strip beyond the edge, so running never uncovers a blank border.
 func request(center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
-	var spacing := maxi(1, roundi(metres_per_pixel))
-	var visible := Rect2(center - span * 0.5, span)
-	var small := maxf(span.x, span.y) <= Tile.SIZE * spacing * 2
-	var margin := 14.0 if small else 28.0
-	var region := _bounds(visible.grow(margin * spacing), spacing)
+	view_units = metres_per_pixel
+	view_bounds = Rect2(center - span * 0.5, span)
+	var spacing := _grid(span, metres_per_pixel)
+	var step := Tile.sample_step(spacing)
+	var small := maxf(span.x, span.y) <= Tile.SIZE * step * 2
+	var margin := MARGIN * .5 if small else MARGIN
+	var region := _bounds(view_bounds.grow(margin * step), spacing)
 	if _spacing == 0 or _seed != WorldGen.world_seed:
 		_cancel()
 		_cache.clear()
@@ -102,7 +127,8 @@ func request(center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
 	# highest resolution is drawn as soon as individual tiles finish.
 	_queue(region, spacing, center)
 	if not small and _pending.size() >= 12:
-		_queue(_bounds(visible, spacing * PREVIEW), spacing * PREVIEW, center)
+		var preview := _level(step * PREVIEW)
+		_queue(_bounds(view_bounds, preview), preview, center)
 	set_process(has_pending())
 
 
@@ -118,7 +144,7 @@ func _queue(region: Rect2i, spacing: int, center: Vector2) -> void:
 				_cache[key] = tex
 			elif not _jobs.has(key):
 				missing.append(key)
-	var focus := center / (spacing * Tile.SIZE) - Vector2.ONE * 0.5
+	var focus := center / (Tile.sample_step(spacing) * Tile.SIZE) - Vector2.ONE * 0.5
 	missing.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
 		return Vector2(a.x, a.y).distance_squared_to(focus) > Vector2(b.x, b.y).distance_squared_to(focus))
 	_pending.append_array(missing)
@@ -175,7 +201,7 @@ func visible_sites() -> Array[Survey.Site]:
 
 func legend_kinds() -> Array[StringName]:
 	var kinds: Array[StringName] = []
-	if _spacing > 0:
+	if _spacing != 0:
 		if has_ruins:
 			kinds.append(&"ruin")
 		if has_caves:
@@ -187,27 +213,39 @@ func legend_kinds() -> Array[StringName]:
 	return kinds
 
 
-## Clip texture regions to the exact map frame. Each detail tile temporarily
-## borrows its region from a coarser view until its own pixels are ready.
+## Keep the previous chart under the new one while zooming in either
+## direction. Iterate only resident tiles, never a continent at foot scale.
 func draw(control: Control, rect: Rect2, center: Vector2, span: Vector2, metres_per_pixel: float) -> void:
-	var spacing := maxi(1, roundi(metres_per_pixel))
+	var spacing := _grid(span, metres_per_pixel)
 	var visible := Rect2(center - span * 0.5, span)
-	var region := _bounds(visible, spacing)
 	var scale := rect.size / span
-	var size := Tile.SIZE * spacing
-	for z in range(region.position.y, region.end.y):
-		for x in range(region.position.x, region.end.x):
-			var key := Vector3i(x, z, spacing)
-			for factor: int in COARSER:
-				if _cache.has(key):
-					break
-				key = Vector3i(floori(float(x) / factor), floori(float(z) / factor), spacing * factor)
-			if not _cache.has(key):
-				continue
-			var origin := Vector2(key.x, key.y) * (key.z * Tile.SIZE)
-			var area := visible.intersection(Rect2(Vector2(x, z) * size, Vector2.ONE * size))
+	var pending := has_pending()
+	var layers: Dictionary[int, Array] = {}
+	for key in _cache:
+		if not pending and key.z != spacing:
+			continue
+		var size := Tile.SIZE * Tile.sample_step(key.z)
+		var bounds := Rect2(Vector2(key.x, key.y) * size, Vector2.ONE * size)
+		if not visible.intersects(bounds):
+			continue
+		if not layers.has(key.z):
+			layers[key.z] = []
+		layers[key.z].append(key)
+	# Coarse previews go behind cached detail. The target level draws last.
+	var levels := layers.keys()
+	levels.sort()
+	levels.reverse()
+	if layers.has(spacing):
+		levels.erase(spacing)
+		levels.append(spacing)
+	for level: int in levels:
+		var step := Tile.sample_step(level)
+		var size := Tile.SIZE * step
+		for key: Vector3i in layers[level]:
+			var origin := Vector2(key.x, key.y) * size
+			var area := visible.intersection(Rect2(origin, Vector2.ONE * size))
 			var target := Rect2(rect.position + (area.position - visible.position) * scale, area.size * scale)
-			var source := Rect2(Vector2.ONE + (area.position - origin) / key.z, area.size / key.z)
+			var source := Rect2(Vector2.ONE + (area.position - origin) / step, area.size / step)
 			control.draw_texture_rect_region(_cache[key], target, source, Color.WHITE, false, false)
 
 

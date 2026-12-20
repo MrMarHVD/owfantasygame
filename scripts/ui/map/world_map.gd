@@ -3,6 +3,7 @@ extends "res://scripts/ui/components/surface.gd"
 ## horizontal axes. The compass needle shows facing, the fan shows the view.
 signal open_requested()
 signal close_requested()
+signal flight_requested(point: Vector2)
 
 const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
 const Icons := preload("res://scripts/ui/map/landmark_icons.gd")
@@ -11,13 +12,14 @@ const MINI_MARGIN := Vector2(42, 40)
 const CHART := Rect2(Vector2.ZERO, BASE)
 const CLOSE := Rect2(1124, 38, 98, 40)
 const HOME := Rect2(1036, 634, 185, 40)
-const MINUS := Rect2(189, 634, 31, 40)
-const PLUS := Rect2(220, 634, 31, 40)
+const MINUS := Rect2(182, 630, 50, 48)
+const PLUS := Rect2(232, 630, 50, 48)
 const ROSE := Vector2(1144, 175)
 const COMPASS_AREA := Rect2(1085, 96, 120, 140)
 const TITLE_AREA := Rect2(0, 0, 480, 126)
 const NIGHT := Color("060c0e")
 const SCALES := [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
+const MIN_UNITS := 0.02
 const LEGEND := {
 	"Meadow": Atlas.MEADOW, "Forest": Atlas.FOREST, "Highland": Atlas.HIGHLAND,
 	"Beach": Atlas.BEACH, "Lake": Atlas.LAKE, "Ocean": Atlas.OCEAN,
@@ -30,10 +32,11 @@ var _paper := Control.new()
 var _lens := ShaderMaterial.new()
 var _title := "World map"
 var _legend := LEGEND
-var _scales := SCALES
+var _scales := _zoom_stops(SCALES)
 var _mini_units := 1.0
 var _center := Vector2.INF
-var _zoom := 1
+var _map_units := 2.0
+var _opening_units := 2.0
 var _bearing := Vector2.UP
 var _aim := Vector2.UP
 var _seed := -1
@@ -44,12 +47,15 @@ var _hover := Rect2()
 
 
 ## A standalone scene can supply its own chart before the player enters the tree.
-func configure(atlas: Atlas, title: String, legend: Dictionary, scales: Array, mini_units: float) -> void:
+func configure(atlas: Atlas, title: String, legend: Dictionary, scales: Array, mini_units: float,
+		opening_zoom := 1) -> void:
 	_atlas = atlas
 	_title = title
 	_legend = legend
-	_scales = scales
+	_scales = _zoom_stops(scales)
 	_mini_units = mini_units
+	_opening_units = scales[opening_zoom]
+	_map_units = _opening_units
 
 
 func _ready() -> void:
@@ -57,7 +63,6 @@ func _ready() -> void:
 		_atlas = Atlas.new()
 		_atlas.has_ruins = _player.get_parent().has_node("Vegetation")
 		_atlas.has_caves = _player.get_parent().has_node("World/Caves")
-		_zoom = 2  # Frame the nearest sites in the opening world survey.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_atlas)
 	_lens.shader = preload("res://scripts/ui/map/paper.gdshader")
@@ -110,11 +115,11 @@ func set_expanded(value: bool) -> void:
 	set_process_input(expanded)
 	_clear_hover()
 	var player := _player_point()
-	_show_at(_atlas.opening_center(player) if expanded and _zoom == 1 else player)
+	_show_at(_atlas.opening_center(player) if expanded and _map_units == _opening_units else player)
 
 
 func _units() -> float:
-	return _scales[_zoom] if expanded else _mini_units
+	return _map_units if expanded else _mini_units
 
 
 func _show_at(point: Vector2) -> void:
@@ -122,7 +127,7 @@ func _show_at(point: Vector2) -> void:
 	_seed = WorldGen.world_seed
 	var span := _frame().size * _units()
 	_panned = expanded and not point.is_equal_approx(_atlas.opening_center(_player_point()))
-	_atlas.request(_center, span, maxf(1.0, _units()))
+	_atlas.request(_center, span, _units())
 	_paper.queue_redraw()
 	queue_redraw()
 
@@ -148,14 +153,28 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-## Zoom around the point under the pointer. Keyboard zoom holds the centre.
+## Keep each chart's existing steps, then halve the span down to a
+## 25.6 m window. Smooth scrolling and pinch can stop between steps.
+static func _zoom_stops(scales: Array) -> Array:
+	var stops := scales.duplicate()
+	while stops[0] > MIN_UNITS:
+		stops.push_front(maxf(MIN_UNITS, stops[0] * .5))
+	return stops
+
+
 func _zoom_by(step: int, point := CHART.get_center()) -> void:
-	var next := clampi(_zoom + step, 0, _scales.size() - 1)
-	if next == _zoom:
+	var index := _scales.bsearch(_map_units, step < 0) - (1 if step < 0 else 0)
+	if index >= 0 and index < _scales.size():
+		_zoom_at(_scales[index], point)
+
+
+func _zoom_at(units: float, point: Vector2) -> void:
+	var old := _map_units
+	_map_units = clampf(units, MIN_UNITS, _scales.back())
+	if _map_units == old:
 		return
-	var old_scale := _units()
-	_zoom = next
-	_show_at(_center + (point - CHART.get_center()) * (old_scale - _units()))
+	_dragging = false
+	_show_at(_center + (point - CHART.get_center()) * (old - _map_units))
 
 
 func _input(event: InputEvent) -> void:
@@ -165,6 +184,10 @@ func _input(event: InputEvent) -> void:
 		_zoom_by(-1)
 	elif event.is_action_pressed("zoom_out"):
 		_zoom_by(1)
+	elif event.keycode in [KEY_0, KEY_KP_0]:
+		_dragging = false
+		_map_units = _opening_units
+		_show_at(_atlas.opening_center(_player_point()))
 	elif event.keycode == KEY_HOME:
 		_show_at(_player_point())
 	else:
@@ -179,6 +202,14 @@ func _clear_hover() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if expanded and event is InputEventGesture:
+		var focus: Vector2 = (event.position - _offset()) / _scale_factor()
+		if event is InputEventMagnifyGesture and event.factor > 0:
+			_zoom_at(_map_units / event.factor, focus)
+		elif event is InputEventPanGesture:
+			_zoom_at(_map_units * pow(2.0, event.delta.y * .1), focus)
+		accept_event()
+		return
 	if not event is InputEventMouse:
 		return
 	var left: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
@@ -217,10 +248,14 @@ func _gui_input(event: InputEvent) -> void:
 		elif _hover == MINUS or _hover == PLUS:
 			_zoom_by(1 if _hover == MINUS else -1)
 	elif on_map and not _dragging:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_by(-1, point)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_by(1, point)
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var step := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+			if event.factor > 0 and event.factor < 1.0:
+				_zoom_at(_map_units * pow(2.0, step * event.factor), point)
+			else:
+				_zoom_by(step, point)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and flight_requested.has_connections():
+			flight_requested.emit(_center + (point - CHART.get_center()) * _units())
 
 
 func _draw_paper() -> void:
@@ -231,7 +266,7 @@ func _draw_paper() -> void:
 	_lens.set_shader_parameter(&"frame", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 	_lens.set_shader_parameter(&"round_lens", not expanded)
 	_paper.draw_rect(rect, NIGHT)
-	_atlas.draw(_paper, rect, _center, rect.size * _units(), maxf(1.0, _units()))
+	_atlas.draw(_paper, rect, _center, rect.size * _units(), _units())
 
 
 func _draw() -> void:
@@ -333,7 +368,7 @@ static func _place_mark(anchor: Vector2, diameter: float, cells: Dictionary[Vect
 				continue
 			if _reserve_mark(point, diameter, cells):
 				return point
-	return center
+	return Vector2.INF
 
 
 func _landmarks(player: Vector2) -> void:
@@ -341,9 +376,8 @@ func _landmarks(player: Vector2) -> void:
 	var sites := _atlas.visible_sites()
 	if sites.is_empty():
 		return
-	var kinds := _atlas.legend_kinds()
 	var diameter := clampf(60 / sqrt(_units()), 20, 46) if expanded else 24.0
-	if &"fountain" in kinds:
+	if sites.any(func(site) -> bool: return site.kind == &"fountain"):
 		diameter = minf(diameter, maxf(20.0, 10 / _units()))
 	var occupied: Dictionary[Vector2i, Vector2] = {}
 	var labels: Dictionary[Vector2, String] = {}
@@ -355,20 +389,31 @@ func _landmarks(player: Vector2) -> void:
 				continue
 		elif pos.distance_to(player) > frame.size.x * .5:
 			continue
+		# Small, repeated features belong on their actual footprints. At
+		# the panel edges let them slide out of sight instead of drawing
+		# leaders across the legend or stacking them against the frame.
+		if expanded and site.label.is_empty():
+			var radius := diameter * .5
+			if pos.y < 90 or pos.y > 550 - radius or not frame.grow(-radius).has_point(pos):
+				continue
+			if TITLE_AREA.grow(radius).has_point(pos) or COMPASS_AREA.grow(radius).has_point(pos):
+				continue
 		# Keep nearby symbols distinct, even when a town and its fountain
 		# share a centre. The leader points to the exact surveyed position.
 		var anchor := pos
 		pos = _place_mark(anchor, diameter, occupied, frame, player, expanded)
+		if not pos.is_finite():
+			continue
 		if pos != anchor:
 			draw_line(anchor, pos, NIGHT, 3, true)
 			draw_line(anchor, pos, GOLD, 1, true)
 		Icons.draw(self, site.kind, pos, diameter)
-		if expanded and _units() <= 2:
+		if expanded and _units() <= maxf(2.0, _opening_units):
 			blocked.append(Rect2(pos - Vector2.ONE * diameter * .5, Vector2.ONE * diameter))
 			if site.label:
 				labels[pos] = site.label
-	# Reserve all symbols before fitting names. At overview scales the
-	# compact legend carries the names instead of repeated text.
+	# Reserve all symbols before fitting names. Beyond a chart's opening
+	# scale the compact legend stands in for repeated text.
 	for pos in labels:
 		_site_name(pos, labels[pos], diameter, blocked)
 
@@ -428,29 +473,52 @@ func _draw_panel() -> void:
 		x += 40 + _measure(number, 17, true)
 	_compass()
 	_scale_bar()
-	x = 75.0
-	var kinds := _atlas.legend_kinds()
-	for label: String in _legend:
-		if StringName(label.to_lower()) in kinds:
-			continue
-		var center := Vector2(x, 579)
-		_diamond(center, 7.5, Color(PAPER, .55))
-		_diamond(center, 6.6, _legend[label])
-		_text(label, x + 14, 585, 110, 16, PAPER)
-		x += _measure(label, 16) + 43
-	for kind in kinds:
-		var name_text := Icons.title(kind)
-		Icons.draw(self, kind, Vector2(x + 6, 579), 32)
-		_text(name_text, x + 27, 585, 110, 16, PAPER)
-		x += _measure(name_text, 16) + 54
+	_draw_legend()
 	if _hover.has_area():
 		_box(_hover.grow(-2), Color(GOLD, .22), Color(GOLD, .35), 2)
 	_key_hint("ESC", "Close", Vector2(1215, 58), HORIZONTAL_ALIGNMENT_RIGHT)
 	_key_hint("W A S D", "Pan", Vector2(67, 654))
-	_key_hint("−", "", MINUS.get_center(), HORIZONTAL_ALIGNMENT_CENTER)
-	_key_hint("+", "", PLUS.get_center(), HORIZONTAL_ALIGNMENT_CENTER)
-	_text("Zoom", 258, 660, 74, 16, PAPER)
+	for button: Rect2 in [MINUS, PLUS]:
+		var center := button.get_center()
+		_box(button.grow(-4), FOCUS if _hover == button else EMPTY, GOLD, 4)
+		draw_line(center + Vector2.LEFT * 8, center + Vector2.RIGHT * 8, PAPER, 2)
+		if button == PLUS:
+			draw_line(center + Vector2.UP * 8, center + Vector2.DOWN * 8, PAPER, 2)
+	_text("Scroll / pinch to zoom", 295, 660, 190, 16, PAPER)
+	_key_hint("0", "Reset view", Vector2(493, 654))
+	if flight_requested.has_connections():
+		_key_hint("RMB", "Fly here", Vector2(647, 654))
 	_key_hint("HOME", "Centre on player", Vector2(1215, 654), HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+## Keep the scale bar clear when a detailed chart adds local features.
+func _draw_legend() -> void:
+	var kinds := _atlas.legend_kinds()
+	var terrain: Array[String] = []
+	var width := 0.0
+	for label: String in _legend:
+		if StringName(label.to_lower()) not in kinds:
+			terrain.append(label)
+			width += _measure(label, 16) + 43
+	for kind in kinds:
+		width += _measure(Icons.title(kind), 16) + 54
+	var wrap := width > 955
+	var size_px := 14 if wrap else 16
+	var pos := Vector2(75, 566 if wrap else 579)
+	for label in terrain:
+		_diamond(pos, 7.5, Color(PAPER, .55))
+		_diamond(pos, 6.6, _legend[label])
+		var w := _measure(label, size_px)
+		_text(label, pos.x + 14, pos.y + 6, w + 2, size_px, PAPER)
+		pos.x += w + (33 if wrap else 43)
+	for kind in kinds:
+		var label := Icons.title(kind)
+		var w := _measure(label, size_px)
+		if wrap and pos.x + w + 27 > 1030:
+			pos = Vector2(75, pos.y + 32)
+		Icons.draw(self, kind, pos + Vector2(6, 0), 28 if wrap else 32)
+		_text(label, pos.x + 27, pos.y + 6, w + 2, size_px, PAPER)
+		pos.x += w + (43 if wrap else 54)
 
 
 func _scale_bar() -> void:
