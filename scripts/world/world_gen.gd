@@ -4,7 +4,7 @@ extends RefCounted
 ## Every query is a pure function of (world_seed, x, z), so any system can ask
 ## for the ground height or biome anywhere without the terrain being loaded.
 ##
-## Coordinates: Godot world space, metres, Y up. The world is infinite in XZ.
+## Coordinates: Godot world space, metres, Y up. Infinite unless an atlas is installed.
 
 enum Biome { GRASSLAND, FOREST }
 
@@ -12,6 +12,10 @@ const CHUNK_SIZE := 64.0
 const SEA_LEVEL := -32.0
 const LAKE_CELL := 336.0
 const LAKE_FEATHER := 36.0
+
+## Set before the world enters the tree and restore after all workers exit.
+const AtlasLand := preload("res://scripts/world/atlas/land.gd")
+static var atlas: AtlasLand
 
 # One jittered candidate per cell. Keep even the largest clearing's feather
 # inside the cell so each sample needs just one hash, including at seams.
@@ -51,6 +55,8 @@ static func _coast(x: float, z: float) -> float:
 ## One jittered candidate per 336 m cell. The entire rim and its outer
 ## feather stay inside the cell, so height needs just one local lookup.
 static func _lake(cell: Vector2i, point: Vector2, enumerate: bool) -> Vector4:
+	if atlas:
+		return Vector4.ZERO
 	var bits := hash(hash(cell) ^ world_seed)
 	if (bits & 7) < 3:
 		return Vector4.ZERO
@@ -160,6 +166,8 @@ static func get_water_depth(x: float, z: float) -> float:
 
 
 static func lakes_in_rect(rect: Rect2) -> Array[Dictionary]:
+	if atlas:
+		return []
 	if not _noises_ready:
 		_ensure_noises()
 	var lakes: Array[Dictionary] = []
@@ -183,6 +191,11 @@ static func _dry_clearing(center: Vector2) -> bool:
 
 
 static func _land_height(x: float, z: float, lake := Vector4.ZERO) -> float:
+	var distance := 0.0
+	if atlas:
+		distance = atlas.coast.distance(x, z)
+		if distance <= 0.0:
+			return SEA_LEVEL + 0.105 * distance
 	var warp_x := _warp_noise.get_noise_2d(x, z) * 40.0
 	var warp_z := _warp_noise.get_noise_2d(x + 517.0, z - 291.0) * 40.0
 	var wx := x + warp_x
@@ -194,7 +207,7 @@ static func _land_height(x: float, z: float, lake := Vector4.ZERO) -> float:
 	# The protected inland region always lies above the shelf after
 	# allowing for both warp axes. Skip the ocean noise entirely there.
 	var coast := 1.0
-	if x * x + z * z > 396.0 * 396.0:
+	if not atlas and x * x + z * z > 396.0 * 396.0:
 		coast = _coast(x + warp_x * 0.4, z + warp_z * 0.4) + continent * 0.065
 		if coast < 0.0:
 			return SEA_LEVEL - 28.0 * (1.0 - exp(coast * 5.0)) + height * smoothstep(0.0, 0.3, -coast) * 0.25
@@ -212,6 +225,9 @@ static func _land_height(x: float, z: float, lake := Vector4.ZERO) -> float:
 
 	# Small surface undulation so nothing is perfectly smooth up close.
 	height += _detail_noise.get_noise_2d(x, z) * 0.35
+	if atlas:
+		var relief := 1.0 - absf(_ridge_noise.get_noise_2d(wx, wz))
+		return SEA_LEVEL + atlas.elevation(x, z, distance, height, relief)
 	if coast < 0.20:
 		height = lerpf(SEA_LEVEL + coast * 140.0, height, smoothstep(0.0, 0.20, coast))
 	if lake.z > 0.0:
@@ -251,7 +267,10 @@ static func get_forest_weight(x: float, z: float) -> float:
 	if not _noises_ready:
 		_ensure_noises()
 	# Offset keeps the starting meadow open on the default seed.
-	return smoothstep(0.07, 0.22, _forest_noise.get_noise_2d(x + 1022.0, z))
+	var noise := _forest_noise.get_noise_2d(x + 1022.0, z)
+	if atlas:
+		return atlas.forest_weight(x, z, noise)
+	return smoothstep(0.07, 0.22, noise)
 
 
 ## 1 at the heart of a glade, tapering to 0 at the treeline. The noise
