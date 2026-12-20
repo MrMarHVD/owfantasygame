@@ -7,6 +7,8 @@ const TILE_SIZE := 64
 const Conifer := preload("res://scripts/world/alpine/forest_conifer.gd")
 const CLOSE := Vector4(-2, -1, 20, 21)
 const DETAIL := Vector4(CLOSE.z, CLOSE.w, 61, 61.6)
+const CLOSE_SHADOW := Vector4(-2, -1, 8, 10)
+const DETAIL_SHADOW := Vector4(CLOSE_SHADOW.z, CLOSE_SHADOW.w, DETAIL.z, DETAIL.w)
 const ROOTS := Vector4(-2, -1, 35, 36)
 const DISTANT := Vector4(DETAIL.z, DETAIL.w, 1300.0, 1400.0)
 const NEEDLES := preload("res://assets/textures/vegetation/leaf_cluster_conifer.png")
@@ -17,19 +19,83 @@ enum Species { SPRUCE, FIR, PINE }
 var library := {}
 
 
+## Tree batches span 64 m and can straddle the entire view. Cull each
+## tree by its transformed mesh bounds before submitting wind and cutouts.
+class Stand extends ForestBatch:
+	var centers := PackedVector3Array()
+	var extents := PackedVector3Array()
+	var origins := PackedVector3Array()
+
+	func bounds(buffer: PackedFloat32Array, band: Vector4) -> void:
+		prepare(buffer, band, TILE_SIZE)
+		origins = _roots.duplicate()
+		# Rebuild after 1 m or a 2 degree turn. Pad each bound for wind,
+		# one metre of travel and rotation at its maximum sight distance.
+		var box := multimesh.mesh.get_aabb()
+		var padding := 2.0 + (band.w + box.size.length() * 1.3) * 0.036
+		_inner_squared = maxf(0, band.x - 1.5) ** 2
+		_outer_squared = (band.w + 1.5) ** 2
+		for index in origins.size():
+			var k := index * STRIDE
+			var rotation := Basis(Vector3(buffer[k], buffer[k + 4], buffer[k + 8]),
+					Vector3(buffer[k + 1], buffer[k + 5], buffer[k + 9]),
+					Vector3(buffer[k + 2], buffer[k + 6], buffer[k + 10]))
+			var world := Transform3D(rotation, global_position + origins[index]) * box
+			centers.append(world.get_center())
+			extents.append(world.size * 0.5 + Vector3.ONE * padding)
+
+	func filter(eye: Vector3, planes: Array[Plane]) -> void:
+		var local := eye - global_position
+		for i in origins.size():
+			var distance := local.distance_squared_to(origins[i])
+			if distance > _outer_squared or distance < _inner_squared:
+				continue
+			_roots[i] = origins[i]
+			for plane in planes:
+				if plane.distance_to(centers[i]) > plane.normal.abs().dot(extents[i]):
+					_roots[i] = Vector3.INF
+					break
+		update_focus(eye)
+
+
 ## The crown atlas stays resident. Only stands inside the mesh crossover
 ## allocate near draws, shadow batches and per-instance shader parameters.
 class Groves extends Node3D:
 	var stands := {}
 	var batches := {}
 	var library: Dictionary
+	# The river's one-shot reflection probe first renders six faces.
+	# Keep off-screen colour geometry available during that capture.
+	var capture_frames := 12
 	var last_eye := Vector3.INF
+	var last_basis := Basis.IDENTITY
+	var last_projection := Projection.IDENTITY
+	const Daylight := preload("daylight.gd")
 
 	func _process(_delta: float) -> void:
 		var camera := get_viewport().get_camera_3d()
-		if not camera or last_eye.distance_squared_to(camera.global_position) < ForestBatch.STEP ** 2:
+		if not camera:
 			return
-		last_eye = camera.global_position
+		var view := camera.get_camera_transform()
+		if capture_frames > 0:
+			capture_frames -= 1
+			if capture_frames == 0:
+				last_eye = Vector3.INF
+		if last_eye.distance_squared_to(view.origin) < 1.0 and last_projection == camera.get_camera_projection() \
+				and last_basis.get_rotation_quaternion().angle_to(view.basis.get_rotation_quaternion()) < deg_to_rad(2.0):
+			return
+		last_eye = view.origin
+		last_basis = view.basis
+		last_projection = camera.get_camera_projection()
+		var planes := camera.get_frustum()
+		# A tree outside the frame can still cast a visible shadow. Only
+		# reject it if sunlight takes it farther outside the same plane.
+		var shadow_planes: Array[Plane] = []
+		for plane in planes:
+			if plane.normal.dot(Daylight.SUN_DIRECTION) >= 0.04:
+				shadow_planes.append(plane)
+		if capture_frames > 0:
+			planes.clear()
 		for center: Vector3 in stands:
 			var offset := Vector2(last_eye.x - center.x, last_eye.z - center.z).abs()
 			var distance := maxf(offset.x, offset.y) - TILE_SIZE * .5
@@ -37,11 +103,12 @@ class Groves extends Node3D:
 				_open(center, stands[center])
 			if not batches.has(center):
 				continue
-			for batch: ForestBatch in batches[center]:
+			for batch: Stand in batches[center]:
 				if distance > 97:
 					batch.queue_free()
 				else:
-					batch.update_focus(last_eye)
+					var color_only := batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					batch.filter(last_eye, planes if color_only else shadow_planes)
 			if distance > 97:
 				batches.erase(center)
 
@@ -52,17 +119,23 @@ class Groves extends Node3D:
 			if not buffer.is_empty():
 				_batch(center, library.close[variant], buffer, CLOSE)
 				_batch(center, library.mid[variant], buffer, DETAIL)
+				_batch(center, library.close_shadow[variant], buffer, CLOSE_SHADOW)
+				_batch(center, library.mid_shadow[variant], buffer, DETAIL_SHADOW)
 		if not tile.roots.is_empty():
 			_batch(center, library.roots, tile.roots, ROOTS)
 
 	func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, band: Vector4) -> void:
-		var batch := ForestBatch.new()
+		var batch := Stand.new()
+		if band == CLOSE or band == DETAIL:
+			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif band == CLOSE_SHADOW or band == DETAIL_SHADOW:
+			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		batch.position = center
 		batch.multimesh = _multimesh(mesh, buffer, false)
-		batch.prepare(buffer, band, TILE_SIZE)
 		batch.set_instance_shader_parameter("lod_fade_range", band)
 		batch.visibility_range_end = band.w + 90.0
 		add_child(batch)
+		batch.bounds(buffer, band)
 		batches[center].append(batch)
 
 	static func _multimesh(mesh: Mesh, buffer: PackedFloat32Array, custom_data: bool) -> MultiMesh:
@@ -109,6 +182,7 @@ func attach(parent: Node3D, meshes: Dictionary, tiles: Dictionary, close: bool) 
 	var forest := Groves.new()
 	forest.library = meshes
 	forest.set_process(close)
+	forest.process_priority = 100
 	forest.name = "Evergreens"
 	parent.add_child(forest)
 	for coord: Vector2i in tiles:
@@ -237,7 +311,12 @@ func _grow_trees() -> Dictionary:
 	needles.set_shader_parameter("alpha_cutoff", 0.55)
 	var generator := Conifer.new()
 	generator.near_trunk_segments = 38
-	var trees := {"close": [], "mid": [], "radii": PackedFloat32Array(), "roots": generator.root_fan(bark)}
+	var shadow := ShaderMaterial.new()
+	shadow.shader = preload("res://assets/shaders/forest_shadow.gdshader")
+	shadow.set_shader_parameter("leaf_texture", NEEDLES)
+	shadow.set_shader_parameter("alpha_cutoff", 0.55)
+	var trees := {"close": [], "mid": [], "close_shadow": [], "mid_shadow": [],
+			"radii": PackedFloat32Array(), "roots": generator.root_fan(bark)}
 	for variant in 6:
 		var species := variant % 3
 		var shape := TreeSpecies.SPRUCE.duplicate(true)
@@ -280,6 +359,8 @@ func _grow_trees() -> Dictionary:
 		material.set_shader_parameter("tint", tint)
 		var close := generator.generate(shape, growth_seed, TreeGenerator.Lod.NEAR)
 		var mid := generator.generate(shape, growth_seed, TreeGenerator.Lod.FAR)
+		trees.close_shadow.append(VegetationLibrary.shadow_mesh(close, shadow))
+		trees.mid_shadow.append(VegetationLibrary.shadow_mesh(generator.shadow(), shadow))
 		trees.radii.append(close.trunk_radius)
 		trees.close.append(TreeGenerator.build_mesh(close, bark, material))
 		trees.mid.append(TreeGenerator.build_mesh(mid, bark, material))

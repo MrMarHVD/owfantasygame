@@ -136,14 +136,14 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 	for lod: String in ["near", "far"]:
 		plant["woods_" + lod] = TreeGenerator.build_mesh(data[lod].woods, bark_material, leaf_material) \
 			if data[lod].has("woods") else plant[lod]
-	plant["shadow"] = _shadow_mesh(data.far.get("woods", data.far), _shadow_materials[species.leaf])
+	plant["shadow"] = shadow_mesh(data.far.get("woods", data.far), _shadow_materials[species.leaf])
 	return plant
 
 
 ## Join the two far surfaces for a single shadow draw per cascade. The
 ## original colour, normals and UVs retain wind and leaf cutouts. The
 ## shadow shader needs neither bark UV repeat metadata nor tangents.
-func _shadow_mesh(data: Dictionary, material: Material) -> ArrayMesh:
+static func shadow_mesh(data: Dictionary, material: Material) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	for field in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
