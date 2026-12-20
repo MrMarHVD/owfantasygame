@@ -387,6 +387,8 @@ func _block(kind: Kind) -> Shell:
 			var ao := (.76 + .24 * t) * (1 - .22 * fault) * (1 - .24 * seam)
 			shell.add(p, Color(ao, tint, minf(1, t * 2.1)))
 	shell.close()
+	if kind == Kind.LEDGE:
+		shell.ledge_lod(rows)
 	return shell
 
 
@@ -395,6 +397,7 @@ class Shell:
 	var _vertices := PackedVector3Array()
 	var _colors := PackedColorArray()
 	var _indices := PackedInt32Array()
+	var _distant := PackedInt32Array()
 
 	func _init(sides: int) -> void:
 		_sides = sides
@@ -424,6 +427,25 @@ class Shell:
 		_cap(_vertices.size() - _sides, true)
 		_cap(0, false)
 
+	## Keep the outer bevel rings and the four diagonal corners of each
+	## ledge. Distant draws reuse the original vertices and welded normals.
+	func ledge_lod(rows: int) -> void:
+		var top := (rows + 1) * _sides
+		for i in range(1, _sides, 2):
+			var j := (i + 2) % _sides
+			var a := i
+			var b := j
+			_distant.append_array([top + 1, b, a])
+			for row in range(1, rows + 1):
+				if row < rows and row % 2 == 0:
+					continue
+				var c := row * _sides + i
+				var d := row * _sides + j
+				_distant.append_array([a, b, c, c, b, d])
+				a = c
+				b = d
+			_distant.append_array([top, a, b])
+
 	func append(block: Shell, t: Transform3D, ground_y: float, erosion: FastNoiseLite) -> PackedVector3Array:
 		var start := _vertices.size()
 		var points := t * block._vertices
@@ -444,6 +466,8 @@ class Shell:
 		_vertices.append_array(points)
 		for i in block._indices:
 			_indices.append(i + start)
+		for i in block._distant:
+			_distant.append(i + start)
 		return points
 
 	## Project directly against the CPU vertices. Reading back an uploaded
@@ -479,7 +503,8 @@ class Shell:
 		arrays[Mesh.ARRAY_COLOR] = _colors
 		arrays[Mesh.ARRAY_INDEX] = _indices
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var lods := {} if _distant.is_empty() else {0.12: _distant}
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 		mesh.surface_set_material(0, material)
 		return mesh
 
