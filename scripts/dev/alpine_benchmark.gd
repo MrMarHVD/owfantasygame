@@ -38,6 +38,13 @@ func _run() -> void:
 	_scene = load("res://scenes/dev/alpine.tscn").instantiate()
 	root.add_child(_scene)
 	current_scene = _scene
+	# Keep real physics and gameplay updates, but isolate this process from
+	# input that could move a preset, switch views or open a menu.
+	root.title = "Alpine benchmark · automatic camera"
+	for action in InputMap.get_actions():
+		InputMap.action_erase_events(action)
+	_scene.set_process_unhandled_key_input(false)
+	_scene.player.set_process_unhandled_input(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	print("Alpine on ", RenderingServer.get_video_adapter_name(), " output=", root.size,
 			" scale=", root.scaling_3d_scale, " mode=", root.scaling_3d_mode, " vsync=",
