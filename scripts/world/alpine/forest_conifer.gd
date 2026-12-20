@@ -71,3 +71,18 @@ func _root(wood: SurfaceArrays, path: PackedVector3Array, radius: float) -> void
 		root.radii.append(radius * (1.0 - 0.9 * i / path.size()))
 		root.sway.append(0.0)
 	super._emit_tube(wood, root, radius, false)
+
+
+## Beyond the player, group overlapping sprays into larger tufts on
+## the same branches. Keep the trunk, wind weights and alpha cutouts.
+func shadow() -> Dictionary:
+	var bark := SurfaceArrays.new()
+	var leaves := SurfaceArrays.new()
+	var occupied := {}
+	for branch in _branches:
+		if branch.depth == 0:
+			_emit_tube(bark, branch, branch.radii[0], true)
+	for shoot in _collect_leaf_attachments():
+		shoot.size *= 1.23
+		_emit_leaf_card(leaves, shoot, occupied, .72)
+	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays()}
