@@ -12,6 +12,7 @@ const MIN_SAVING := .10
 # Held only by the generator until the scene finishes its initial build.
 var _home := PackedVector3Array()
 var _columns := 0
+var home_material: ShaderMaterial
 
 
 func build(parent: Node3D, land: RefCounted) -> void:
@@ -24,6 +25,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_home = grid[Mesh.ARRAY_VERTEX]
 	_columns = _home.size() / rows.size()
 	var material := soil()
+	home_material = material
 	material.set_shader_parameter("contact_map", Contact.new().bake(land))
 	material.set_shader_parameter("contact_region", Vector4(Contact.OFFSET.x, Contact.OFFSET.y, Contact.SIZE.x, Contact.SIZE.y))
 	# Finish the lighting sweep and smooth normals across the entire grid

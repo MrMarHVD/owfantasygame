@@ -37,6 +37,7 @@ func _ready() -> void:
 	stream.name = "Peaks"
 	add_child(stream)
 	stream.start(generators.Flowers)
+	$RenderScale.configure(generators.Ground.home_material)
 
 	var meadow := preload("res://scripts/world/alpine/sward.gd").new()
 	meadow.name = "Meadow"

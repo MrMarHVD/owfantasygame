@@ -218,7 +218,7 @@ void fragment() {
 		// Dynamic cascades cover the pass. Cross-fade into the broad
 		// baked mountain shadow only near the end of their range.
 #ifdef ALPINE_BANKS
-		float shade = UV.y * smoothstep(210.0, 262.0, range_m);
+		float shade = UV.y * smoothstep(terrain_shadow_fade.x, terrain_shadow_fade.y, range_m);
 #else
 		vec2 h_uv = vec2(point.x - horizon_scale.y * point.z, point.z) * horizon_scale.xz + 0.5;
 		vec2 cover = textureLod(horizon, h_uv, 0.0).rg * 255.0 - 32.0 - point.y;

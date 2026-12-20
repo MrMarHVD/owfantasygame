@@ -27,6 +27,16 @@ var _sky: Array[Region] = []
 var _sky_task := -1
 
 
+## Newly installed tiles inherit the material. Existing close tiles have
+## local contact maps and need the same sunlight handoff after F8.
+func set_shadow_fade(fade: Vector2) -> void:
+	_soil.set_shader_parameter("terrain_shadow_fade", fade)
+	for surface in _surfaces.values():
+		if surface.material_override != _soil:
+			var local := surface.material_override as ShaderMaterial
+			local.set_shader_parameter("terrain_shadow_fade", fade)
+
+
 ## The opening view is inside HOME, so no surrounding tile needs collision.
 ## Generate its final terrain and trees while the resident valley is built.
 func prepare(land: Valley, trees: Dictionary) -> void:
