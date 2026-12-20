@@ -5,11 +5,11 @@ extends RefCounted
 const SPACING := 4.0
 const TILE_SIZE := 64
 const Conifer := preload("res://scripts/world/alpine/forest_conifer.gd")
-const CLOSE := Vector4(-2, -1, 20, 21)
-const DETAIL := Vector4(CLOSE.z, CLOSE.w, 61, 61.6)
+const CLOSE := Vector4(-2, -1, 14, 17)
+const DETAIL := Vector4(CLOSE.z, CLOSE.w, 59, 62)
 const CLOSE_SHADOW := Vector4(-2, -1, 8, 10)
 const DETAIL_SHADOW := Vector4(CLOSE_SHADOW.z, CLOSE_SHADOW.w, DETAIL.z, DETAIL.w)
-const ROOTS := Vector4(-2, -1, 35, 36)
+const ROOTS := Vector4(-2, -1, 27, 30)
 const DISTANT := Vector4(DETAIL.z, DETAIL.w, 1300.0, 1400.0)
 const NEEDLES := preload("res://assets/textures/vegetation/leaf_cluster_conifer.png")
 const ATLAS := preload("res://assets/textures/vegetation/tree_atlas.png")
