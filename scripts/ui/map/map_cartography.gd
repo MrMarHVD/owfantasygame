@@ -29,8 +29,14 @@ static var _ink: Image = preload("res://assets/textures/map/ink.png").get_image(
 var image: Image
 
 
+## Integer tile keys store metres per texel at regional scales and
+## negative texels per metre below 1 m. Both grids align at world zero.
+static func sample_step(level: int) -> float:
+	return -1.0 / level if level < 0 else float(level)
+
+
 func paint(key: Vector3i) -> void:
-	var step := float(key.z)
+	var step := sample_step(key.z)
 	# Tile centre samples are at (n + 0.5) * step. Include a further
 	# one-pixel skirt of heights for central differences at all scales.
 	var start := (Vector2(key.x, key.y) * SIZE - Vector2.ONE * 1.5) * step
@@ -42,7 +48,11 @@ func paint(key: Vector3i) -> void:
 			heights[z * ROW + x] = sampler.get_height(start.x + x * step, start.y + z * step)
 
 	var water := _water_planes(start, step)
-	var marks := _symbols(Vector2i(key.x, key.y) * SIZE - Vector2i.ONE, key.z)
+	# Pictorial mountains and forest washes are regional symbols. Repeating
+	# them every few centimetres would hide the surveyed terrain on foot.
+	var marks: Image
+	if step >= 1.0:
+		marks = _symbols(Vector2i(key.x, key.y) * SIZE - Vector2i.ONE, key.z)
 	var glades := WorldGen.ClearingSampler.new()
 	var wash := FastNoiseLite.new()
 	wash.seed = WorldGen.world_seed + 901
@@ -83,8 +93,9 @@ func paint(key: Vector3i) -> void:
 					shade -= 0.10 * (1.0 - smoothstep(0.0, 0.20, distance))
 				shade += grain.get_noise_2d(wx, wz) * 0.10 + wash.get_noise_2d(wx, wz) * 0.21
 				color *= 1.0 + shade
-				var mark := marks.get_pixel(x - 1, z - 1)
-				color = color.lerp(mark, mark.a * inland)
+				if marks:
+					var mark := marks.get_pixel(x - 1, z - 1)
+					color = color.lerp(mark, mark.a * inland)
 			image.set_pixel(x - 1, z - 1, color)
 
 

@@ -12,3 +12,9 @@ The atlas places these illustrations using the world's canopy and elevation.
 
 `landmarks.png` is original project artwork (CC0). Eight 128 px illustrations
 cover ruins, caves, Oreic dens, towns, shrines, towers, gates and fountains.
+
+`survey.svg` is original project artwork (CC0). The first five engravings
+are the proposed town crests from the world map draft. The remaining sixteen
+depict landscape features across Elderwood, Magic Forest, Frostfall, Alpine
+and Mount Davimishi.
+Each named group occupies a 64-unit square, imported at 128 px.

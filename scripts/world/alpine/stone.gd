@@ -3,6 +3,7 @@ extends RefCounted
 ## rock breaks into lower ribs on the flanks and scree near the water.
 
 const GROUND := preload("res://assets/shaders/terrain_material.tres")
+const ARCH_SITE := Vector2(58, -118)
 const ARCH_YAW := -0.39
 const VARIANTS := 5
 enum Kind { NEEDLE, SLAB, CHIP, FIN, LEDGE }
@@ -16,10 +17,9 @@ var _noise := FastNoiseLite.new()
 var _batches: Dictionary = {}
 
 
-func _prepare(land: RefCounted, salt: int) -> void:
+func _prepare(land: RefCounted, noise_seed: int) -> void:
 	_land = land
-	_rng.seed = salt
-	_noise.seed = _rng.randi()
+	_noise.seed = noise_seed
 	_noise.frequency = .29
 	_noise.fractal_octaves = 3
 	_stone.shader = preload("res://assets/shaders/highroad_rocks.gdshader")
@@ -31,8 +31,9 @@ func _prepare(land: RefCounted, salt: int) -> void:
 
 
 func build(parent: Node3D, land: RefCounted) -> void:
-	_prepare(land, hash([land.seed, "granite"]))
-	var frame := Transform3D(Basis(Vector3.UP, ARCH_YAW), _ground(58, -118))
+	_rng.seed = hash([land.seed, "granite"])
+	_prepare(land, _rng.randi())
+	var frame := Transform3D(Basis(Vector3.UP, ARCH_YAW), _ground(ARCH_SITE.x, ARCH_SITE.y))
 	_bridge(parent, frame)
 	_spires(frame)
 	_outcrops()
@@ -91,34 +92,57 @@ func _finish(parent: Node3D, home := false) -> void:
 	_batches.clear()
 
 
-## A local joint direction ties the broken ribs, towers and talus together.
-## Only span a pass if both feet of the arch can reach solid rock.
-func scatter(parent: Node3D, land: RefCounted, key: Vector2i, close: bool) -> void:
-	_prepare(land, WorldGen.chunk_seed(key, land.seed + 827))
-	var area := Rect2(land.bounds(key))
-	var center := area.get_center()
-	_yaw = _rng.randf_range(-1.25, 1.25)
-	var axis := Vector3.RIGHT.rotated(Vector3.UP, _yaw)
-	var roll := _rng.randf()
-	var base := _ground(center.x, center.y)
-	if land.bank(base.x, base.z) > 74 and roll < .15:
-		var frame := Transform3D(Basis(Vector3.UP, _yaw), base)
+## The chart and mesh generator share the exact seed, pier tests and first
+## pinnacle position. No mesh needs to be constructed for a distant survey.
+class Ridge:
+	var noise_seed: int
+	var yaw: float
+	var axis: Vector3
+	var base: Vector3
+	var arch := false
+	var count := 0
+	var first: Vector3
+
+	func _init(land: RefCounted, key: Vector2i, rng: RandomNumberGenerator) -> void:
+		rng.seed = WorldGen.chunk_seed(key, land.seed + 827)
+		noise_seed = rng.randi()
+		yaw = rng.randf_range(-1.25, 1.25)
+		axis = Vector3.RIGHT.rotated(Vector3.UP, yaw)
+		var roll := rng.randf()
+		var center: Vector2 = Rect2(land.bounds(key)).get_center()
+		if roll >= .15 or land.bank(center.x, center.y) <= 74:
+			return
+		base = Vector3(center.x, land.height(center.x, center.y), center.y)
 		var left := base - axis * 27
 		var right := base + axis * 27
 		var a: float = land.height(left.x, left.z) - base.y
 		var b: float = land.height(right.x, right.z) - base.y
-		if roll < .049 and minf(a, b) > -8 and maxf(a, b) < 17:
-			frame.basis = frame.basis.scaled_local(Vector3(_rng.randf_range(.81, 1.04),
-					_rng.randf_range(.83, 1.21), _rng.randf_range(.84, 1.26)))
-			_bridge(parent, frame)
-			_spires(frame)
-		else:
-			for i in _rng.randi_range(4, 10):
-				var site := base + axis * _rng.randf_range(-36, 36)
-				var h: float = land.height(site.x, site.z) + _rng.randf_range(13, 54)
-				for j in 5:
-					var point := site + Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU) * j * 1.35
-					_tower(point, _rng.randf_range(2.0, 6.2), h - 3 * j)
+		arch = roll < .049 and minf(a, b) > -8 and maxf(a, b) < 17
+		if not arch:
+			count = rng.randi_range(4, 10)
+			first = base + axis * rng.randf_range(-36, 36)
+
+
+func scatter(parent: Node3D, land: RefCounted, key: Vector2i, close: bool) -> void:
+	var ridge := Ridge.new(land, key, _rng)
+	_prepare(land, ridge.noise_seed)
+	var area := Rect2(land.bounds(key))
+	var center := area.get_center()
+	_yaw = ridge.yaw
+	var axis := ridge.axis
+	if ridge.arch:
+		var frame := Transform3D(Basis(Vector3.UP, _yaw), ridge.base)
+		frame.basis = frame.basis.scaled_local(Vector3(_rng.randf_range(.81, 1.04),
+				_rng.randf_range(.83, 1.21), _rng.randf_range(.84, 1.26)))
+		_bridge(parent, frame)
+		_spires(frame)
+	else:
+		for i in ridge.count:
+			var site := ridge.first if i == 0 else ridge.base + axis * _rng.randf_range(-36, 36)
+			var h: float = land.height(site.x, site.z) + _rng.randf_range(13, 54)
+			for j in 5:
+				var point := site + Vector3.BACK.rotated(Vector3.UP, _rng.randf() * TAU) * j * 1.35
+				_tower(point, _rng.randf_range(2.0, 6.2), h - 3 * j)
 	# Keep the landmark silhouette and trunk exclusions through the forest
 	# distance band. Smaller ledges and scree only need the walking mesh.
 	if not _batches.is_empty():
