@@ -6,6 +6,7 @@ const GROUND := preload("res://assets/shaders/terrain_material.tres")
 const ARCH_YAW := -0.39
 const VARIANTS := 5
 enum Kind { NEEDLE, SLAB, CHIP, FIN, LEDGE }
+enum Layer { SOLID, SCREE, LEDGES }
 
 var _land: RefCounted
 var _yaw := ARCH_YAW
@@ -37,28 +38,54 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_outcrops()
 	_ledges()
 	_terraces(frame)
-	_finish(parent)
+	_finish(parent, true)
 
 
-func _finish(parent: Node3D) -> void:
+## Group neighbouring rocks for frustum and shadow culling. Keep their
+## generation order independent of the render grid so every variant and
+## ledge plant is identical when the camera crosses a cell boundary.
+func _finish(parent: Node3D, home := false) -> void:
 	var plants := {}
+	var patches: Dictionary[Vector3i, Shell] = {}
 	for key: int in _batches:
 		var kind := floori(float(key) / VARIANTS)
 		var placements: Array = _batches[key]
 		# Bake the sheared and non-uniformly scaled faces before calculating
 		# normals. Otherwise the projections smear along the axis of a spire.
 		var block := _block(kind)
-		var shell := Shell.new(0)
-		for t: Transform3D in placements:
-			var detail := kind == Kind.LEDGE or kind == Kind.NEEDLE
-			shell.append(block, t, _land.height(t.origin.x, t.origin.z), _noise if detail else null)
-		var view := MeshInstance3D.new()
-		view.mesh = shell.finish(_stone)
-		view.name = ["Pinnacles", "Granite", "Scree", "Fins", "Ledges"][kind] + str(key % VARIANTS)
-		if kind == Kind.CHIP:
-			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var detail := kind == Kind.LEDGE or kind == Kind.NEEDLE
+		var faces := PackedVector3Array()
+		# Small gravel is decorative. Keep it separate from solid obstacles.
+		var layer := Layer.SCREE if kind == Kind.CHIP else Layer.SOLID
+		var size := 96.0
 		if kind == Kind.LEDGE:
-			_root_plants(shell.triangles(), placements, plants)
+			layer = Layer.LEDGES
+			size = 32.0
+		for t: Transform3D in placements:
+			# The streamed regions already have spatial bounds.
+			var tile := Vector3i(0, layer, 0)
+			if home:
+				tile.x = floori(t.origin.x / size)
+				tile.z = floori(t.origin.z / size)
+			if not patches.has(tile):
+				patches[tile] = Shell.new(0)
+			var y: float = _land.height(t.origin.x, t.origin.z)
+			var points := patches[tile].append(block, t, y, _noise if detail else null)
+			if kind == Kind.LEDGE:
+				for i in block._indices:
+					faces.append(points[i])
+		if kind == Kind.LEDGE:
+			# Plants probe all ledges of the original variant, including
+			# neighbouring cells where the shelves overlap.
+			var surface := TriangleMesh.new()
+			surface.create_from_faces(faces)
+			_root_plants(surface, placements, plants)
+	for tile in patches:
+		var view := MeshInstance3D.new()
+		view.mesh = patches[tile].finish(_stone)
+		view.name = "%s_%d_%d" % [["Granite", "Scree", "Ledges"][tile.y], tile.x, tile.z]
+		if tile.y == Layer.SCREE:
+			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(view)
 	_plant(parent, plants)
 	_batches.clear()
@@ -397,7 +424,7 @@ class Shell:
 		_cap(_vertices.size() - _sides, true)
 		_cap(0, false)
 
-	func append(block: Shell, t: Transform3D, ground_y: float, erosion: FastNoiseLite) -> void:
+	func append(block: Shell, t: Transform3D, ground_y: float, erosion: FastNoiseLite) -> PackedVector3Array:
 		var start := _vertices.size()
 		var points := t * block._vertices
 		var radius := minf(2, t.basis.x.length())
@@ -417,6 +444,7 @@ class Shell:
 		_vertices.append_array(points)
 		for i in block._indices:
 			_indices.append(i + start)
+		return points
 
 	## Project directly against the CPU vertices. Reading back an uploaded
 	## mesh can block on the render thread while it waits for this worker.
