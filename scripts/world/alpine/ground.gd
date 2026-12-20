@@ -7,6 +7,7 @@ const Contact := preload("res://scripts/world/alpine/contact.gd")
 const SHADER := preload("res://scripts/world/alpine/ground.gdshader")
 const PATCH_CELLS := 96
 const MAX_ERROR := .065
+const MIN_SAVING := .10
 
 # Held only by the generator until the scene finishes its initial build.
 var _home := PackedVector3Array()
@@ -46,7 +47,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 			var surface := MeshInstance3D.new()
 			var far := _distant(size, data)
 			var lods := {}
-			if far.size() < indices[size].size() * .9:
+			if far.size() < indices[size].size() * (1.0 - MIN_SAVING):
 				lods[MAX_ERROR] = far
 			surface.mesh = _mesh(data, lods)
 			surface.mesh.surface_set_material(0, material)
@@ -72,6 +73,7 @@ static func _distant(size: Vector2i, data: Array) -> PackedInt32Array:
 	var full := PackedByteArray()
 	full.resize(points.size())
 	var shifts := [0, -w, w, -1, 1]
+	var candidates := 0
 	for z in range(1, size.y - 1, 2):
 		for x in range(1, w - 1, 2):
 			var mid := z * w + x
@@ -87,6 +89,12 @@ static func _distant(size: Vector2i, data: Array) -> PackedInt32Array:
 						or normals[j].distance_squared_to(n) > .0144:
 					full[mid] = 1
 					break
+			candidates += 1 - full[mid]
+	# A 2x2 group saves at most six triangles. On craggy slopes we
+	# can rule out an extra index buffer before writing any indices.
+	var original: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	if candidates * 6 * 3 <= original.size() * MIN_SAVING:
+		return original
 	var indices := PackedInt32Array()
 	for z in range(0, size.y - 1, 2):
 		for x in range(0, w - 1, 2):
