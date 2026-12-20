@@ -302,7 +302,7 @@ func _grow_trees() -> Dictionary:
 	bark.set_shader_parameter("moss_amount", 0.61)
 	bark.set_shader_parameter("weather_contrast", 0.75)
 	var needles := ShaderMaterial.new()
-	needles.shader = preload("res://assets/shaders/foliage.gdshader")
+	needles.shader = preload("res://scripts/world/alpine/forest_spray.gdshader")
 	needles.set_shader_parameter("leaf_texture", NEEDLES)
 	needles.set_shader_parameter("leaf_normal", preload("res://assets/textures/vegetation/leaf_cluster_conifer_normal.png"))
 	needles.set_shader_parameter("cool_tint", Color(0.8, 0.97, 1.16))
