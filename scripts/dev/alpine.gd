@@ -57,7 +57,7 @@ func _ready() -> void:
 	player = PLAYER.instantiate()
 	player.creative_mode = true
 	player._water.water_query = land.water_level
-	player.get_node("Inventory/Map").configure(Chart.new(), "Alpine Valley", Chart.KEY, [0.18, 0.55, 1.0, 2.0, 4.0, 8.0], 0.65)
+	player.get_node("Inventory/Map").configure(Chart.new(land), "Alpine Valley", Chart.KEY, [0.18, 0.55, 1.0, 2.0, 4.0, 8.0], 0.65)
 	player.get_node("CameraRig/Pitch/Eyes").fov = 65
 	player.get_node("CameraRig/Pitch/Eyes").far = 3200
 	player.get_node("CameraRig/Pitch/Shoulder/SpringArm3D/Camera3D").far = 3200
