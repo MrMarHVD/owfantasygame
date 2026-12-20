@@ -5,6 +5,13 @@ const WEATHER := preload("res://assets/shaders/daylight_noise.tres")
 
 
 func build(parent: Node3D, _land: RefCounted) -> void:
+	_atmosphere(parent)
+	for point: Vector3 in [Vector3(-92, 39, -132), Vector3(-32, 52, -263),
+			Vector3(151, 72, -182), Vector3(-137, 83, -209), Vector3(65, 60, -296)]:
+		_mist(parent, point, Vector3(155, 21, 69))
+
+
+func _atmosphere(parent: Node3D) -> Environment:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Afternoon"
 	sun.basis = Basis.looking_at(Vector3(0.8, -0.56, -0.33).normalized())
@@ -72,9 +79,7 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 	var world := WorldEnvironment.new()
 	world.environment = env
 	parent.add_child(world)
-	for point: Vector3 in [Vector3(-92, 39, -132), Vector3(-32, 52, -263),
-			Vector3(151, 72, -182), Vector3(-137, 83, -209), Vector3(65, 60, -296)]:
-		_mist(parent, point, Vector3(155, 21, 69))
+	return env
 
 
 static func pocket(parent: Node3D, land: RefCounted, key: Vector2i) -> void:
