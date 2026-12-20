@@ -7,6 +7,7 @@ const ARCH_SITE := Vector2(58, -118)
 const ARCH_YAW := -0.39
 const VARIANTS := 5
 enum Kind { NEEDLE, SLAB, CHIP, FIN, LEDGE }
+enum Layer { SOLID, SCREE, LEDGES }
 
 var _land: RefCounted
 var _yaw := ARCH_YAW
@@ -38,28 +39,54 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_outcrops()
 	_ledges()
 	_terraces(frame)
-	_finish(parent)
+	_finish(parent, true)
 
 
-func _finish(parent: Node3D) -> void:
+## Group neighbouring rocks for frustum and shadow culling. Keep their
+## generation order independent of the render grid so every variant and
+## ledge plant is identical when the camera crosses a cell boundary.
+func _finish(parent: Node3D, home := false) -> void:
 	var plants := {}
+	var patches: Dictionary[Vector3i, Shell] = {}
 	for key: int in _batches:
 		var kind := floori(float(key) / VARIANTS)
 		var placements: Array = _batches[key]
 		# Bake the sheared and non-uniformly scaled faces before calculating
 		# normals. Otherwise the projections smear along the axis of a spire.
 		var block := _block(kind)
-		var shell := Shell.new(0)
-		for t: Transform3D in placements:
-			var detail := kind == Kind.LEDGE or kind == Kind.NEEDLE
-			shell.append(block, t, _land.height(t.origin.x, t.origin.z), _noise if detail else null)
-		var view := MeshInstance3D.new()
-		view.mesh = shell.finish(_stone)
-		view.name = ["Pinnacles", "Granite", "Scree", "Fins", "Ledges"][kind] + str(key % VARIANTS)
-		if kind == Kind.CHIP:
-			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var detail := kind == Kind.LEDGE or kind == Kind.NEEDLE
+		var faces := PackedVector3Array()
+		# Small gravel is decorative. Keep it separate from solid obstacles.
+		var layer := Layer.SCREE if kind == Kind.CHIP else Layer.SOLID
+		var size := 96.0
 		if kind == Kind.LEDGE:
-			_root_plants(shell.triangles(), placements, plants)
+			layer = Layer.LEDGES
+			size = 32.0
+		for t: Transform3D in placements:
+			# The streamed regions already have spatial bounds.
+			var tile := Vector3i(0, layer, 0)
+			if home:
+				tile.x = floori(t.origin.x / size)
+				tile.z = floori(t.origin.z / size)
+			if not patches.has(tile):
+				patches[tile] = Shell.new(0)
+			var y: float = _land.height(t.origin.x, t.origin.z)
+			var points := patches[tile].append(block, t, y, _noise if detail else null)
+			if kind == Kind.LEDGE:
+				for i in block._indices:
+					faces.append(points[i])
+		if kind == Kind.LEDGE:
+			# Plants probe all ledges of the original variant, including
+			# neighbouring cells where the shelves overlap.
+			var surface := TriangleMesh.new()
+			surface.create_from_faces(faces)
+			_root_plants(surface, placements, plants)
+	for tile in patches:
+		var view := MeshInstance3D.new()
+		view.mesh = patches[tile].finish(_stone)
+		view.name = "%s_%d_%d" % [["Granite", "Scree", "Ledges"][tile.y], tile.x, tile.z]
+		if tile.y == Layer.SCREE:
+			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(view)
 	_plant(parent, plants)
 	_batches.clear()
@@ -384,6 +411,8 @@ func _block(kind: Kind) -> Shell:
 			var ao := (.76 + .24 * t) * (1 - .22 * fault) * (1 - .24 * seam)
 			shell.add(p, Color(ao, tint, minf(1, t * 2.1)))
 	shell.close()
+	if kind == Kind.LEDGE:
+		shell.ledge_lod(rows)
 	return shell
 
 
@@ -392,6 +421,7 @@ class Shell:
 	var _vertices := PackedVector3Array()
 	var _colors := PackedColorArray()
 	var _indices := PackedInt32Array()
+	var _distant := PackedInt32Array()
 
 	func _init(sides: int) -> void:
 		_sides = sides
@@ -421,7 +451,26 @@ class Shell:
 		_cap(_vertices.size() - _sides, true)
 		_cap(0, false)
 
-	func append(block: Shell, t: Transform3D, ground_y: float, erosion: FastNoiseLite) -> void:
+	## Keep the outer bevel rings and the four diagonal corners of each
+	## ledge. Distant draws reuse the original vertices and welded normals.
+	func ledge_lod(rows: int) -> void:
+		var top := (rows + 1) * _sides
+		for i in range(1, _sides, 2):
+			var j := (i + 2) % _sides
+			var a := i
+			var b := j
+			_distant.append_array([top + 1, b, a])
+			for row in range(1, rows + 1):
+				if row < rows and row % 2 == 0:
+					continue
+				var c := row * _sides + i
+				var d := row * _sides + j
+				_distant.append_array([a, b, c, c, b, d])
+				a = c
+				b = d
+			_distant.append_array([top, a, b])
+
+	func append(block: Shell, t: Transform3D, ground_y: float, erosion: FastNoiseLite) -> PackedVector3Array:
 		var start := _vertices.size()
 		var points := t * block._vertices
 		var radius := minf(2, t.basis.x.length())
@@ -441,6 +490,9 @@ class Shell:
 		_vertices.append_array(points)
 		for i in block._indices:
 			_indices.append(i + start)
+		for i in block._distant:
+			_distant.append(i + start)
+		return points
 
 	## Project directly against the CPU vertices. Reading back an uploaded
 	## mesh can block on the render thread while it waits for this worker.
@@ -475,7 +527,8 @@ class Shell:
 		arrays[Mesh.ARRAY_COLOR] = _colors
 		arrays[Mesh.ARRAY_INDEX] = _indices
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var lods := {} if _distant.is_empty() else {0.12: _distant}
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 		mesh.surface_set_material(0, material)
 		return mesh
 

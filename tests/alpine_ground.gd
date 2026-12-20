@@ -24,6 +24,7 @@ func _verify(patches: Node3D, ground: Ground) -> bool:
 	var rows := ground._home.size() / cols
 	var edges := {}
 	var triangles := 0
+	var distant := 0
 	var patch := 0
 	for z in range(0, rows - 1, Ground.PATCH_CELLS):
 		for x in range(0, cols - 1, Ground.PATCH_CELLS):
@@ -36,6 +37,13 @@ func _verify(patches: Node3D, ground: Ground) -> bool:
 			var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
 			if points.size() != width * depth or indices.size() != (width - 1) * (depth - 1) * 6:
 				return false
+			var far := Ground._distant(Vector2i(width, depth), data)
+			if far.size() < indices.size() * (1.0 - Ground.MIN_SAVING):
+				if not _stitched(far, width, depth):
+					return false
+				distant += far.size() / 3
+			else:
+				distant += indices.size() / 3
 			for i in points.size():
 				var u := i % width
 				var v := i / width
@@ -53,5 +61,34 @@ func _verify(patches: Node3D, ground: Ground) -> bool:
 				if points[indices[i]].snapped(Vector3.ONE * .0001) != faces[global_cell * 6 + i % 6]:
 					return false
 			triangles += indices.size() / 3
-	print("Alpine ground ", patch, " patches, ", triangles, " triangles")
-	return patch > 1 and patch == patches.get_child_count() and triangles * 3 == faces.size()
+	print("Alpine ground ", patch, " patches, ", triangles, " triangles, ", distant, " at distance")
+	return distant < triangles and patch > 1 and patch == patches.get_child_count() and triangles * 3 == faces.size()
+
+
+## Every interior edge must have exactly one reversed partner. The remaining
+## edges must follow every sample on the original, unsimplified perimeter.
+func _stitched(indices: PackedInt32Array, width: int, depth: int) -> bool:
+	var edges := {}
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		var x := Vector2i(b % width - a % width, b / width - a / width)
+		var z := Vector2i(c % width - a % width, c / width - a / width)
+		if x.x * z.y <= x.y * z.x:
+			return false
+		for edge: Vector2i in [Vector2i(a, b), Vector2i(b, c), Vector2i(c, a)]:
+			if edges.has(edge):
+				return false
+			if not edges.erase(Vector2i(edge.y, edge.x)):
+				edges[edge] = true
+	for i in width - 1:
+		var end := (depth - 1) * width + i
+		if not edges.erase(Vector2i(i, i + 1)) or not edges.erase(Vector2i(end + 1, end)):
+			return false
+	for i in depth - 1:
+		var left := i * width
+		var right := left + width - 1
+		if not edges.erase(Vector2i(left + width, left)) or not edges.erase(Vector2i(right, right + width)):
+			return false
+	return edges.is_empty()

@@ -93,7 +93,14 @@ void fragment() {
 	vec3 gradient = vec3(0.0);
 	float roughness = 0.89;
 	vec3 color = vec3(0.0);
-	if (rock < 1.0) {
+#ifdef ALPINE_BANKS
+	// A fully covered bank replaces all soil channels. Rock can still
+	// contribute to contact occlusion through the gravel.
+	float bar = 1.0 - smoothstep(0.28, 2.12, bank + 2.0 * (stain - 0.5) + grain - 0.5);
+#else
+	const float bar = 0.0;
+#endif
+	if (rock < 1.0 && bar < 1.0) {
 		// Patchwork of two differently oriented scans. Raised leaves and
 		// small stones break through both the turf edge and the wet film.
 		const mat2 twist = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6));
@@ -122,13 +129,28 @@ void fragment() {
 		color *= (1.0 - 0.29 * wet) * (1.0 - 0.34 * film);
 		roughness -= 0.10 * wet;
 		if (detail > 0.0) {
-			vec2 a = relief(textureGrad(grass_normal, grass_uv, dx2, dy2).rgb) * twist;
-			vec2 b = relief(textureGrad(dirt_normal, soil_uv, dx, dy).rgb);
-			vec2 c = relief(textureGrad(dirt_normal, grass_uv + 0.42, dx2, dy2).rgb) * twist;
-			float grass_r = textureGrad(grass_roughness, grass_uv, dx2, dy2).r;
-			float soil_r = mix(textureGrad(dirt_roughness, soil_uv, dx, dy).r,
-					textureGrad(dirt_roughness, grass_uv + 0.42, dx2, dy2).r, swatch);
+			// The colour scans determine the blend. Read relief and
+			// roughness only from layers with a nonzero final weight.
 			float soil = duff * (1.0 - moss * 0.86);
+			vec2 a = vec2(0.0);
+			vec2 b = vec2(0.0);
+			vec2 c = vec2(0.0);
+			float grass_r = 0.0;
+			float litter_r = 0.0;
+			float rotated_r = 0.0;
+			if (soil < 1.0) {
+				a = relief(textureGrad(grass_normal, grass_uv, dx2, dy2).rgb) * twist;
+				grass_r = textureGrad(grass_roughness, grass_uv, dx2, dy2).r;
+			}
+			if (soil > 0.0 && swatch < 1.0) {
+				b = relief(textureGrad(dirt_normal, soil_uv, dx, dy).rgb);
+				litter_r = textureGrad(dirt_roughness, soil_uv, dx, dy).r;
+			}
+			if (soil > 0.0 && swatch > 0.0) {
+				c = relief(textureGrad(dirt_normal, grass_uv + 0.42, dx2, dy2).rgb) * twist;
+				rotated_r = textureGrad(dirt_roughness, grass_uv + 0.42, dx2, dy2).r;
+			}
+			float soil_r = mix(litter_r, rotated_r, swatch);
 			gradient.xz = mix(a, mix(b, c, swatch), soil) * detail * (1.08 - 0.65 * film);
 			roughness = mix(roughness, mix(grass_r, soil_r, soil) - 0.13 * wet, detail);
 		}
@@ -196,7 +218,7 @@ void fragment() {
 		// Dynamic cascades cover the pass. Cross-fade into the broad
 		// baked mountain shadow only near the end of their range.
 #ifdef ALPINE_BANKS
-		float shade = UV.y * smoothstep(210.0, 262.0, range_m);
+		float shade = UV.y * smoothstep(terrain_shadow_fade.x, terrain_shadow_fade.y, range_m);
 #else
 		vec2 h_uv = vec2(point.x - horizon_scale.y * point.z, point.z) * horizon_scale.xz + 0.5;
 		vec2 cover = textureLod(horizon, h_uv, 0.0).rg * 255.0 - 32.0 - point.y;
@@ -230,13 +252,15 @@ void fragment() {
 
 #ifdef ALPINE_BANKS
 	// Gravel above the splash line dries first at its raised edges.
-	float bar = 1.0 - smoothstep(0.28, 2.12, bank + 2.0 * (stain - 0.5) + grain - 0.5);
 	if (bar > 0.0) {
 		float soaked = 1.0 - smoothstep(-0.43, 0.68, bank + (grain - 0.5) * 0.54);
 		vec2 st = uv * 0.49;
 		vec3 stones = textureGrad(gravel, st, dp.xz * 0.49, dq.xz * 0.49).rgb;
 		vec3 arm = textureGrad(gravel_arm, st, dp.xz * 0.49, dq.xz * 0.49).rgb;
-		vec2 bump = relief(textureGrad(gravel_normal, st, dp.xz * 0.49, dq.xz * 0.49).rgb);
+		vec2 bump = vec2(0.0);
+		if (detail > 0.0) {
+			bump = relief(textureGrad(gravel_normal, st, dp.xz * 0.49, dq.xz * 0.49).rgb);
+		}
 		color = mix(color, stones * vec3(0.75, 0.84, 0.94) * (1.0 - 0.49 * soaked), bar);
 		roughness = mix(roughness, arm.g * (1.0 - 0.64 * soaked), bar);
 		gradient = mix(gradient, vec3(bump.x, 0.0, bump.y) * detail, bar);

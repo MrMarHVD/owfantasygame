@@ -1,6 +1,7 @@
 extends RefCounted
 ## Warm side light, blue air over the pass and pockets of mist in the folds.
 
+const SUN_DIRECTION := Vector3(0.8, -0.56, -0.33)
 const WEATHER := preload("res://assets/shaders/daylight_noise.tres")
 
 
@@ -14,7 +15,7 @@ func build(parent: Node3D, _land: RefCounted) -> void:
 func _atmosphere(parent: Node3D) -> Environment:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Afternoon"
-	sun.basis = Basis.looking_at(Vector3(0.8, -0.56, -0.33).normalized())
+	sun.basis = Basis.looking_at(SUN_DIRECTION.normalized())
 	sun.light_color = Color("ffe6bf")
 	sun.light_energy = 3.63
 	sun.shadow_enabled = true

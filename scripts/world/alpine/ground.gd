@@ -6,10 +6,13 @@ const SCANS := preload("res://assets/shaders/terrain_material.tres")
 const Contact := preload("res://scripts/world/alpine/contact.gd")
 const SHADER := preload("res://scripts/world/alpine/ground.gdshader")
 const PATCH_CELLS := 96
+const MAX_ERROR := .065
+const MIN_SAVING := .10
 
 # Held only by the generator until the scene finishes its initial build.
 var _home := PackedVector3Array()
 var _columns := 0
+var home_material: ShaderMaterial
 
 
 func build(parent: Node3D, land: RefCounted) -> void:
@@ -22,6 +25,7 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_home = grid[Mesh.ARRAY_VERTEX]
 	_columns = _home.size() / rows.size()
 	var material := soil()
+	home_material = material
 	material.set_shader_parameter("contact_map", Contact.new().bake(land))
 	material.set_shader_parameter("contact_region", Vector4(Contact.OFFSET.x, Contact.OFFSET.y, Contact.SIZE.x, Contact.SIZE.y))
 	# Finish the lighting sweep and smooth normals across the entire grid
@@ -43,7 +47,11 @@ func build(parent: Node3D, land: RefCounted) -> void:
 					samples.append_array(grid[attr].slice(start, start + size.x))
 				data[attr] = samples
 			var surface := MeshInstance3D.new()
-			surface.mesh = _mesh(data)
+			var far := _distant(size, data)
+			var lods := {}
+			if far.size() < indices[size].size() * (1.0 - MIN_SAVING):
+				lods[MAX_ERROR] = far
+			surface.mesh = _mesh(data, lods)
 			surface.mesh.surface_set_material(0, material)
 			parent.add_child(surface)
 
@@ -55,6 +63,69 @@ static func _patch_indices(size: Vector2i) -> PackedInt32Array:
 			var k := z * size.x + x
 			indices.append_array([k, k + 1, k + size.x, k + 1, k + size.x + 1, k + size.x])
 	return indices
+
+
+## Retain sharp ridges, bends and the waterline. A 2x2 group can reuse
+## just its corners when all five omitted samples follow the two faces.
+static func _distant(size: Vector2i, data: Array) -> PackedInt32Array:
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var bank: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	var w := size.x
+	var full := PackedByteArray()
+	full.resize(points.size())
+	var shifts := [0, -w, w, -1, 1]
+	var candidates := 0
+	for z in range(1, size.y - 1, 2):
+		for x in range(1, w - 1, 2):
+			var mid := z * w + x
+			if absf(bank[mid].x) < 4.0:
+				full[mid] = 1
+				continue
+			for shift: int in shifts:
+				var j := mid + shift
+				var offset := w - 1 if shift == 0 else (w if absi(shift) == 1 else 1)
+				var p := (points[j - offset] + points[j + offset]) * .5
+				var n := (normals[j - offset] + normals[j + offset]) * .5
+				if points[j].distance_squared_to(p) > MAX_ERROR * MAX_ERROR \
+						or normals[j].distance_squared_to(n) > .0144:
+					full[mid] = 1
+					break
+			candidates += 1 - full[mid]
+	# A 2x2 group saves at most six triangles. On craggy slopes we
+	# can rule out an extra index buffer before writing any indices.
+	var original: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	if candidates * 6 * 3 <= original.size() * MIN_SAVING:
+		return original
+	var indices := PackedInt32Array()
+	for z in range(0, size.y - 1, 2):
+		for x in range(0, w - 1, 2):
+			var k := z * w + x
+			var mid := k + w + 1
+			if z + 2 >= size.y or x + 2 >= w or full[mid]:
+				for row in range(z, mini(z + 2, size.y - 1)):
+					for col in range(x, mini(x + 2, w - 1)):
+						var a := row * w + col
+						indices.append_array([a, a + 1, a + w, a + 1, a + 1 + w, a + w])
+				continue
+			_half(indices, k, 1, w, z == 0 or full[mid - 2 * w], x == 0 or full[mid - 2])
+			_half(indices, k + 2 * w + 2, -1, -w,
+					z + 4 >= size.y or full[mid + 2 * w], x + 4 >= w or full[mid + 2])
+	return indices
+
+
+## Stitch to an unsimplified neighbour or patch edge without T-junctions.
+static func _half(out: PackedInt32Array, a: int, u: int, v: int, split_u: bool, split_v: bool) -> void:
+	var b := a + 2 * u
+	var c := a + 2 * v
+	if split_u and split_v:
+		out.append_array([a, a + u, a + v, a + u, b, a + v, a + v, b, c])
+	elif split_u:
+		out.append_array([a, a + u, c, a + u, b, c])
+	elif split_v:
+		out.append_array([a, b, a + v, a + v, b, c])
+	else:
+		out.append_array([a, b, c])
 
 
 ## Keep one continuous collider with the original face order. The render
@@ -215,9 +286,9 @@ func _grid(land: RefCounted, rows: PackedFloat32Array, area: Rect2i, step: int) 
 	return data
 
 
-static func _mesh(data: Array) -> ArrayMesh:
+static func _mesh(data: Array, lods := {}) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data, [], lods)
 	return mesh
 
 
