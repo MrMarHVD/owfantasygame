@@ -27,6 +27,14 @@ static func tree_scale(region: StringName, x: float, z: float, height: float) ->
 	if region == &"alpine" or region == &"highlands":
 		var exposure := smoothstep(109., 180., height - WorldGen.SEA_LEVEL)
 		var shelter := (WorldGen.chunk_seed(Vector2i(floori(x), floori(z)), 6303) & 1023) / 1024.0
+		# Keep glades between stands even below the treeline. Taper the
+		# first rows back from bends, where low spruce fans hide the exit.
+		if region == &"alpine":
+			var distance := WorldGen.atlas.roads.distance_to(Vector2(x, z))
+			var share := lerpf(.12, .32, smoothstep(8., 21., distance))
+			if shelter >= share * (1.0 - exposure):
+				return 0.0
+			return lerpf(.82, .49, exposure)
 		if shelter < exposure:
 			return 0.0
 		return lerpf(.91, .49, exposure)

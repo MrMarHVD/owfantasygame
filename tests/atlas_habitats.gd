@@ -45,6 +45,7 @@ func _run() -> void:
 	var vegetation := scene.get_node("Vegetation")
 	vegetation._library.generate_now()
 	vegetation._snapshot_plant_info()
+	_check_alpine_stands(vegetation)
 	var reports := {}
 	for label in route.stops:
 		var p := route.stops[label]
@@ -114,3 +115,18 @@ func _features(coord: Vector2i) -> Array:
 				result.append(item.transform)
 	chunk.free()
 	return result
+
+
+## Dense lowland spruce along the Madaf route, including a stand off the road.
+func _check_alpine_stands(vegetation: Node) -> void:
+	var total := 0
+	for coord: Vector2i in [Vector2i(-52, -23), Vector2i(-53, -25), Vector2i(-57, -28)]:
+		var origin := WorldGen.chunk_origin(coord)
+		var trees: Dictionary = vegetation._place_trees(coord, origin)
+		_check(trees == vegetation._shared_trees(coord, origin), "Alpine impostors disagree with trunks")
+		var count := 0
+		for batch: Array in trees.values():
+			count += batch.size()
+		_check(count < 60, "Alpine crowns close the whole stand at " + str(coord))
+		total += count
+	_check(total > 30, "Alpine glades have replaced the forest")
