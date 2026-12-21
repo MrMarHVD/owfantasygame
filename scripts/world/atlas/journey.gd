@@ -6,7 +6,9 @@ const Chart := preload("res://scripts/world/atlas/map.gd")
 const Itinerary := preload("res://scripts/world/atlas/itinerary.gd")
 const Wayposts := preload("res://scripts/world/atlas/wayposts.gd")
 const Hint := preload("res://scripts/world/atlas/crossing_hint.gd")
+const Lair := preload("res://scripts/world/atlas/tiamat_lair.gd")
 var route := Itinerary.new()
+var _lair := Lair.new()
 var _chart := Chart.new()
 var posts := Wayposts.new()
 var _hint := Hint.new()
@@ -33,6 +35,7 @@ func _ready() -> void:
 	_arrival.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$Player/Inventory/Display.add_child(_arrival)
 	_arrival.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lair.install($World, _arrival, route.stops[Lair.STOP], _direction(Lair.STOP))
 	player.set_first_person(true)
 	_arrive(Itinerary.START)
 
@@ -62,6 +65,17 @@ func _arrive(stop: String) -> void:
 	player.global_position = destination
 	player.velocity = Vector3.ZERO
 	# Look down the trail into the biome. Keep arrival instructions in view at ports.
+	var direction := _direction(stop)
+	var heading := atan2(-direction.x, -direction.y)
+	var pitch := 14.0 if stop == "Elderwood" else (1.0 if stop in Itinerary.DISTRICTS else -6.0)
+	player.rotate_camera(angle_difference(player._camera_yaw, heading), deg_to_rad(pitch) - player._camera_pitch)
+	player.camera_rig.global_position = destination + Vector3.UP * 1.61
+	player._update_camera(0.0)
+	player.reset_physics_interpolation()
+	$Player/Inventory._tell.call_deferred(stop + "     ·     M   World map")
+
+
+func _direction(stop: String) -> Vector2:
 	var direction := posts.positions[stop] - route.stops[stop]
 	if stop == Itinerary.START or stop in Itinerary.DISTRICTS:
 		for path in WorldGen.atlas.roads.paths:
@@ -70,13 +84,7 @@ func _arrive(stop: String) -> void:
 				var next := index + 1 if index + 1 < path.size() else index - 1
 				direction = path[next] - route.stops[stop]
 				break
-	var heading := atan2(-direction.x, -direction.y)
-	var pitch := 14.0 if stop == "Elderwood" else (1.0 if stop in Itinerary.DISTRICTS else -6.0)
-	player.rotate_camera(angle_difference(player._camera_yaw, heading), deg_to_rad(pitch) - player._camera_pitch)
-	player.camera_rig.global_position = destination + Vector3.UP * 1.61
-	player._update_camera(0.0)
-	player.reset_physics_interpolation()
-	$Player/Inventory._tell.call_deferred(stop + "     ·     M   World map")
+	return direction
 
 
 func _crossings() -> Array:
