@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SpellDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/spell_def.gd" id="1_spell"]
+[ext_resource type="Script" path="res://scripts/systems/effects/effect_def.gd" id="2_effect"]
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_modifier.gd" id="3_modifier"]
+
+[sub_resource type="Resource" id="damage"]
+script = ExtResource("3_modifier")
+stat_id = &"hp"
+value = -36.0
+
+[sub_resource type="Resource" id="pulse"]
+script = ExtResource("2_effect")
+duration_policy = 0
+base_changes = Array[ExtResource("3_modifier")]([SubResource("damage")])
+
+[resource]
+script = ExtResource("1_spell")
+id = &"mass_wither"
+display_name = "Mass Wither"
+description = "Concentrate to suspend enemies above a fixed circle and drain their health. Those slain within it turn to dust."
+targeting = 2
+costs = Dictionary[StringName, float]({&"mana": 60.0})
+target_effects = Array[ExtResource("2_effect")]([SubResource("pulse")])
+blocked_by_tags = Array[StringName]([&"state.silenced"])
+cast_time = 0.9
+cooldown = 14.0
+cast_range = 18.0
