@@ -5,6 +5,8 @@ extends RefCounted
 ## dirt patches and rock). Pure functions of (WorldGen.world_seed, x, z), safe to
 ## call from worker threads once warmed up on the main thread.
 
+const AtlasSurface := preload("res://scripts/world/atlas/surface.gd")
+
 ## Slope (degrees) where grass starts thinning and where it is fully gone.
 const GRASS_SLOPE_START := 30.0
 const GRASS_SLOPE_END := 38.0
@@ -52,8 +54,9 @@ static func get_dirt_amount(x: float, z: float, moisture := -1.0) -> float:
 
 ## R = available moisture, G = bare dirt, B = canopy. When the grass field
 ## supplies a slope, compute blade coverage in A before packing to float32.
-## Each worker owns a sampler for the duration of one mesh or grass tile.
-static func get_cover(x: float, z: float, clearings: WorldGen.ClearingSampler, slope_degrees := -1.0) -> Color:
+## Grass elevation is metres above sea level. Each worker owns its sampler.
+static func get_cover(x: float, z: float, clearings: WorldGen.ClearingSampler,
+		slope_degrees := -1.0, elevation := 0.0) -> Color:
 	var moisture := WorldGen.get_moisture(x, z)
 	var dirt := get_dirt_amount(x, z, moisture)
 	var forest := WorldGen.get_forest_weight(x, z)
@@ -69,10 +72,11 @@ static func get_cover(x: float, z: float, clearings: WorldGen.ClearingSampler, s
 		var offset := roads.distance_to(Vector2(x, z))
 		if slope_degrees >= 0.0:
 			coverage *= smoothstep(roads.HALF_WIDTH - 0.4, roads.HALF_WIDTH + 0.6, offset)
-		else:
-			# The charted islands have no procedural lakes. Use the
-			# otherwise empty lake mask to encode road distance instead.
-			coverage = minf(1.0, offset / (2.0 * roads.HALF_WIDTH))
+			var region := WorldGen.atlas.regions.region_at(x, z)
+			return AtlasSurface.grass(Color(moisture, dirt, forest - clearing, coverage), region, elevation)
+		# The charted islands have no procedural lakes. Use the
+		# otherwise empty lake mask to encode road distance instead.
+		coverage = minf(1.0, offset / (2.0 * roads.HALF_WIDTH))
 	return Color(moisture, dirt, forest - clearing, coverage)
 
 
