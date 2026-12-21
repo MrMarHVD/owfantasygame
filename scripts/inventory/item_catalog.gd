@@ -43,6 +43,8 @@ const ITEMS := {
 		"description": "Channel healing light to restore health. Taking damage breaks the channel."},
 	"spark_lance": {"name": "Spark Lance", "category": "Spell", "default_left": false,
 		"description": "Pierce enemies in a line with a bolt of lightning up to 28 m long."},
+	"lightning_bolt": {"name": "Lightning Bolt", "category": "Spell", "default_left": false,
+		"description": "Hold to channel lightning up to 24 m. Shock lingers for 2 seconds after contact."},
 	"rally": {"name": "Rally", "category": "Spell", "default_left": true,
 		"description": "Bolster stamina and resist stagger for yourself and nearby allies."},
 	"hush": {"name": "Hush", "category": "Spell", "default_left": false,
@@ -62,7 +64,7 @@ const ITEMS := {
 	"spawn_soldier": {"name": "Spawn soldier", "category": "Command", "spawn": &"soldier",
 		"description": "Summon an armoured soldier with a shortsword and shield to support the knights."},
 	"spawn_aptyne": {"name": "Spawn Aptyne", "category": "Command", "spawn": &"aptyne",
-		"description": "Summon an Aptyne of Oreum to drain life and cast Fireball, Ice Storm and Spark Lance."},
+		"description": "Summon an Aptyne of Oreum to drain life and wield fire, ice and lightning."},
 	"spawn_dragon": {"name": "Red Dragon", "category": "Command", "spawn": &"dragon",
 		"description": "Call a fire-breathing dragon. Aim over open ground to summon it on foot, or look up to summon it in flight."},
 	"spawn_villager": {"name": "Spawn villager", "category": "Command", "spawn": &"villager",
@@ -105,7 +107,7 @@ const ITEMS := {
 }
 
 ## Known through the spellbook. These never occupy physical pack slots.
-const LEARNED: Array[String] = ["brace", "mend", "spark_lance", "rally", "hush", "second_sight"]
+const LEARNED: Array[String] = ["brace", "mend", "spark_lance", "rally", "hush", "second_sight", "lightning_bolt"]
 
 const STARTER := {
 	"longsword": 1, "axe": 1, "apple": 4, "tonic": 2, "hide": 3,

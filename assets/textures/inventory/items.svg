@@ -819,4 +819,11 @@
   <path d="M59 74L68 73 70 82 60 83Z" fill="#8e5333" stroke="#422a20" stroke-width="1.9"/>
   <path d="M59 74L68 73 70 82 60 83Z M23 83Q48 90 74 84M31 14L37 16 48 31 59 15 67 13" fill="none" stroke="#f5d28d" stroke-width="1.3" stroke-dasharray="1 2.5"/>
 </g>
+<!-- Lightning Bolt -->
+<g transform="translate(192 960)">
+  <path d="M40 12L15 40 23 38 8 62 35 32 26 35Z M86 32L65 61 73 58 56 86 85 51 76 53Z" fill="#6e82ff"/>
+  <path d="M65 4L21 52 44 50 28 92 75 39 51 42Z" fill="url(#iris)" stroke="#2c1e7f" stroke-width="2.5"/>
+  <path d="M59 16L31 49 50 48 36 78 66 43 46 45Z" fill="#f4fcff"/>
+  <path d="M19 9L21 16 28 18 21 20 19 27 17 20 10 18 17 16Z M79 10L81 19 90 21 81 23 79 32 77 23 68 21 77 19Z M15 62L17 71 26 73 17 75 15 84 13 75 4 73 13 71Z M80 71L82 78 89 80 82 82 80 89 78 82 71 80 78 78Z" fill="#d1faff"/>
+</g>
 </svg>

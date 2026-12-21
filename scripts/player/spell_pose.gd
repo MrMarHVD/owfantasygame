@@ -112,6 +112,10 @@ func update(delta: float, velocity: Vector3, grounded: bool, left_id: StringName
 			twist = .32 * gather - .65 * drive + .13 * recoil
 			lean = -.055 * gather + .26 * drive
 			dip = .085 * gather + .105 * drive
+		&"lightning_bolt":
+			twist = .2 * gather - .47 * drive
+			lean = .14 * drive + .013 * breath
+			dip = .065 * drive + .032 * gather
 		&"rally":
 			twist = -.27 * gather + .26 * drive
 			dip = .12 * gather - .015 * drive
@@ -231,6 +235,12 @@ func _channel(id: StringName, s: float, phase: float, wrist: Vector3, palm: Basi
 			var point := Vector3(.18, 1.37, .86) + Vector3(.055, .075, -.17) * recoil
 			wrist = wrist.lerp(load, gather).lerp(point, jab)
 			palm = palm.slerp(_palm(s, Vector3(-1, -.18, 0), Vector3(0, 0, 1)), jab)
+		&"lightning_bolt":
+			# Brace an open palm and let the shoulder yield under the current.
+			var tremor := .009 * sin(_time * 24.7) + .005 * sin(_time * 39.1)
+			var hold := Vector3(.23 + .016 * sin(_time * 3.1), 1.39 + .012 * sin(_time * 2.4) + tremor, .73 - absf(tremor))
+			wrist = wrist.lerp(Vector3(.33, 1.39, .35), gather).lerp(hold, drive)
+			palm = palm.slerp(_palm(s, Vector3(-.18, .09, 1), Vector3(.23, 1, .1)), drive)
 		&"rally":
 			# Scoop from the breastbone, rise and open the arm like a banner.
 			var lift := smoothstep(.48, 1.02, phase) * (1.0 - smoothstep(1.12, 2, phase))

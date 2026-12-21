@@ -19,6 +19,7 @@ var _cooldown: Dictionary[StringName, float] = {}
 var _pending := false
 var _left := false
 var _cast: SpellDef
+var _bolt: LightningBolt
 var _elapsed := 0.0
 
 
@@ -87,10 +88,20 @@ func press(left: bool) -> void:
 
 func cancel_input() -> void:
 	_pending = false
+	if _cast and _cast.id == LightningBolt.ID:
+		_interrupt()
+
+
+func _end_bolt() -> void:
+	_bolt.stop()
+	_bolt = null
+	_cooldown[_cast.id] = _cast.cooldown
 
 
 func _interrupt() -> void:
-	if _cast and _elapsed < _cast.cast_time:
+	if _bolt:
+		_end_bolt()
+	elif _cast and _elapsed < _cast.cast_time:
 		SpellAudio.cancel(_player)
 	_cast = null
 
@@ -135,16 +146,26 @@ func advance(delta: float) -> void:
 	var fighter: Combatant = _player.combatant
 	if fighter.action != &"ready" or _player.duel_over:
 		_interrupt()
-	elif _cast and _elapsed < _cast.cast_time and _sheet.tags.has_tag(&"state.silenced"):
+	elif _cast and (_bolt or _elapsed < _cast.cast_time) and _sheet.tags.has_tag(&"state.silenced"):
 		_interrupt()
 		notice.emit("Silenced")
 	elif _pending:
 		_begin()
-	cancel_input()
+	_pending = false
+
+	# A press still has to reach gameplay to start the spell. Poll the held
+	# action so even a release swallowed by another control stops the stream.
+	if _cast and _cast.id == LightningBolt.ID and not Input.is_action_pressed(&"attack" if _left else &"guard"):
+		if _bolt:
+			_end_bolt()
+		elif _elapsed < _cast.cast_time:
+			_interrupt()
 
 	var phase := -1.0
 	var release := false
-	if _cast:
+	if _bolt:
+		phase = 1.0
+	elif _cast:
 		var previous := _elapsed
 		_elapsed += delta
 		if _elapsed >= _cast.cast_time + RECOVERY:
@@ -165,7 +186,11 @@ func advance(delta: float) -> void:
 		if _cast and left == _left:
 			size = 1.0 + smoothstep(0.0, 1.0, phase) if phase < 1.0 else lerpf(0.1, 1.0, smoothstep(1.0, 2.0, phase))
 		glow.scale = Vector3.ONE * size
-	if release:
+	if _bolt:
+		var palm := _animator.spell_socket(_left).global_position
+		if not _bolt.advance(delta, palm, _aim_point(palm)):
+			_end_bolt()
+	elif release:
 		if _cast.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
 			notice.emit("Health full")
 			_cast = null
@@ -177,8 +202,14 @@ func advance(delta: float) -> void:
 			SpellAudio.cancel(_player)
 			_cast = null
 		elif SpellRules.pay(_sheet, _cast):
-			_cooldown[_cast.id] = _cast.cooldown
-			SpellDelivery.launch(_player, _cast, origin, aim)
+			if _cast.id == LightningBolt.ID:
+				_bolt = LightningBolt.begin(_player, _cast)
+				if not _bolt.advance(_elapsed - _cast.cast_time, origin, aim):
+					_end_bolt()
+				_elapsed = _cast.cast_time
+			else:
+				_cooldown[_cast.id] = _cast.cooldown
+				SpellDelivery.launch(_player, _cast, origin, aim)
 		else:
 			notice.emit("Cannot cast " + _cast.display_name)
 			_cast = null

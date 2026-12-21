@@ -299,7 +299,7 @@ func _details(page: Dictionary) -> void:
 	var description: String = spell.description if spell.available else spell.reason
 	_item_caption("%s  ·  %s" % [page.name, spell.tier], spell.name, description)
 	var stats := [
-		"%d mana" % spell.mana,
+		"%d mana per pulse" % spell.mana if spell.id == "lightning_bolt" else "%d mana" % spell.mana,
 		"%s s cast" % String.num(spell.cast_time, 2),
 		"%s s cooldown" % String.num(spell.cooldown, 2),
 	]

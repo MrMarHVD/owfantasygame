@@ -1,12 +1,12 @@
 class_name SpellRules
 extends RefCounted
-## Spells pay once at release. Delivery calls hit for each affected
-## body, or once per body per storm pulse, without charging the caster again.
+## Pay on release and on each sustained Lightning Bolt pulse. Damage to
+## multiple bodies from one cast or storm never multiplies the cost.
 
 const STARTERS := [&"fireball", &"ice_storm"]
 
 
-## Demo characters begin with six learned spells. A class, when present,
+## Demo characters begin with the learned spells. A class, when present,
 ## still imposes tier limits. Neither kind of grant opens a chakra.
 static func granted(id: StringName) -> bool:
 	return id in STARTERS or String(id) in ItemCatalog.LEARNED

@@ -43,6 +43,7 @@ func test_book_has_six_chakras_and_reserves_crown() -> void:
 	var basic: Dictionary = pages[SOLAR].tiers[0]
 	assert_true(_entry(basic, "fireball").available)
 	assert_true(_entry(basic, "ice_storm").available)
+	assert_true(_entry(basic, "lightning_bolt").available)
 	assert_false(sheet.is_chakra_open(&"solar"), "Reading the book must not unlock Solar")
 
 

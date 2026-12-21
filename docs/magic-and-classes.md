@@ -1,12 +1,12 @@
 # Magic, class, stat and levelling framework
 
-Backend groundwork for the decisions in [notes/magic-system.md](../notes/magic-system.md) and [notes/classes.md](../notes/classes.md). The [spellbook notes](../notes/magic-system.md) cover all eight playable spells, their controls, costs and tuning.
+Backend groundwork for the decisions in [notes/magic-system.md](../notes/magic-system.md) and [notes/classes.md](../notes/classes.md). The [spellbook notes](../notes/magic-system.md) cover all nine playable spells, their controls, costs and tuning.
 
 ## Playable spells
 
-`spellbook_pages.gd` groups spell definitions into three rows per ordinary chakra, ordered by the database. Crown is reserved. The demo grants six learned spells through `ItemCatalog.LEARNED`. Their bindings share the ten-slot belt with Fireball, Ice Storm and items. Learned spells do not use backpack capacity. The current grants bypass a missing class and a closed chakra. Any assigned class cap and the required level still apply.
+`spellbook_pages.gd` groups spell definitions into three rows per ordinary chakra, ordered by the database. Crown is reserved. The demo grants seven learned spells through `ItemCatalog.LEARNED`. Their bindings share the ten-slot belt with Fireball, Ice Storm and items. Learned spells do not use backpack capacity. The current grants bypass a missing class and a closed chakra. Any assigned class cap and the required level still apply.
 
-Each learned spell supplies `hand()` and `launch()` through `SpellDelivery.LEARNED`. The pose, art and sound systems provide matching presentation. See `tests/spellbook.gd`, `tests/tier_one.gd` and `tests/tier_poses.gd` for integration coverage.
+Single casts supply `hand()` and `launch()` through `SpellDelivery.LEARNED`. The player and Aptynes use `LightningBolt.begin()` after windup and supply the current hand and aim positions every physics tick. Each additional pulse checks access and charges mana again. See `tests/lightning_bolt.gd` for interruption, cost and shock lifetime coverage. The pose, art and sound systems provide matching presentation. See `tests/spellbook.gd`, `tests/tier_one.gd` and `tests/tier_poses.gd` for integration coverage.
 
 The inventory selects a hand. `SpellHands` handles preparation, interruption, release and recovery. `SpellRules.pay` checks access and pays on release. `SpellDelivery` resolves projectile sweeps, ground projection, sight lines and individual targets. `SpellRules.hit` applies the effects defined in `data/spells/` and `data/effects/` through the target sheet. The caster pays once even if multiple bodies are in range. Damage over time and movement modifiers use the same combat and stat paths as direct damage and movement.
 

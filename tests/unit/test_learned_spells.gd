@@ -21,7 +21,7 @@ func test_grants_need_no_pack_space_or_initial_shortcuts() -> void:
 	for id in ItemCatalog.LEARNED:
 		assert_eq(bag.quantity(id), 1)
 		assert_false(bag.add(id))
-		assert_eq(ItemCatalog.ITEMS[id].default_left, id not in ["spark_lance", "hush"])
+		assert_eq(ItemCatalog.ITEMS[id].default_left, id not in ["spark_lance", "hush", "lightning_bolt"])
 
 
 func test_learned_spell_binds_once_and_tracks_both_hands() -> void:

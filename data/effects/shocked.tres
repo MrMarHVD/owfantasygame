@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EffectDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/effects/effect_def.gd" id="1_effect"]
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_modifier.gd" id="2_modifier"]
+
+[sub_resource type="Resource" id="fatigue"]
+script = ExtResource("2_modifier")
+stat_id = &"stamina_regen"
+op = 2
+value = 0.5
+
+[sub_resource type="Resource" id="disrupt"]
+script = ExtResource("2_modifier")
+stat_id = &"mana_regen"
+op = 2
+value = 0.5
+
+[resource]
+script = ExtResource("1_effect")
+id = &"shocked"
+display_name = "Shocked"
+description = "Electricity disrupts stamina and mana recovery."
+duration = 2.0
+modifiers = Array[ExtResource("2_modifier")]([SubResource("fatigue"), SubResource("disrupt")])
+granted_tags = Array[StringName]([&"shocked"])

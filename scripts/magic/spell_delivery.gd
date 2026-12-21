@@ -31,6 +31,8 @@ var _pulses := 0
 
 
 static func hand(id: StringName) -> Node3D:
+	if id == LightningBolt.ID:
+		return LightningBoltFX.hand()
 	if id == &"fireball":
 		return FireballFX.hand()
 	if id == &"ice_storm":

@@ -124,6 +124,10 @@ func _check_bindings(book: Control, bag: PlayerInventory, mouse: bool) -> void:
 	_key(KEY_DELETE)
 	_check(bag.item(BAR + 8) == "" and bag.quantity("ice_storm") == 1, "Delete unbinds a spell")
 	_key(KEY_9)
+	_select(book, "lightning_bolt", KEY_DOWN)
+	_key(KEY_8)
+	_check(bag.item(BAR + 7) == "lightning_bolt" and not book._slots[BAR + 7].default_left,
+			"Bind Lightning Bolt to the right hand from Solar")
 
 
 func _check_lock(panel: Control, bag: PlayerInventory) -> void:
