@@ -188,6 +188,12 @@ func _run() -> void:
 	_check(host.get_child_count() == 0, "Clear removes the Ocopton while paused")
 	paused = false
 
+	FighterSpawner.spawn(player, &"tiamat")
+	var queen := host.get_child(0) as Tiamat
+	_check(queen and queen.combatant.faction == &"tiamat" and queen.state == &"idle", "Tiamat joins her own faction")
+	FighterSpawner.clear(player)
+	await process_frame
+	_check(not is_instance_valid(queen), "Clear removes Tiamat")
 	FighterSpawner.spawn(player, &"dragon")
 	var dragon := host.get_child(0) as RedDragon
 	_check(dragon and not dragon.start_airborne and dragon.state == &"idle", "Dragon in an open field")

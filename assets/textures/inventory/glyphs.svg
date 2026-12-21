@@ -47,4 +47,8 @@
     </radialGradient>
   </defs>
   <circle id="glow" fill="url(#fade)" cx="260" cy="180" r="20"/>
+  <g transform="translate(200 200)" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M20 37V17L16 12V6L20 9L24 6V12L20 17M16 31Q7 22 12 11L6 12L8 7L13 5V2M24 31Q33 22 28 11L34 12L32 7L27 5V2"/>
+    <path d="M17 36Q5 33 6 23L2 24L4 18L8 17M23 36Q35 33 34 23L38 24L36 18L32 17"/>
+  </g>
 </svg>

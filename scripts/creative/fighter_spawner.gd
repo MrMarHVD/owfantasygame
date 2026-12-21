@@ -15,6 +15,7 @@ const TITLES := {
 	&"soldier": "Soldier",
 	&"aptyne": "Aptyne",
 	&"ocopton": "Ocopton",
+	&"tiamat": "Tiamat",
 	&"dragon": "Red Dragon",
 	&"villager": "Villager",
 }
@@ -70,8 +71,8 @@ func _place(kind: StringName) -> String:
 	if not camera:
 		return "No active camera"
 	var space := _player.get_world_3d().direct_space_state
-	if kind == &"dragon":
-		return _place_dragon(space, camera)
+	if kind in [&"dragon", &"tiamat"]:
+		return _place_dragon(space, camera, kind)
 	var hit := _aim(space, camera)
 	if hit.is_empty() or not (hit.collider.collision_layer & TERRAIN):
 		return "Aim at open ground within %d m" % int(REACH)
@@ -115,7 +116,7 @@ func _place(kind: StringName) -> String:
 
 ## The head and tail extend well beyond the body capsule. Probe a few clear
 ## sites around the aim before falling back to an arrival above the canopy.
-func _place_dragon(space: PhysicsDirectSpaceState3D, camera: Camera3D) -> String:
+func _place_dragon(space: PhysicsDirectSpaceState3D, camera: Camera3D, kind: StringName) -> String:
 	var aim := -camera.global_basis.z
 	var forward := aim.slide(Vector3.UP).normalized()
 	if forward.is_zero_approx():
@@ -139,15 +140,15 @@ func _place_dragon(space: PhysicsDirectSpaceState3D, camera: Camera3D) -> String
 			return "Aim toward clear sky"
 
 	_serial += 1
-	var actor := RedDragon.new()
+	var actor: RedDragon = Tiamat.new() if kind == &"tiamat" else RedDragon.new()
 	actor.start_airborne = airborne
 	actor.fighter_seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(spot), _serial)
-	actor.name = "RedDragon%d" % _serial
+	actor.name = "%s%d" % [TITLES[kind].replace(" ", ""), _serial]
 	var facing := _player.global_position - spot
 	actor.rotation.y = atan2(facing.x, facing.z)
 	actor.position = to_local(spot + Vector3.UP * 0.08)
 	add_child(actor)
-	return "Red Dragon spawned in flight. Look up!" if airborne else "Red Dragon spawned"
+	return TITLES[kind] + (" spawned in flight. Look up!" if airborne else " spawned")
 
 
 func _dragon_site(space: PhysicsDirectSpaceState3D, camera: Camera3D, forward: Vector3) -> Vector3:

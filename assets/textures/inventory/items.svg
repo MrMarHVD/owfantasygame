@@ -849,4 +849,19 @@
   <use xlink:href="#ocopton_half" transform="translate(96 0) scale(-1 1)"/>
   <path d="M48 20L52 26L48 31L44 26Z" fill="#0b70bf" stroke="#ffdc87" stroke-width="1.8"/>
 </g>
+<g transform="translate(384 960)" stroke="#201724" stroke-width="2">
+ <defs>
+  <g id="queen_neck">
+   <path d="M44 84Q19 67 25 44L20 45L22 36L14 40L17 31L6 30L1 22L13 16L16 7L20 14L36 5L30 18L39 16L34 26L41 30L35 34Q30 60 48 75Z"/>
+   <path d="M8 26L18 25L23 21M29 39L32 38M28 46L33 45M29 53L34 52M31 60L37 58M35 67L40 65" fill="none"/>
+   <path d="M15 19L23 16L18 21Z" fill="#fff6aa" stroke="none"/>
+  </g>
+ </defs>
+ <use xlink:href="#queen_neck" transform="translate(17 1) scale(.75 1)" fill="#6ea94a"/>
+ <use xlink:href="#queen_neck" transform="translate(79 1) scale(-.75 1)" fill="#4688bf"/>
+ <use xlink:href="#queen_neck" transform="translate(0 27) scale(1 .7)" fill="#534764"/>
+ <use xlink:href="#queen_neck" transform="translate(96 27) scale(-1 .7)" fill="#e1e2d7"/>
+ <path d="M48 90L39 78L41 52L32 37L36 33L32 16L44 26L48 18L52 26L64 16L60 33L64 37L55 52L57 78Z" fill="#ca4431"/>
+ <path d="M37 36L44 39M59 36L52 39M44 51H52M43 60H53M43 68H53M44 76H52" stroke="#ffce74" fill="none"/>
+</g>
 </svg>

@@ -155,7 +155,7 @@ func _run() -> void:
 	_check(bag.item(BAR + 7) == "spawn_aptyne", "Bind Aptyne")
 	_key(KEY_DELETE)
 	_key(KEY_DOWN)
-	_check(menu.selected_item() == "mage_boots", "Command without matching armour moves to nearest tile")
+	_check(menu.selected_item() == "mage_skirt", "Command without matching armour moves to nearest tile")
 	_key(KEY_UP)
 	_check(menu.selected_item() == "spawn_mage", "Armour returns to the matching command")
 	for step in 5:
@@ -165,7 +165,12 @@ func _run() -> void:
 	_check(bag.item(BAR + 7) == "spawn_ocopton", "Bind the Ocopton boss")
 	_key(KEY_DELETE)
 	_key(KEY_RIGHT)
-	_check(menu.selected_item() == "spawn_dragon", "Dragon follows Ocopton")
+	_check(menu.selected_item() == "spawn_tiamat", "Tiamat follows Ocopton")
+	_key(KEY_8)
+	_check(bag.item(BAR + 7) == "spawn_tiamat", "Bind Tiamat")
+	_key(KEY_DELETE)
+	_key(KEY_RIGHT)
+	_check(menu.selected_item() == "spawn_dragon", "Dragon follows Tiamat")
 	_key(KEY_8)
 	_check(bag.item(BAR + 7) == "spawn_dragon", "Bind red dragon")
 	_key(KEY_DELETE)
@@ -185,7 +190,7 @@ func _run() -> void:
 	_check(menu.selected_item() == "spawn_knight", "Commands wrap after villager")
 	_key(KEY_LEFT)
 	_check(menu.selected_item() == "spawn_villager", "Left from the first command wraps to villager")
-	for step in 4:
+	for step in 5:
 		_key(KEY_LEFT)
 	_key(KEY_8)
 	_check(bag.item(BAR + 7) == "spawn_soldier", "Bind soldier")

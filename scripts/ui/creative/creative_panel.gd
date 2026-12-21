@@ -293,7 +293,7 @@ func _entry(index: int) -> void:
 		match faction:
 			&"knight": tint = AZURE
 			&"skeleton": tint = RUST
-			&"dragon": tint = HEALTH
+			&"dragon", &"tiamat": tint = HEALTH
 		_caps(ItemCatalog.faction_name(faction), 320, y + 4, 90, FACTION_CAPTION, tint, HORIZONTAL_ALIGNMENT_RIGHT)
 		for i in range(BAR, SLOTS):
 			if _slots[i].get("id") == id:

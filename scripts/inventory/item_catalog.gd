@@ -8,7 +8,7 @@ const SPAWN_FACTIONS := {
 	&"knight": &"knight", &"knight_archer": &"knight", &"soldier": &"knight",
 	&"skeleton": &"skeleton", &"skeleton_archer": &"skeleton",
 	&"mage": &"skeleton", &"aptyne": &"skeleton", &"ocopton": &"skeleton",
-	&"dragon": &"dragon", &"villager": &"knight",
+	&"tiamat": &"tiamat", &"dragon": &"dragon", &"villager": &"knight",
 }
 
 const ITEMS := {
@@ -46,7 +46,7 @@ const ITEMS := {
 	"lightning_bolt": {"name": "Lightning Bolt", "category": "Spell", "default_left": false,
 		"description": "Hold to channel lightning up to 24 m. Shock lingers for 2 seconds after contact."},
 	"rally": {"name": "Rally", "category": "Spell", "default_left": true,
-		"description": "Bolster stamina and resist stagger for yourself and nearby allies."},
+		"description": "Enchant weapons, bolster stamina and resist stagger for 6 seconds."},
 	"hush": {"name": "Hush", "category": "Spell", "default_left": false,
 		"description": "Interrupt a foe and silence their spells for 4 seconds."},
 	"second_sight": {"name": "Second Sight", "category": "Spell", "default_left": true,
@@ -67,6 +67,8 @@ const ITEMS := {
 		"description": "Summon an Aptyne of Oreum to drain life and wield fire, ice and lightning."},
 	"spawn_ocopton": {"name": "Spawn Ocopton", "category": "Command", "spawn": &"ocopton",
 		"description": "Summon an Oreum boss that binds enemies in shadow and lifts them into Mass Wither."},
+	"spawn_tiamat": {"name": "Tiamat", "category": "Command", "spawn": &"tiamat",
+		"description": "Call the five-headed Dragon Queen. She hunts every faction. Aim at open ground or summon her in flight."},
 	"spawn_dragon": {"name": "Red Dragon", "category": "Command", "spawn": &"dragon",
 		"description": "Call a fire-breathing dragon. Aim over open ground to summon it on foot, or look up to summon it in flight."},
 	"spawn_villager": {"name": "Spawn villager", "category": "Command", "spawn": &"villager",
