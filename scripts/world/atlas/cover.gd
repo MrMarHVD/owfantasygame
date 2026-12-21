@@ -4,6 +4,14 @@ extends RefCounted
 
 const BARE := [&"dead", &"frostfall", &"volcano", &"strand", &"islet3"]
 const CONIFERS := [&"alpine", &"highlands", &"spruce", &"islet4"]
+## Horizontal reach of the seeded near meshes below 3 m, rounded up.
+## Reserve only low branches so tall crowns can still arch over the trail.
+const LOW_REACH := {
+	"oak_a": 4.4, "oak_b": 5.8, "ash_a": 1.8, "ash_b": 1.4,
+	"birch_a": 2.4, "birch_b": 3.1, "spruce_a": 5.2, "spruce_b": 6.3,
+	"shrub_a": 1.8, "shrub_b": 2.2, "hazel_a": 2.7,
+	"GnarledOak": 7.2, "SilverSnag": 1.8, "StormShard": 5.0, "BareAsh": 1.6,
+}
 const TREE_SHARE := {
 	&"magic": 0.16, &"elderwood": 0.11,
 	&"heath": 0.07, &"tarn": 0.07, &"meadows": 0.16,
@@ -62,6 +70,9 @@ static func shrub_scale(region: StringName) -> float:
 		return 0.0
 	if region in CONIFERS or region in [&"heath", &"tarn"]:
 		return 0.46
+	if region == &"meadows":
+		# Keep open grassland sightlines even where woodland thickets spill over.
+		return 0.56
 	if region == &"magic" or region == &"elderwood":
 		# Let the tall trunks and low fungi show through the bracken.
 		return 0.65
