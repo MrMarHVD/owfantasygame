@@ -1,12 +1,15 @@
 class_name AptyneSummon
 extends RefCounted
-## Reserve a patch of floor during the gesture. A fighter can prevent the
-## summoning by interrupting the caster or occupying the seal before release.
+## Reserve the floor during the gesture. A fighter can interrupt the cast
+## or stand over one seal to prevent just that reinforcement from rising.
 
 const SPELL: SpellDef = preload("res://data/combat/summon_skeleton.tres")
 const BODY := preload("res://scenes/characters/sparring_partner.tscn")
 const KITS := [&"longsword", &"shortsword", &"battleaxe", &"bow", &"mage"]
 const LIMIT := 2
+const BOSS_LIMIT := 4
+const SINGLE_ANGLES := [0.79, -0.79, 0.0, 1.47, -1.47, 2.4, -2.4, PI]
+const BOSS_ANGLES := [PI / 4, -PI / 4, 3 * PI / 4, -3 * PI / 4, PI / 2, -PI / 2, 0.0, PI]
 const INTERVAL := 10.0
 const CHANCE := 0.30
 const LIFETIME := 42.0
@@ -16,8 +19,12 @@ var _rng := RandomNumberGenerator.new()
 var _elapsed := 0.0
 var _pending := false
 var _allies: Array[FactionFighter] = []
-var _seal: AptyneSummonFX
+var _limit := LIMIT
+var _seals: Dictionary[Vector3, AptyneSummonFX] = {}
 var _point: Vector3
+var _seal: AptyneSummonFX:
+	get:
+		return _seals.get(_point)
 var _query := PhysicsShapeQueryParameters3D.new()
 
 
@@ -27,6 +34,10 @@ func _init() -> void:
 	capsule.height = 2.08
 	_query.shape = capsule
 	_query.collision_mask = 1 | 2 | 4 | 8 | 16
+
+
+func configure_boss() -> void:
+	_limit = BOSS_LIMIT
 
 
 ## Keep one casting opportunity until the next roll, even across combat transitions.
@@ -44,31 +55,41 @@ func take_roll() -> bool:
 
 
 func _has_room() -> bool:
-	_allies = _allies.filter(func(ally): return is_instance_valid(ally) and ally.combatant.action != &"death")
-	return _allies.size() < LIMIT
+	_allies = _allies.filter(func(ally):
+		return is_instance_valid(ally) and not ally.is_queued_for_deletion() and ally.combatant.action != &"death")
+	return _allies.size() < _limit
 
 
 func begin(caster: Aptyne, direction: Vector3, side: float) -> bool:
-	if is_instance_valid(_seal) or not _has_room():
+	if not _seals.is_empty() or not _has_room():
 		return false
-	# Place reinforcements off the line of fire, favouring the side away
-	# from the caster's strafe. Probe real floors, including subterranean ones.
+	# Aptyne favour a single flank. Ocopton reserve four quadrants first,
+	# then try the gaps to accommodate walls and previously raised allies.
+	var boss := _limit == BOSS_LIMIT
+	var count := _limit - _allies.size() if boss else 1
+	var forward := direction.slide(Vector3.UP).normalized()
+	if forward.is_zero_approx():
+		forward = caster.global_basis.z
+	var turn := -1.0 if side < 0.0 else 1.0
 	var space := caster.get_world_3d().direct_space_state
-	for angle: float in [0.79, -0.79, 0.0, 1.47, -1.47, 2.4, -2.4, PI]:
-		var p := caster.global_position + direction.rotated(Vector3.UP, angle * side) * SPELL.cast_range
+	for angle: float in (BOSS_ANGLES if boss else SINGLE_ANGLES):
+		var p := caster.global_position + forward.rotated(Vector3.UP, angle * turn) * SPELL.cast_range
 		var ray := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.2, p + Vector3.DOWN * 1.2, 1)
 		var hit := space.intersect_ray(ray)
 		if hit.is_empty() or hit.normal.y < 0.87:
 			continue
 		p = hit.position
-		if not _clear(caster, p) or WorldGen.get_water_level(p.x, p.z) != -INF:
+		if _seals.has(p) or not _clear(caster, p) or WorldGen.get_water_level(p.x, p.z) != -INF:
 			continue
-		_point = p
-		_seal = AptyneSummonFX.new()
-		caster.add_child(_seal)
-		_seal.place(p, hit.normal)
-		return true
-	return false
+		if _seals.is_empty():
+			_point = p
+		var seal := AptyneSummonFX.new()
+		caster.add_child(seal)
+		seal.place(p, hit.normal)
+		_seals[p] = seal
+		if _seals.size() == count:
+			break
+	return not _seals.is_empty()
 
 
 func _clear(caster: Aptyne, p: Vector3) -> bool:
@@ -82,24 +103,42 @@ func _clear(caster: Aptyne, p: Vector3) -> bool:
 
 
 func charge(amount: float) -> void:
-	_seal.charge(amount)
+	for seal: AptyneSummonFX in _seals.values():
+		seal.charge(amount)
 
 
 func cancel() -> void:
-	if is_instance_valid(_seal):
-		_seal.queue_free()
-		_seal = null
+	for seal: AptyneSummonFX in _seals.values():
+		if is_instance_valid(seal):
+			seal.queue_free()
+	_seals.clear()
 
 
 func release(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator) -> bool:
 	var sheet := caster.get_node("CharacterSheet") as CharacterSheet
 	var cost: float = SPELL.costs[&"mana"]
-	if not is_instance_valid(_seal) or sheet.get_stat(&"mana") < cost or not _clear(caster, _point):
+	if sheet.get_stat(&"mana") < cost:
+		cancel()
 		return false
-	sheet.stats.add_to_base_value(&"mana", -cost)
-	_seal.release()
-	_seal = null
+	var paid := false
+	for point: Vector3 in _seals:
+		var seal := _seals[point]
+		if not is_instance_valid(seal):
+			continue
+		var ground := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.1, point + Vector3.DOWN * 0.1, 1)
+		if not _clear(caster, point) or caster.get_world_3d().direct_space_state.intersect_ray(ground).is_empty():
+			seal.queue_free()
+			continue
+		if not paid:
+			sheet.stats.add_to_base_value(&"mana", -cost)
+			paid = true
+		seal.release()
+		_raise(caster, foe, rng, point)
+	_seals.clear()
+	return paid
 
+
+func _raise(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator, point: Vector3) -> void:
 	# Set up the kit before _ready equips it. Parent beside the caster so
 	# fighter movement, ragdolls and spell delivery use the same scene space.
 	var host := caster.get_parent() as Node3D
@@ -111,9 +150,11 @@ func release(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator) -
 	ally.is_mage = kit == &"mage"
 	if not ally.is_mage:
 		ally.weapon_kind = kit
-	ally.position = host.to_local(_point + Vector3.UP * 0.08)
+	ally.position = host.to_local(point + Vector3.UP * 0.08)
 	ally.add_to_group(&"oreum_summons")
 	host.add_child(ally)
+	if caster is AptyneCaster and is_instance_valid(caster.combatant.intruder):
+		ally.combatant.intruder = caster.combatant.intruder
 	if caster is AptyneCaster and caster.routine:
 		caster.routine.allow_passage(ally)
 	ArmorLoadout.outfit(ally)
@@ -121,7 +162,7 @@ func release(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator) -
 	caster.tree_exiting.connect(ally.queue_free)
 	# The physical capsule reserves the seal as the bones rise through it.
 	# Combat becomes active at the end of the rise, when the hands are clear.
-	var facing := foe.global_position - _point if foe else _point - caster.global_position
+	var facing := foe.global_position - point if is_instance_valid(foe) else point - caster.global_position
 	ally.model.global_rotation.y = atan2(facing.x, facing.z)
 	ally.set_physics_process(false)
 	var rest: float = ally.model.position.y
@@ -135,10 +176,10 @@ func release(caster: Aptyne, foe: CharacterBody3D, rng: RandomNumberGenerator) -
 	arrival.tween_callback(_collapse.bind(ally))
 	arrival.tween_interval(2.0)
 	arrival.tween_callback(ally.queue_free)
-	return true
 
 
 func dismiss() -> void:
+	cancel()
 	for ally in _allies:
 		if is_instance_valid(ally):
 			_collapse(ally)
