@@ -14,7 +14,7 @@ const VETERANS := [
 	Vector4(-6.25, 90, 0, 1.50)
 ]
 const TreeBatch := preload("res://scripts/world/forest_view_batch.gd")
-const NEAR := Vector4(-2, -1, 20, 30)
+const NEAR := Vector4(-2, -1, 16, 21)
 const FAR := Vector4(NEAR.z, NEAR.w, DistantTrees.FOREST_FADE.x, DistantTrees.FOREST_FADE.y)
 const Roots := preload("res://scripts/highroad/highroad_roots.gd")
 const FITTED := 8
