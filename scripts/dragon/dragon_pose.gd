@@ -47,11 +47,15 @@ class FlightSide:
 		hock = rig.find_bone("Hind" + side + "Hock")
 
 
-func attach(actor: CharacterBody3D) -> void:
+func _model_scene() -> PackedScene:
 	# Keep the high-detail dragon out of memory until it is actually summoned.
 	if not _scene:
 		_scene = load(MODEL)
-	model = _scene.instantiate()
+	return _scene
+
+
+func attach(actor: CharacterBody3D) -> void:
+	model = _model_scene().instantiate()
 	model.name = "Model"
 	actor.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
