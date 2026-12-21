@@ -48,18 +48,33 @@ func build(root: Node3D, land: RefCounted) -> void:
 			mesh = _library.rocks[key].mesh
 		else:
 			mesh = _library.forest_plants[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		mm.instance_count = placements.size()
-		for i in placements.size():
-			mm.set_instance_transform(i, placements[i])
-		var patch := MultiMeshInstance3D.new()
-		patch.name = key.to_pascal_case()
-		patch.multimesh = mm
-		if key == "chips" or key == "leaf_litter" or key.begins_with("rock_stone"):
-			patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(patch)
+		# One valley-wide MultiMesh forces the closest rock LOD on every
+		# neighbour in the colour pass and every shadow cascade. Keep
+		# lightweight litter together, partition only the rock placements.
+		var groups := {}
+		if key in STONES:
+			for tr: Transform3D in placements:
+				var cell := Vector2i((Vector2(tr.origin.x, tr.origin.z) / 24.0).floor())
+				groups.get_or_add(cell, []).append(tr)
+		else:
+			groups[Vector2i.ZERO] = placements
+		for group: Array in groups.values():
+			_patch(root, key, mesh, group)
+
+
+func _patch(root: Node3D, key: String, mesh: Mesh, poses: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = poses.size()
+	for i in poses.size():
+		mm.set_instance_transform(i, poses[i])
+	var patch := MultiMeshInstance3D.new()
+	patch.name = key.to_pascal_case()
+	patch.multimesh = mm
+	if key == "chips" or key == "leaf_litter" or key.begins_with("rock_stone"):
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(patch)
 
 
 ## Narrow windrows form on the undisturbed edges. Loose fragments spill

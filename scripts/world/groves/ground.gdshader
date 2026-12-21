@@ -64,11 +64,25 @@ void fragment() {
 	vec2 arm = texture(trail_arm, track).rg;
 	vec3 leaf = texture(dirt_albedo, a).rgb;
 	vec3 needle = texture(dirt_albedo, b).rgb;
-	vec3 herbs = texture(grass_albedo, b).rgb;
+	// Keep the derivatives outside the weight branches so a masked-out
+	// neighbour cannot affect the texture mip used at the blend edge.
+	vec2 dx = dFdx(p);
+	vec2 dy = dFdy(p);
+	vec2 bx = turn * dx * 0.327;
+	vec2 by = turn * dy * 0.327;
+	vec3 herbs = vec3(0.);
+	if (edge > 0.) {
+		herbs = textureGrad(grass_albedo, b, bx, by).rgb;
+	}
 	vec2 rock_uv = (p + world.y * vec2(0.61, -0.44)) * 0.32;
-	vec3 slab = texture(rock_albedo, rock_uv).rgb;
+	vec2 rx = dFdx(rock_uv);
+	vec2 ry = dFdy(rock_uv);
 	float mix_soil = smoothstep(0.29, 0.68, broad + 0.23 * scatter + needle.g - leaf.g);
 	float stone = smoothstep(0.16, 0.45, 1.0 - n.y + 0.18 * scatter + 0.27 * imprint.b);
+	vec3 slab = vec3(0.);
+	if (stone > 0.) {
+		slab = textureGrad(rock_albedo, rock_uv, rx, ry).rgb;
+	}
 	float mat = edge * smoothstep(0.45, 0.78, 0.42 * broad + 0.47 * damp + 0.35 * chips
 		+ herbs.g * 0.63 - imprint.g * 0.16);
 	float compact = (1.0 - edge) * smoothstep(0.24, 0.74, 0.25 + 0.33 * wear + 0.49 * chips
@@ -86,17 +100,30 @@ void fragment() {
 	earth *= (0.73 + 0.48 * broad + 0.14 * chips) * (1. - wet * 0.42) * (1. - 0.21 * wear);
 	earth *= (1. - 0.19 * imprint.g) * mix(0.5, 1., occlusion);
 
-	vec2 dx = dFdx(p);
-	vec2 dy = dFdy(p);
 	vec2 relief = vec2(0.);
 	vec2 rings = vec2(0.);
 	float close = 1. - smoothstep(18., 58., distance(world, CAMERA_POSITION_WORLD));
 	if (close > 0.) {
-		vec2 soil_a = slope(textureGrad(dirt_normal, a, dx * 0.245, dy * 0.245).rg);
-		vec2 soil_b = slope(textureGrad(dirt_normal, b, turn * dx * 0.327, turn * dy * 0.327).rg) * turn;
-		vec2 gravel = slope(textureGrad(trail_normal, track, dx * 0.56, dy * 0.56).rg);
-		vec2 stems = slope(textureGrad(grass_normal, b, turn * dx * 0.327, turn * dy * 0.327).rg) * turn;
-		vec2 rock = slope(textureGrad(rock_normal, rock_uv, dx * 0.32, dy * 0.32).rg);
+		vec2 soil_a = vec2(0.);
+		if (mix_soil < 1.) {
+			soil_a = slope(textureGrad(dirt_normal, a, dx * 0.245, dy * 0.245).rg);
+		}
+		vec2 soil_b = vec2(0.);
+		if (mix_soil > 0.) {
+			soil_b = slope(textureGrad(dirt_normal, b, bx, by).rg) * turn;
+		}
+		vec2 gravel = vec2(0.);
+		if (compact > 0.) {
+			gravel = slope(textureGrad(trail_normal, track, dx * 0.56, dy * 0.56).rg);
+		}
+		vec2 stems = vec2(0.);
+		if (mat > 0.) {
+			stems = slope(textureGrad(grass_normal, b, bx, by).rg) * turn;
+		}
+		vec2 rock = vec2(0.);
+		if (stone > 0.) {
+			rock = slope(textureGrad(rock_normal, rock_uv, dx * 0.32, dy * 0.32).rg);
+		}
 		relief = mix(mix(soil_a, soil_b, mix_soil), gravel, compact) * (1. - wear * 0.38);
 		relief = mix(mix(relief, stems, mat), rock, stone);
 		if (film > 0.) {

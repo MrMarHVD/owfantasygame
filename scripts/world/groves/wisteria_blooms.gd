@@ -7,6 +7,7 @@ const PALETTE := ["ac79e0", "d990c8", "8655c3", "b698eb", "bc86e8", "aa6bbc"]
 var _groups: Array[Array] = []
 var _rng := RandomNumberGenerator.new()
 var _mesh: TreeGenerator.SurfaceArrays
+var _middle := PackedInt32Array()
 var _distant := PackedInt32Array()
 
 
@@ -34,7 +35,7 @@ func plant(parent: Node3D) -> void:
 		var groves := {}
 		for pose: Transform3D in _groups[i]:
 			var p := Vector2(pose.origin.x, pose.origin.z)
-			var cell := Vector2i((p / 24.0).round())
+			var cell := Vector2i((p / 16.0).round())
 			groves.get_or_add(cell, []).append(pose)
 		for batch: Array in groves.values():
 			var group := MultiMesh.new()
@@ -52,6 +53,7 @@ func plant(parent: Node3D) -> void:
 
 func _raceme(color: Color, mat: Material) -> ArrayMesh:
 	_mesh = TreeGenerator.SurfaceArrays.new()
+	_middle.clear()
 	_distant.clear()
 	var slant := _rng.randf_range(-0.07, 0.08)
 	var count := _rng.randi_range(36, 52)
@@ -69,7 +71,7 @@ func _raceme(color: Color, mat: Material) -> ArrayMesh:
 			var a := start + 2 * j
 			var b := start + 2 * ((j + 1) % 3)
 			_mesh.indices.append_array([a, a + 1, b, b, a + 1, b + 1])
-		_distant.append_array([start, start + 1, start + 2, start + 2, start + 1, start + 3])
+		_middle.append_array([start, start + 1, start + 2, start + 2, start + 1, start + 3])
 		previous = node
 		var ray := Vector3.RIGHT.rotated(Vector3.UP, i * TreeGenerator.GOLDEN_ANGLE + _rng.randf_range(-0.26, 0.26))
 		var side := ray.cross(Vector3.UP)
@@ -87,7 +89,7 @@ func _raceme(color: Color, mat: Material) -> ArrayMesh:
 				_petal(throat, wing, side.rotated(wing.normalized(), sign_x * 0.96) * size * 0.34,
 						dye.darkened(0.20), false)
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _mesh.to_mesh_arrays(), [], {0.018: _distant})
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _mesh.to_mesh_arrays(), [], {0.009: _middle, 0.036: _distant})
 	mesh.surface_set_material(0, mat)
 	return mesh
 
@@ -107,4 +109,7 @@ func _petal(p: Vector3, axis: Vector3, edge: Vector3, color: Color, guide: bool)
 			_mesh.add_vertex(v, (n - tangent * i * 0.54).normalized(), tangent, Vector2(i, t), uv2, shade)
 	for i in [0,1,2,0,2,3,1,4,2,2,4,5,2,5,3,3,5,6]:
 		_mesh.indices.append(first + i)
-	_distant.append_array([first, first + 1, first + 3, first + 1, first + 5, first + 3])
+	_middle.append_array([first, first + 1, first + 3, first + 1, first + 5, first + 3])
+	# Beyond the folded detail, retain each floret's tip and full
+	# width. The four-millimetre stem is hidden among the petals.
+	_distant.append_array([first, first + 4, first + 6])
