@@ -160,23 +160,25 @@ func slope(x: float, z: float) -> float:
 
 func tree_cover(x: float, z: float) -> float:
 	var bank := bank(x, z)
-	if bank < 2.8:
+	if bank < 6.0:
 		return 0.0
 	var patch := _groves.get_noise_2d(x, z)
-	var groves := smoothstep(-0.39, 0.18, patch + 0.13)
+	# Keep the floodplain walkable and open sunlit pockets in the forest.
+	# The same cover field drives ground colour, herbs, bear sites and the map.
+	var groves := smoothstep(-.30, .24, patch) * smoothstep(6.0, 15.0, bank)
 	if not HOME.has_point(Vector2(x, z)):
 		var pocket := _district.get_noise_2d(x * 1.8, z * 1.8)
-		return groves * smoothstep(-.57, -.09, pocket) * smoothstep(2.8, 8.0, bank)
+		return groves * smoothstep(-.57, -.09, pocket)
 	var clearing := smoothstep(12, 22, absf(x + 34) + 0.55 * absf(z - 61))
 	if z < 66 and z > 18:
 		clearing *= smoothstep(0.0, 7.0, absf(x + 35 - (66 - z) * 0.23) - 6 - (66 - z) * 0.49)
 	# Let the tops of the rapids show through between the stands.
 	if z > -67 and z < 26:
 		var corridor := absf(x + 35 - (66 - z) * 0.36)
-		clearing *= smoothstep(3.5, 9.5, corridor)
+		clearing *= smoothstep(5.5, 13.0, corridor)
 	var arch := smoothstep(17, 26, absf(x - 58 + (z + 118) * 0.48) + maxf(0, absf(z + 97) - 30))
 	clearing *= smoothstep(5, 10, Vector2(x - 16, z + 44).length())
-	return groves * clearing * arch * smoothstep(2.8, 8.0, bank)
+	return groves * clearing * arch
 
 
 ## A metre-scale spatial index avoids scanning whole groves or scree beds

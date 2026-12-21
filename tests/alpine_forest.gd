@@ -39,11 +39,15 @@ func _run() -> void:
 	var grove := Node3D.new()
 	root.add_child(grove)
 	forest.attach(grove, library, forest.scatter(land, library.radii, Rect2i(-128, -128, 224, 288)), true)
+	_check_clearings(land)
+	var downstream := Valley.new()
+	forest.scatter(downstream, library.radii, Valley.bounds(Vector2i(-9, 16)))
+	_check_clearings(downstream)
 	var stands := grove.get_child(0) as Forest.Groves
 	var camera := Camera3D.new()
 	root.add_child(camera)
 	camera.fov = 65
-	for site: Vector2 in [Vector2(-34.4, -9.7), Vector2(-35, 66), Vector2(-10, 0)]:
+	for site: Vector2 in [Vector2(-34.4, -9.7), Vector2(-35, 66), Vector2(-10, 0), Vector2(-48, -16)]:
 		var eye := Vector3(site.x, land.height(site.x, site.y) + 1.6, site.y)
 		camera.position = eye
 		for frame in 12:
@@ -60,6 +64,17 @@ func _run() -> void:
 	print("Alpine tree coverage checks ", _checks)
 	_check(_checks > 10000, "No camera coverage")
 	quit(1 if _failed else 0)
+
+
+## Even sheltered stands need gaps between crowns. Sample local plots so
+## an empty hillside cannot hide an impassable thicket in the valley.
+func _check_clearings(land: Valley) -> void:
+	var plots := {}
+	for tree: Vector4 in land.tree_feet:
+		_check(land.bank(tree.x, tree.z) >= 6.0, "Conifer in the riverside corridor")
+		var plot := Vector2i(floori(tree.x / 32), floori(tree.z / 32))
+		plots[plot] = plots.get(plot, 0) + 1
+	_check(not plots.is_empty() and plots.values().max() <= 40, "Missing or overcrowded forest")
 
 
 func _verify(stands: Forest.Groves, camera: Camera3D) -> void:
