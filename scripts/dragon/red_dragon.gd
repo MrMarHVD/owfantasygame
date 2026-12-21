@@ -29,7 +29,7 @@ var pose := DragonPose.new()
 var fire_strength := 0.0
 
 var _motion := DragonMotion.new()
-var _fire := DragonFire.new()
+var _fire: DragonFire
 var _sound := DragonAudio.new()
 var _head := CollisionShape3D.new()
 var _scan_in := 0.0
@@ -48,9 +48,7 @@ func _ready() -> void:
 	collision_layer = 8
 	collision_mask = 1 | 2
 	_build_body()
-	_fire.name = "Breath"
-	add_child(_fire)
-	_fire.setup(self)
+	_setup_breath()
 	add_child(_sound)
 	_motion.walk_speed = 2.79
 	_motion.setup(self, start_airborne)
@@ -58,6 +56,13 @@ func _ready() -> void:
 	pose.advance(0.0, 0.0, 0.0)
 	_update_head()
 	reset_physics_interpolation()
+
+
+func _setup_breath() -> void:
+	_fire = DragonFire.new()
+	_fire.name = "Breath"
+	add_child(_fire)
+	_fire.setup(self)
 
 
 func _build_body() -> void:

@@ -11,6 +11,7 @@ var _heads: Dictionary[StringName, Skull] = {}
 var _strike_rotations: Dictionary[int, Quaternion] = {}
 var _recovery := 0.0
 var _recording := false
+var _mantle: Dictionary[int, Quaternion] = {}
 var _paws: Dictionary[StringName, PackedInt32Array] = {}
 
 
@@ -60,6 +61,17 @@ func attach(actor: CharacterBody3D) -> void:
 		for joint in ["Arm", "Elbow", "Hand", "Toe1Claw"]:
 			arm.append(skeleton.find_bone("Fore" + side + joint))
 		_paws[&"claw_left" if side == "L" else &"claw_right"] = arm
+	# Borrow only the opening fan of the takeoff clip. The feet stay
+	# planted while the shoulders rise in the display before a roar.
+	var launch := player.get_animation(&"takeoff")
+	for track in launch.get_track_count():
+		if launch.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+			continue
+		var path := launch.track_get_path(track)
+		if path.get_subname_count() and String(path.get_subname(0)).begins_with("Wing"):
+			var bone := skeleton.find_bone(path.get_subname(0))
+			if bone >= 0:
+				_mantle[bone] = launch.rotation_track_interpolate(track, .64)
 	_tail.append(skeleton.find_bone("Tail18"))
 	_trail.resize(_tail.size())
 
@@ -85,6 +97,13 @@ func perform(delta: float, action: StringName, phase: float, head: StringName, f
 		_strike_rotations.clear()
 		_recovery = .24 if phase < .98 else 0.0
 	var target := skeleton.to_local(focus) if focus.is_finite() else Vector3.INF
+	if action in [&"presence", &"word"] and _clip == &"idle":
+		var spread := _window(phase, .0, .38, .58, 1.0)
+		for bone in _mantle:
+			var folded := skeleton.get_bone_pose_rotation(bone)
+			var raised := folded.slerp(_mantle[bone], spread)
+			skeleton.set_bone_pose_rotation(bone, raised)
+			_strike_rotations[bone] = raised
 	if _paws.has(action):
 		_rake(_paws[action], phase, target, -1.0 if action == &"claw_left" else 1.0)
 	elif action == &"tail":

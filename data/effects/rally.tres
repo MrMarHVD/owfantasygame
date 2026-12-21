@@ -21,4 +21,4 @@ display_name = "Rallied"
 duration = 6.0
 modifiers = Array[ExtResource("2_modifier")]([SubResource("endurance")])
 base_changes = Array[ExtResource("2_modifier")]([SubResource("surge")])
-granted_tags = Array[StringName]([&"state.rallied"])
+granted_tags = Array[StringName]([&"state.rallied", &"weapon.magical"])

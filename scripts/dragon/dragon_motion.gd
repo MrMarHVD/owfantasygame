@@ -23,6 +23,7 @@ var pitch := 0.0
 var bank := 0.0
 var blocked := false
 var pass_target := Vector3.INF
+var pass_range := DragonFire.RANGE
 
 var _body: CharacterBody3D
 var _home: Vector3
@@ -288,7 +289,7 @@ func _attack_run(approach: Vector3) -> void:
 		# Leave room for the jet to develop and keep the victim ahead of
 		# the muzzle through the entire attack, even on a fast dive.
 		for reach: float in [0.52, 0.72, 0.35]:
-			var strike := pass_target - heading * (11.0 + DragonFire.RANGE * reach)
+			var strike := pass_target - heading * (11.0 + pass_range * reach)
 			strike.y = _start.y
 			var entry := Leg.new(_start, _forward, strike, heading)
 			var exit := Leg.new(strike, heading, approach, _forward)

@@ -157,7 +157,7 @@ func _strike(body: CharacterBody3D, origin: Vector3, point: Vector3, travel: Vec
 	var move := MoveDef.new()
 	move.clip = _action
 	move.damage = DAMAGE[_action]
-	move.damage_type = &"piercing" if _action in [&"tail", &"bite"] else &"slashing"
+	move.damage_type = &"piercing" if _action == &"tail" else &"slashing"
 	move.block_cost = move.damage * 1.25
 	var hp := foe.sheet.get_stat(&"hp")
 	foe.receive_strike(_dragon.combatant, move, origin - body.global_position, point, travel)

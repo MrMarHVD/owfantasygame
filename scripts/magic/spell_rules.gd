@@ -27,7 +27,9 @@ static func pay(caster: CharacterSheet, spell: SpellDef) -> bool:
 
 ## Check once before applying a spell's payload, including secondary effects.
 ## Tethers that apply custom damage can use the same interception rule.
-static func warded(caster: CharacterSheet, target: Combatant) -> bool:
+static func warded(caster: CharacterSheet, target: Combatant, spell: SpellDef = null) -> bool:
+	if target.has_method("resists_spell") and target.resists_spell(caster, spell):
+		return true
 	var body := target.get_parent()
 	var ward := body.get_node_or_null("OcoptonWard") if body else null
 	return ward != null and ward.intercept(caster)
@@ -39,7 +41,7 @@ static func hit(caster: CharacterSheet, target: Combatant, spell: SpellDef) -> b
 	if target.sheet == caster or target.action == &"death":
 		return false
 	var magnitude := SpellCaster.get_spell_magnitude(caster, spell)
-	if magnitude <= 0.0 or warded(caster, target):
+	if magnitude <= 0.0 or warded(caster, target, spell):
 		return false
 	var hp_before := target.sheet.get_stat(&"hp")
 	for effect in spell.target_effects:

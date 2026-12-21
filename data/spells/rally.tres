@@ -7,7 +7,7 @@
 script = ExtResource("1_spell")
 id = &"rally"
 display_name = "Rally"
-description = "Restore 180 stamina to yourself and allies within 8 m. Recover stamina 50% faster and resist light stagger for 6 seconds."
+description = "Restore 180 stamina to yourself and allies within 8 m. For 6 seconds, enchant weapons, recover stamina 50% faster and resist light stagger."
 chakra_id = &"heart"
 targeting = 2
 costs = Dictionary[StringName, float]({&"mana": 26.0})
