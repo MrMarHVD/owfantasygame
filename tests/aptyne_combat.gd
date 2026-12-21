@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --fixed-fps 60 -s res://tests/aptyne_combat.gd
-## Exercise all four spells, including interruption and the wounded decision.
+## Exercise the offensive rotation, interruption and the wounded decision.
 
 const PARTNER := preload("res://scenes/characters/sparring_partner.tscn")
 
@@ -39,7 +39,10 @@ func _run() -> void:
 	floor_body.add_child(collider)
 	_stage.add_child(floor_body)
 
+	await _test_lightning()
 	var actor := AptyneCaster.new()
+	# Test the other attacks without a random bolt replacing Fireball.
+	actor._cooldowns[AptyneCaster.BOLT] = 10.0
 	actor.appearance_seed = 52
 	actor.position.y = 0.03
 	_stage.add_child(actor)
@@ -113,6 +116,54 @@ func _run() -> void:
 	await process_frame
 	print("Aptyne combat ", "FAILED" if _failed else "passed")
 	quit(int(_failed))
+
+
+func _test_lightning() -> void:
+	var actor := AptyneCaster.new()
+	actor.appearance_seed = 174
+	actor.position.y = 0.03
+	_stage.add_child(actor)
+	var knight := _fighter(&"knight", 12.0)
+	var victim := knight.combatant.sheet
+	actor.target = knight
+	var bolts := 0
+	for i in 200:
+		if actor._select_spell(12.0).id == AptyneCaster.BOLT:
+			bolts += 1
+	_check(bolts > 100 and bolts < 160, "Lightning should be frequent and leave room for other spells")
+	_check(actor._select_spell(26.0).id != AptyneCaster.BOLT, "Respect bolt range")
+	for id in [AptyneCaster.STORM, AptyneCaster.FIRE, AptyneCaster.LANCE]:
+		actor._cooldowns[id] = 9.0
+	await _charge(actor)
+	for i in 40:
+		await physics_frame
+		if actor._bolt:
+			break
+	_check(actor._bolt != null and victim.tags.has_tag(&"shocked"), "Begin the damaging channel")
+	var initial_hp := victim.get_stat(&"hp")
+	var elapsed := 0
+	for i in 180:
+		knight.position.x += 0.012
+		await physics_frame
+		elapsed += 1
+		if not actor._bolt:
+			break
+	_check(elapsed >= 118 and elapsed <= 163, "Hold a finite bolt while tracking a moving foe")
+	_check(victim.get_stat(&"hp") < initial_hp - 300.0, "Apply repeated shock damage")
+	_check(actor._select_spell(12.0) == null, "Leave a recovery window")
+	_check(victim.tags.has_tag(&"shocked"), "Keep shock after ending a channel")
+	await _charge(actor)
+	for i in 40:
+		await physics_frame
+		if actor._bolt:
+			break
+	_check(actor._bolt != null, "Channel again after recovery")
+	actor.combatant.sheet.tags.add_tag(&"state.silenced")
+	await physics_frame
+	_check(not actor._bolt and actor.cast_charge == 0.0, "Silence breaks the active connection")
+	actor.queue_free()
+	knight.queue_free()
+	await process_frame
 
 
 func _charge(actor: AptyneCaster) -> void:

@@ -8,6 +8,7 @@ const COLORS := {
 	&"fireball": Color("ff6626"),
 	&"ice_storm": Color("70cdff"),
 	&"spark_lance": Color("ffda56"),
+	&"lightning_bolt": Color("778dff"),
 }
 const FLASH := 0.26
 const ASH := 1.40
@@ -53,18 +54,17 @@ func _ready() -> void:
 func charge(spell_id: StringName, progress: float) -> void:
 	if _dead:
 		return
-	if _spell != spell_id:
+	if _spell != spell_id or _duration > 0.0:
 		_spell = spell_id
 		_color(COLORS.get(spell_id, Color("8a76ff")))
 		_material.set_shader_parameter(&"frost", spell_id == &"ice_storm")
-		_material.set_shader_parameter(&"lightning", spell_id == &"spark_lance")
+		_material.set_shader_parameter(&"lightning", spell_id in [&"spark_lance", &"lightning_bolt"])
 		_material.set_shader_parameter(&"burst", 0.0)
 		_duration = 0.0
 		set_process(true)
 		show()
 	var amount := clampf(progress, 0.0, 1.0)
 	_material.set_shader_parameter(&"charge", amount)
-	_light.position = FOCUS
 	_light.light_energy = 0.18 + 1.25 * amount * amount
 
 
@@ -74,10 +74,13 @@ func _palm(socket: Node3D, side: float) -> Vector3:
 	return to_local(socket.to_global(Vector3.BACK * 0.045))
 
 
+func lightning_origin() -> Vector3:
+	return to_global(_palm(_right, -1.0))
+
+
 func release() -> void:
-	if _dead or _spell == &"":
+	if _dead or _spell == &"" or _duration > 0.0:
 		return
-	_spell = &""
 	_duration = FLASH
 	_elapsed = 0.0
 	_material.set_shader_parameter(&"charge", 1.0)
@@ -113,8 +116,11 @@ func _color(tint: Color) -> void:
 func _process(delta: float) -> void:
 	# Sample after the parent poses the wrists, including during follow-through.
 	if not _dead:
+		var right := _palm(_right, -1.0)
 		_material.set_shader_parameter(&"left", _palm(_left, 1.0))
-		_material.set_shader_parameter(&"right", _palm(_right, -1.0))
+		_material.set_shader_parameter(&"right", right)
+		_light.position = right if _spell == &"lightning_bolt" else FOCUS
+		_material.set_shader_parameter(&"focus", _light.position)
 	if _duration <= 0.0:
 		return
 	_elapsed += delta
@@ -123,7 +129,8 @@ func _process(delta: float) -> void:
 		return
 	var t := _elapsed / _duration
 	_material.set_shader_parameter(&"burst", t)
-	_light.position = Vector3(0, 1.05 + t, 0.23) if _dead else FOCUS
+	if _dead:
+		_light.position = Vector3(0, 1.05 + t, 0.23)
 	_light.light_energy = 1.6 * sin(t * PI) if _dead else 3.3 * (1.0 - t) ** 2
 
 

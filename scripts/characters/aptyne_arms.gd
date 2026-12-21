@@ -171,6 +171,24 @@ func _animate(arm: Limb, clock: float, motion: Vector3, spell: StringName,
 	var target_grip := -0.36
 	var target_roll := 0.84
 	match spell:
+		&"lightning_bolt":
+			# Drive the open right palm at the target. The loose wrist
+			# trembles faster than the elbow under sustained discharge.
+			if side < 0:
+				target_lift += 0.12 + 0.046 * wave
+				target_reach += 0.043 * sin(clock * 8.7)
+				target_inward = 0.27 + 0.09 * wave
+				target_bend = 0.62 + 0.071 * sin(clock * 24.0)
+				target_roll = 1.12
+				target_grip = -0.29 + 0.1 * sin(clock * 17.0)
+			else:
+				target_lift -= 0.91 + 0.09 * ripple
+				target_reach -= 0.81 + 0.13 * wave
+				target_spread = 0.57
+				target_inward = -0.35
+				target_roll = -0.53
+				target_bend = 0.18
+				target_grip = 0.28 + 0.13 * eddy
 		&"spark_lance":
 			# Right hand casts a straight line, left arm braces off axis.
 			if side < 0:

@@ -42,7 +42,7 @@ func _run() -> void:
 	_check(right.position.z < idle.z - 0.15, "Arms should trail a forward glide")
 	arms.pose(0, Vector3.ZERO, &"fireball", 0.64, 0, 0, 0, 0)
 	_check(left.position.distance_to(right.position) < 0.26, "Hands should gather together")
-	for spell in [&"fireball", &"spark_lance", &"ice_storm", &"siphon"]:
+	for spell in [&"fireball", &"spark_lance", &"ice_storm", &"siphon", &"lightning_bolt"]:
 		arms.pose(0, Vector3.ZERO, spell, 1, 0, 0, 0, 0)
 		var cast := right.position
 		_check(cast.z > 0.55 and cast.y > 1.4, "Short cast reach for " + spell)
@@ -50,7 +50,7 @@ func _run() -> void:
 			_check(left.position.x - cast.x > 0.65, "Missing outward sweep")
 		elif spell == &"spark_lance":
 			_check(left.position.y < cast.y - 0.20, "Missing bracing arm")
-		elif spell == &"siphon":
+		elif spell in [&"siphon", &"lightning_bolt"]:
 			arms.pose(0.52, Vector3.ZERO, spell, 1, 0, 0, 0, 0)
 			_check(right.position.distance_to(cast) > 0.02, "Stationary channel")
 		else:
@@ -70,5 +70,5 @@ func _run() -> void:
 	arms.pose(0, Vector3.ZERO, &"", 0, 0, 0, 0, 0)
 	_check(blown.angle_to(rig.get_bone_pose_rotation(cuff)) < 0.01, "Cuff snapped at end of gust")
 	if not _failed:
-		print("Aptyne skin weights, glide and four cast poses passed")
+		print("Aptyne skin weights, glide and five cast poses passed")
 	quit(int(_failed))

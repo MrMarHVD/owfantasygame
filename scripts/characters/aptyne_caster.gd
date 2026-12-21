@@ -1,7 +1,7 @@
 class_name AptyneCaster
 extends Aptyne
 ## A hovering Oreum caster. Use the faction fighters' awareness, damage and
-## reactions, but channel through the medallion instead of a weapon socket.
+## reactions while channelling through the hands and medallion.
 
 const HEALTH := 1650.0
 const MANA := 1000.0
@@ -11,6 +11,9 @@ const ORIGIN := AptyneCues.FOCUS
 const SIPHON := &"siphon"
 const STORM := &"ice_storm"
 const LANCE := &"spark_lance"
+const BOLT := &"lightning_bolt"
+const BOLT_CHANCE := 0.65
+const BOLT_RECOVERY := 2.5
 const FIRE := &"fireball"
 const DISSOLVE_TIME := 1.65
 
@@ -28,6 +31,8 @@ var _cues := AptyneCues.new()
 var _siphon := AptyneSiphon.new()
 var _summon := AptyneSummon.new()
 var _cast: SpellDef
+var _bolt: LightningBolt
+var _bolt_remaining := 0.0
 var _last: StringName
 var _wait := 0.0
 var _side := 1.0
@@ -93,8 +98,8 @@ func _physics_process(delta: float) -> void:
 		_patrol.interrupt()
 	if visible_foe != target:
 		# Redirect a gathering spell when the front rank changes. The
-		# Siphon link and a lance committed to a line cannot retarget.
-		if _siphon.active:
+		# continuous spells must break before linking to another foe.
+		if _siphon.active or (_cast and _cast.id == BOLT):
 			_interrupt()
 		elif visible_foe and not is_instance_valid(target):
 			_side = -1.0 if _rng.randf() < 0.5 else 1.0
@@ -237,18 +242,25 @@ func _select_spell(distance: float) -> SpellDef:
 	var choices: Array[StringName] = []
 	if distance < STORM_PRIORITY_RANGE and not target.combatant.sheet.tags.has_tag(&"chilled"):
 		choices.append(STORM)
+	# Slow a closing enemy first, then favour a sustained attack while
+	# there's room to track them. Keep the cheaper bolt as a fallback.
+	var prefer_bolt: bool = _cooldowns.get(BOLT, 0.0) <= 0.0 and _rng.randf() < BOLT_CHANCE
+	if prefer_bolt:
+		choices.append(BOLT)
 	if distance >= 14.0 or _last == FIRE:
 		choices.append(LANCE)
 	choices.append(FIRE)
 	if distance >= STORM_PRIORITY_RANGE:
 		choices.append(STORM)
+	if not prefer_bolt:
+		choices.append(BOLT)
 	for id in choices:
 		var spell := combatant.sheet.database.get_spell(id)
 		if _cooldowns.get(id, 0.0) > 0.0 or distance > spell.cast_range:
 			continue
 		if combatant.sheet.get_stat(&"mana") < spell.costs[&"mana"]:
 			continue
-		if id == FIRE and not _clear_shot(model.to_global(ORIGIN), _predict(spell)):
+		if id in [FIRE, BOLT] and not _clear_shot(model.to_global(ORIGIN), _predict(spell)):
 			continue
 		return spell
 	return null
@@ -272,6 +284,9 @@ func _clear_shot(origin: Vector3, point: Vector3) -> bool:
 
 
 func _channel(delta: float, forward: Vector3) -> void:
+	if _bolt:
+		_channel_bolt(delta, forward)
+		return
 	# The lance strikes instantly. Commit to the line before release so a
 	# lateral dodge can evade it, even at long range.
 	# A flanker can draw the caster's attention during windup, but
@@ -286,6 +301,9 @@ func _channel(delta: float, forward: Vector3) -> void:
 		_summon.charge(cast_charge)
 	if cast_charge < 1.0:
 		return
+	if _cast.id == BOLT:
+		_channel_bolt(delta, forward)
+		return
 	var origin := model.to_global(ORIGIN)
 	if _cast == AptyneSummon.SPELL:
 		if not _summon.release(self, target, _rng):
@@ -297,10 +315,41 @@ func _channel(delta: float, forward: Vector3) -> void:
 			return
 		SpellDelivery.launch(self, _cast, origin, _aim)
 	_cues.release()
+	_finish_cast()
+
+
+func _channel_bolt(delta: float, forward: Vector3) -> void:
+	var origin := _cues.lightning_origin()
+	_aim = _predict(_cast)
+	if global_basis.z.dot(forward) < 0.75 or origin.distance_to(_aim) > _cast.cast_range \
+			or not _clear_shot(origin, _aim):
+		_interrupt()
+		return
+	if not _bolt:
+		if not SpellRules.pay(combatant.sheet, _cast):
+			_interrupt()
+			return
+		_cues.release()
+		_bolt = LightningBolt.begin(self, _cast)
+		_bolt_remaining = _rng.randf_range(2.0, 2.7)
+	_bolt_remaining -= delta
+	if not _bolt.advance(delta, origin, _aim) or _bolt_remaining <= 0.0:
+		_finish_cast()
+
+
+func _finish_cast() -> void:
 	_last = _cast.id
-	# The field should have time to thaw and the lance cannot be chained.
-	var interval := 4.5 if _last == STORM else (2.9 if _last == LANCE else 0.0)
-	_cooldowns[_last] = maxf(interval, _cast.cooldown)
+	# Give opponents time to escape the field or the next lightning cast.
+	var interval := _cast.cooldown
+	if _bolt:
+		_bolt.stop()
+		_bolt = null
+		interval = maxf(interval, BOLT_RECOVERY)
+	elif _last == STORM:
+		interval = maxf(interval, 4.5)
+	elif _last == LANCE:
+		interval = maxf(interval, 2.9)
+	_cooldowns[_last] = interval
 	_side *= -1.0
 	_wait = _rng.randf_range(1.15, 1.5)
 	cast_charge = 0.0
@@ -315,6 +364,9 @@ func _end_siphon() -> void:
 
 
 func _interrupt() -> void:
+	if _bolt:
+		_finish_cast()
+		return
 	if _siphon.active:
 		_siphon.cancel()
 		_end_siphon()
