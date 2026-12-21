@@ -77,33 +77,47 @@ float luminance(vec3 c) {
 // Keep twigs and gravel at a consistent physical scale between patches.
 // Bias the transition around bright features so they stay whole where the
 // two projections meet. Both the grain and relief follow the same edges.
-vec4 sample_top_layer(sampler2D albedo_tex, sampler2D normal_tex, sampler2D rough_tex,
-		vec2 world_xz, float scale, float blend, float detail, float distant_roughness,
-		out vec3 tangent_normal) {
-	const mat2 turn = mat2(vec2(0.39015, 0.92075), vec2(-0.92075, 0.39015));
-	vec2 uv_a = world_xz * scale;
-	vec2 uv_b = turn * uv_a * 0.81 + vec2(0.37, 0.71);
-	vec3 a = texture(albedo_tex, uv_a).rgb;
-	vec3 b = texture(albedo_tex, uv_b).rgb;
-	float amount = smoothstep(0.06, 0.94, blend + clamp(luminance(b - a), -0.22, 0.22));
-	vec3 albedo = mix(a, b, amount);
+const mat2 TURN = mat2(vec2(0.39015, 0.92075), vec2(-0.92075, 0.39015));
+
+vec2 second_projection(vec2 uv) {
+	return TURN * uv * 0.81 + vec2(0.37, 0.71);
+}
+
+vec3 sample_top_color(sampler2D albedo_tex, vec2 uv, float blend, out float amount) {
+	vec3 a = texture(albedo_tex, uv).rgb;
+	vec3 b = texture(albedo_tex, second_projection(uv)).rgb;
+	amount = smoothstep(0.06, 0.94, blend + clamp(luminance(b - a), -0.22, 0.22));
+	return mix(a, b, amount);
+}
+
+// Only colour contributes to the height blend. Wait for the weights before
+// sampling relief, but take both gradients before any divergent branches.
+float sample_top_detail(sampler2D normal_tex, sampler2D rough_tex, vec2 uv, float amount,
+		float detail, float distant_roughness, out vec3 tangent_normal) {
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
 	tangent_normal = vec3(0.0, 0.0, 1.0);
-	float rough = distant_roughness;
-	// Gradients must be computed outside the distance branch for correct mips.
-	vec2 dx = dFdx(uv_a);
-	vec2 dy = dFdy(uv_a);
-	if (detail > 0.0) {
-		vec2 dx_b = turn * dx * 0.81;
-		vec2 dy_b = turn * dy * 0.81;
-		vec3 normal_a = unpack_normal(textureGrad(normal_tex, uv_a, dx, dy));
-		vec3 normal_b = unpack_normal(textureGrad(normal_tex, uv_b, dx_b, dy_b));
-		normal_b.xy = normal_b.xy * turn;
-		tangent_normal = normalize(mix(normal_a, normal_b, amount));
-		float ra = textureGrad(rough_tex, uv_a, dx, dy).r;
-		float rb = textureGrad(rough_tex, uv_b, dx_b, dy_b).r;
-		rough = mix(rough, mix(ra, rb, amount), detail);
+	if (detail <= 0.0) {
+		return distant_roughness;
 	}
-	return vec4(albedo, rough);
+	vec3 normal_a = vec3(0.0);
+	vec3 normal_b = vec3(0.0);
+	float ra = 0.0;
+	float rb = 0.0;
+	if (amount < 1.0) {
+		normal_a = unpack_normal(textureGrad(normal_tex, uv, dx, dy));
+		ra = textureGrad(rough_tex, uv, dx, dy).r;
+	}
+	if (amount > 0.0) {
+		vec2 uv_b = second_projection(uv);
+		vec2 dx_b = TURN * dx * 0.81;
+		vec2 dy_b = TURN * dy * 0.81;
+		normal_b = unpack_normal(textureGrad(normal_tex, uv_b, dx_b, dy_b));
+		normal_b.xy = normal_b.xy * TURN;
+		rb = textureGrad(rough_tex, uv_b, dx_b, dy_b).r;
+	}
+	tangent_normal = normalize(mix(normal_a, normal_b, amount));
+	return mix(distant_roughness, mix(ra, rb, amount), detail);
 }
 
 // Height-aware blend weight of layer B over layer A.
@@ -128,9 +142,9 @@ void fragment() {
 	float canopy = v_cover.b;
 
 	// --- Grass ground ---
-	vec3 grass_tangent;
-	vec4 grass = sample_top_layer(grass_albedo, grass_normal, grass_roughness,
-		world_xz, grass_scale, tiling_blend, detail, 0.69, grass_tangent);
+	vec2 grass_uv = world_xz * grass_scale;
+	float grass_amount;
+	vec3 grass = sample_top_color(grass_albedo, grass_uv, tiling_blend, grass_amount);
 	vec3 grass_tint = mix(grass_tint_dry, grass_tint_lush, smoothstep(0.2, 0.8, moisture));
 	// The leafy layer includes both fallen leaves and live ground cover.
 	// Keep its warm hues on drier ground, with green cushions in damp hollows.
@@ -142,29 +156,45 @@ void fragment() {
 	// and a slightly glossier cuticle on the raised parts of the scan.
 	float litter = canopy * smoothstep(0.07, 0.20, -leaf_green);
 	forest_tint = mix(forest_tint, vec3(0.62, 0.39, 0.18), litter);
-	grass.rgb *= mix(grass_tint, forest_tint, canopy) * mix(0.85, 1.12, macro_large);
-	grass.a += 0.13 * canopy * moss - 0.12 * litter;
+	grass *= mix(grass_tint, forest_tint, canopy) * mix(0.85, 1.12, macro_large);
 
 	// --- Dirt ---
-	vec3 dirt_tangent;
-	vec4 dirt = sample_top_layer(dirt_albedo, dirt_normal, dirt_roughness,
-		world_xz, dirt_scale, 1.0 - tiling_blend, detail, 0.90, dirt_tangent);
+	vec2 dirt_uv = world_xz * dirt_scale;
+	float dirt_amount;
+	vec3 dirt = sample_top_color(dirt_albedo, dirt_uv, 1.0 - tiling_blend, dirt_amount);
 	// Water collects between raised stones in sheltered hollows. Keep
 	// exposed chips pale, matte and crisp against the darker damp earth.
-	float grit = smoothstep(0.095, 0.215, luminance(dirt.rgb));
+	float grit = smoothstep(0.095, 0.215, luminance(dirt));
 	float damp = smoothstep(0.45, 0.9, moisture + canopy * 0.14 - slope + (macro_small - 0.5) * 0.43);
 	float mud = damp * (1.0 - grit);
-	dirt.rgb = mix(dirt.rgb, vec3(luminance(dirt.rgb)), 0.13 + 0.33 * grit) * dirt_tint;
-	dirt.rgb *= mix(0.86, 1.13, macro_medium) * (1.0 - 0.18 * canopy) * (1.0 + grit * 0.15 - mud * 0.35);
-	dirt.a = mix(dirt.a, 0.49, mud);
+	dirt = mix(dirt, vec3(luminance(dirt)), 0.13 + 0.33 * grit) * dirt_tint;
+	dirt *= mix(0.86, 1.13, macro_medium) * (1.0 - 0.18 * canopy) * (1.0 + grit * 0.15 - mud * 0.35);
 
 	float dirt_mask = mix(v_cover.g, 1.0, canopy * (0.38 - 0.32 * moss));
 	dirt_mask += smoothstep(erosion_slope_start, erosion_slope_end, slope) * 0.6;
 	dirt_mask += (macro_small - 0.5) * 0.35 + (grit - 0.3) * 0.13 - litter * 0.14;
-	float dirt_weight = height_blend(luminance(grass.rgb), luminance(dirt.rgb), clamp(dirt_mask, 0.0, 1.0), 0.12);
+	float dirt_weight = height_blend(luminance(grass), luminance(dirt), clamp(dirt_mask, 0.0, 1.0), 0.12);
 
-	vec3 albedo = mix(grass.rgb, dirt.rgb, dirt_weight);
-	float roughness = mix(grass.a, dirt.a, dirt_weight);
+	// The shore uses the soil relief even on grass. Below the inner
+	// sand line its weight is exactly one and hides all grass relief.
+	float sea_height = v_world_position.y - sea_level;
+	float lake_height = v_cover.a * 4.0 - 2.0;
+	bool bank_region = sea_height < ocean_sand.y || lake_height < lake_sand.y;
+	bool lake = lake_height < sea_height;
+	vec2 band = lake ? lake_sand : ocean_sand;
+	bool grass_visible = dirt_weight < 1.0 && min(sea_height, lake_height) > band.x;
+	bool dirt_visible = dirt_weight > 0.0 || bank_region;
+	vec3 grass_tangent;
+	vec3 dirt_tangent;
+	float grass_rough = sample_top_detail(grass_normal, grass_roughness, grass_uv, grass_amount,
+			grass_visible ? detail : 0.0, 0.69, grass_tangent);
+	float dirt_rough = sample_top_detail(dirt_normal, dirt_roughness, dirt_uv, dirt_amount,
+			dirt_visible ? detail : 0.0, 0.90, dirt_tangent);
+	grass_rough += 0.13 * canopy * moss - 0.12 * litter;
+	dirt_rough = mix(dirt_rough, 0.49, mud);
+
+	vec3 albedo = mix(grass, dirt, dirt_weight);
+	float roughness = mix(grass_rough, dirt_rough, dirt_weight);
 	vec3 tangent_top = normalize(mix(grass_tangent, dirt_tangent, dirt_weight));
 	// Top projection (u = +x, v = +z): UDN blend into world space.
 	vec3 world_normal = normalize(vec3(tangent_top.x + geometry_normal.x, geometry_normal.y * tangent_top.z, tangent_top.y + geometry_normal.z));
@@ -181,16 +211,12 @@ void fragment() {
 	// Reuse the scanned soil's grain, pebbles and normals without additional
 	// texture reads. Dry beaches have broad pale sand bars. On the sheltered
 	// lake banks the material grades from silt to small stones.
-	float sea_height = v_world_position.y - sea_level;
-	float lake_height = v_cover.a * 4.0 - 2.0;
 	float water_depth = -min(sea_height, lake_height);
 	vec2 surface_hit = world_xz + bed_light.xy * clamp(water_depth, 0.0, 2.0);
 	vec2 hit_dx = dFdx(surface_hit);
 	vec2 hit_dy = dFdy(surface_hit);
 	float wet = 0.0;
-	if (sea_height < ocean_sand.y || lake_height < lake_sand.y) {
-		bool lake = lake_height < sea_height;
-		vec2 band = lake ? lake_sand : ocean_sand;
+	if (bank_region) {
 		float h = min(sea_height, lake_height);
 		float drift = (macro_small - 0.5) * 0.42 + (grit - 0.4) * 0.16;
 		float bank = clamp((h - band.x) / (band.y - band.x), 0.0, 1.0);
@@ -201,9 +227,9 @@ void fragment() {
 		// Coarser stone accumulates along broken strands on the bank.
 		float wrack = smoothstep(0.34, 0.71, macro_small + (macro_medium - 0.5) * 0.34);
 		float pebbles = wrack * grit * (lake ? 0.76 : 0.46);
-		sand = mix(sand, dirt.rgb * vec3(1.32, 1.38, 1.46), pebbles);
+		sand = mix(sand, dirt * vec3(1.32, 1.38, 1.46), pebbles);
 		albedo = mix(albedo, sand, shore);
-		roughness = mix(roughness, 0.72 + 0.2 * dirt.a, shore);
+		roughness = mix(roughness, 0.72 + 0.2 * dirt_rough, shore);
 		vec3 bed_normal = normalize(geometry_normal + vec3(dirt_tangent.x, 0.0, dirt_tangent.y)
 				* ((lake ? 0.62 : 0.38) + pebbles * 0.41));
 		world_normal = normalize(mix(world_normal, bed_normal, shore));
@@ -226,9 +252,20 @@ void fragment() {
 		vec3 stone = textureGrad(rock_albedo, p.zy, dx.zy, dy.zy).rgb * w.x
 			+ textureGrad(rock_albedo, p.xz, dx.xz, dy.xz).rgb * w.y
 			+ textureGrad(rock_albedo, p.xy, dx.xy, dy.xy).rgb * w.z;
+		// Tilted strata run continuously through neighbouring chunks.
+		// The weathered seams hold moisture and break along scanned fissures.
+		float joints = 1.0 - smoothstep(0.026, 0.145, luminance(stone));
+		float bed = dot(v_world_position, vec3(0.034, 0.34, -0.059)) + macro_medium * 0.77;
+		bed += macro_small * 0.23 + joints * 0.038;
+		float seam = 1.0 - smoothstep(0.018, 0.095, abs(fract(bed) - 0.5));
+		seam *= detail * (0.23 + 0.77 * joints);
+		vec3 rock_color = stone * rock_tint * mix(0.85, 1.10, macro_medium);
+		rock_color *= mix(vec3(0.87, 0.95, 1.04), vec3(1.12, 1.01, 0.90), macro_large);
+		rock_color *= 1.0 - seam * 0.42 - damp * joints * 0.21;
+		float rock_mask = height_blend(luminance(albedo), luminance(rock_color), rock_weight, 0.1);
 		float rock_rough = 0.81;
 		vec3 rock_normal_world = geometry_normal;
-		if (detail > 0.0) {
+		if (detail > 0.0 && rock_mask > 0.0) {
 			float rough = textureGrad(rock_roughness, p.zy, dx.zy, dy.zy).r * w.x
 				+ textureGrad(rock_roughness, p.xz, dx.xz, dy.xz).r * w.y
 				+ textureGrad(rock_roughness, p.xy, dx.xy, dy.xy).r * w.z;
@@ -241,18 +278,7 @@ void fragment() {
 			nz = vec3(nz.xy + geometry_normal.xy, nz.z * geometry_normal.z);
 			rock_normal_world = normalize(nx.zyx * w.x + ny.xzy * w.y + nz.xyz * w.z);
 		}
-		// Tilted strata run continuously through neighbouring chunks.
-		// The weathered seams hold moisture and break along scanned fissures.
-		float joints = 1.0 - smoothstep(0.026, 0.145, luminance(stone));
-		float bed = dot(v_world_position, vec3(0.034, 0.34, -0.059)) + macro_medium * 0.77;
-		bed += macro_small * 0.23 + joints * 0.038;
-		float seam = 1.0 - smoothstep(0.018, 0.095, abs(fract(bed) - 0.5));
-		seam *= detail * (0.23 + 0.77 * joints);
-		vec3 rock_color = stone * rock_tint * mix(0.85, 1.10, macro_medium);
-		rock_color *= mix(vec3(0.87, 0.95, 1.04), vec3(1.12, 1.01, 0.90), macro_large);
-		rock_color *= 1.0 - seam * 0.42 - damp * joints * 0.21;
 		rock_rough -= damp * (seam * 0.16 + joints * 0.13);
-		float rock_mask = height_blend(luminance(albedo), luminance(rock_color), rock_weight, 0.1);
 		albedo = mix(albedo, rock_color, rock_mask);
 		roughness = mix(roughness, rock_rough, rock_mask);
 		world_normal = normalize(mix(world_normal, rock_normal_world, rock_mask));

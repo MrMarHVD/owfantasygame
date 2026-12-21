@@ -2,8 +2,15 @@ extends TreeGenerator
 ## A reusable upper bole's tier of redwood boughs. Old snags below the
 ## crown give way to hanging sprays and finally short upright shoots.
 
+# Use the same random stream for both passes. Samples near unoccupied
+# branch tips survive even in the coarser shadow grid.
+var _occupied := {}
+var _shadow := false
 
-func grow(variant: int, wood_material: Material, foliage: Material) -> ArrayMesh:
+
+func grow(variant: int, shadow := false) -> Dictionary:
+	_shadow = shadow
+	_occupied.clear()
 	_rng.seed = 90765 + variant * 173
 	_params = TreeSpecies.SPRUCE
 	_height = 100.0
@@ -24,13 +31,17 @@ func grow(variant: int, wood_material: Material, foliage: Material) -> ArrayMesh
 	for i in 11:
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, i * GOLDEN_ANGLE)
 		_bough(limbs, fans, _rng.randf_range(9., base), axis, _rng.randf_range(4.2, 8.3), false)
-	return build_mesh({"bark": limbs.to_mesh_arrays(), "leaves": fans.to_mesh_arrays()}, wood_material, foliage)
+	return {"bark": limbs.to_mesh_arrays(), "leaves": fans.to_mesh_arrays()}
 
 
 func _bough(limbs: SurfaceArrays, fans: SurfaceArrays, y: float, axis: Vector3, spread: float, live: bool) -> void:
 	if not live:
 		_snag(limbs, Vector3.UP * y, axis, spread)
 		return
+	# Short twigs taper with the treetop. Their smaller cell size must
+	# never collide with an unrelated cell in the main crown grid.
+	var spacing := minf(1., spread / 8.) * (2.8 if _shadow else 1.15)
+	var occupied := _occupied if spread >= 8. else {}
 	var bough := Branch.new()
 	bough.depth = 1
 	bough.phase = _rng.randf()
@@ -52,8 +63,9 @@ func _bough(limbs: SurfaceArrays, fans: SurfaceArrays, y: float, axis: Vector3, 
 		for k in 6:
 			var tangent := axis.rotated(Vector3.UP, (k - 2.5) * .47)
 			tangent.y = droop + _rng.randf_range(-.36, .5)
+			var size := _rng.randf_range(.35, .75) * minf(8., spread)
 			_emit_leaf_card(fans, {"position": p, "tangent": tangent, "sway": .19,
-					"phase": bough.phase, "size": _rng.randf_range(.35, .75) * minf(8., spread)}, {}, 0.)
+					"phase": bough.phase, "size": size * (1.19 if _shadow else 1.)}, occupied, spacing)
 	_emit_tube(limbs, bough, girth, false)
 
 

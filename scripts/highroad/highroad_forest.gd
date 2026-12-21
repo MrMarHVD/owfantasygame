@@ -13,7 +13,8 @@ const VETERANS := [
 	Vector4(-6.15, 181, 0, 1.56), Vector4(-7.25, 162, 1, 1.70),
 	Vector4(-6.25, 90, 0, 1.50)
 ]
-const NEAR := Vector4(-2, -1, 20, 30)
+const TreeBatch := preload("res://scripts/world/forest_view_batch.gd")
+const NEAR := Vector4(-2, -1, 16, 21)
 const FAR := Vector4(NEAR.z, NEAR.w, DistantTrees.FOREST_FADE.x, DistantTrees.FOREST_FADE.y)
 const Roots := preload("res://scripts/highroad/highroad_roots.gd")
 const FITTED := 8
@@ -34,8 +35,8 @@ var _root_samples := {}
 var _foot_rings := {}
 var _sites := {}
 var _groves := {}
-var _batches: Array[ForestBatch] = []
-var _focus := Vector3.INF
+var _batches: Array[TreeBatch] = []
+var _view: TreeBatch.View
 
 
 func _init() -> void:
@@ -209,6 +210,13 @@ func _stem(source: ArrayMesh) -> ArrayMesh:
 
 
 func _build_groves() -> void:
+	# The two grove studies rotate the sun and replace Highroad's two
+	# reflection probes with local mist. Use the installed light direction.
+	process_priority = 100
+	var sun := get_viewport().find_child("Sun", true, false) as DirectionalLight3D
+	var rays := -sun.global_basis.z if sun else Vector3.ZERO
+	var capture := sun and not sun.get_parent().find_children("*", "ReflectionProbe", false, false).is_empty()
+	_view = TreeBatch.View.new(rays, 30 if capture else 0)
 	var atlas := MultiMesh.new()
 	atlas.transform_format = MultiMesh.TRANSFORM_3D
 	atlas.use_custom_data = true
@@ -249,7 +257,8 @@ func _build_groves() -> void:
 				var source: ArrayMesh = tree.near if variant >= VETERAN else tree.woods_near
 				stems[variant] = _stem(source) if variant >= FITTED else source
 			_batch(body.position, stems[variant], buffer, NEAR)
-			_batch(body.position, tree.woods_far, buffer, FAR, tree.shadow)
+			_batch(body.position, tree.woods_far, buffer, FAR)
+			_batch(body.position, tree.shadow, buffer, Vector4(-2, -1, 46, 64), true)
 	var horizon := MultiMeshInstance3D.new()
 	horizon.name = "DistantTrees"
 	horizon.multimesh = atlas
@@ -274,28 +283,26 @@ func _trunk(body: StaticBody3D, tree: Dictionary, p: Vector3, axes: Basis) -> vo
 	body.add_child(trunk)
 
 
-func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, fade: Vector4, shadow: Mesh = null) -> void:
-	var batch := ForestBatch.new()
+func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, fade: Vector4, shadow := false) -> void:
+	var batch := TreeBatch.new()
 	batch.position = center
 	batch.multimesh = MultiMesh.new()
 	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	batch.multimesh.mesh = mesh
 	batch.multimesh.instance_count = buffer.size() / ForestBatch.STRIDE
 	batch.multimesh.buffer = buffer
-	batch.prepare(buffer, fade)
-	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	batch.set_instance_shader_parameter("lod_fade_range", fade)
 	batch.visibility_range_end = fade.w + 75
-	if shadow:
-		batch.add_shadow(Vector2(46, 64), 75, shadow)
 	_batches.append(batch)
 	add_child(batch)
+	batch.bounds(buffer, fade)
 
 
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if not camera or _focus.distance_squared_to(camera.global_position) < ForestBatch.STEP ** 2:
+	if not camera or not _view or not _view.refresh(camera):
 		return
-	_focus = camera.global_position
 	for batch in _batches:
-		batch.update_focus(_focus)
+		batch.filter(_view)

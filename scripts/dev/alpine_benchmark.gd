@@ -1,11 +1,19 @@
 extends SceneTree
-## Benchmark actual Alpine gameplay with the HUD, physics and stream active.
-## godot --path . --resolution 1920x1080 --delta-smoothing disable -s res://scripts/dev/alpine_benchmark.gd
-## Add -- --explicit to submit every frame explicitly without presenting.
+## Benchmark a playable biome with the HUD, physics and stream active.
+## godot --path . --resolution 1920x1080 --delta-smoothing disable -s res://scripts/dev/alpine_benchmark.gd -- --biome=magic_forest
+## Defaults to Alpine. Use --vsync for normal frame pacing, --capture=DIR for
+## screenshots, --views=1,3 for selected station numbers, --samples=120 for
+## frames per station, and --walk to test movement from the first station.
+## Add --explicit to submit every frame explicitly without presenting.
 ## This keeps the GPU busy even when macOS covers the benchmark window.
 
-const SAMPLE := 120
+const BIOMES := ["alpine", "elderwood", "magic_forest", "frostfall", "highroad", "atlas", "main", "forest", "lake", "sea"]
 const WARMUP := 45
+
+var samples := 120
+var biome := "alpine"
+var actor: CharacterBody3D
+var selected := PackedStringArray()
 var _scene: Node3D
 var _manual := false
 var _capture := ""
@@ -29,35 +37,90 @@ func _run() -> void:
 	else:
 		process_frame.connect(_check_drawing)
 	for arg in args:
+		if arg.begins_with("--biome="):
+			biome = arg.trim_prefix("--biome=")
+		if arg.begins_with("--views="):
+			selected = arg.trim_prefix("--views=").split(",")
+		if arg.begins_with("--samples="):
+			samples = int(arg.trim_prefix("--samples="))
 		if arg.begins_with("--capture="):
 			_capture = arg.trim_prefix("--capture=")
+	if biome not in BIOMES or samples < 1:
+		push_error("Choose an available biome and a positive sample size.")
+		quit(1)
+		return
 	if not args.has("--vsync"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_rid = root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_rid, true)
-	_scene = load("res://scenes/dev/alpine.tscn").instantiate()
+	var path := "res://scenes/main.tscn" if biome == "main" else "res://scenes/dev/%s.tscn" % biome
+	_scene = load(path).instantiate()
 	root.add_child(_scene)
 	current_scene = _scene
 	# Keep real physics and gameplay updates, but isolate this process from
 	# input that could move a preset, switch views or open a menu.
-	root.title = "Alpine benchmark · automatic camera"
+	root.title = "Biome benchmark · automatic camera"
 	for action in InputMap.get_actions():
 		InputMap.action_erase_events(action)
 	_scene.set_process_unhandled_key_input(false)
-	_scene.player.set_process_unhandled_input(false)
+	actor = _scene.get_node("Player") if _scene.has_node("Player") else _scene.player
+	actor.set_process_unhandled_input(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	print("Alpine on ", RenderingServer.get_video_adapter_name(), " output=", root.size,
+	print(biome, " on ", RenderingServer.get_video_adapter_name(), " output=", root.size,
 			" scale=", root.scaling_3d_scale, " mode=", root.scaling_3d_mode, " vsync=",
 			DisplayServer.window_get_vsync_mode(), " explicit_draw=", _manual)
 	_last_draw = Time.get_ticks_msec()
 	for i in WARMUP:
 		await _frame()
-	for i in _scene.VIEWS.size():
-		_scene._visit(i)
-		await _measure(_scene.VIEWS[i], SAMPLE)
-	_scene._visit(3)
-	await _measure("flight", 360, true)
+	var total := 1
+	if biome == "atlas":
+		total = _scene.STATIONS.size()
+	elif _scene.has_method("_visit"):
+		total = _scene.VIEWS.size()
+	for view in selected:
+		if not view.is_valid_int() or int(view) < 1 or int(view) > total:
+			push_error("Invalid station number " + view)
+			quit(1)
+			return
+	for i in total:
+		if not selected.is_empty() and str(i + 1) not in selected:
+			continue
+		if total > 1:
+			_scene._visit(i)
+		if _scene.has_node("World"):
+			await _settle()
+		var label := str(i + 1)
+		if biome in ["magic_forest", "elderwood", "frostfall", "alpine"]:
+			label = _scene.VIEWS[i]
+		await _measure(label, samples)
+	if biome == "alpine" and selected.is_empty():
+		_scene._visit(3)
+		await _measure("flight", 360, true)
+	if args.has("--walk"):
+		if total > 1:
+			_scene._visit(0)
+		if _scene.has_node("World"):
+			await _settle()
+		await _measure("walk", 300)
 	quit()
+
+
+func _settle() -> void:
+	var world := current_scene.get_node("World")
+	var terrain := world.get_node("Terrain") as TerrainStreamer
+	var grass := world.get_node("Grass") as GrassField
+	var vegetation := current_scene.get_node("Vegetation")
+	var distant: DistantTrees = vegetation._distant
+	var map := current_scene.get_node("Player/Inventory/Map")
+	for i in 120:
+		await _frame()
+	while world._content_radius_loaded != world.content_radius or terrain._ready_nodes.size() != terrain._desired.size() or not terrain._building.is_empty() \
+			or not grass._building.is_empty() or not grass._tiles_current or not world._collision_tasks.is_empty() \
+			or map._atlas.has_pending() or not vegetation._chunks.is_empty() \
+			or not distant.is_settled() or not vegetation._shrubs.is_settled():
+		await _frame()
+	for i in 10:
+		await _frame()
 
 
 ## Stop if a covered window leaves the game running without drawing.
@@ -83,9 +146,11 @@ func _measure(label: String, count: int, flight := false) -> void:
 	var times := PackedFloat64Array()
 	var gpu := PackedFloat64Array()
 	var late := 0
+	if label == "walk":
+		Input.action_press("move_forward")
 	var start := Time.get_ticks_usec()
 	var previous := start
-	var player: CharacterBody3D = _scene.player
+	var player := actor
 	var origin := player.position
 	for i in count:
 		if flight:
@@ -101,6 +166,9 @@ func _measure(label: String, count: int, flight := false) -> void:
 		if elapsed > 20000:
 			late += 1
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(_rid))
+	if label == "walk":
+		Input.action_release("move_forward")
+		print("Travelled %.2f m" % origin.distance_to(player.position))
 	times.sort()
 	gpu.sort()
 	print("%s n=%d fps=%.1f p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f over_20ms=%d gpu_p50_ms=%.2f calls=%d primitives=%d" % [

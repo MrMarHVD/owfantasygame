@@ -15,6 +15,7 @@ func _ready() -> void:
 	daylight.name = "GroveLight"
 	add_child(daylight)
 	daylight.illuminate(magic)
+	_rendering(daylight.sun, 96.0)
 	if magic:
 		_layer("Wisteria", preload("res://scripts/world/groves/wisteria.gd"), land)
 		_layer("Petalfall", preload("res://scripts/world/groves/petalfall.gd"), land)

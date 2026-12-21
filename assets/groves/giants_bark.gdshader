@@ -18,26 +18,41 @@ void vertex() {
 
 // A root turns from a vertical wall into a horizontal runner. Keep all
 // three projections in metres even on the tightest bend.
-vec3 scan(sampler2D source, vec3 p, vec3 w) {
-	return texture(source, p.zy).rgb * w.x + texture(source, p.xz).rgb * w.y
-			+ texture(source, p.xy).rgb * w.z;
+vec3 scan(sampler2D source, vec3 p, vec3 w, vec3 dx, vec3 dy) {
+	vec3 value = vec3(0.);
+	if (w.x > 0.) {
+		value += textureGrad(source, p.zy, dx.zy, dy.zy).rgb * w.x;
+	}
+	if (w.y > 0.) {
+		value += textureGrad(source, p.xz, dx.xz, dy.xz).rgb * w.y;
+	}
+	if (w.z > 0.) {
+		value += textureGrad(source, p.xy, dx.xy, dy.xy).rgb * w.z;
+	}
+	return value;
 }
 
 void fragment() {
 	vec3 weights = facing * facing;
 	weights *= weights;
+	// Vertical boles rarely need the overhead projection. Drop axes
+	// contributing less than one part in 512 and renormalise the rest.
+	weights *= step(vec3(dot(weights, vec3(1.)) / 512.), weights);
 	weights /= max(.0001, weights.x + weights.y + weights.z);
-	vec3 weather = scan(moss, site * .157, weights);
-	vec3 pad = scan(moss, site * 1.04, weights);
+	vec3 sx = dFdx(site);
+	vec3 sy = dFdy(site);
+	vec3 weather = scan(moss, site * .157, weights, sx * .157, sy * .157);
+	vec3 pad = scan(moss, site * 1.04, weights, sx * 1.04, sy * 1.04);
 	vec3 grain;
 	vec3 plates;
 	vec3 wood;
 	float visibility = 1.;
 	if (COLOR.g > .5) {
-		vec3 pos = site * vec3(.83, .63, .83);
-		plates = scan(bark_albedo, pos, weights);
-		grain = scan(bark_normal, pos, weights);
-		wood = scan(fibres, pos * .39, weights);
+		const vec3 scale = vec3(.83, .63, .83);
+		vec3 pos = site * scale;
+		plates = scan(bark_albedo, pos, weights, sx * scale, sy * scale);
+		grain = scan(bark_normal, pos, weights, sx * scale, sy * scale);
+		wood = scan(fibres, pos * .39, weights, sx * scale * .39, sy * scale * .39);
 	} else {
 		// Vertical fissures take a different course on each side. A second
 		// sample at a wider pitch interrupts the periodic bark plates.
@@ -66,7 +81,10 @@ void fragment() {
 	base = mix(base, pad * vec3(.71, .84, .62), .68 * lichen);
 	base *= 1. - .32 * moisture;
 	ALBEDO = mix(base, pad * vec3(.47, .72, .28), carpet) * mix(.50, 1., COLOR.a);
-	NORMAL_MAP = clamp(mix(grain, scan(moss_normal, site * 1.04, weights), carpet), vec3(0.), vec3(1.));
+	if (carpet > 0.) {
+		grain = mix(grain, scan(moss_normal, site * 1.04, weights, sx * 1.04, sy * 1.04), carpet);
+	}
+	NORMAL_MAP = clamp(grain, vec3(0.), vec3(1.));
 	NORMAL_MAP_DEPTH = mix(1.68, 1.08, carpet);
 	ROUGHNESS = mix(.89 - .28 * moisture, .98, carpet);
 	AO = COLOR.a * mix(visibility, 1., carpet);

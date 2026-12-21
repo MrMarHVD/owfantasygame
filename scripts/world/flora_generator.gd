@@ -26,10 +26,11 @@ const SPECIES := {
 const STEM_COLOR := Color(0.2, 0.32, 0.1)
 const LEAF_COLOR := Color(0.17, 0.3, 0.08)
 const CLUMP_RADIUS := 0.45
-## Each LOD reuses the same vertices so the wind phase, heights and
-## silhouettes remain consistent as the renderer drops subpixel detail.
+## Keep a single vertex buffer and wind phase across all index LODs.
+## Field silhouettes add one five-vertex cup per bloom.
 const MID_EDGE := 0.007
 const LOD_EDGE := 0.025
+const FIELD_EDGE := 0.065
 const STEM_NODES := [0.0, 0.18, 0.34, 0.57, 1.0]
 const LEAVES := 3
 const LEAF_STEPS := 8
@@ -40,6 +41,10 @@ const PETAL_VERTICES := 20 + LIP_STEPS + 1
 class BloomArrays extends TreeGenerator.SurfaceArrays:
 	var middle := PackedInt32Array()
 	var distant := PackedInt32Array()
+
+
+class FieldArrays extends BloomArrays:
+	var field := PackedInt32Array()
 
 
 static func build_flower_clumps(material: Material) -> Dictionary:
@@ -54,7 +59,7 @@ static func build_flower_clumps(material: Material) -> Dictionary:
 static func build_clump(species: Dictionary, seed_value: int, material: Material, compact := false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var surface := BloomArrays.new()
+	var surface := FieldArrays.new()
 	var count: int = 4 if compact else species.count
 	var heights: Vector2 = species.height
 	for i in count:
@@ -76,7 +81,7 @@ static func build_clump(species: Dictionary, seed_value: int, material: Material
 		_add_head(surface, rng, species, top, (Vector3.UP + tilt).normalized(), phase)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface.to_mesh_arrays(), [],
-			{MID_EDGE: surface.middle, LOD_EDGE: surface.distant})
+			{MID_EDGE: surface.middle, LOD_EDGE: surface.distant, FIELD_EDGE: surface.field})
 	mesh.surface_set_material(0, material)
 	return mesh
 
@@ -115,6 +120,13 @@ static func _add_stem(surface: TreeGenerator.SurfaceArrays, base: Vector3, top: 
 			var c := end + i
 			surface.middle.append_array([a, b, b + 2, a, b + 2, a + 2, b, c, c + 2, b, c + 2, b + 2])
 			surface.distant.append_array([a, c, c + 2, a, c + 2, a + 2])
+	if surface is FieldArrays:
+		# A single tapered strip at field distance. Vary its orientation
+		# across stems so an entire clump cannot turn edge-on together.
+		var side := int(phase * 2.0) % 2
+		var bottom := first + side
+		var tip := surface.vertices.size() - 4 + side
+		surface.field.append_array([bottom, tip, tip + 2, bottom, tip + 2, bottom + 2])
 
 
 ## Fold an arching leaf along its paler central vein.
@@ -154,6 +166,7 @@ static func _add_leaf(surface: TreeGenerator.SurfaceArrays, rng: RandomNumberGen
 static func _add_head(surface: BloomArrays, rng: RandomNumberGenerator, species: Dictionary,
 		center: Vector3, normal: Vector3, phase: float) -> void:
 	var first := surface.vertices.size()
+	var first_triangle := surface.distant.size()
 	var petals: int = species.petals
 	var radius: float = species.head_radius * rng.randf_range(1.36, 1.86)
 	var tangent := TreeGenerator._perpendicular(normal).rotated(normal, rng.randf() * TAU)
@@ -178,9 +191,34 @@ static func _add_head(surface: BloomArrays, rng: RandomNumberGenerator, species:
 		for i in petals:
 			surface.distant.append_array([hub, rim[(i + 1) % petals], rim[i]])
 	_disk(surface, center, normal, tangent, radius, species.center, phase)
+	if surface is FieldArrays:
+		_field_head(surface, first_triangle, center, normal, tangent, radius, species, phase)
 	var wind := _wind_uv2(center)
 	for i in range(first, surface.vertices.size()):
 		surface.uv2s[i] = wind
+
+
+## Once individual petals are subpixel, preserve the colour and surface
+## area of each bloom with a cupped four-sided rim. Measure the existing
+## distant corolla because the spacing and breadth vary across species.
+static func _field_head(surface: FieldArrays, first: int, center: Vector3, normal: Vector3,
+		tangent: Vector3, radius: float, species: Dictionary, phase: float) -> void:
+	var area := 0.0
+	for i in range(first, surface.distant.size(), 3):
+		var a := surface.vertices[surface.distant[i]]
+		var b := surface.vertices[surface.distant[i + 1]]
+		var c := surface.vertices[surface.distant[i + 2]]
+		area += (b - a).cross(c - a).length() * .5
+	var lift: float = radius * species.cup
+	# A square cup with half-width w has area 4w * sqrt(w² + lift²).
+	var span := sqrt(sqrt(lift ** 4 + area * area * .25) - lift * lift)
+	var pigment: Color = species.petal
+	var hub := _add_vertex(surface, center, normal, pigment.lerp(species.center, .25), phase)
+	for i in 4:
+		var side := tangent.rotated(normal, i * TAU * .25)
+		var point := center + side * span + normal * lift
+		var tip := _add_vertex(surface, point, (normal - side * species.cup).normalized(), pigment, phase)
+		surface.field.append_array([hub, hub + 1 + (i + 1) % 4, tip])
 
 
 ## A longitudinal crease, flared shoulders and a cupped lip. Campion

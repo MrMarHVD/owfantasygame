@@ -31,14 +31,15 @@ func _run() -> void:
 	# The camera and player can move independently.
 	var grass: GrassField = _world.get_node("Grass")
 	var tile: GrassField.Tile = grass._tiles[Vector2i.ZERO]
-	var clumps := tile.multimesh.buffer
-	_check_grass_transitions(grass, tile)
+	var clumps := tile.clumps
+	_check_cells(grass, tile)
 	_camera.position.x = -16.0
 	await _settle()
 	_check(tile.multimesh.mesh == grass._low_mesh and tile.multimesh.buffer == clumps, "Low LOD changed grass placement")
+	_check_grass_transitions(grass, tile)
 	_camera.position = Vector3(-1, 4, -1)
 	await _settle()
-	_check(tile.multimesh.mesh == grass._high_mesh and tile.multimesh.buffer == clumps, "High LOD changed grass placement")
+	_check_cells(grass, tile)
 	for i in 40:
 		_camera.position.x += 0.4 if i < 20 else -0.4
 		await _settle()
@@ -82,6 +83,24 @@ func _check_foliage_distance() -> void:
 				if d > 480.0 and d < 520.0 and not _world.get_chunk_root(WorldGen.chunk_coord_for(point)):
 					beyond_content = true
 	_check(beyond_content, "No distant shrubs outside interactive chunks")
+
+
+func _check_cells(grass: GrassField, tile: GrassField.Tile) -> void:
+	var rows := {}
+	var layer := tile
+	while layer:
+		for i in range(0, layer.clumps.size(), GrassField.FLOATS_PER_INSTANCE):
+			rows[layer.clumps[i + 14]] = layer.clumps.slice(i, i + GrassField.FLOATS_PER_INSTANCE)
+		layer = layer.understory
+	var levels := {}
+	for cell in tile.cells:
+		levels[cell.lod_level] = true
+		var buffer := cell.multimesh.buffer
+		for i in range(0, buffer.size(), GrassField.FLOATS_PER_INSTANCE):
+			var rank := buffer[i + 14]
+			_check(rows.get(rank) == buffer.slice(i, i + GrassField.FLOATS_PER_INSTANCE), "Grass transform changed")
+			rows.erase(rank)
+	_check(rows.is_empty() and levels.has(0) and levels.has(2), "Expected all grass and multiple detail levels")
 
 
 ## All layers share a mesh level and density, but not the same rank distribution.
@@ -149,6 +168,10 @@ func _settle() -> void:
 		var distance := grass._tile_distance(key)
 		_check(distance <= grass.radius + grass.tile_size, "Stale grass tile %s" % key)
 		var layer: GrassField.Tile = grass._tiles[key]
+		if not layer.cells.is_empty():
+			for cell in layer.cells:
+				_check_density(grass, cell, grass._cell_distance(cell))
+			continue
 		while layer:
 			_check_density(grass, layer, distance)
 			layer = layer.understory

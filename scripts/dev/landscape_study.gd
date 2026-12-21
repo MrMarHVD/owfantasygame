@@ -2,12 +2,22 @@
 extends Node3D
 ## Shared player, map, field stations and photo survey for isolated biome scenes.
 
+const Scale := preload("res://scripts/world/biome_render_scale.gd")
 const PLAYER := preload("res://scenes/player/player.tscn")
 
 var player: CharacterBody3D
 var camera: Camera3D
 var _stations: Array
 var _directory: String
+
+
+func _rendering(sun: DirectionalLight3D, shadow_range: float, pixels := Scale.PIXELS) -> void:
+	if get_viewport() != get_tree().root or RenderingServer.get_current_rendering_driver_name() != "metal":
+		return
+	var scale := Scale.new()
+	scale.pixel_budget = pixels
+	add_child(scale)
+	scale.configure_sun(sun, shadow_range)
 
 
 func _start(chart: Script, terrain: RefCounted, directory: String, stations: Array, far: float) -> void:
