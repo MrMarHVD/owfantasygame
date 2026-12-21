@@ -9,6 +9,13 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
+// The atlas has no lake basins. Its alpha channel instead carries unsigned
+// distance from the shared trail centreline, saturated at lane_width.
+uniform float lane_width = 0.0;
+uniform sampler2D trail : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D trail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D trail_arm : filter_linear_mipmap, repeat_enable;
+
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_roughness : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -178,7 +185,7 @@ void fragment() {
 	// The shore uses the soil relief even on grass. Below the inner
 	// sand line its weight is exactly one and hides all grass relief.
 	float sea_height = v_world_position.y - sea_level;
-	float lake_height = v_cover.a * 4.0 - 2.0;
+	float lake_height = lane_width > 0.0 ? 2.0 : v_cover.a * 4.0 - 2.0;
 	bool bank_region = sea_height < ocean_sand.y || lake_height < lake_sand.y;
 	bool lake = lake_height < sea_height;
 	vec2 band = lake ? lake_sand : ocean_sand;
@@ -282,6 +289,35 @@ void fragment() {
 		albedo = mix(albedo, rock_color, rock_mask);
 		roughness = mix(roughness, rock_rough, rock_mask);
 		world_normal = normalize(mix(world_normal, rock_normal_world, rock_mask));
+	}
+
+	// The same compacted gravel as Highroad, in the terrain surface itself.
+	// Axle tracks collect water below the crown. Let the verges close over
+	// them where the coarse terrain no longer resolves individual ruts.
+	vec2 trail_uv = world_xz * 0.5;
+	vec2 trail_dx = dFdx(trail_uv);
+	vec2 trail_dy = dFdy(trail_uv);
+	if (lane_width > 0.0 && v_cover.a < 0.76 && camera_distance < 420.0) {
+		float side = lane_width * v_cover.a;
+		float wander = (macro_small - 0.5) * 0.31;
+		float rut = abs(side - 0.96 + wander);
+		float wheel = (1.0 - smoothstep(0.042, 0.22, rut)) * detail;
+		float hardpan = 1.0 - smoothstep(0.12, 0.79, rut + 0.09 * (grit - 0.5));
+		float verge = 0.5 * lane_width - side + 2.0 * wander + (grit - 0.45) * 0.22;
+		float cover = smoothstep(-0.39, 0.42, verge) * (1.0 - smoothstep(220.0, 420.0, camera_distance));
+		vec3 gravel = textureGrad(trail, trail_uv, trail_dx, trail_dy).rgb;
+		vec2 arm = textureGrad(trail_arm, trail_uv, trail_dx, trail_dy).rg;
+		float compact = smoothstep(0.13, 0.88, hardpan * 0.57 + macro_small * 0.62 + gravel.g - dirt.g);
+		float damp_rut = damp * (0.24 + 0.76 * wheel);
+		vec3 clay = mix(dirt * vec3(1.54, 1.51, 1.42), gravel * (0.62 + 0.38 * arm.r), compact);
+		clay *= (0.76 + 0.45 * macro_medium) * (1.0 - 0.43 * damp_rut - 0.13 * wheel);
+		albedo = mix(albedo, clay, cover);
+		roughness = mix(roughness, mix(0.89, arm.g, compact) - 0.4 * damp_rut, cover);
+		if (detail > 0.0) {
+			vec3 n = unpack_normal(textureGrad(trail_normal, trail_uv, trail_dx, trail_dy));
+			vec3 bed = normalize(geometry_normal + vec3(n.x, 0.0, n.y) * (0.82 - 0.43 * wheel));
+			world_normal = normalize(mix(world_normal, bed, cover));
+		}
 	}
 
 	// Rock faces darken at the same waterline as the beach.

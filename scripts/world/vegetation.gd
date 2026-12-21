@@ -280,6 +280,11 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 		for batches in [rocks, flowers, plants]:
 			_clear_mouth(batches, cave.center - Vector2(origin.x, origin.z))
 
+	if WorldGen.atlas and WorldGen.atlas.roads.intersects_chunk(coord):
+		_clear_road(rocks, origin, 2.2)
+		_clear_road(flowers, origin, -0.15)
+		_clear_road(plants, origin, 0.0)
+
 	var forest := DistantTrees.forest_chunk(origin)
 	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
 		var name: String = variant["name"]
@@ -483,7 +488,23 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 	var cave := CaveSites.site(coord)
 	if not cave.is_empty():
 		_clear_mouth(result, cave.center - Vector2(origin.x, origin.z))
+	if WorldGen.atlas and WorldGen.atlas.roads.intersects_chunk(coord):
+		_clear_road(result, origin, 1.2)
 	return result
+
+
+static func _clear_road(batches: Dictionary, origin: Vector3, margin: float) -> void:
+	var roads := WorldGen.atlas.roads
+	for key in batches.keys():
+		var kept: Array = []
+		for t: Transform3D in batches[key]:
+			var p := origin + t.origin
+			if not roads.reserved(Vector2(p.x, p.z), margin):
+				kept.append(t)
+		if kept.is_empty():
+			batches.erase(key)
+		else:
+			batches[key] = kept
 
 
 static func _clear_mouth(batches: Dictionary, center: Vector2) -> void:
@@ -623,6 +644,8 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 	var cave := CaveSites.site(coord)
 	if not cave.is_empty():
 		_clear_mouth(result, cave.center - Vector2(origin.x, origin.z))
+	if WorldGen.atlas and WorldGen.atlas.roads.intersects_chunk(coord):
+		_clear_road(result, origin, 0.8)
 	return result
 
 

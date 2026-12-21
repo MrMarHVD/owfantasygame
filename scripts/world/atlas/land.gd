@@ -6,6 +6,7 @@ const Regions := preload("res://scripts/world/atlas/regions.gd")
 const Coast := preload("res://scripts/world/atlas/coast.gd")
 var coast := Coast.new()
 var regions := Regions.new()
+var roads := preload("res://scripts/world/atlas/roads.gd").new()
 
 
 ## Retain the normal seed's forest openings within the larger mapped stands.

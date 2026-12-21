@@ -56,3 +56,20 @@ func distance_to(point: Vector2) -> float:
 		var nearest := Geometry2D.get_closest_point_to_segment(point, Vector2(s.x, s.y), Vector2(s.z, s.w))
 		best = minf(best, point.distance_squared_to(nearest))
 	return sqrt(best)
+
+
+## Leave space for wayposts at the original vertices. The extra radius
+## also keeps tree roots and scree away from trail junctions.
+func reserved(point: Vector2, margin: float) -> bool:
+	var coord := Vector2i((point / CELL).floor())
+	if not _cells.has(coord):
+		return false
+	var radius := HALF_WIDTH + margin
+	for s in _cells[coord]:
+		var a := Vector2(s.x, s.y)
+		var b := Vector2(s.z, s.w)
+		if minf(point.distance_squared_to(a), point.distance_squared_to(b)) < 25.0:
+			return true
+		if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point, a, b)) < radius * radius:
+			return true
+	return false

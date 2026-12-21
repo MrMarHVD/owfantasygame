@@ -227,6 +227,14 @@ static func _land_height(x: float, z: float, lake := Vector4.ZERO) -> float:
 	height += _detail_noise.get_noise_2d(x, z) * 0.35
 	if atlas:
 		var relief := 1.0 - absf(_ridge_noise.get_noise_2d(wx, wz))
+		# Keep the long gradients but cut into jagged ridges and fill
+		# hollows under the trail. Restore relief beyond the shoulders.
+		var roads := atlas.roads
+		var offset := roads.distance_to(Vector2(x, z))
+		if offset < roads.RANGE:
+			var natural := smoothstep(roads.HALF_WIDTH + 2.0, roads.RANGE, offset)
+			height = lerpf(continent * 22.0 + 0.10 * hills, height, natural)
+			relief = lerpf(0.74, relief, natural)
 		return SEA_LEVEL + atlas.elevation(x, z, distance, height, relief)
 	if coast < 0.20:
 		height = lerpf(SEA_LEVEL + coast * 140.0, height, smoothstep(0.0, 0.20, coast))

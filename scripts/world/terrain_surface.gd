@@ -64,6 +64,15 @@ static func get_cover(x: float, z: float, clearings: WorldGen.ClearingSampler, s
 		moisture += (1.0 - moisture) * 0.36 * clearing
 		dirt *= 1.0 - 0.68 * clearing - 0.8 * (forest - clearing)
 	var coverage := get_grass_coverage(slope_degrees, dirt) if slope_degrees >= 0.0 else 1.0
+	if WorldGen.atlas:
+		var roads := WorldGen.atlas.roads
+		var offset := roads.distance_to(Vector2(x, z))
+		if slope_degrees >= 0.0:
+			coverage *= smoothstep(roads.HALF_WIDTH - 0.4, roads.HALF_WIDTH + 0.6, offset)
+		else:
+			# The charted islands have no procedural lakes. Use the
+			# otherwise empty lake mask to encode road distance instead.
+			coverage = minf(1.0, offset / (2.0 * roads.HALF_WIDTH))
 	return Color(moisture, dirt, forest - clearing, coverage)
 
 

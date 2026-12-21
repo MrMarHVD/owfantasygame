@@ -17,7 +17,7 @@ const DEPTH := 13
 ## (origin_x, 0, origin_z), side length `size` and `cells` quads per side.
 ## Returns an Array ready for ArrayMesh.add_surface_from_arrays (indices
 ## included). COLOR.rgb = moisture, dirt, canopy (TerrainSurface).
-## COLOR.a = height relative to lake level, saturated outside ±2 m.
+## COLOR.a = height relative to lake level (±2 m), or road distance on the atlas.
 static func build_node_arrays(origin_x: float, origin_z: float, size: float, cells: int, indices: PackedInt32Array) -> Array:
 	var cell_size := size / cells
 	var row := cells + 3  # One extra sample on each side for normals.

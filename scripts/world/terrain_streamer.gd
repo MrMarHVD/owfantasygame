@@ -82,6 +82,11 @@ func _ready() -> void:
 		material.set_shader_parameter("sea_level", WorldGen.SEA_LEVEL)
 		material.set_shader_parameter("ocean_sand", TerrainSurface.OCEAN_SAND)
 		material.set_shader_parameter("lake_sand", TerrainSurface.LAKE_SAND)
+		material.set_shader_parameter("lane_width", WorldGen.atlas.roads.HALF_WIDTH * 2.0 if WorldGen.atlas else 0.0)
+		if WorldGen.atlas:
+			material.set_shader_parameter("trail", load("res://assets/textures/highroad_lane/rocky_trail_02_diff_2k.jpg"))
+			material.set_shader_parameter("trail_normal", load("res://assets/textures/highroad_lane/rocky_trail_02_nor_gl_2k.jpg"))
+			material.set_shader_parameter("trail_arm", load("res://assets/textures/highroad_lane/rocky_trail_02_arm_1k.jpg"))
 	_shared_indices = TerrainMesher.build_indices(cells_per_node)
 
 
