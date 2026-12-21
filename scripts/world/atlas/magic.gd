@@ -86,8 +86,11 @@ func _plant(root: Node3D, form: Form, pose: Transform3D) -> void:
 	host.set_meta(&"atlas_kind", &"wisteria")
 	host.mesh = form.oak
 	host.transform = pose
-	host.visibility_range_end = 101
-	host.visibility_range_end_margin = 6
+	# Match the distance dither already used by the surrounding canopy.
+	# Leave room for the offset between the trunk and crown bounds.
+	host.set_instance_shader_parameter(&"lod_fade_range", Vector4(-2, -1, 61, 76))
+	host.visibility_range_end = 84
+	host.visibility_range_end_margin = 2
 	root.add_child(host)
 
 	var body := StaticBody3D.new()
