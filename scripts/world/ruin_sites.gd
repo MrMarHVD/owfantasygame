@@ -21,6 +21,8 @@ static func site(coord: Vector2i) -> Dictionary:
 	var jitter := Vector2((bits >> 2) & 1023, (bits >> 12) & 1023) / 1023.0
 	var center := Vector2(owner) * WorldGen.CHUNK_SIZE + Vector2.ONE * MARGIN \
 			+ jitter * (WorldGen.CHUNK_SIZE - 2.0 * MARGIN)
+	if WorldGen.atlas and WorldGen.atlas.roads.distance_to(center) < RADIUS + 5.0:
+		return {}
 	if WorldGen.get_forest_weight(center.x, center.y) < 0.8 or not _suitable(owner, center):
 		return {}
 	return {"center": center, "seed": WorldGen.chunk_seed(owner, LAYOUT_SALT)}

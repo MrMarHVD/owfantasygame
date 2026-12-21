@@ -87,6 +87,30 @@ func _process(_delta: float) -> void:
 	_update_collision(player_coord)
 
 
+## A foot traveller cannot wait for the next terrain job after a long
+## crossing. Include the adjoining grid at seams, and reuse pending work.
+func prepare_landing(point: Vector3) -> void:
+	var margin := Vector3(2.0, 0, 2.0)
+	var start := WorldGen.chunk_coord_for(point - margin)
+	var end := WorldGen.chunk_coord_for(point + margin)
+	for z in range(start.y, end.y + 1):
+		for x in range(start.x, end.x + 1):
+			var coord := Vector2i(x, z)
+			if _collision_bodies.get(coord):
+				continue
+			if _collision_tasks.has(coord):
+				WorkerThreadPool.wait_for_task_completion(_collision_tasks[coord])
+				_collision_tasks.erase(coord)
+				_collision_mutex.lock()
+				var samples: PackedFloat32Array = _collision_results[coord]
+				_collision_results.erase(coord)
+				_collision_mutex.unlock()
+				_add_collision_body(coord, samples)
+			else:
+				_add_collision_body(coord, TerrainMesher.build_collision_heights(coord, COLLISION_SAMPLES))
+	_collision_radius_loaded = -1
+
+
 ## Content root for a loaded chunk, or null.
 func get_chunk_root(coord: Vector2i) -> Node3D:
 	return _chunk_roots.get(coord)

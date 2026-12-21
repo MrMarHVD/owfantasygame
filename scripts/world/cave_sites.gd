@@ -27,6 +27,8 @@ static func site(coord: Vector2i) -> Dictionary:
 	var origin := Vector2(coord) * WorldGen.CHUNK_SIZE
 	for attempt in 6:
 		var center := origin + Vector2(rng.randi_range(18, 46), rng.randi_range(24, 49))
+		if WorldGen.atlas and WorldGen.atlas.roads.distance_to(center) < 23.0:
+			continue
 		if WorldGen.get_forest_weight(center.x, center.y) < 0.8 or not _suitable(center):
 			continue
 		return {"center": center, "seed": WorldGen.chunk_seed(coord, LAYOUT_SALT), "den": (bits >> 2) % 3 == 0}
