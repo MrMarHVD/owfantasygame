@@ -65,18 +65,8 @@ func build(root: Node3D, land: RefCounted) -> void:
 		_shard(Vector3(x, y - w * .55, z), w, w * _rng.randf_range(.91, 1.94), 5)
 		if w > 1.0:
 			land.seracs.append(Vector3(x, z, w))
-	var data := []
-	data.resize(Mesh.ARRAY_MAX)
-	data[Mesh.ARRAY_VERTEX] = _points
-	data[Mesh.ARRAY_NORMAL] = _normals
-	data[Mesh.ARRAY_COLOR] = _light
-	data[Mesh.ARRAY_INDEX] = _index
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://assets/frostfall/ice.gdshader")
-	mat.set_shader_parameter("fracture", preload("res://assets/textures/highroad/fracture.png"))
-	mat.set_shader_parameter("noise_map", preload("res://assets/shaders/daylight_noise.tres"))
+	var mesh := _mesh()
+	var mat := ice_material()
 	var ice := MeshInstance3D.new()
 	ice.name = "Glacier"
 	ice.mesh = mesh
@@ -88,6 +78,40 @@ func build(root: Node3D, land: RefCounted) -> void:
 	var id := body.create_shape_owner(body)
 	body.shape_owner_add_shape(id, mesh.create_trimesh_shape())
 	ice.add_child(body)
+
+
+## The travelling glacier uses the same folded cross sections and frost as
+## the ice cave. A fresh builder makes each reusable, terrain-buried block.
+static func serac(seed_value: int, height: float, material: ShaderMaterial) -> ArrayMesh:
+	var ice := new()
+	ice._rng.seed = seed_value
+	ice._fold.seed = seed_value
+	ice._fold.frequency = .11
+	ice._fold.fractal_octaves = 4
+	ice._shard(Vector3.DOWN * .72, 1.0, height + .72, 12)
+	var mesh := ice._mesh()
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+static func ice_material() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/frostfall/ice.gdshader")
+	mat.set_shader_parameter("fracture", preload("res://assets/textures/highroad/fracture.png"))
+	mat.set_shader_parameter("noise_map", preload("res://assets/shaders/daylight_noise.tres"))
+	return mat
+
+
+func _mesh() -> ArrayMesh:
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = _points
+	data[Mesh.ARRAY_NORMAL] = _normals
+	data[Mesh.ARRAY_COLOR] = _light
+	data[Mesh.ARRAY_INDEX] = _index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	return mesh
 
 
 ## Trace the waterline on the face, following the tunnel where it cuts
