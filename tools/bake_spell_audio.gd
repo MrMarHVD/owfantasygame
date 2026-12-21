@@ -58,6 +58,7 @@ func _initialize() -> void:
 	_ward()
 	_healing()
 	_lightning()
+	_lightning_bolt()
 	_call()
 	_silence()
 	_vision()
@@ -146,6 +147,61 @@ func _lightning() -> void:
 		_air(t, 0.15, 0.004, rng.randf_range(700, 2200), 5100, 261, 0.55 * (0.68 - t))
 	_room()
 	_save("spark_lance_impact", -8.0)
+
+
+## A gathering field, sustained arc, return stroke at the victim and final
+## discharge. Keep the contact shorter than the 250 ms damage period.
+func _lightning_bolt() -> void:
+	_begin(0.58, 1061)
+	_air(0, 0.39, 0.34, 210, 1940, 200, 0.59)
+	for harmonic in [1, 2, 3, 5]:
+		_tone(0, 0.394, 0.336, 64 * harmonic, 177 * harmonic, 0.44 / harmonic)
+	for i in 22:
+		var t := 0.35 * sqrt(rng.randf())
+		_air(t, 0.014, 0.0003, rng.randf_range(2300, 6900), 810, 1200, 2.3 * t)
+	_air(0.35, 0.072, 0.00045, 5100, 870, 2850, 1.8)
+	_air(0.35, 0.22, 0.005, 430, 96, 340, 1.24)
+	_tone(0.35, 0.131, 0.002, 210, 67, 1.13)
+	_save("lightning_bolt_cast", -9.0)
+
+	# Unevenly spaced clusters of hot arcs over a low, unstable buzz.
+	# Crossfade the extra lead-in into the end to close the loop.
+	_begin(4.35, 1062)
+	var phase := 0.0
+	for i in samples.size():
+		var t := float(i) / RATE
+		var surge := sin(20 * t) * 0.55 + sin(43 * t) * 0.26 + sin(6.1 * t) * 0.19
+		phase += TAU * (72 + 4 * surge + rng.randf_range(-7, 7)) / RATE
+		var hum := sin(phase) + 0.64 * sin(2 * phase) + 0.3 * sin(5 * phase)
+		samples[i] = (0.21 + 0.067 * surge) * hum + rng.randf_range(-0.052, 0.052)
+	var start := 0.0
+	while start < 4.35:
+		var gain := rng.randf_range(0.42, 1.0)
+		_air(start, 0.254, 0.018, 388, 131, 219, 0.56 * gain)
+		_air(start, 0.16, 0.007, 2400, 611, 1350, 0.38 * gain)
+		_crackle(start, 0.12, rng.randi_range(9, 21), gain)
+		start += rng.randf_range(0.026, 0.112)
+	var overlap := samples.size() - 4 * RATE
+	for i in overlap:
+		var angle := smoothstep(0, overlap, i) * PI * 0.5
+		samples[4 * RATE + i] = cos(angle) * samples[4 * RATE + i] + sin(angle) * samples[i]
+	samples = samples.slice(overlap)
+	_save("lightning_bolt_arc", -12.0, true)
+
+	_begin(0.22, 1063)
+	_air(0, 0.063, 0.00025, 4850, 1040, 2730, 1.33)
+	_air(0, 0.172, 0.002, 478, 116, 338, 1.0)
+	_crackle(0.008, 0.14, 13, 0.91)
+	_room()
+	_save("lightning_bolt_impact", -12.0)
+
+	_begin(0.51, 1064)
+	_air(0, 0.19, 0.002, 2280, 260, 1440, 0.94)
+	_tone(0, 0.18, 0.004, 142, 48, 0.83)
+	_air(0, 0.46, 0.012, 335, 61, 123, 1.04)
+	_crackle(0, 0.36, 31, 0.93)
+	_room()
+	_save("lightning_bolt_release", -10.0)
 
 
 ## A low horn sounding two open fifths, with a heartbeat underneath.
@@ -297,7 +353,7 @@ func _air(start: float, duration: float, attack: float, hz: float, end_hz: float
 		samples[offset + i] += value * gain * _envelope(t, attack, duration)
 
 
-func _save(cue: String, peak_db: float) -> void:
+func _save(cue: String, peak_db: float, loop := false) -> void:
 	var sound := AudioStreamWAV.new()
 	sound.format = AudioStreamWAV.FORMAT_16_BITS
 	sound.mix_rate = RATE
@@ -305,7 +361,7 @@ func _save(cue: String, peak_db: float) -> void:
 	bytes.resize(samples.size() * 2)
 	var gain := db_to_linear(peak_db) * 32767.0
 	for i in samples.size():
-		var fade := smoothstep(0, int(0.05 * RATE), samples.size() - 1 - i)
+		var fade := 1.0 if loop else smoothstep(0, int(0.05 * RATE), samples.size() - 1 - i)
 		bytes.encode_s16(i * 2, roundi(tanh(samples[i]) * fade * gain))
 	sound.data = bytes
 	if sound.save_to_wav(OUTPUT + cue + ".wav") != OK:
