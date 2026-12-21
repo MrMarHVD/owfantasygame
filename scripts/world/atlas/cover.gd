@@ -6,24 +6,30 @@ const BARE := [&"dead", &"frostfall", &"volcano", &"strand", &"islet3"]
 const CONIFERS := [&"alpine", &"highlands", &"spruce", &"islet4"]
 const TREE_SHARE := {
 	&"magic": 0.16, &"elderwood": 0.11,
-	&"heath": 0.07, &"tarn": 0.18, &"meadows": 0.16,
+	&"heath": 0.07, &"tarn": 0.07, &"meadows": 0.16,
 	&"islet1": 0.29, &"islet5": 0.45,
 }
 
 
 ## Filter individual roots, including meadow groves crossing a district
 ## boundary. The additional roll is independent of variant and orientation.
-static func tree_scale(region: StringName, x: float, z: float) -> float:
+static func tree_scale(region: StringName, x: float, z: float, height: float) -> float:
 	if region in BARE:
 		return 0.0
+	if region == &"alpine" or region == &"highlands":
+		var exposure := smoothstep(109., 180., height - WorldGen.SEA_LEVEL)
+		var shelter := (WorldGen.chunk_seed(Vector2i(floori(x), floori(z)), 6303) & 1023) / 1024.0
+		if shelter < exposure:
+			return 0.0
+		return lerpf(.91, .49, exposure)
 	if TREE_SHARE.has(region):
 		var roll := (WorldGen.chunk_seed(Vector2i(floori(x), floori(z)), 6281) & 1023) / 1024.0
 		if roll >= TREE_SHARE[region]:
 			return 0.0
 	match region:
-		&"heath", &"highlands":
+		&"heath":
 			return 0.67
-		&"alpine", &"tarn", &"islet4":
+		&"tarn", &"islet4":
 			return 0.87
 		&"spruce":
 			return 1.1
@@ -46,10 +52,15 @@ static func species(region: StringName, roll: float) -> String:
 	return ""
 
 
+static func above_snow(height: float) -> bool:
+	# Both ridges are above the highest lowland, even at the lee edge.
+	return height - WorldGen.SEA_LEVEL > 145.0
+
+
 static func shrub_scale(region: StringName) -> float:
 	if region in BARE:
 		return 0.0
-	if region in CONIFERS or region == &"heath":
+	if region in CONIFERS or region in [&"heath", &"tarn"]:
 		return 0.46
 	if region == &"magic" or region == &"elderwood":
 		# Let the tall trunks and low fungi show through the bracken.

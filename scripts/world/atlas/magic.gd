@@ -63,8 +63,12 @@ func populate(root: Node3D, coord: Vector2i) -> void:
 			if not _forms.has(index):
 				_forms[index] = _grow(index)
 			var form := _forms[index]
-			_plant(root, form, pose)
-			fungi.append(pose * form.perch)
+			# Fungi favour sheltered trunks. Sample separately so their
+			# distribution doesn't change the trees in the rest of the tile.
+			var colony := WorldGen.get_moisture(p.x, p.y) + float(hash(p) & 255) / 510.0 > .59
+			_plant(root, form, pose, colony)
+			if colony:
+				fungi.append(pose * form.perch)
 			# Follow the real hanging stems so petals gather in windrows,
 			# even where the parent leans over the trail from uphill.
 			for i in 20:
@@ -80,7 +84,7 @@ func populate(root: Node3D, coord: Vector2i) -> void:
 		_scatter(root, litter)
 
 
-func _plant(root: Node3D, form: Form, pose: Transform3D) -> void:
+func _plant(root: Node3D, form: Form, pose: Transform3D, colony: bool) -> void:
 	var host := MeshInstance3D.new()
 	host.name = "Wisteria"
 	host.set_meta(&"atlas_kind", &"wisteria")
@@ -110,6 +114,8 @@ func _plant(root: Node3D, form: Form, pose: Transform3D) -> void:
 	blooms.visibility_range_end_margin = 4
 	host.add_child(blooms)
 
+	if not colony:
+		return
 	var mushrooms := MeshInstance3D.new()
 	mushrooms.name = "OysterFans"
 	mushrooms.mesh = form.shelves

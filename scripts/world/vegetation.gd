@@ -453,7 +453,7 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 				var info: Dictionary = _plant_info[variant_name]
 				var scale := rng.randf_range(0.82, 1.18)
 				if WorldGen.atlas:
-					scale *= AtlasCover.tree_scale(region, tree_world_x, tree_world_z)
+					scale *= AtlasCover.tree_scale(region, tree_world_x, tree_world_z, height)
 				position.y = sampler.lowest(tree_world_x, tree_world_z, info["trunk_radius"] * scale * 1.5, height) - 0.05
 				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 				placed.append(position)
@@ -474,12 +474,12 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 		var variant_name := _pick_tree_variant(x, z, rng.randf(), rng, -INF, region)
 		var scale := rng.randf_range(1.08, 1.6) if rng.randf() > 0.12 else rng.randf_range(0.76, 1.08)
 		var yaw := rng.randf() * TAU
+		var height := sampler.get_height(x, z)
 		if WorldGen.atlas:
-			scale *= AtlasCover.tree_scale(region, x, z)
+			scale *= AtlasCover.tree_scale(region, x, z, height)
 			if scale == 0.0:
 				continue
 		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale)
-		var height := sampler.get_height(x, z)
 		var bank := sampler.shore(x, z) + 0.35
 		if height < bank or sampler.get_normal(x, z).y < cos(deg_to_rad(39.0)):
 			continue
@@ -509,7 +509,11 @@ static func _clear_road(batches: Dictionary, origin: Vector3, margin: float) -> 
 		var kept: Array = []
 		for t: Transform3D in batches[key]:
 			var p := origin + t.origin
-			if not roads.reserved(Vector2(p.x, p.z), margin):
+			# The lowest spruce whorl spreads across the trail at eye level.
+			var clearance := margin
+			if String(key).begins_with("spruce_"):
+				clearance = maxf(margin, t.basis.x.length() * 4.2)
+			if not roads.reserved(Vector2(p.x, p.z), clearance):
 				kept.append(t)
 		if kept.is_empty():
 			batches.erase(key)
@@ -616,6 +620,8 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 		var up := Vector3.UP.lerp(normal, 0.4).normalized()
 		var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 		position.y = sampler.get_height(world_x, world_z) - 0.05
+		if WorldGen.atlas and AtlasCover.above_snow(position.y):
+			continue
 		placed.append(position)
 		if position.y < sampler.shore(world_x, world_z) + 0.2:
 			continue
@@ -657,6 +663,8 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 					species = "hazel_a"
 			var up := Vector3.UP.lerp(normal, 0.4).normalized()
 			local.y = sampler.get_height(world.x, world.z) - 0.04
+			if WorldGen.atlas and AtlasCover.above_snow(local.y):
+				continue
 			var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 			if local.y < sampler.shore(world.x, world.z) + 0.2:
 				continue
@@ -816,6 +824,8 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 				if plane.normal.y < 0.8:
 					continue
 				local.y = plane.d / plane.normal.y
+				if WorldGen.atlas and AtlasCover.above_snow(local.y):
+					continue
 				var species: String = SPECIES[layer]
 				var scale := rng.randf_range(0.7, 1.46) if species == "plantain" else rng.randf_range(0.86, 1.52)
 				var angle := rng.randf() * TAU
@@ -873,6 +883,8 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 					continue
 				species_name = AtlasCover.flower(region, species_value, species_name)
 			var position := Vector3(local.x, sampler.get_height(world_x, world_z), local.z)
+			if WorldGen.atlas and AtlasCover.above_snow(position.y):
+				continue
 			if position.y < sampler.shore(world_x, world_z):
 				continue
 			var normal := sampler.get_normal(world_x, world_z)

@@ -17,6 +17,15 @@ extends Node
 
 var _noon: Vector3
 var _west: Vector3
+# Warm canopy, glacier skylight, ash and ground mist, respectively.
+const CLIMATE := {
+	&"magic": Vector4(1., 0., 0., .18), &"elderwood": Vector4(.48, 0., 0., .33),
+	&"spruce": Vector4(.34, 0., 0., .18), &"dead": Vector4(0., 0., .36, .61),
+	&"frostfall": Vector4(0., 1., 0., .42), &"highlands": Vector4(0., .65, 0., .05),
+	&"alpine": Vector4(.16, .38, 0., .06), &"volcano": Vector4(0., 0., 1., .42),
+	&"strand": Vector4(0., 0., .65, .26), &"tarn": Vector4(0., 0., 0., 1.),
+}
+var _climate := Vector4.ZERO
 var _shelter := 0.0
 var _depth := 0.0
 
@@ -42,6 +51,14 @@ func set_underground(amount: float) -> void:
 
 func _process(delta: float) -> void:
 	var adapting := _shelter != _depth
+	if WorldGen.atlas:
+		var camera := get_viewport().get_camera_3d()
+		if camera:
+			var eye := camera.global_position
+			var region := WorldGen.atlas.regions.region_at(eye.x, eye.z)
+			var target: Vector4 = CLIMATE.get(region, Vector4.ZERO)
+			_climate = _climate.lerp(target, 1. - exp(-2.8 * delta))
+			adapting = true
 	if adapting:
 		_shelter = lerpf(_shelter, _depth, 1.0 - exp(-8.0 * delta))
 		if absf(_shelter - _depth) < 0.001:
@@ -86,3 +103,19 @@ func _illuminate() -> void:
 	_environment.fog_sun_scatter = 0.29 * (1.0 - _shelter)
 	_environment.fog_aerial_perspective = 0.85 * (1.0 - _shelter)
 	_environment.fog_density = lerpf(0.00086 + 0.0008 * (1.0 - day), 0.014, _shelter)
+	if WorldGen.atlas:
+		_regional_light(day * (1. - _shelter))
+
+
+func _regional_light(sunlight: float) -> void:
+	# Keep solar time, shadows, moonlight and underground adaptation continuous.
+	var c := _climate * sunlight
+	_light.light_color = _light.light_color.lerp(Color("ffd098"), c.x).lerp(Color("ffe3bc"), c.z)
+	_light.light_energy *= 1. + .67 * c.x - .25 * c.z
+	_environment.ambient_light_energy *= 1. - .14 * c.x - .19 * c.z
+	_environment.fog_height_density = .0024 + .003 * c.w
+	_environment.fog_density += .0026 * c.w + .0012 * c.x
+	_environment.fog_light_color = _environment.fog_light_color.lerp(Color("b1a1b8"), c.x) \
+			.lerp(Color("9ed6f5"), c.y).lerp(Color("a58177"), c.z)
+	_environment.adjustment_contrast = 1. + .07 * c.x + .04 * c.y
+	_environment.adjustment_saturation = 1.06 + .08 * c.x - .17 * c.z

@@ -61,12 +61,18 @@ func _arrive(stop: String) -> void:
 	_arrival.show_stop(stop, route.stops[stop], $World/Terrain, $Vegetation)
 	player.global_position = destination
 	player.velocity = Vector3.ZERO
-	# Face the onward trail at the start and the physical sign at other stops.
+	# Look down the trail into the biome. Keep arrival instructions in view at ports.
 	var direction := posts.positions[stop] - route.stops[stop]
-	if stop == Itinerary.START:
-		direction = WorldGen.atlas.roads.paths[0][1] - route.stops[stop]
+	if stop == Itinerary.START or stop in Itinerary.DISTRICTS:
+		for path in WorldGen.atlas.roads.paths:
+			var index := path.find(route.stops[stop])
+			if index >= 0:
+				var next := index + 1 if index + 1 < path.size() else index - 1
+				direction = path[next] - route.stops[stop]
+				break
 	var heading := atan2(-direction.x, -direction.y)
-	player.rotate_camera(angle_difference(player._camera_yaw, heading), deg_to_rad(-6) - player._camera_pitch)
+	var pitch := 14.0 if stop == "Elderwood" else (1.0 if stop in Itinerary.DISTRICTS else -6.0)
+	player.rotate_camera(angle_difference(player._camera_yaw, heading), deg_to_rad(pitch) - player._camera_pitch)
 	player.camera_rig.global_position = destination + Vector3.UP * 1.61
 	player._update_camera(0.0)
 	player.reset_physics_interpolation()

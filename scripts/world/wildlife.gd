@@ -85,6 +85,13 @@ func _has_pasture(center: Vector3) -> bool:
 
 
 func _dry_grassland(x: float, z: float) -> bool:
+	if WorldGen.atlas:
+		# Snow, basalt and bare snags also have zero forest weight.
+		var region := WorldGen.atlas.regions.region_at(x, z)
+		if region in [&"dead", &"frostfall", &"strand", &"volcano", &"islet3", &"tarn"]:
+			return false
+		if WorldGen.get_height(x, z) - WorldGen.SEA_LEVEL > 130.:
+			return false
 	return WorldGen.get_forest_weight(x, z) <= 0.0 and WorldGen.get_water_level(x, z) == -INF
 
 
