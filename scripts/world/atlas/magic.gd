@@ -4,6 +4,7 @@ extends RefCounted
 const Host := preload("res://scripts/world/groves/wisteria.gd")
 const Caps := preload("res://scripts/world/groves/petalfall_caps.gd")
 const Petals := preload("res://scripts/world/groves/petalfall.gd")
+const BLOOM_FLOOR := 3.92  # Local metres before scaling or adapting to the bank.
 const GRID := 5
 const CELL := WorldGen.CHUNK_SIZE / GRID
 const HUES := ["bd80f5", "d59ee9", "ad89ff", "df87cb"]
@@ -56,9 +57,13 @@ func populate(root: Node3D, coord: Vector2i) -> void:
 			var n := WorldGen.get_normal(p.x, p.y, 1.8)
 			if n.y < .94:
 				continue
-			var tilt := Basis(Quaternion(Vector3.UP, n))
+			# Partly follow the bank so uphill branches also rise. Keep
+			# mature, full-height arches wherever the crown can reach the lane.
+			var verge := roads.distance_to(p) < 15.
+			var upright := Vector3.UP.lerp(n, .55 if verge else .40).normalized()
+			var tilt := Basis(Quaternion(Vector3.UP, upright))
 			var frame := tilt * Basis(Vector3.UP, yaw)
-			var size := rng.randf_range(.89, 1.12) if distance < 10.0 else rng.randf_range(.71, 1.31)
+			var size := rng.randf_range(1.0, 1.16) if verge else rng.randf_range(.8, 1.31)
 			var pose := Transform3D(frame.scaled(Vector3.ONE * size), Vector3(p.x, y - .07, p.y) - origin)
 			if not _forms.has(index):
 				_forms[index] = _grow(index)
@@ -138,10 +143,17 @@ func _grow(index: int) -> Form:
 	mat.shader = preload("res://scripts/world/groves/wisteria_blooms.gdshader")
 	flower._rng.seed = seed_value
 	var mesh := flower._raceme(Color(HUES[index]).srgb_to_linear(), mat)
+	# Leave room for the uphill bank and motion at the pendant tips.
+	# Shorten low sprays at the stem once per form, before batching.
+	var drop := -mesh.get_aabb().position.y + .072
 	var sprays: Array[Transform3D] = []
 	for group in flower._groups:
 		for pose: Transform3D in group:
 			pose.basis = pose.basis.scaled(Vector3(1.21, 1.12, 1.21))
+			var max_length := (pose.origin.y - BLOOM_FLOOR) / drop
+			if max_length < .42:
+				continue
+			pose.basis.y.y = minf(pose.basis.y.y, max_length)
 			sprays.append(pose)
 			form.stems.append(pose.origin)
 	form.flowers = _batch(mesh, sprays)

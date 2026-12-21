@@ -155,6 +155,10 @@ func _old_climber() -> void:
 		Vector3(4.26,3.44,0.41), Vector3(5.21,3.62,0.57),
 		Vector3(5.84,4.26,0.73), Vector3(6.86,3.94,0.98),
 		Vector3(7.42,4.03,0.79), Vector3(7.88,4.71,0.13)]
+	# Wind the climber up the trunk before it reaches across the path.
+	# The buds and shoots grow from this same raised line.
+	for i in range(4, route.size()):
+		route[i].y += 1.92 * smoothstep(.28, 3.5, route[i].x)
 	var leader := _limb(route, 0.214, false, 5, true)
 	_twist(leader, 2, 0.087)
 	_limb([Vector3(1.93,-0.81,1.5),Vector3(1.27,0.3,0.81),
@@ -163,7 +167,7 @@ func _old_climber() -> void:
 			Vector3(-0.41,3.21,0.07),Vector3(0.04,3.58,-0.86)], 0.154, false, 6, true)
 	# Clusters occur in uneven groups along the liana. Leave gaps between
 	# curtains to keep the split limbs visible against the sun.
-	for j in [2, 4, 6, 7, 9, 10, 11, 13]:
+	for j in [6, 7, 8, 9, 10, 11, 13, 14]:
 		var bud: Vector3 = route[j]
 		var reach := Vector3(_rng.randf_range(-0.5,0.5), _rng.randf_range(-0.25,0.1), 0.64)
 		_limb([bud, bud + reach * 0.42 + Vector3.UP * 0.14, bud + reach], 0.031, false, 4, true)
@@ -172,7 +176,7 @@ func _old_climber() -> void:
 		for k in 4:
 			var shoot := bud + reach * (0.27 + 0.22 * k)
 			shoot.y += 0.09 if k < 3 else 0.0
-			var length := _rng.randf_range(0.55, 1.28) * (0.62 if j < 5 else 1.0)
+			var length := _rng.randf_range(0.55, 1.28) * (0.65 if j < 8 else 1.0)
 			_flowers.hang(_origin + shoot, length, _rng)
 
 
@@ -199,19 +203,19 @@ func _roots(land: RefCounted, radius: float) -> void:
 
 
 func _arch(side: float, scale_factor: float, gap: float, hero: bool, collar: Vector3) -> void:
-	var rise := maxf(-0.35, gap) + (-0.16 if hero else _rng.randf_range(0.0, 2.9))
+	var rise := maxf(0.0, gap) + (0.0 if hero else _rng.randf_range(0.0, 1.55))
 	var bend := 0.0 if hero else _rng.randf_range(-2.1, 1.8)
-	var elbow := Vector3(side * 2.84, 3.7 + rise, 0.45 + 0.48 * bend)
-	var crown := Vector3(side * 4.55, 4.04 + rise + bend * 0.37, 0.14 + bend)
-	var bough := _limb([Vector3(0,1.68,0.12) if hero else collar, Vector3(1.14 * side,2.48,0.56),
-			Vector3(side * 1.92,2.72 + rise,0.84), elbow, crown,
-			Vector3(side * 5.66,4.65 + rise,0.38), Vector3(side * 7.12,4.43 + rise,0.6),
-			Vector3(side * 8.62,5.8 + rise,0.09)], 0.5 * scale_factor)
+	var elbow := Vector3(side * 2.84, 5.17 + rise, 0.45 + 0.48 * bend)
+	var crown := Vector3(side * 4.55, 5.88 + rise + bend * 0.22, 0.14 + bend)
+	var bough := _limb([Vector3(0,1.68,0.12) if hero else collar, Vector3(1.14 * side,3.16,0.56),
+			Vector3(side * 1.92,4.18 + rise,0.84), elbow, crown,
+			Vector3(side * 5.66,6.23 + rise,0.38), Vector3(side * 7.12,6.05 + rise,0.6),
+			Vector3(side * 8.62,6.98 + rise,0.09)], 0.5 * scale_factor)
 	_twist(bough, 3, 0.09)
 	_sprays(bough, true, hero)
 	var branch := _limb([crown, crown + Vector3(0.39 * side,0.13,1.08),
-			crown + Vector3(1.32 * side,-0.62,2.05), crown + Vector3(1.64 * side,-1.23,3.25),
-			crown + Vector3(2.52 * side,-0.94,4.07)], 0.19)
+			crown + Vector3(1.32 * side,-0.31,2.05), crown + Vector3(1.64 * side,-0.63,3.25),
+			crown + Vector3(2.52 * side,-0.28,4.07)], 0.19)
 	_twist(branch, 2, 0.051)
 	_sprays(branch, true, hero)
 	var fork := _limb([elbow, elbow + Vector3(-1.06 * side,1.1,-0.41),
