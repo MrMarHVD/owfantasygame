@@ -29,6 +29,16 @@ Run `./run --aptyne` to watch one caster face five melee knights. Press Space to
 
 Select **Spawn Aptyne** beside the dragon command and press a free number key. Close the menu and press the same key several times over level ground to compare faces, skin tones and hair colours. Aptynes fight for Oreum alongside the skeletons. They drain life at close range, favour Lightning Bolt with a clear shot and also cast Spark Lance, Ice Storm and Fireball. Appearance depends on the world seed, terrain chunk and summon order.
 
+## Ocopton
+
+Run `./run --ocopton` to watch the boss fight a patrol in the catacombs. Press **R** to restart. For a custom encounter, open **P → Spawn**, select **Ocopton** beside Aptyne, assign a number and use it on clear ground. The Ocopton fights for Oreum. It ignores Creative spectators and attacks Survival players on sight.
+
+The boss has 5,200 HP and 1,750 mana. It can raise up to four skeletons in one cast. Occupying a seal blocks that summon. Later casts refill empty places and killing the boss dismisses its guard.
+
+Mass Wither occupies one hand. Leave the five-metre circle before the 0.9-second windup ends. Once caught, enemies stay suspended for up to 4.8 seconds. Interrupting the caster, breaking its sight to the seal or exhausting its mana frees them. Lethal Wither pulses reduce the victim to ash. The free hand can cast other spells, including Chain Lightning. Spread out beyond 5.5 metres from the primary target or use cover to prevent a fork. Up to three nearby enemy NPCs can conduct the shock.
+
+The ward blocks spells for 1.6 seconds. Physical attacks still get through. Watch for dark ground marks within 8.5 metres. The tendrils can bind one foe, sweep across a group or impale enemies in a line.
+
 ## Weapons and archers
 
 Select **Spawn soldier** in the sixth position of the command row for a knight ally with a fixed shortsword and shield. The soldier wears a crested helm, layered cuirass, embroidered sash with greaves and laced boots. Removing the cuirass also takes off the gloves.
@@ -91,6 +101,6 @@ The weapon test above runs 96 duels and one mixed battle. Append `-- --balance` 
 
 ## Siphon
 
-Only an Aptyne can start this channel. Below 80% health it looks for a target within six metres and enough time to wind up safely. A 0.45-second windup costs 24 mana on completion. The stream carries life from the target’s chest into the caster’s medallion, transferring up to 20 HP every 0.2 seconds for 13 pulses. Healing is capped by actual health lost. Breaking sight, leaving range, silencing or staggering the caster, or killing either participant stops it. Cooldown is 11 seconds.
+Aptynes and Ocoptons can start this channel. Below 80% health it looks for a target within six metres and enough time to wind up safely. A 0.45-second windup costs 24 mana on completion. The stream carries life from the target’s chest into the caster’s medallion, transferring up to 20 HP every 0.2 seconds for 13 pulses. Healing is capped by actual health lost. Breaking sight, leaving range, silencing or staggering the caster, or killing either participant stops it. Cooldown is 11 seconds.
 
 The creative menu displays Oreum for the internal faction key `skeleton`. The warriors, archers and skeletal mages share violet eyes. Aptyne eyes keep their blue rosettes. [Squad command ideas](../docs/oreum-command.md) remain a design proposal.
