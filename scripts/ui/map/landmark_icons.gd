@@ -7,11 +7,13 @@ const SIZE := 128
 const KINDS := [&"ruin", &"cave", &"den", &"town", &"shrine", &"tower", &"gate", &"fountain",
 	&"madaf", &"gumuoros", &"amenge", &"dugilarans", &"synunros",
 	&"giant", &"wisteria", &"timber", &"boulder", &"pool", &"fungi", &"flower",
-	&"glacier", &"ice_cave", &"peak", &"braid", &"arch", &"spires", &"rapids", &"pine", &"caldera"]
+	&"glacier", &"ice_cave", &"peak", &"braid", &"arch", &"spires", &"rapids", &"pine", &"caldera",
+	&"broadleaf", &"spruce", &"ferry", &"waypost"]
 const TITLES := ["Ruin", "Cave", "Oreic Den", "Town", "Shrine", "Tower", "Gate", "Fountain",
 	"Madaf", "Gumuoros", "Amenge", "Dugilarans", "Synunros",
 	"Giant tree", "Wisteria", "Fallen log", "Boulder", "Pool", "Fungi", "Flowers",
-	"Glacier", "Ice cave", "Peak", "Meltwater", "Arch", "Spires", "Rapids", "Pine", "Caldera"]
+	"Glacier", "Ice cave", "Peak", "Meltwater", "Arch", "Spires", "Rapids", "Pine", "Caldera",
+	"Broadleaf", "Spruce", "Ferry", "Waypost"]
 
 
 static func title(kind: StringName) -> String:
