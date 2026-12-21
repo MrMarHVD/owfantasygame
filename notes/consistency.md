@@ -14,6 +14,15 @@ Every game element must sustain the realism and detail of the best Highroad terr
 - Show what happened at each site. In a damp tomb, strata split across blocks, minerals crust over ridges, soot rises above fires, grit settles in joints and water pools in low spots. Sparse vegetation follows light and moisture. Keep dry or sheltered surfaces distinct.
 - Review close, walking-distance and wide views under the scene's lighting. Check representative procedural variants, transitions, performance and collision. Identify any visual checks still outstanding and distinguish offline previews from in-engine captures.
 
+## Action feedback
+
+Design feedback alongside the mechanics of every new attack, spell or other action. Decide what the player should see and hear at windup, contact, interruption and recovery. Make the outcome readable from the player's camera.
+
+- Match the response to the hit location, material and force. A blade striking plate may glance off with sparks and a metallic ring. A wound may draw blood and cause a stagger. A block or miss should read differently.
+- Show how magic affects the target and nearby surfaces. Lightning can throw shifting light across armour and walls, spark at contact and crawl over the victim. Fire can illuminate the room and leave the victim burning.
+- Tie reactions to actual gameplay events. Keep persistent effects on the moving target for the full status duration, including refreshes. Clear them on expiry or removal. Reserve visible staggers for actual interruptions.
+- Check hits, misses, cover and repeated use at gameplay distance. Keep the target and aim point readable when several effects overlap.
+
 ## Proposed mechanisms (pending approval)
 
 - Style guide in `docs/style-guide.md`, written from the approved v1, with golden reference screenshots.
