@@ -31,10 +31,12 @@ class SurveyedTile extends Tile:
 
 
 var landmarks: Array[Survey.Site] = []
+var live_objects := false
 var has_caves := true
 var has_ruins := true
 var view_bounds := Rect2()
 var view_units := 1.0
+var tile_opacity := 1.0
 var _surveys: Dictionary[Vector3i, Survey] = {}
 
 # A key stores horizontal tile coordinates and a Tile.sample_step level.
@@ -51,6 +53,11 @@ var _workers := 1
 ## Local charts can frame a route on open. Home always centres the player.
 func opening_center(player: Vector2) -> Vector2:
 	return player
+
+
+## Charts with illustrated districts can typeset them above the paper.
+func draw_labels(_display: Control, _frame: Rect2, _player: Vector2) -> bool:
+	return false
 
 
 func _ready() -> void:
@@ -246,7 +253,7 @@ func draw(control: Control, rect: Rect2, center: Vector2, span: Vector2, metres_
 			var area := visible.intersection(Rect2(origin, Vector2.ONE * size))
 			var target := Rect2(rect.position + (area.position - visible.position) * scale, area.size * scale)
 			var source := Rect2(Vector2.ONE + (area.position - origin) / step, area.size / step)
-			control.draw_texture_rect_region(_cache[key], target, source, Color.WHITE, false, false)
+			control.draw_texture_rect_region(_cache[key], target, source, Color(1, 1, 1, tile_opacity), false, false)
 
 
 static func _layer(control: Control, rect: Rect2, view: Rect2, scale: Vector2, bounds: Rect2, texture: Texture2D) -> void:

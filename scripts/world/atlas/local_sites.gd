@@ -59,7 +59,10 @@ func _init(player: CharacterBody3D) -> void:
 	clock.wait_time = .5
 	clock.autostart = true
 	clock.timeout.connect(_poll)
-	player.add_child(clock)
+	if player.is_node_ready() or not player.is_inside_tree():
+		player.add_child(clock)
+	else:
+		player.ready.connect(player.add_child.bind(clock), CONNECT_ONE_SHOT)
 
 
 func _forget(coord: Vector2i) -> void:
@@ -95,7 +98,7 @@ func visible_sites(bounds: Rect2, units: float) -> Array[Survey.Site]:
 		return result
 	# Bins stay attached to world coordinates when panning. Leave a margin
 	# around the lens so small player movements use the cached selection.
-	var spacing := MINI_CELL if bounds.size.x / units < 200.0 else units * 86.0
+	var spacing := MINI_CELL if bounds.size.x / units < 200.0 else units * 89.0
 	if _spacing != spacing or not _window.encloses(view):
 		_spacing = spacing
 		_window = view.grow(minf(24.0, spacing))
@@ -179,7 +182,7 @@ func _flowers(page: Page, batch: MultiMeshInstance3D) -> void:
 
 
 ## Prefer persistent landmarks, then obstacles, then a plant near the bin
-## centre. The icon stays at that object's coordinates, never on the grid.
+## sample point. A little stable jitter avoids neat rows in dense woods.
 func _record(marks: Dictionary[Vector2i, Survey.Site], site: Survey.Site) -> void:
 	var point := site.position
 	var kind := site.kind
@@ -189,7 +192,9 @@ func _record(marks: Dictionary[Vector2i, Survey.Site], site: Survey.Site) -> voi
 		if PRIORITY[previous.kind] > PRIORITY[kind]:
 			return
 		if PRIORITY[previous.kind] == PRIORITY[kind]:
-			var center := (Vector2(cell) + Vector2.ONE * .5) * _spacing
+			var bits := hash(cell)
+			var bias := Vector2(bits & 255, (bits >> 8) & 255) / 255.0
+			var center := (Vector2(cell) + bias * .54 + Vector2.ONE * .23) * _spacing
 			if center.distance_squared_to(previous.position) <= center.distance_squared_to(point):
 				return
 	marks[cell] = site

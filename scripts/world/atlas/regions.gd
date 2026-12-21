@@ -6,6 +6,8 @@ const WIDTH := 1254
 const METRES := 10000.0 / WIDTH
 const HALF := WIDTH * 0.5
 const PROFILES := {
+	"strand": 0.15, "tarn": 0.32, "heath": 0.24, "frostfall": 0.06,
+	"islet1": 0.72, "islet2": 0.74, "islet3": 0.35, "islet4": 0.50, "islet5": 0.70,
 	"alpine": 0.59, "elderwood": 0.83, "dead": 0.33, "spruce": 0.78, "magic": 0.72,
 	"deciduousEast": 0.76, "meadows": 0.18, "highlands": 0.28, "volcano": 0.21, "south": 0.72,
 }

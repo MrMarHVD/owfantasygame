@@ -27,6 +27,7 @@ const PEAK_SPACING := [72, 56, 44, 38]
 static var _ink: Image = preload("res://assets/textures/map/ink.png").get_image()
 
 var image: Image
+var illustrate := true
 
 
 ## Integer tile keys store metres per texel at regional scales and
@@ -51,7 +52,7 @@ func paint(key: Vector3i) -> void:
 	# Pictorial mountains and forest washes are regional symbols. Repeating
 	# them every few centimetres would hide the surveyed terrain on foot.
 	var marks: Image
-	if step >= 1.0:
+	if illustrate and step >= 1.0:
 		marks = _symbols(Vector2i(key.x, key.y) * SIZE - Vector2i.ONE, key.z)
 	var glades := WorldGen.ClearingSampler.new()
 	var wash := FastNoiseLite.new()

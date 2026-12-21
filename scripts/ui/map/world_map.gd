@@ -4,6 +4,7 @@ extends "res://scripts/ui/components/surface.gd"
 signal open_requested()
 signal close_requested()
 signal flight_requested(point: Vector2)
+signal visit_requested(point: Vector2)
 
 const Atlas := preload("res://scripts/ui/map/map_atlas.gd")
 const Icons := preload("res://scripts/ui/map/landmark_icons.gd")
@@ -254,8 +255,12 @@ func _gui_input(event: InputEvent) -> void:
 				_zoom_at(_map_units * pow(2.0, step * event.factor), point)
 			else:
 				_zoom_by(step, point)
-		elif event.button_index == MOUSE_BUTTON_RIGHT and flight_requested.has_connections():
-			flight_requested.emit(_center + (point - CHART.get_center()) * _units())
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			var target := _center + (point - CHART.get_center()) * _units()
+			if visit_requested.has_connections():
+				visit_requested.emit(target)
+			elif flight_requested.has_connections():
+				flight_requested.emit(target)
 
 
 func _draw_paper() -> void:
@@ -280,12 +285,13 @@ func _draw() -> void:
 		_draw_mini(origin)
 		return
 	var offset := (_player_point() - _center) / _units()
-	var bounds := rect.size * 0.5 - Vector2(32, 104)
+	var bounds := rect.size * 0.5 - Vector2(26, 26)
 	var ratio := maxf(absf(offset.x / bounds.x), absf(offset.y / bounds.y))
 	var player := origin + offset / maxf(1.0, ratio)
 	if _panned and offset.length() > 28:
 		_crest(origin, 6, PAPER)
-	_landmarks(player)
+	if not _atlas.draw_labels(self, rect, player):
+		_landmarks(player)
 	if ratio > 1.0:
 		_pointer(player, offset.normalized(), GOLD)
 	else:
@@ -401,13 +407,21 @@ func _landmarks(player: Vector2) -> void:
 		# Keep nearby symbols distinct, even when a town and its fountain
 		# share a centre. The leader points to the exact surveyed position.
 		var anchor := pos
-		pos = _place_mark(anchor, diameter, occupied, frame, player, expanded)
+		if _atlas.live_objects and site.label.is_empty():
+			var radius := diameter * .5
+			if not expanded and pos.distance_to(player) > frame.size.x * .5 - radius:
+				continue
+			if pos.distance_to(player) < radius + (22 if expanded else 12) or not _reserve_mark(pos, diameter, occupied):
+				continue
+		else:
+			pos = _place_mark(anchor, diameter, occupied, frame, player, expanded)
 		if not pos.is_finite():
 			continue
 		if pos != anchor:
 			draw_line(anchor, pos, NIGHT, 3, true)
 			draw_line(anchor, pos, GOLD, 1, true)
-		Icons.draw(self, site.kind, pos, diameter)
+		var natural := _atlas.live_objects and site.kind in [&"spruce", &"broadleaf", &"flower", &"boulder"]
+		Icons.draw(self, site.kind, pos, minf(26, diameter) if natural else diameter)
 		if expanded and _units() <= maxf(2.0, _opening_units):
 			blocked.append(Rect2(pos - Vector2.ONE * diameter * .5, Vector2.ONE * diameter))
 			if site.label:
@@ -486,7 +500,9 @@ func _draw_panel() -> void:
 			draw_line(center + Vector2.UP * 8, center + Vector2.DOWN * 8, PAPER, 2)
 	_text("Scroll / pinch to zoom", 295, 660, 190, 16, PAPER)
 	_key_hint("0", "Reset view", Vector2(493, 654))
-	if flight_requested.has_connections():
+	if visit_requested.has_connections():
+		_key_hint("RMB", "Visit nearest stop", Vector2(647, 654))
+	elif flight_requested.has_connections():
 		_key_hint("RMB", "Fly here", Vector2(647, 654))
 	_key_hint("HOME", "Centre on player", Vector2(1215, 654), HORIZONTAL_ALIGNMENT_RIGHT)
 

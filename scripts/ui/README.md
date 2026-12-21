@@ -49,6 +49,11 @@ Use `sample_step(key.z)` in tile painters. Keep terrain data immutable while
 tile jobs run. Density filters can use `view_units` and `view_bounds` in world
 coordinates to keep the minimap and full survey legible.
 
+The Journey scene opens the illustrated world sheet. The XZ projection is the
+same at all scales. Near the player it blends into terrain samples, and the
+local symbols come from streamed objects. The itinerary supplies signposts,
+landings and two-way ferry links. The survey scene retains free flight.
+
 The debug map displays each site’s true type immediately, including Oreic Dens.
 
 Run the headless scripts in `tests/player_hud.gd`, `tests/inventory_ui.gd`
