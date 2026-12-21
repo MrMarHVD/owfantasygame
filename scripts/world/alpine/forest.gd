@@ -4,6 +4,7 @@ extends RefCounted
 
 const SPACING := 4.0
 const TILE_SIZE := 64
+const Stand := preload("res://scripts/world/forest_view_batch.gd")
 const Conifer := preload("res://scripts/world/alpine/forest_conifer.gd")
 const CLOSE := Vector4(-2, -1, 14, 17)
 const DETAIL := Vector4(CLOSE.z, CLOSE.w, 59, 62)
@@ -19,85 +20,21 @@ enum Species { SPRUCE, FIR, PINE }
 var library := {}
 
 
-## Tree batches span 64 m and can straddle the entire view. Cull each
-## tree by its transformed mesh bounds before submitting wind and cutouts.
-class Stand extends ForestBatch:
-	var centers := PackedVector3Array()
-	var extents := PackedVector3Array()
-	var origins := PackedVector3Array()
-
-	func bounds(buffer: PackedFloat32Array, band: Vector4) -> void:
-		prepare(buffer, band, TILE_SIZE)
-		origins = _roots.duplicate()
-		# Rebuild after 1 m or a 2 degree turn. Pad each bound for wind,
-		# one metre of travel and rotation at its maximum sight distance.
-		var box := multimesh.mesh.get_aabb()
-		var padding := 2.0 + (band.w + box.size.length() * 1.3) * 0.036
-		_inner_squared = maxf(0, band.x - 1.5) ** 2
-		_outer_squared = (band.w + 1.5) ** 2
-		for index in origins.size():
-			var k := index * STRIDE
-			var rotation := Basis(Vector3(buffer[k], buffer[k + 4], buffer[k + 8]),
-					Vector3(buffer[k + 1], buffer[k + 5], buffer[k + 9]),
-					Vector3(buffer[k + 2], buffer[k + 6], buffer[k + 10]))
-			var world := Transform3D(rotation, global_position + origins[index]) * box
-			centers.append(world.get_center())
-			extents.append(world.size * 0.5 + Vector3.ONE * padding)
-
-	func filter(eye: Vector3, planes: Array[Plane]) -> void:
-		var local := eye - global_position
-		for i in origins.size():
-			var distance := local.distance_squared_to(origins[i])
-			if distance > _outer_squared or distance < _inner_squared:
-				continue
-			_roots[i] = origins[i]
-			for plane in planes:
-				if plane.distance_to(centers[i]) > plane.normal.abs().dot(extents[i]):
-					_roots[i] = Vector3.INF
-					break
-		update_focus(eye)
-
-
 ## The crown atlas stays resident. Only stands inside the mesh crossover
 ## allocate near draws, shadow batches and per-instance shader parameters.
 class Groves extends Node3D:
 	var stands := {}
 	var batches := {}
 	var library: Dictionary
-	# The river's one-shot reflection probe first renders six faces.
-	# Keep off-screen colour geometry available during that capture.
-	var capture_frames := 12
-	var last_eye := Vector3.INF
-	var last_basis := Basis.IDENTITY
-	var last_projection := Projection.IDENTITY
 	const Daylight := preload("daylight.gd")
+	var view := Stand.View.new(Daylight.SUN_DIRECTION, 12)
 
 	func _process(_delta: float) -> void:
 		var camera := get_viewport().get_camera_3d()
-		if not camera:
+		if not camera or not view.refresh(camera):
 			return
-		var view := camera.get_camera_transform()
-		if capture_frames > 0:
-			capture_frames -= 1
-			if capture_frames == 0:
-				last_eye = Vector3.INF
-		if last_eye.distance_squared_to(view.origin) < 1.0 and last_projection == camera.get_camera_projection() \
-				and last_basis.get_rotation_quaternion().angle_to(view.basis.get_rotation_quaternion()) < deg_to_rad(2.0):
-			return
-		last_eye = view.origin
-		last_basis = view.basis
-		last_projection = camera.get_camera_projection()
-		var planes := camera.get_frustum()
-		# A tree outside the frame can still cast a visible shadow. Only
-		# reject it if sunlight takes it farther outside the same plane.
-		var shadow_planes: Array[Plane] = []
-		for plane in planes:
-			if plane.normal.dot(Daylight.SUN_DIRECTION) >= 0.04:
-				shadow_planes.append(plane)
-		if capture_frames > 0:
-			planes.clear()
 		for center: Vector3 in stands:
-			var offset := Vector2(last_eye.x - center.x, last_eye.z - center.z).abs()
+			var offset := Vector2(view.eye.x - center.x, view.eye.z - center.z).abs()
 			var distance := maxf(offset.x, offset.y) - TILE_SIZE * .5
 			if distance < 78 and not batches.has(center):
 				_open(center, stands[center])
@@ -107,8 +44,7 @@ class Groves extends Node3D:
 				if distance > 97:
 					batch.queue_free()
 				else:
-					var color_only := batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					batch.filter(last_eye, planes if color_only else shadow_planes)
+					batch.filter(view)
 			if distance > 97:
 				batches.erase(center)
 
