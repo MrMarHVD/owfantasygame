@@ -61,6 +61,10 @@ func _incoming_fire(attacker: CharacterBody3D, direction: Vector3) -> void:
 
 
 func update(delta: float, look_yaw := 0.0) -> CharacterBody3D:
+	if _actor.combatant.sheet and _actor.combatant.sheet.tags.has_tag(&"state.blinded"):
+		_tracked = null
+		searching = false
+		return null
 	_scan_in -= delta
 	_check_in -= delta
 	_threat_time -= delta
@@ -119,6 +123,8 @@ func _scan() -> void:
 	var best_cost := INF
 	var heard: CharacterBody3D
 	var hearing := 6.0
+	if _actor.combatant.sheet and _actor.combatant.sheet.tags.has_tag(&"state.deafened"):
+		hearing = 0.0
 	for foe in enemies:
 		var offset := foe.global_position - origin
 		if not _within_arc(offset):
