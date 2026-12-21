@@ -14,6 +14,17 @@ var _leaf: ShaderMaterial
 
 func build(root: Node3D, land: RefCounted) -> void:
 	_rng.seed = 702319
+	_prepare()
+	# Rose over the entrance, then broken groups and open skylights across the glades.
+	for site in [Vector2(-4.35,15), Vector2(4.75,2), Vector2(-5.6,-8), Vector2(4.5,-28),
+			Vector2(-4.7,-44), Vector2(6.6,38), Vector2(-16,5), Vector2(17,-11),
+			Vector2(12,24), Vector2(-12,-24), Vector2(-19,26), Vector2(26,2),
+			Vector2(32,21), Vector2(-34,-9), Vector2(19,-37), Vector2(-12,49)]:
+		_plant(root, land, site)
+	_flowers.plant(root)
+
+
+func _prepare() -> void:
 	_params = TreeSpecies.OAK.duplicate()
 	_params.bark_tile = 1.12
 	_params.root_flare = 0.33
@@ -41,13 +52,6 @@ func build(root: Node3D, land: RefCounted) -> void:
 	_leaf.set_shader_parameter("leaf_normal", preload("res://assets/textures/vegetation/leaf_cluster_ash_normal.png"))
 	_leaf.set_shader_parameter("tint", Color(0.78, 0.83, 0.60))
 	_leaf.set_shader_parameter("wind_strength", 0.22)
-	# Rose over the entrance, then broken groups and open skylights across the glades.
-	for site in [Vector2(-4.35,15), Vector2(4.75,2), Vector2(-5.6,-8), Vector2(4.5,-28),
-			Vector2(-4.7,-44), Vector2(6.6,38), Vector2(-16,5), Vector2(17,-11),
-			Vector2(12,24), Vector2(-12,-24), Vector2(-19,26), Vector2(26,2),
-			Vector2(32,21), Vector2(-34,-9), Vector2(19,-37), Vector2(-12,49)]:
-		_plant(root, land, site)
-	_flowers.plant(root)
 
 
 func _plant(root: Node3D, land: RefCounted, site: Vector2) -> void:
@@ -58,9 +62,6 @@ func _plant(root: Node3D, land: RefCounted, site: Vector2) -> void:
 	var radius := 0.98 * size
 	var side := -signf(site.x)
 	land.reserve(x, site.y, radius * 1.55)
-	_wood = SurfaceArrays.new()
-	_weave = SurfaceArrays.new()
-	_leaves = SurfaceArrays.new()
 	var tree := MeshInstance3D.new()
 	tree.position = _origin
 	tree.name = "WisteriaGate" if hero else "HostOak"
@@ -77,6 +78,24 @@ func _plant(root: Node3D, land: RefCounted, site: Vector2) -> void:
 	body.add_child(shape)
 	tree.add_child(body)
 
+	tree.mesh = _host(land, site, size, side, hero)
+
+
+## The survey stream reuses a few whole hosts. Keep the loom, hanging
+## flowers and trunk in the same local coordinates for instancing.
+func specimen(seed_value: int, veteran: bool) -> ArrayMesh:
+	_prepare()
+	_rng.seed = seed_value
+	_origin = Vector3.ZERO
+	_flowers = Blooms.new()
+	return _host(null, Vector2(0, _rng.randf() * TAU), 1.0, 1.0, veteran)
+
+
+func _host(land: RefCounted, site: Vector2, size: float, side: float, hero: bool) -> ArrayMesh:
+	var radius := 0.98 * size
+	_wood = SurfaceArrays.new()
+	_weave = SurfaceArrays.new()
+	_leaves = SurfaceArrays.new()
 	var trunk: Array[Vector3] = [
 		Vector3(0,-0.72,0), Vector3.ZERO, Vector3(-0.24 * side,1.12,0.09),
 		Vector3(0.08 * side,2.1,0.31), Vector3(0.3 * side,3.08,-0.1),
@@ -105,7 +124,7 @@ func _plant(root: Node3D, land: RefCounted, site: Vector2) -> void:
 	_shape_normals(_wood, 0, near_trunk_segments + 1, trunk_branch.points.size())
 	_roots(land, radius)
 	_twist(trunk_branch, 3, 0.104 * size)
-	var gap: float = land.height(land.path_x(site.y), site.y) - _origin.y
+	var gap: float = land.height(land.path_x(site.y), site.y) - _origin.y if land else 0.0
 	_arch(side, size, gap, hero, trunk[3])
 	for i in 9:
 		var at := trunk[5 + i / 2]
@@ -117,10 +136,11 @@ func _plant(root: Node3D, land: RefCounted, site: Vector2) -> void:
 		_sprays(limb, false, false)
 	if hero:
 		_old_climber()
-	tree.mesh = build_mesh({"bark":_wood.to_mesh_arrays(), "leaves":_leaves.to_mesh_arrays()}, _bark, _leaf)
-	tree.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _weave.to_mesh_arrays(), [], {},
+	var mesh := build_mesh({"bark":_wood.to_mesh_arrays(), "leaves":_leaves.to_mesh_arrays()}, _bark, _leaf)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _weave.to_mesh_arrays(), [], {},
 			Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	tree.mesh.surface_set_material(2, _vine)
+	mesh.surface_set_material(2, _vine)
+	return mesh
 
 
 ## A pair of woody lianas follow the split in the old host and cross the
@@ -166,8 +186,9 @@ func _roots(land: RefCounted, radius: float) -> void:
 			var p := ray.rotated(Vector3.UP, 0.14 * sin(10.0 * t + i)) * reach * t
 			var gx := p.x + _origin.x
 			var gz := p.z + _origin.z
-			var space: float = absf(gx - land.path_x(gz))
-			p.y = land.height(gx, gz) - _origin.y + 1.26 * pow(1.0 - t, 5)
+			var space: float = absf(gx - land.path_x(gz)) if land else 10.0
+			p.y = (land.height(gx, gz) - _origin.y if land else -0.57 * t * t)
+			p.y += 1.26 * pow(1.0 - t, 5)
 			p.y += sin(16 * t + i) * 0.07 - pow(t, 9.0) * 0.23
 			if space < 2.2:
 				p.y -= 0.36
