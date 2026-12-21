@@ -826,4 +826,27 @@
   <path d="M59 16L31 49 50 48 36 78 66 43 46 45Z" fill="#f4fcff"/>
   <path d="M19 9L21 16 28 18 21 20 19 27 17 20 10 18 17 16Z M79 10L81 19 90 21 81 23 79 32 77 23 68 21 77 19Z M15 62L17 71 26 73 17 75 15 84 13 75 4 73 13 71Z M80 71L82 78 89 80 82 82 80 89 78 82 71 80 78 78Z" fill="#d1faff"/>
 </g>
+<!-- Ocopton. Silver locks divide around the brow stone and paired shadow coils. -->
+<defs>
+  <linearGradient id="ocopton_silver" x1=".2" y1="0" x2=".7" y2="1">
+    <stop stop-color="#fcffff"/><stop offset=".6" stop-color="#b2c6db"/><stop offset="1" stop-color="#516280"/>
+  </linearGradient>
+  <g id="ocopton_half">
+    <path d="M34 74C7 63 1 36 17 26C15 7 0 26 10 27C3 34 1 21 9 16C23 8 28 25 19 38Q14 50 25 55Q9 53 5 42Q3 74 31 79Z" fill="#26243f" stroke="#a3a1cc" stroke-width="1.7"/>
+    <path d="M47 8C13 5 27 56 14 62L25 59Q25 75 20 80Q39 72 31 44Q28 22 48 16Z" fill="url(#ocopton_silver)" stroke="#252743" stroke-width="2"/>
+    <path d="M43 12C18 19 34 47 23 55M45 20C18 35 38 57 27 73" stroke="#f5ffff" stroke-width="1.7" fill="none"/>
+    <path d="M47 43Q43 34 46 28L39 34L31 29L33 39L26 44L35 47L35 54L43 48Z" fill="#392f57" stroke="#10112c" stroke-width="1.7"/>
+    <circle cx="39" cy="41" r="6" fill="#225bff"/><circle cx="39" cy="41" r="3.2" fill="#95faff"/><circle cx="39" cy="41" r="1.4" fill="#193f7b"/>
+    <path d="M37 52Q37 58 44 63L41 53M34 23L48 26" fill="none" stroke="#edd6a3" stroke-width="1.6"/>
+  </g>
+</defs>
+<g transform="translate(288 960)">
+  <path d="M12 82L35 62H61L84 82Q48 98 12 82" fill="url(#ocopton_silver)" stroke="#26253a" stroke-width="2"/>
+  <path d="M26 76L48 85L70 76M31 71L48 78L65 71" fill="none" stroke="#515578" stroke-width="2"/>
+  <path d="M48 11Q23 10 28 47Q35 65 48 70Q61 65 68 47Q73 10 48 11" fill="url(#steel)" stroke="#26253a" stroke-width="2"/>
+  <path d="M48 44L45 55L48 66L51 55Z" fill="#21192c"/>
+  <use xlink:href="#ocopton_half"/>
+  <use xlink:href="#ocopton_half" transform="translate(96 0) scale(-1 1)"/>
+  <path d="M48 20L52 26L48 31L44 26Z" fill="#0b70bf" stroke="#ffdc87" stroke-width="1.8"/>
+</g>
 </svg>

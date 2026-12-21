@@ -175,6 +175,17 @@ func _run() -> void:
 	FighterSpawner.clear(player)
 	await process_frame
 	_check(host.get_child_count() == 0, "Clear removes Aptynes while paused")
+	result = FighterSpawner.spawn(player, ItemCatalog.ITEMS.spawn_ocopton.spawn)
+	_check(result == "Ocopton spawned" and host.get_child_count() == 1, "Ocopton placement " + result)
+	if host.get_child_count() == 1:
+		var boss := host.get_child(0) as Ocopton
+		_check(boss and boss.faction == &"skeleton" and boss.combatant.faction == boss.faction
+				and boss.is_in_group(FighterGrid.GROUP), "Ocopton joins Oreum")
+		_check(boss and boss.basis.z.dot((player.position - boss.position).slide(Vector3.UP).normalized()) > .999,
+				"Ocopton faces the summoner")
+	FighterSpawner.clear(player)
+	await process_frame
+	_check(host.get_child_count() == 0, "Clear removes the Ocopton while paused")
 	paused = false
 
 	FighterSpawner.spawn(player, &"dragon")

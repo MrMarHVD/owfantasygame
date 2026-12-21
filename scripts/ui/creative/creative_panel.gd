@@ -169,7 +169,8 @@ func _armor_group(index: int) -> int:
 
 func _item_rect(page: Page, index: int) -> Rect2:
 	if page == Page.SPAWN:
-		return Rect2(31, 159 + index * 50, 409, 50)
+		var row := floori(475.0 / _pages[Page.SPAWN].size())
+		return Rect2(31, 145 + index * row, 409, row)
 	if page == Page.ARMOUR:
 		var gap := floori(float(index) / ARMOR.size()) * 6
 		return Rect2(31, 145 + index * 26 + gap, 409, 26)

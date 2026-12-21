@@ -7,8 +7,8 @@ extends RefCounted
 const SPAWN_FACTIONS := {
 	&"knight": &"knight", &"knight_archer": &"knight", &"soldier": &"knight",
 	&"skeleton": &"skeleton", &"skeleton_archer": &"skeleton",
-	&"mage": &"skeleton", &"aptyne": &"skeleton", &"dragon": &"dragon",
-	&"villager": &"knight",
+	&"mage": &"skeleton", &"aptyne": &"skeleton", &"ocopton": &"skeleton",
+	&"dragon": &"dragon", &"villager": &"knight",
 }
 
 const ITEMS := {
@@ -65,6 +65,8 @@ const ITEMS := {
 		"description": "Summon an armoured soldier with a shortsword and shield to support the knights."},
 	"spawn_aptyne": {"name": "Spawn Aptyne", "category": "Command", "spawn": &"aptyne",
 		"description": "Summon an Aptyne of Oreum to drain life and wield fire, ice and lightning."},
+	"spawn_ocopton": {"name": "Spawn Ocopton", "category": "Command", "spawn": &"ocopton",
+		"description": "Summon an Oreum boss that binds enemies in shadow and lifts them into Mass Wither."},
 	"spawn_dragon": {"name": "Red Dragon", "category": "Command", "spawn": &"dragon",
 		"description": "Call a fire-breathing dragon. Aim over open ground to summon it on foot, or look up to summon it in flight."},
 	"spawn_villager": {"name": "Spawn villager", "category": "Command", "spawn": &"villager",

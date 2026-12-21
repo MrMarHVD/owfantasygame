@@ -14,6 +14,7 @@ const TITLES := {
 	&"skeleton_archer": "Skeleton archer",
 	&"soldier": "Soldier",
 	&"aptyne": "Aptyne",
+	&"ocopton": "Ocopton",
 	&"dragon": "Red Dragon",
 	&"villager": "Villager",
 }
@@ -79,7 +80,8 @@ func _place(kind: StringName) -> String:
 		return "Aim at dry ground"
 	if hit.normal.y < cos(MAX_SLOPE):
 		return "Ground too steep"
-	var height := Aptyne.HEIGHT + 0.08 if kind == &"aptyne" else 2.0
+	var hovering := kind in [&"aptyne", &"ocopton"]
+	var height := Aptyne.HEIGHT + 0.08 if hovering else 2.0
 	var spot := _free_spot(space, camera, target, height)
 	if not spot.is_finite():
 		return "Find more open ground"
@@ -89,12 +91,12 @@ func _place(kind: StringName) -> String:
 	var facing := _player.global_position - spot
 	var yaw := atan2(facing.x, facing.z)
 	var actor: CharacterBody3D
-	if kind == &"aptyne":
-		var aptyne := AptyneCaster.new()
-		aptyne.appearance_seed = actor_seed
-		aptyne.rotation.y = yaw
-		aptyne.faction = ItemCatalog.SPAWN_FACTIONS[kind]
-		actor = aptyne
+	if hovering:
+		var caster: AptyneCaster = Ocopton.new() if kind == &"ocopton" else AptyneCaster.new()
+		caster.appearance_seed = actor_seed
+		caster.rotation.y = yaw
+		caster.faction = ItemCatalog.SPAWN_FACTIONS[kind]
+		actor = caster
 	else:
 		if kind == &"villager":
 			actor = load("res://scenes/characters/villager.tscn").instantiate()
