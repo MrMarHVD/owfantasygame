@@ -25,7 +25,7 @@ func start(queen: Tiamat, player: CharacterBody3D) -> void:
 	_frame(Vector3(29, 8, 22), Vector3(0, 4.2, -5))
 	await get_tree().create_timer(0.3).timeout
 	_save("wide")
-	_frame(Vector3(1.8, 6, 21), Vector3(0, 6, 8))
+	_frame(Vector3(1.8, 6, 23), Vector3(0, 6.4, 8))
 	await get_tree().create_timer(0.3).timeout
 	_save("close")
 	# Keep a visible target through every attack, including repeated hits.

@@ -1,6 +1,6 @@
 # Inventory and spell portraits
 
-Each PNG uses its item ID from `scripts/inventory/item_catalog.gd`. All portraits are original project artwork released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The human figures use [CC0 MakeHuman textures](../player/SOURCES.md). The mage’s embroidery uses [the project’s celestial chart](../clothing/SOURCES.md).
+Each PNG uses its item ID from `scripts/inventory/item_catalog.gd`. Except for the Tiamat adaptation below, the portraits are original project artwork released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The human figures use [CC0 MakeHuman textures](../player/SOURCES.md). The mage’s embroidery uses [the project’s celestial chart](../clothing/SOURCES.md).
 
 ## Render recipes
 
@@ -16,6 +16,7 @@ The model portraits use Blender 5.3 Cycles with transparent film and AgX. Frame 
 | `spawn_mage` | `tools/player/fighter_sheet.gd -- --mage 0.57`. Use the field studio at −22° with the palm flame from `tools/blender/player/fighter_sheet.py`. |
 | `spawn_aptyne` | Assemble the vestments over `assets/models/characters/aptyne_game.glb` as in `tools/blender/aptyne/robe.py`. Hide the studio cove and render from (1.15, −5.35, 1.42). |
 | `spawn_ocopton` | Render the [Ocopton study](../../../tools/blender/ocopton/README.md) with [its inventory studio](../../../tools/blender/cinematic_gear/ocopton.py) for the three-quarter view. |
+| `spawn_tiamat` | In-engine [portrait renderer](../../../tools/tiamat_portrait.gd) using the [five-headed model](../../../tools/blender/tiamat/README.md) adapted from the supplied illustration. The CC0 statement above excludes this character. |
 | `spawn_dragon` | `assets/models/characters/red_dragon.glb` at the midpoint of the air_breath clip. Use the dragon studio’s sunset lights and a three-quarter view along (1, −0.94, 0.29) from the subject. |
 | `spawn_villager`, `villager_tunic` | Export the seeded human and equipped work tunic with `tools/player/human_study.gd -- villagers`. Render the clothed figure and the isolated garment with [the villager portrait script](../../../tools/blender/cinematic_gear/villager.py). |
 | `longsword`, `bow`, `axe`, `helm`, `cuirass`, `greaves`, `boots`, `apple`, `tonic`, `hide`, `wood`, `oatcake`, `bandage`, `flower`, `oreic_keys` | The game’s weapon models and original studio props in [cinematic gear](../../../tools/blender/cinematic_gear/render.py). |
