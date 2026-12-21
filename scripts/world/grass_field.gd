@@ -45,6 +45,8 @@ class Tile extends MultiMeshInstance3D:
 	var clumps: PackedFloat32Array
 	var meshes: Array
 	var understory: Tile
+	var cells: Array[Tile] = []
+	var cell_min: Vector2
 	# The first layer tracks the decision shared by the entire tile.
 	var lod_level := -1
 	var lod_density := -1.0
@@ -227,7 +229,48 @@ func _update_tile_lod() -> void:
 			tile.queue_free()
 			_tiles.erase(coord)
 			continue
+		# A camera at a grid corner used to promote four whole 16 m tiles
+		# to curved blades. Only split the closest tiles, then keep their
+		# cells to the outer detail boundary so a step back won't rebuild.
+		if distance < minf(6.0, high_detail_distance) + LOD_STEP and tile.cells.is_empty() and not tile.clumps.is_empty():
+			_split_near(tile)
+		if not tile.cells.is_empty():
+			if distance < high_detail_distance + LOD_STEP:
+				for cell in tile.cells:
+					_set_lod(cell, _cell_distance(cell))
+				continue
+			for cell in tile.cells:
+				cell.queue_free()
+			tile.cells.clear()
 		_set_lod(tile, distance)
+
+
+## Partition existing transform rows without changing the generation seed,
+## order of density ranks, wind phase, or position of a single grass clump.
+func _split_near(tile: Tile) -> void:
+	var layer := tile
+	var size := tile_size / 4.0
+	while layer:
+		var groups: Dictionary[Vector2i, Tile] = {}
+		var data := layer.clumps
+		for i in range(0, data.size(), FLOATS_PER_INSTANCE):
+			var key := Vector2i(int(data[i + 3] / size), int(data[i + 11] / size))
+			if not groups.has(key):
+				groups[key] = _make_layer(PackedFloat32Array(), layer.meshes)
+			groups[key].clumps.append_array(data.slice(i, i + FLOATS_PER_INSTANCE))
+		for key: Vector2i in groups:
+			var cell := groups[key]
+			cell.cell_min = Vector2(tile.position.x, tile.position.z) + Vector2(key) * size
+			tile.add_child(cell)
+			tile.cells.append(cell)
+		layer.multimesh = null
+		layer.lod_level = -1
+		layer = layer.understory
+
+
+func _cell_distance(cell: Tile) -> float:
+	var point := Vector2(_focus.x, _focus.z)
+	return point.distance_to(point.clamp(cell.cell_min, cell.cell_min + Vector2.ONE * (tile_size / 4.0)))
 
 
 func _set_lod(tile: Tile, distance: float) -> void:
