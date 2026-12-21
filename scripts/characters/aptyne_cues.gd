@@ -21,6 +21,7 @@ var _duration := 0.0
 var _elapsed := 0.0
 var _spell: StringName
 var _dead := false
+var single_hand := false
 @onready var _left := get_node_or_null("../Arm_L/Palm") as Node3D
 @onready var _right := get_node_or_null("../Arm_R/Palm") as Node3D
 
@@ -117,9 +118,9 @@ func _process(delta: float) -> void:
 	# Sample after the parent poses the wrists, including during follow-through.
 	if not _dead:
 		var right := _palm(_right, -1.0)
-		_material.set_shader_parameter(&"left", _palm(_left, 1.0))
+		_material.set_shader_parameter(&"left", right if single_hand else _palm(_left, 1.0))
 		_material.set_shader_parameter(&"right", right)
-		_light.position = right if _spell == &"lightning_bolt" else FOCUS
+		_light.position = right if single_hand or _spell == &"lightning_bolt" else FOCUS
 		_material.set_shader_parameter(&"focus", _light.position)
 	if _duration <= 0.0:
 		return

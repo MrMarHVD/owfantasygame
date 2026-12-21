@@ -100,7 +100,7 @@ func _physics_process(delta: float) -> void:
 		# Redirect a gathering spell when the front rank changes. The
 		# continuous spells must break before linking to another foe.
 		if _siphon.active or (_cast and _cast.id == BOLT):
-			_interrupt()
+			_break_link()
 		elif visible_foe and not is_instance_valid(target):
 			_side = -1.0 if _rng.randf() < 0.5 else 1.0
 			_wait = maxf(_wait, _rng.randf_range(0.17, 0.32))
@@ -211,6 +211,10 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 		if _cast:
 			_channel(delta, forward)
 
+	return _glide_motion(forward, distance, delta)
+
+
+func _glide_motion(forward: Vector3, distance: float, delta: float) -> Vector3:
 	var tangent := forward.cross(Vector3.UP)
 	if is_on_wall():
 		_side = 1.0 if get_wall_normal().dot(tangent) >= 0.0 else -1.0
@@ -260,17 +264,21 @@ func _select_spell(distance: float) -> SpellDef:
 			continue
 		if combatant.sheet.get_stat(&"mana") < spell.costs[&"mana"]:
 			continue
-		if id in [FIRE, BOLT] and not _clear_shot(model.to_global(ORIGIN), _predict(spell)):
+		if id in [FIRE, BOLT] and not _clear_shot(_spell_origin(), _predict(spell)):
 			continue
 		return spell
 	return null
+
+
+func _spell_origin() -> Vector3:
+	return model.to_global(ORIGIN)
 
 
 func _predict(spell: SpellDef) -> Vector3:
 	var point := target.global_position + Vector3.UP * 1.1
 	var travel := 0.0
 	if spell.id == FIRE:
-		travel = minf(0.65, model.to_global(ORIGIN).distance_to(point) / SpellDelivery.FIRE_SPEED)
+		travel = minf(0.65, _spell_origin().distance_to(point) / SpellDelivery.FIRE_SPEED)
 	elif spell.id == STORM:
 		travel = 0.55
 	return point + target.get_real_velocity().slide(Vector3.UP) * travel
@@ -304,14 +312,14 @@ func _channel(delta: float, forward: Vector3) -> void:
 	if _cast.id == BOLT:
 		_channel_bolt(delta, forward)
 		return
-	var origin := model.to_global(ORIGIN)
+	var origin := _spell_origin()
 	if _cast == AptyneSummon.SPELL:
 		if not _summon.release(self, target, _rng):
-			_interrupt()
+			_break_link()
 			return
 	else:
 		if (_cast.id == FIRE and not _clear_shot(origin, _aim)) or not SpellRules.pay(combatant.sheet, _cast):
-			_interrupt()
+			_break_link()
 			return
 		SpellDelivery.launch(self, _cast, origin, _aim)
 	_cues.release()
@@ -323,11 +331,11 @@ func _channel_bolt(delta: float, forward: Vector3) -> void:
 	_aim = _predict(_cast)
 	if global_basis.z.dot(forward) < 0.75 or origin.distance_to(_aim) > _cast.cast_range \
 			or not _clear_shot(origin, _aim):
-		_interrupt()
+		_break_link()
 		return
 	if not _bolt:
 		if not SpellRules.pay(combatant.sheet, _cast):
-			_interrupt()
+			_break_link()
 			return
 		_cues.release()
 		_bolt = LightningBolt.begin(self, _cast)
@@ -361,6 +369,10 @@ func _end_siphon() -> void:
 	_cooldowns[SIPHON] = AptyneSiphon.COOLDOWN
 	_wait = maxf(_wait, 0.75)
 	cast_charge = 0.0
+
+
+func _break_link() -> void:
+	_interrupt()
 
 
 func _interrupt() -> void:
