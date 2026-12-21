@@ -244,6 +244,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_zoom(_target_zoom - ZOOM_STEP)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			set_zoom(_target_zoom + ZOOM_STEP)
+	if OcoptonHold.held(self):
+		return
 	if creative_mode and event.is_action_pressed("jump") and not duel_over and combatant.action != &"death":
 		_flight_tap()
 	if not flying and event.is_action_pressed("sneak") and _water.immersion < STAND_DEPTH \

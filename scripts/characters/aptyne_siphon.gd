@@ -95,6 +95,9 @@ func advance(delta: float) -> bool:
 	_fx.update_stream(_ray.to, _ray.from, charge(), delta)
 	# Quantise from absolute channel time to keep the same drain at any FPS.
 	while _elapsed + 0.000001 >= WINDUP + (_pulses + 1) * INTERVAL:
+		if SpellRules.warded(_source.sheet, _target):
+			cancel()
+			return false
 		_pulses += 1
 		var before := _target.sheet.get_stat(&"hp")
 		_target.sheet.stats.add_to_base_value(&"hp", -DRAIN)

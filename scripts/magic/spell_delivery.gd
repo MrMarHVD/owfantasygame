@@ -20,6 +20,7 @@ const FIRE_RADIUS := 2.2
 const STORM_RADIUS := 3.6
 const STORM_DURATION := 3.0
 const PULSES := 5
+const IN_FLIGHT := &"incoming_spells"
 
 var _caster: CharacterSheet
 var _spell: SpellDef
@@ -52,10 +53,32 @@ static func launch(player: CharacterBody3D, spell: SpellDef, origin: Vector3, ai
 	delivery.top_level = true
 	delivery.position = player.global_position + Vector3.UP * 1.25
 	player.get_parent().add_child(delivery)
+	delivery.add_to_group(IN_FLIGHT)
 	if spell.id == &"fireball":
 		delivery._launch_fire(player, origin, aim_point)
 	else:
 		delivery._start_storm(player.global_position, origin, aim_point)
+
+
+## Read the actual flight path or storm footprint, including spells cast
+## before a defender turned to face their source.
+func threatens(body: CharacterBody3D) -> bool:
+	if is_queued_for_deletion() or not is_instance_valid(_caster) or not _caster.is_inside_tree():
+		return false
+	if _caster.get_parent() == body or _caster.get_stat(&"hp") <= 0.0:
+		return false
+	var attacker := _caster.get_parent().get_node_or_null("Combatant") as Combatant
+	if attacker and not attacker.can_harm(body.get_node("Combatant")):
+		return false
+	var chest := body.global_position + Vector3.UP * 1.2
+	if not _sweep:
+		var center := global_position + Vector3.UP * .6
+		return _pulses < PULSES and center.distance_to(chest) <= STORM_RADIUS and _ray(center, chest).is_empty()
+	var distance := (chest - global_position).dot(_direction)
+	if distance <= 0.0 or distance > minf(_remaining, FIRE_SPEED * .75):
+		return false
+	var closest := global_position + _direction * distance
+	return closest.distance_to(chest) <= FIRE_RADIUS and _ray(global_position, chest).is_empty()
 
 
 func _launch_fire(player: CharacterBody3D, origin: Vector3, aim_point: Vector3) -> void:
