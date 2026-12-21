@@ -4,6 +4,7 @@ extends "res://scripts/world/render_scale.gd"
 
 const PIXELS := 1152 * 648
 var pixel_budget := PIXELS
+var keep_reflections := false
 var _metal := false
 var _taa := false
 var _lod := 1.0
@@ -76,7 +77,7 @@ func _lighting(native: bool) -> void:
 	_sun.directional_shadow_split_1 = _split if native else .085
 	_sun.shadow_contact_shadows_allow = _contacts and native
 	_sun.light_angular_distance = _sun_angle if native else 0.0
-	_environment.ssr_enabled = _ssr and native
+	_environment.ssr_enabled = _ssr and (native or keep_reflections)
 	if not native:
 		RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW, true, .5, 1, 35, 85)
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
