@@ -17,7 +17,9 @@ var _land: RefCounted
 var _bark: ShaderMaterial
 var _surface: Surface
 var _body: StaticBody3D
-var _crowns: Array[ArrayMesh] = []
+var _limbs: Array[ArrayMesh] = []
+var _needles: Array[ArrayMesh] = []
+var _shadows: Array[ArrayMesh] = []
 var _ferns: Array[Transform3D] = []
 var _sites: Array[Vector3] = []
 
@@ -67,8 +69,21 @@ func _materials() -> void:
 	foliage.set_shader_parameter("leaf_texture", preload("res://assets/textures/vegetation/leaf_cluster_conifer.png"))
 	foliage.set_shader_parameter("leaf_normal", preload("res://assets/textures/vegetation/leaf_cluster_conifer_normal.png"))
 	foliage.set_shader_parameter("tint", VegetationLibrary.LEAF_TINTS.conifer)
+	var shadow := ShaderMaterial.new()
+	shadow.shader = preload("res://assets/shaders/forest_shadow.gdshader")
+	shadow.set_shader_parameter("leaf_texture", foliage.get_shader_parameter("leaf_texture"))
 	for variant in 4:
-		_crowns.append(Crown.new().grow(variant, limb, foliage))
+		# The broken stubs descend to 9 m while the first living branches
+		# start at 25–44 m. Give the foliage its own frustum bounds.
+		var crown := Crown.new()
+		var data := crown.grow(variant)
+		var needles := ArrayMesh.new()
+		needles.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data.leaves)
+		needles.surface_set_material(0, foliage)
+		_needles.append(needles)
+		data.leaves = Surface.new().to_mesh_arrays()
+		_limbs.append(TreeGenerator.build_mesh(data, limb, null))
+		_shadows.append(VegetationLibrary.shadow_mesh(crown.grow(variant, true), shadow))
 
 
 func _tree(x: float, z: float, radius: float, height: float, hero: bool) -> void:
@@ -94,11 +109,21 @@ func _tree(x: float, z: float, radius: float, height: float, hero: bool) -> void
 	_body.add_child(tree)
 	var crown := MeshInstance3D.new()
 	crown.name = "Canopy"
-	crown.mesh = _crowns[_rng.randi_range(0, _crowns.size() - 1)]
+	var variant := _rng.randi_range(0, _limbs.size() - 1)
+	crown.mesh = _limbs[variant]
+	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	crown.position = base
 	crown.rotation.y = phase
 	crown.scale = Vector3.ONE * (height * .01)
 	tree.add_child(crown)
+	var needles := MeshInstance3D.new()
+	needles.mesh = _needles[variant]
+	needles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crown.add_child(needles)
+	var shade := MeshInstance3D.new()
+	shade.mesh = _shadows[variant]
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	crown.add_child(shade)
 	# Only the ground-contact portion needs to block the player.
 	var shape := ConcavePolygonShape3D.new()
 	var faces := PackedVector3Array()
