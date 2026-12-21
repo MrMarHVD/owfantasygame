@@ -3,6 +3,7 @@ render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
 
 // Discrete parcels shed from the jet move independently of the jaw. Their
 // shared noise field keeps evolving after the dragon stops breathing fire.
+uniform vec3 tint = vec3(0.0);
 uniform sampler3D eddies : repeat_enable, filter_linear;
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 varying flat float phase;
@@ -30,6 +31,9 @@ void fragment() {
 	float heat = (1.0 - smoothstep(.0, .39, life)) * light;
 	ALBEDO = mix(vec3(.027, .020, .017), vec3(.22, .19, .17), 1.0 - light)
 			+ vec3(2.5, .46, .032) * heat * heat;
+	if (dot(tint, tint) > 0.0) {
+		ALBEDO = tint * (.17 + .75 * light + .58 * heat);
+	}
 	float depth = textureLod(scene_depth, SCREEN_UV, 0.0).r;
 	vec4 obstacle = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float separation = -obstacle.z / max(.000001, obstacle.w) - distance_to_eye;
