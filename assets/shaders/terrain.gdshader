@@ -9,7 +9,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// The atlas has no lake basins. Its alpha channel instead carries unsigned
+// The atlas puts local water in UV.x. Its alpha channel carries unsigned
 // distance from the shared trail centreline, saturated at lane_width.
 uniform sampler2D ground_profiles : filter_linear_mipmap, repeat_disable;
 uniform float lane_width = 0.0;
@@ -198,7 +198,7 @@ void fragment() {
 	// The shore uses the soil relief even on grass. Below the inner
 	// sand line its weight is exactly one and hides all grass relief.
 	float sea_height = v_world_position.y - sea_level;
-	float lake_height = lane_width > 0.0 ? 2.0 : v_cover.a * 4.0 - 2.0;
+	float lake_height = lane_width > 0.0 ? 2.0 - UV.x : v_cover.a * 4.0 - 2.0;
 	bool bank_region = sea_height < ocean_sand.y || lake_height < lake_sand.y;
 	bool lake = lake_height < sea_height;
 	vec2 band = lake ? lake_sand : ocean_sand;

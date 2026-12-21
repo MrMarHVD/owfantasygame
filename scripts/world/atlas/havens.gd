@@ -5,7 +5,7 @@ extends RefCounted
 const Flora := preload("res://scripts/world/atlas/havens_flora.gd")
 const Spires := preload("res://scripts/world/alpine/flowers_spires.gd")
 const BEDS := {
-	&"dead": [&"leaf_litter", &"leaf_litter", &"bramble"],
+	&"dead": [&"leaf_litter", &"leaf_litter", &"silver"],
 	&"tarn": [&"reed", &"reed", &"fern", &"reed", &"buttercup"],
 	&"heath": [&"heather", &"heather", &"bramble", &"heather", &"silver"],
 	&"meadows": [&"buttercup", &"cornflower", &"daisy", &"poppy", &"buttercup"],
@@ -81,12 +81,17 @@ func populate(root: Node3D, coord: Vector2i) -> void:
 				var h := WorldGen.get_height(point.x, point.y)
 				if h < WorldGen.SEA_LEVEL + (.18 if kind == &"reed" else 1.8):
 					continue
+				if region == &"tarn":
+					var depth := WorldGen.get_water_level_at_height(point.x, point.y, h) - h
+					if depth > (.22 if kind == &"reed" else .0):
+						continue
 				var yaw := _rng.randf_range(-.41, .41) if wind else _rng.randf() * TAU
 				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale * _rng.randf_range(.73, 1.18))
 				var origin := Vector3(point.x - corner.x, h, point.y - corner.y)
 				groups.get_or_add(kind, []).append(Transform3D(basis, origin))
 				if not j and (FloraGenerator.SPECIES.has(kind) or kind in [&"heather", &"rose", &"lupine"]):
 					blooms.append(origin)
+	_fringes(corner, groups)
 	for kind: StringName in groups:
 		var snag := kind in SNAGS
 		var fade := Vector2(103, 125) if snag else Vector2.ZERO
@@ -169,3 +174,22 @@ func _snag(body: StaticBody3D, groups: Dictionary, foot: Vector2, corner: Vector
 	node.position = origin + axis * .5
 	node.quaternion = Quaternion(Vector3.UP, axis.normalized())
 	body.add_child(node)
+
+
+## Dense stands follow the contoured edge of each peat pool. Leave patches
+## of bare bank between rushes and keep the seed heads above the water.
+func _fringes(corner: Vector2, groups: Dictionary) -> void:
+	var area := Rect2(corner, Vector2.ONE * WorldGen.CHUNK_SIZE)
+	for lake in WorldGen.lakes_in_rect(area):
+		var center: Vector2 = lake.center
+		if WorldGen.atlas.regions.region_at(center.x, center.y) != &"tarn":
+			continue
+		for i in 1200:
+			var p := corner + Vector2(_rng.randf(), _rng.randf()) * WorldGen.CHUNK_SIZE
+			if p.distance_squared_to(center) > lake.radius * lake.radius or _beds.get_noise_2dv(p) < -.18:
+				continue
+			var h := WorldGen.get_height(p.x, p.y)
+			if h < lake.level - .28 or h > lake.level + .54:
+				continue
+			var frame := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(1., 1.72))
+			groups.get_or_add(&"reed", []).append(Transform3D(frame, Vector3(p.x - corner.x, h, p.y - corner.y)))

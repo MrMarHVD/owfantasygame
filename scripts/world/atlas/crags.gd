@@ -215,7 +215,7 @@ func _arch(p: Vector2, yaw: float) -> void:
 
 
 func _colony(p: Vector2) -> void:
-	if not _clear(p, .25):
+	if not _clear(p, .25) or WorldGen.get_water_depth(p.x, p.y) > .0:
 		return
 	if not _meshes.has(&"lupine"):
 		var wind := ShaderMaterial.new()

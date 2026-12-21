@@ -67,6 +67,9 @@ func visible_sites() -> Array[Survey.Site]:
 			if view_bounds.has_point(posts[label]):
 				var kind := &"ferry" if label in route.ferries else &"waypost"
 				sites.append(Survey.Site.new(kind, posts[label], label))
+		for lake in WorldGen.lakes_in_rect(view_bounds):
+			if view_bounds.has_point(lake.center):
+				sites.append(Survey.Site.new(&"pool", lake.center))
 		if _local:
 			sites.append_array(_local.visible_sites(view_bounds, view_units))
 	return sites

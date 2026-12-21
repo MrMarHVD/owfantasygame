@@ -14,6 +14,13 @@ const DEEP := Color("273d52")
 const RIDGE := Color("dfcca5")
 const DRY := Color("d3b884")
 
+const WASHES := {
+	&"magic": Color("a577ad"), &"elderwood": Color("425e45"), &"dead": Color("98745a"),
+	&"frostfall": Color("b8d9e7"), &"strand": Color("805d52"), &"volcano": Color("7a5147"),
+	&"heath": Color("ad845f"), &"tarn": Color("66837a"), &"spruce": Color("305442"),
+	&"highlands": Color("abb3b5"), &"alpine": Color("647869"),
+}
+
 const SIZE := 96
 const EDGE := SIZE + 2
 const ROW := EDGE + 2
@@ -80,6 +87,13 @@ func paint(key: Vector3i) -> void:
 				if cover > 0.0:
 					cover *= 1.0 - glades.get_clearing_weight(wx, wz)
 				color = _land(h, WorldGen.get_moisture(wx, wz), cover)
+				if WorldGen.atlas:
+					var region := WorldGen.atlas.regions.region_at(wx, wz)
+					if WASHES.has(region):
+						var pigment: Color = WASHES[region]
+						if region in [&"alpine", &"highlands"]:
+							pigment = pigment.lerp(Color("e4e5df"), smoothstep(121., 170., h))
+						color = color.lerp(pigment, .74 if region in [&"frostfall", &"highlands", &"volcano"] else .45)
 				var sand := TerrainSurface.LAKE_SAND if lake else TerrainSurface.OCEAN_SAND
 				var inland := smoothstep(sand.x, sand.y, -depth)
 				color = BEACH.lerp(color, inland)

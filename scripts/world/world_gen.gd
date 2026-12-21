@@ -15,7 +15,11 @@ const LAKE_FEATHER := 36.0
 
 ## Set before the world enters the tree and restore after all workers exit.
 const AtlasLand := preload("res://scripts/world/atlas/land.gd")
-static var atlas: AtlasLand
+static var atlas: AtlasLand:
+	set(value):
+		atlas = value
+		if atlas:
+			_prepare_basins()
 
 # One jittered candidate per cell. Keep even the largest clearing's feather
 # inside the cell so each sample needs just one hash, including at seams.
@@ -27,6 +31,8 @@ static var world_seed := 1337:
 	set(value):
 		world_seed = value
 		_noises_ready = false
+		if atlas:
+			_prepare_basins()
 
 static var _lake_noise: FastNoiseLite
 static var _ocean_noise: FastNoiseLite
@@ -52,11 +58,17 @@ static func _coast(x: float, z: float) -> float:
 	return coast
 
 
+static func _prepare_basins() -> void:
+	if not _noises_ready:
+		_ensure_noises()
+	atlas.plan_basins(world_seed, LAKE_CELL, LAKE_FEATHER, _land_height)
+
+
 ## One jittered candidate per 336 m cell. The entire rim and its outer
 ## feather stay inside the cell, so height needs just one local lookup.
 static func _lake(cell: Vector2i, point: Vector2, enumerate: bool) -> Vector4:
 	if atlas:
-		return Vector4.ZERO
+		return atlas.basins.get(cell, Vector4.ZERO)
 	var bits := hash(hash(cell) ^ world_seed)
 	if (bits & 7) < 3:
 		return Vector4.ZERO
@@ -166,8 +178,6 @@ static func get_water_depth(x: float, z: float) -> float:
 
 
 static func lakes_in_rect(rect: Rect2) -> Array[Dictionary]:
-	if atlas:
-		return []
 	if not _noises_ready:
 		_ensure_noises()
 	var lakes: Array[Dictionary] = []
@@ -235,7 +245,10 @@ static func _land_height(x: float, z: float, lake := Vector4.ZERO) -> float:
 			var natural := smoothstep(roads.HALF_WIDTH + 2.0, roads.RANGE, offset)
 			height = lerpf(continent * 22.0 + 0.10 * hills, height, natural)
 			relief = lerpf(0.74, relief, natural)
-		return SEA_LEVEL + atlas.elevation(x, z, distance, height, relief)
+		height = SEA_LEVEL + atlas.elevation(x, z, distance, height, relief)
+		if lake.z > 0.0 and Vector2(x - lake.x, z - lake.y).length_squared() < (lake.z + LAKE_FEATHER) ** 2:
+			return _carve_lake(x, z, height, lake)
+		return height
 	if coast < 0.20:
 		height = lerpf(SEA_LEVEL + coast * 140.0, height, smoothstep(0.0, 0.20, coast))
 	if lake.z > 0.0:

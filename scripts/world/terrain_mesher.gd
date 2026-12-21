@@ -73,8 +73,12 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 
 	# Ocean height is uniform. Only lake banks need a local waterline.
 	var bounds := Rect2(origin_x, origin_z, size, size)
-	for lake in WorldGen.lakes_in_rect(bounds):
-		_paint_basin(lake, bounds.position, cell_size, cells, vertices, colors)
+	var lakes := WorldGen.lakes_in_rect(bounds)
+	var water := PackedVector2Array()
+	if WorldGen.atlas and not lakes.is_empty():
+		water.resize(total)
+	for lake in lakes:
+		_paint_basin(lake, bounds.position, cell_size, cells, vertices, colors, water)
 
 	# Skirt vertices: copies of the border vertices pushed straight down.
 	var skirt_depth := cell_size * 2.0 + 1.0
@@ -85,12 +89,16 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 		vertices[skirt_index] = vertices[source] - Vector3(0.0, skirt_depth, 0.0)
 		normals[skirt_index] = normals[source]
 		colors[skirt_index] = colors[source]
+		if not water.is_empty():
+			water[skirt_index] = water[source]
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	if not water.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = water
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return arrays
 
@@ -100,7 +108,7 @@ static func build_node_arrays(origin_x: float, origin_z: float, size: float, cel
 ## Encoding signed height lets the shader intersect a sloping triangle at
 ## the waterline, with centimetre-scale accuracy in the RGBA8 mesh.
 static func _paint_basin(lake: Dictionary, origin: Vector2, step: float, cells: int,
-		vertices: PackedVector3Array, colors: PackedColorArray) -> void:
+		vertices: PackedVector3Array, colors: PackedColorArray, water: PackedVector2Array) -> void:
 	var center: Vector2 = lake.center - origin
 	var radius: float = lake.radius
 	var level: float = lake.level
@@ -112,7 +120,12 @@ static func _paint_basin(lake: Dictionary, origin: Vector2, step: float, cells: 
 			var dx := x * step - center.x
 			if dx * dx + dz * dz <= radius * radius:
 				var index := z * (cells + 1) + x
-				colors[index].a = clampf((vertices[index].y - level) * 0.25 + 0.5, 0.0, 1.0)
+				var height := vertices[index].y - level
+				if water.is_empty():
+					colors[index].a = clampf(height * .25 + .5, 0., 1.)
+				else:
+					# Atlas alpha already stores the road. Zero UV means dry land.
+					water[index] = Vector2(clampf(2. - height, 0., 4.), 0.)
 
 
 ## Grid indices of the border, as four edges of (cells + 1) vertices each:

@@ -74,8 +74,7 @@ static func get_cover(x: float, z: float, clearings: WorldGen.ClearingSampler,
 			coverage *= smoothstep(roads.HALF_WIDTH - 0.4, roads.HALF_WIDTH + 0.6, offset)
 			var region := WorldGen.atlas.regions.region_at(x, z)
 			return AtlasSurface.grass(Color(moisture, dirt, forest - clearing, coverage), region, elevation)
-		# The charted islands have no procedural lakes. Use the
-		# otherwise empty lake mask to encode road distance instead.
+		# The atlas stores local water levels separately on basin tiles.
 		coverage = minf(1.0, offset / (2.0 * roads.HALF_WIDTH))
 	return Color(moisture, dirt, forest - clearing, coverage)
 
