@@ -18,6 +18,7 @@ extends Node3D
 ## Main-thread budget per frame for creating nodes, in milliseconds.
 @export var build_budget_ms := 2.0
 
+const AtlasCover := preload("res://scripts/world/atlas/cover.gd")
 const FoliageTiles := preload("res://scripts/world/foliage_tiles.gd")
 const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZE * 0.5)
 
@@ -447,14 +448,17 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 				if sampler.get_normal(tree_world_x, tree_world_z).y < cos(deg_to_rad(28.0)):
 					continue
 				var height := sampler.get_height(tree_world_x, tree_world_z)
-				var variant_name := _pick_tree_variant(tree_world_x, tree_world_z, fposmod(species_roll + tree_index * 0.37, 1.0), rng, height)
+				var region := WorldGen.atlas.regions.region_at(tree_world_x, tree_world_z) if WorldGen.atlas else &""
+				var variant_name := _pick_tree_variant(tree_world_x, tree_world_z, fposmod(species_roll + tree_index * 0.37, 1.0), rng, height, region)
 				var info: Dictionary = _plant_info[variant_name]
 				var scale := rng.randf_range(0.82, 1.18)
+				if WorldGen.atlas:
+					scale *= AtlasCover.tree_scale(region, tree_world_x, tree_world_z)
 				position.y = sampler.lowest(tree_world_x, tree_world_z, info["trunk_radius"] * scale * 1.5, height) - 0.05
 				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 				placed.append(position)
 				# Filter after all random draws to keep neighbouring meadow groves stable.
-				if position.y < sampler.shore(tree_world_x, tree_world_z) + 0.35:
+				if scale == 0.0 or position.y < sampler.shore(tree_world_x, tree_world_z) + 0.35:
 					continue
 				if not forest.accepts_meadow_tree(Vector2(position.x, position.z), Vector2(tree_world_x, tree_world_z)):
 					continue
@@ -466,9 +470,15 @@ func _place_trees(coord: Vector2i, origin: Vector3) -> Dictionary:
 	for site in forest.sites():
 		var x := origin.x + site.x
 		var z := origin.z + site.y
-		var variant_name := _pick_tree_variant(x, z, rng.randf(), rng)
+		var region := WorldGen.atlas.regions.region_at(x, z) if WorldGen.atlas else &""
+		var variant_name := _pick_tree_variant(x, z, rng.randf(), rng, -INF, region)
 		var scale := rng.randf_range(1.08, 1.6) if rng.randf() > 0.12 else rng.randf_range(0.76, 1.08)
-		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+		var yaw := rng.randf() * TAU
+		if WorldGen.atlas:
+			scale *= AtlasCover.tree_scale(region, x, z)
+			if scale == 0.0:
+				continue
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale)
 		var height := sampler.get_height(x, z)
 		var bank := sampler.shore(x, z) + 0.35
 		if height < bank or sampler.get_normal(x, z).y < cos(deg_to_rad(39.0)):
@@ -532,15 +542,16 @@ static func _clear_court(batches: Dictionary, center: Vector2, radius: float) ->
 
 ## Moisture picks the species mix: birch in damp ground, oak on dry, ash in
 ## between; the odd spruce on higher ground outside the forest.
-func _pick_tree_variant(world_x: float, world_z: float, roll: float, rng: RandomNumberGenerator, meadow_height := -INF) -> String:
-	var moisture := WorldGen.get_moisture(world_x, world_z)
+func _pick_tree_variant(world_x: float, world_z: float, roll: float, rng: RandomNumberGenerator,
+		meadow_height := -INF, region := &"") -> String:
+	var species := AtlasCover.species(region, roll) if WorldGen.atlas else ""
 	var spruce_chance := 0.0
-	if meadow_height != -INF:
+	if meadow_height != -INF and not WorldGen.atlas:
 		spruce_chance = 0.06 + clampf((meadow_height - 6.0) / 20.0, 0.0, 0.3)
-	var species: String
 	if roll < spruce_chance:
 		species = "spruce"
-	else:
+	elif species.is_empty():
+		var moisture := WorldGen.get_moisture(world_x, world_z)
 		var remaining := (roll - spruce_chance) / (1.0 - spruce_chance)
 		var birch_share := lerpf(0.1, 0.55, moisture)
 		var oak_share := lerpf(0.55, 0.15, moisture)
@@ -593,15 +604,21 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 		var normal := sampler.get_normal(world_x, world_z)
 		if rad_to_deg(acos(clampf(normal.y, -1.0, 1.0))) > 35.0:
 			continue
-		var variant: Dictionary = TreeSpecies.BUSH_VARIANTS[rng.randi_range(0, TreeSpecies.BUSH_VARIANTS.size() - 1)]
+		var variant_name: String = TreeSpecies.BUSH_VARIANTS[rng.randi_range(0, TreeSpecies.BUSH_VARIANTS.size() - 1)].name
 		var scale := rng.randf_range(0.75, 1.3)
+		if WorldGen.atlas:
+			var region := WorldGen.atlas.regions.region_at(world_x, world_z)
+			scale *= AtlasCover.shrub_scale(region)
+			if scale == 0.0:
+				continue
+			if region == &"islet5":
+				variant_name = "hazel_a"
 		var up := Vector3.UP.lerp(normal, 0.4).normalized()
 		var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 		position.y = sampler.get_height(world_x, world_z) - 0.05
 		placed.append(position)
 		if position.y < sampler.shore(world_x, world_z) + 0.2:
 			continue
-		var variant_name: String = variant["name"]
 		if not result.has(variant_name):
 			result[variant_name] = []
 		result[variant_name].append(Transform3D(basis, position))
@@ -631,6 +648,13 @@ func _place_bushes(coord: Vector2i, origin: Vector3, trees: Dictionary) -> Dicti
 			var hazel := rng.randf() < 0.18 + 0.12 * moisture + 0.2 * light
 			var species := "hazel_a" if hazel else ("shrub_a" if rng.randf() < 0.5 else "shrub_b")
 			var scale := rng.randf_range(0.53, 1.01) + light * 0.25
+			if WorldGen.atlas:
+				var region := WorldGen.atlas.regions.region_at(world.x, world.z)
+				scale *= AtlasCover.shrub_scale(region)
+				if scale == 0.0:
+					continue
+				if region == &"islet5":
+					species = "hazel_a"
 			var up := Vector3.UP.lerp(normal, 0.4).normalized()
 			local.y = sampler.get_height(world.x, world.z) - 0.04
 			var basis := _basis_with_up(up, rng.randf() * TAU).scaled(Vector3.ONE * scale)
@@ -782,6 +806,12 @@ func _place_forest_plants(coord: Vector2i, origin: Vector3, trees: Dictionary) -
 				var local := cell + Vector3(rng.randf() * STEP, 0.0, rng.randf() * STEP)
 				if occupied.has(Vector2i(int(local.x), int(local.z))):
 					continue
+				if WorldGen.atlas:
+					var region := WorldGen.atlas.regions.region_at(origin.x + local.x, origin.z + local.z)
+					if region in AtlasCover.BARE:
+						continue
+					if region in AtlasCover.CONIFERS and SPECIES[layer] in ["leaf_litter", "bramble"]:
+						continue
 				var plane := _forest_ground(local.x, local.z, origin, heights, sampler)
 				if plane.normal.y < 0.8:
 					continue
@@ -807,7 +837,7 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 	var species_names: Array = FloraGenerator.SPECIES.keys()
 	var result: Dictionary = {}
 	# One reachable patch in front of spawn without changing the scatter RNG.
-	if coord == Vector2i.ZERO:
+	if coord == Vector2i.ZERO and not WorldGen.atlas:
 		var spot := Vector3(1.1, sampler.get_height(1.1, 1.7), 1.7)
 		result["campion"] = [Transform3D(_basis_with_up(sampler.get_normal(spot.x, spot.z), 0.0), spot)]
 	var cell_size := 2.0
@@ -837,6 +867,11 @@ func _place_flowers(coord: Vector2i, origin: Vector3) -> Dictionary:
 			var species_value := (_flower_species_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5 + species_jitter
 			var species_index := clampi(int(species_value * species_names.size() * 1.6 - species_names.size() * 0.3), 0, species_names.size() - 1)
 			var species_name: String = species_names[species_index]
+			if WorldGen.atlas:
+				var region := WorldGen.atlas.regions.region_at(world_x, world_z)
+				if region in AtlasCover.BARE:
+					continue
+				species_name = AtlasCover.flower(region, species_value, species_name)
 			var position := Vector3(local.x, sampler.get_height(world_x, world_z), local.z)
 			if position.y < sampler.shore(world_x, world_z):
 				continue
