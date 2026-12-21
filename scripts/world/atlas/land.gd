@@ -2,8 +2,10 @@ extends RefCounted
 ## Optional geographic constraints for the normal streamed world. All distances
 ## and relief are in metres. Only this scene owns an instance of the atlas.
 
+const SUMMIT: Vector2 = preload("res://scripts/world/atlas/itinerary.gd").DISTRICTS["Mt. Davimishi"]
 const Regions := preload("res://scripts/world/atlas/regions.gd")
 const Coast := preload("res://scripts/world/atlas/coast.gd")
+var summit := Regions.world(SUMMIT)
 var basins: Dictionary[Vector2i, Vector4] = {}
 var coast := Coast.new()
 var regions := Regions.new()
@@ -37,9 +39,12 @@ func elevation(x: float, z: float, distance: float, hills: float, ridge: float) 
 		range_height = 270.0 * _dome((p.x - axis) / 113.0, (p.y - 344.0) / 272.0)
 	elif p.y > 420.0 and p.y < 653.0:
 		# Low, broken caldera rim around the summit trail.
-		var radius := p.distance_to(Vector2(447, 532))
+		var radius := p.distance_to(SUMMIT)
 		var cone := 1.0 - smoothstep(0.0, 110.0, radius)
-		range_height = 206.0 * cone - 52.0 * (1.0 - smoothstep(0.0, 16.0, radius))
+		# The floor is a broad ash bed. Keep the small undulations, but
+		# postpone the steep inner lip until beyond the summit landing.
+		range_height = lerpf(154.0, 206.0 * cone, smoothstep(5.5, 16.0, radius))
+		ridge = lerpf(0.74, ridge, smoothstep(5.5, 11.0, radius))
 	ground += range_height * (0.76 + 0.30 * ridge)
 	return lerpf(shore, ground, inland)
 

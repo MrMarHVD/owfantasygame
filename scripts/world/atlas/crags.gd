@@ -103,6 +103,11 @@ func _flow(p: Vector2, zone: StringName, yaw: float) -> void:
 		var point := p + step
 		if _region(point) != zone or not _clear(point, radius * 1.7):
 			continue
+		# The ash path widens on the caldera floor. Loose talus still
+		# reaches the verge, but tall columns stand outside the wing flare.
+		if hot and point.distance_squared_to(WorldGen.atlas.summit) < 64.0 * 64.0 \
+				and WorldGen.atlas.roads.distance_to(point) < 11.0 + radius:
+			continue
 		var foot := _foot(point)
 		var scale := radius * (1.0 - float(i) / count * .54) * _rng.randf_range(.86, 1.12)
 		var kind := Stone.Kind.NEEDLE if hot and i < 3 else Stone.Kind.FIN
