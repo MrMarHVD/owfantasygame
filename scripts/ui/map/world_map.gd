@@ -420,7 +420,7 @@ func _landmarks(player: Vector2) -> void:
 		if pos != anchor:
 			draw_line(anchor, pos, NIGHT, 3, true)
 			draw_line(anchor, pos, GOLD, 1, true)
-		var natural := _atlas.live_objects and site.kind in [&"spruce", &"broadleaf", &"flower", &"boulder"]
+		var natural := _atlas.live_objects and site.label.is_empty() and site.kind not in [&"ruin", &"cave", &"den"]
 		Icons.draw(self, site.kind, pos, minf(26, diameter) if natural else diameter)
 		if expanded and _units() <= maxf(2.0, _opening_units):
 			blocked.append(Rect2(pos - Vector2.ONE * diameter * .5, Vector2.ONE * diameter))

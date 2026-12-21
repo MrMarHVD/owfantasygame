@@ -5,7 +5,7 @@ extends RefCounted
 const BARE := [&"dead", &"frostfall", &"volcano", &"strand", &"islet3"]
 const CONIFERS := [&"alpine", &"highlands", &"spruce", &"islet4"]
 const TREE_SHARE := {
-	&"magic": 0.30, &"elderwood": 0.26,
+	&"magic": 0.16, &"elderwood": 0.11,
 	&"heath": 0.07, &"tarn": 0.18, &"meadows": 0.16,
 	&"islet1": 0.29, &"islet5": 0.45,
 }

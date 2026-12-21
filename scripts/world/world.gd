@@ -24,6 +24,7 @@ const COLLISION_SAMPLES := 65
 @onready var _terrain: TerrainStreamer = $Terrain
 @onready var _grass: GrassField = get_node_or_null("Grass")
 
+var _habitats: RefCounted
 var _chunk_container: Node3D
 var _collision_container: Node3D
 ## coord -> Node3D content root.
@@ -50,6 +51,8 @@ func _ready() -> void:
 		scale.keep_reflections = true
 		add_child(scale)
 		scale.configure_sun($Sun)
+	if WorldGen.atlas:
+		_habitats = load("res://scripts/world/atlas/habitats.gd").new()
 	TerrainSurface.warm_up()
 	_chunk_container = Node3D.new()
 	_chunk_container.name = "Chunks"
@@ -85,6 +88,8 @@ func _process(_delta: float) -> void:
 	var player_coord := WorldGen.chunk_coord_for(player_position)
 	_update_chunk_roots(player_coord)
 	_update_collision(player_coord)
+	if _habitats:
+		_habitats.update(self, player_coord)
 
 
 ## A foot traveller cannot wait for the next terrain job after a long

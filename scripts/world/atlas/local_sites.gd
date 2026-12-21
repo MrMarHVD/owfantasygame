@@ -8,7 +8,8 @@ const World := preload("res://scripts/world/world.gd")
 const RANGE := 130.0
 const MINI_CELL := WorldGen.CHUNK_SIZE * .5
 const PRIORITY := {&"ruin": 3, &"cave": 3, &"den": 3, &"boulder": 2,
-	&"spruce": 1, &"broadleaf": 1, &"flower": 0}
+	&"wisteria": 2, &"fungi": 2, &"giant": 2, &"glacier": 2, &"timber": 2, &"pool": 2,
+	&"spires": 3, &"arch": 3, &"caldera": 3, &"peak": 3, &"spruce": 1, &"broadleaf": 1, &"flower": 0}
 
 
 ## A page lives as long as its chunk. Batch counts and promoted trees
@@ -141,6 +142,15 @@ func _scan_chunk(chunk: Node3D) -> Page:
 	var page := Page.new()
 	page.children = chunk.get_child_count()
 	for node in chunk.get_children():
+		if node.is_in_group(&"atlas_habitat"):
+			var marks: Dictionary = node.get_meta(&"atlas_marks", {})
+			for kind: StringName in marks:
+				for local: Vector3 in marks[kind]:
+					page.add(kind, node.to_global(local))
+			for item in node.get_children():
+				if item.has_meta(&"atlas_kind"):
+					page.add(item.get_meta(&"atlas_kind"), item.global_position)
+			continue
 		match node.name:
 			&"ForestRuin":
 				page.add(&"ruin", node.global_position)
