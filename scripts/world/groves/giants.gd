@@ -4,6 +4,11 @@ extends RefCounted
 const Surface := TreeGenerator.SurfaceArrays
 const Crown := preload("res://scripts/world/groves/giants_crown.gd")
 const BARK := preload("res://assets/groves/giants_bark.gdshader")
+# The streamed forest also uses these grids to assemble its coarser
+# distance and collision surfaces from the same vertices.
+const BOLE := Vector2i(144, 40)
+const RUNNER := Vector2i(18, 32)
+const FORK := Vector2i(8, 16)
 # Lateral offset from trail, north/south station, trunk radius, height.
 const VETERANS := [
 	Vector4(9.9, 12, 4.4, 132), Vector4(-10.6, 1, 5.2, 144),
@@ -54,7 +59,7 @@ func _clear(p: Vector2, radius: float) -> bool:
 	return true
 
 
-func _materials() -> void:
+func _materials(variants := 4) -> void:
 	_bark = VegetationLibrary.bark_material("oak", BARK)
 	_bark.set_shader_parameter("fibres", preload("res://assets/textures/vegetation/Bark012_1K-JPG_Color.jpg"))
 	_bark.set_shader_parameter("moss", preload("res://assets/textures/vegetation/mossy_rock_diff_2k.jpg"))
@@ -72,7 +77,7 @@ func _materials() -> void:
 	var shadow := ShaderMaterial.new()
 	shadow.shader = preload("res://assets/shaders/forest_shadow.gdshader")
 	shadow.set_shader_parameter("leaf_texture", foliage.get_shader_parameter("leaf_texture"))
-	for variant in 4:
+	for variant in variants:
 		# The broken stubs descend to 9 m while the first living branches
 		# start at 25–44 m. Give the foliage its own frustum bounds.
 		var crown := Crown.new()
@@ -140,8 +145,8 @@ func _tree(x: float, z: float, radius: float, height: float, hero: bool) -> void
 
 
 func _bole(base: Vector3, height: float, radius: float, phase: float, lobes: int, hero: bool) -> void:
-	var sectors := 144 if hero else 36
-	var rows := 40 if hero else 19
+	var sectors := BOLE.x if hero else 36
+	var rows := BOLE.y if hero else 19
 	var repeats := roundf(TAU * radius / 1.5)
 	var wide := roundf(repeats * .45)
 	for j in rows + 1:
@@ -179,8 +184,8 @@ func _bole(base: Vector3, height: float, radius: float, phase: float, lobes: int
 func _root(origin: Vector3, axis: Vector3, reach: float, girth: float, lift: float, hero: bool, fork := false) -> void:
 	var start := _surface.vertices.size()
 	var side := Vector3.UP.cross(axis)
-	var steps := (16 if fork else 32) if hero else 7
-	var sectors := (8 if fork else 18) if hero else 6
+	var steps := (FORK.y if fork else RUNNER.y) if hero else 7
+	var sectors := (FORK.x if fork else RUNNER.x) if hero else 6
 	var phase := _rng.randf() * TAU
 	var bend := _rng.randf_range(-.14, .14)
 	var joint := Vector3.ZERO
