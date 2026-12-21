@@ -11,6 +11,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 
 // The atlas has no lake basins. Its alpha channel instead carries unsigned
 // distance from the shared trail centreline, saturated at lane_width.
+uniform sampler2D ground_profiles : filter_linear_mipmap, repeat_disable;
 uniform float lane_width = 0.0;
 uniform sampler2D trail : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D trail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -145,6 +146,14 @@ void fragment() {
 	float tiling_blend = smoothstep(0.3, 0.7, texture(macro_noise, world_xz / 23.0).r);
 
 	float moisture = clamp(v_cover.r + (macro_medium - 0.5) * 0.5, 0.0, 1.0);
+	// World sheet coordinates are independent of the quadtree. Roughen the
+	// filtered edges with the same variation as the stands of grass.
+	vec4 region = vec4(0.0, 0.0, 0.5, 0.0);
+	if (lane_width > 0.0) {
+		vec2 drift = (vec2(macro_medium, macro_small) - 0.5) * vec2(19.0, 8.0);
+		region = texture(ground_profiles, (world_xz + drift) / 10000.0 + 0.5);
+		moisture = clamp(moisture + (region.b - 0.5) * 0.78, 0.0, 1.0);
+	}
 	float slope = 1.0 - geometry_normal.y;
 	float canopy = v_cover.b;
 
@@ -180,6 +189,10 @@ void fragment() {
 	float dirt_mask = mix(v_cover.g, 1.0, canopy * (0.38 - 0.32 * moss));
 	dirt_mask += smoothstep(erosion_slope_start, erosion_slope_end, slope) * 0.6;
 	dirt_mask += (macro_small - 0.5) * 0.35 + (grit - 0.3) * 0.13 - litter * 0.14;
+	float dry_scrub = 1.0 - smoothstep(0.0, 0.4, region.b);
+	float peat = smoothstep(0.85, 1.0, region.b);
+	dirt_mask += dry_scrub * 0.61 + peat * (0.15 + 0.47 * macro_medium);
+	dirt_mask = max(dirt_mask, smoothstep(0.0, 0.62, region.g));
 	float dirt_weight = height_blend(luminance(grass), luminance(dirt), clamp(dirt_mask, 0.0, 1.0), 0.12);
 
 	// The shore uses the soil relief even on grass. Below the inner
@@ -291,6 +304,62 @@ void fragment() {
 		world_normal = normalize(mix(world_normal, rock_normal_world, rock_mask));
 	}
 
+	// Local soil horizons continue beneath the wheel ruts. Exposed heath
+	// bleaches towards straw while the bog pools darken to saturated peat.
+	float pack = 0.0;
+	if (lane_width > 0.0) {
+		float exposure = smoothstep(0.42, 2.1, sea_height);
+		float drained = dry_scrub * exposure;
+		vec3 straw = vec3(1.30, 0.93, 0.62) * luminance(albedo);
+		albedo = mix(albedo, straw, drained * (0.72 + 0.27 * macro_medium));
+		float wet_moss = smoothstep(0.55, 0.78, region.b) * exposure;
+		albedo *= mix(vec3(1.0), vec3(0.76, 1.06, 0.89), wet_moss * moss);
+		float bog = peat * exposure * smoothstep(0.26, 0.77, macro_medium + 0.29 * (1.0 - grit) - slope);
+		albedo *= 1.0 - 0.57 * bog;
+		roughness = mix(roughness, 0.37 + 0.33 * grit, bog);
+
+		// Loose pyroclastic gravel runs down to black volcanic beaches.
+		// In the mountains exposed scree grades into wind-packed snow.
+		float ash = smoothstep(0.06, 0.6, region.g) * smoothstep(-1.4, 0.3, sea_height);
+		float ice = smoothstep(0.8, 0.98, region.r);
+		float upland = smoothstep(0.55, 0.74, region.r);
+		float line = mix(165.0, 184.0, upland);
+		float height = sea_height + 53.0 * (macro_medium - 0.5) + 19.0 * (macro_small - 0.5);
+		float mountain = smoothstep(0.05, 0.48, region.r) * exposure;
+		float ridge = smoothstep(line - 75.0, line - 6.0, height + slope * 89.0);
+		float scree = mountain * max(ridge, max(ice, upland * 0.66));
+		if (ash + scree > 0.001) {
+			// The same glacial till as Frostfall, with higher abrasion on
+			// ridges and softer, windblown deposits in low places.
+			vec2 uv = world_xz * 0.38;
+			vec2 gx = dx.xz * (0.38 / rock_scale);
+			vec2 gy = dy.xz * (0.38 / rock_scale);
+			vec3 stones = textureGrad(trail, uv, gx, gy).rgb;
+			float chips = luminance(stones);
+			float bars = smoothstep(0.28, 0.77, macro_small + 0.9 * (chips - 0.17));
+			float grey = mix(luminance(albedo), chips, 0.35 + 0.45 * bars);
+			vec3 talus = grey * mix(vec3(0.51, 0.61, 0.74), vec3(0.98, 0.91, 0.84), macro_large);
+			vec3 scoria = grey * mix(vec3(0.21, 0.24, 0.29), vec3(0.64, 0.31, 0.17),
+					smoothstep(0.64, 1.0, region.g) * bars);
+			albedo = mix(albedo, talus, scree);
+			albedo = mix(albedo, scoria, ash);
+			if (detail > 0.0) {
+				vec3 n = unpack_normal(textureGrad(trail_normal, uv, gx, gy));
+				vec3 relief = normalize(geometry_normal + vec3(n.x, 0.0, n.y));
+				world_normal = normalize(mix(world_normal, relief, max(scree, ash) * (0.38 + 0.55 * bars)));
+			}
+			float flakes = smoothstep(line - 4.0, line + 39.0, height - 46.0 * slope - 14.0 * chips);
+			float crust = smoothstep(0.20, 0.58, 0.52 * macro_medium + 0.44 * macro_small
+					+ 0.15 * grit - 0.36 * chips);
+			pack = mountain * mix(flakes, 0.36 + 0.64 * crust, ice) * smoothstep(0.56, 0.92, geometry_normal.y);
+			float glaze = ice * (1.0 - crust);
+			vec3 firn = mix(vec3(0.69, 0.80, 0.89), vec3(0.11, 0.36, 0.52), glaze);
+			albedo = mix(albedo, firn * (0.81 + 0.23 * macro_small + 0.085 * grit), pack);
+			roughness = mix(roughness, 0.79 - 0.48 * glaze, pack);
+			world_normal = normalize(mix(world_normal, geometry_normal, 0.79 * pack));
+		}
+	}
+
 	// The same compacted gravel as Highroad, in the terrain surface itself.
 	// Axle tracks collect water below the crown. Let the verges close over
 	// them where the coarse terrain no longer resolves individual ruts.
@@ -311,6 +380,10 @@ void fragment() {
 		float damp_rut = damp * (0.24 + 0.76 * wheel);
 		vec3 clay = mix(dirt * vec3(1.54, 1.51, 1.42), gravel * (0.62 + 0.38 * arm.r), compact);
 		clay *= (0.76 + 0.45 * macro_medium) * (1.0 - 0.43 * damp_rut - 0.13 * wheel);
+		// Passing feet and wheels expose gravel through the drifts.
+		float frost = pack * (0.24 + 0.39 * macro_small) * (1.0 - hardpan * 0.86);
+		clay = mix(clay, vec3(0.60, 0.73, 0.84), frost);
+		clay = mix(clay, vec3(luminance(clay)) * vec3(0.75, 0.70, 0.65), region.g * 0.85);
 		albedo = mix(albedo, clay, cover);
 		roughness = mix(roughness, mix(0.89, arm.g, compact) - 0.4 * damp_rut, cover);
 		if (detail > 0.0) {
@@ -318,6 +391,25 @@ void fragment() {
 			vec3 bed = normalize(geometry_normal + vec3(n.x, 0.0, n.y) * (0.82 - 0.43 * wheel));
 			world_normal = normalize(mix(world_normal, bed, cover));
 		}
+	}
+
+	// Wisteria petals catch in damp hollows and on the sheltered verges.
+	// Random centres, orientation and folds belong to world-space cells.
+	if (region.a > 0.01 && camera_distance < 14.0) {
+		vec2 cell = world_xz * 6.5;
+		vec3 hash = fract(floor(cell).xyx * vec3(0.1031, 0.11369, 0.13787));
+		hash += dot(hash, hash.yzx + 19.19);
+		vec3 seeds = fract((hash.xxy + hash.yzz) * hash.zyx);
+		vec2 p = fract(cell) - 0.5 - (seeds.xy - 0.5) * 0.54;
+		vec2 axis = normalize(seeds.yz - vec2(0.501, 0.5));
+		vec2 q = vec2(dot(p, axis), dot(p, vec2(axis.y, -axis.x)));
+		q.y *= 1.6 + q.x * 3.0;
+		float bloom = 1.0 - smoothstep(0.13, 0.18, length(q));
+		bloom *= smoothstep(0.53, 0.64, macro_small + 0.32 * (seeds.z - 0.5));
+		bloom *= region.a * (1.0 - smoothstep(6.0, 14.0, camera_distance)) * smoothstep(0.6, 1.7, sea_height);
+		vec3 petal = mix(vec3(0.24, 0.076, 0.30), vec3(0.62, 0.37, 0.70), seeds.x);
+		albedo = mix(albedo, petal * (0.67 + 2.9 * abs(q.y)), bloom);
+		roughness = mix(roughness, 0.54, bloom);
 	}
 
 	// Rock faces darken at the same waterline as the beach.

@@ -436,7 +436,8 @@ static func _build_layers(coord: Vector2i, size: float, density: float,
 					continue
 			if not cave.is_empty() and CaveSites.reserved(Vector2(world_x, world_z) - cave.center):
 				continue
-			var cover := TerrainSurface.get_cover(world_x, world_z, clearings, slope_degrees)
+			var cover := TerrainSurface.get_cover(world_x, world_z, clearings, slope_degrees,
+					heights[sample] - WorldGen.SEA_LEVEL)
 			if not ruin.is_empty():
 				var distance := Vector2(world_x, world_z).distance_to(ruin.center)
 				cover.a *= smoothstep(5.5, 9.0, distance)
@@ -444,7 +445,7 @@ static func _build_layers(coord: Vector2i, size: float, density: float,
 			coverage[index] = cover.a
 			moisture[index] = cover.r
 			dirt[index] = cover.g
-			if cover.b > 0.0:
+			if cover.b > 0.0 and cover.a > 0.0:
 				# Damp hummocks carry taller tufts. Keep a low sedge layer in
 				# dry pockets too, including where meadow dirt is normally bare.
 				wooded = true
