@@ -10,6 +10,14 @@ var _stations: Array
 var _directory: String
 
 
+func _rendering(sun: DirectionalLight3D, shadow_range: float) -> void:
+	if get_viewport() != get_tree().root or RenderingServer.get_current_rendering_driver_name() != "metal":
+		return
+	var scale := preload("res://scripts/world/biome_render_scale.gd").new()
+	add_child(scale)
+	scale.configure_sun(sun, shadow_range)
+
+
 func _start(chart: Script, terrain: RefCounted, directory: String, stations: Array, far: float) -> void:
 	_directory = directory
 	_stations = stations

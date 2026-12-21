@@ -43,6 +43,7 @@ func _ready() -> void:
 	for part in [light, terrain, lane, walls]:
 		_attach(part)
 		part.build()
+	$RenderScale.configure_sun(light.sun)
 	var forest := HighroadForest.new()
 	_attach(forest)
 	forest.library.generate_now()

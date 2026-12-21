@@ -9,6 +9,7 @@ var land := Land.new()
 
 func _ready() -> void:
 	_layer("Weather", preload("res://scripts/world/frostfall/light.gd"), land)
+	_rendering($Weather/Afternoon, 155.0)
 	_layer("Divide", preload("res://scripts/world/frostfall/peaks.gd"), land)
 	_layer("Ground", preload("res://scripts/world/frostfall/ground.gd"), land)
 	_layer("Glacier", preload("res://scripts/world/frostfall/ice.gd"), land)
