@@ -283,8 +283,8 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 
 	if WorldGen.atlas and WorldGen.atlas.roads.intersects_chunk(coord):
 		_clear_road(rocks, origin, 2.2)
-		_clear_road(flowers, origin, -0.15)
-		_clear_road(plants, origin, 0.0)
+		_clear_road(flowers, origin, 0.15)
+		_clear_road(plants, origin, 0.42)
 
 	var forest := DistantTrees.forest_chunk(origin)
 	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
@@ -507,12 +507,14 @@ static func _clear_road(batches: Dictionary, origin: Vector3, margin: float) -> 
 	var roads := WorldGen.atlas.roads
 	for key in batches.keys():
 		var kept: Array = []
+		var reach: float = AtlasCover.LOW_REACH.get(key, 0.0)
 		for t: Transform3D in batches[key]:
 			var p := origin + t.origin
-			# The lowest spruce whorl spreads across the trail at eye level.
+			# Allow branch tips along the outer half metre of the verge.
 			var clearance := margin
-			if String(key).begins_with("spruce_"):
-				clearance = maxf(margin, t.basis.x.length() * 4.2)
+			if reach > 0.0:
+				var scale := t.basis.x.length()
+				clearance = maxf(margin, scale * reach - minf(scale, 0.5))
 			if not roads.reserved(Vector2(p.x, p.z), clearance):
 				kept.append(t)
 		if kept.is_empty():
