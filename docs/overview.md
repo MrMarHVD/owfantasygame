@@ -4,7 +4,7 @@
 
 ## Quick playtest
 
-These commands open the game for the designer. Agents use headless checks only.
+These commands open the game for the designer. Agents follow the background capture rules in CLAUDE.md.
 
 | From project root | What to try |
 |---|---|
