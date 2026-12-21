@@ -182,6 +182,10 @@ func _bed(tip: Vector3) -> void:
 		p.y = _ground.get_height(site.x, site.z)
 		var scale := _rng.randf_range(.76, 1.48)
 		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * scale)
+		# The widest fronds reach .72 m before wind. Test the jittered site
+		# after all draws so skipping a clump never moves the next tree.
+		if WorldGen.atlas.roads.reserved(Vector2(site.x, site.z), .8 * scale):
+			continue
 		_place(_plants.fern if i < 2 else herb, Transform3D(basis, p))
 
 
