@@ -3,6 +3,7 @@ extends "res://scripts/world/render_scale.gd"
 ## temporally while leaving the canvas, HUD and map at display resolution.
 
 const PIXELS := 1152 * 648
+var pixel_budget := PIXELS
 var _metal := false
 var _taa := false
 var _lod := 1.0
@@ -43,8 +44,8 @@ func configure_sun(sun: DirectionalLight3D, shadow_range := INF) -> void:
 	_lighting(_native)
 
 
-static func scale_for(size: Vector2i) -> float:
-	return clampf(sqrt(float(PIXELS) / maxi(1, size.x * size.y)), .5, 1.0)
+static func scale_for(size: Vector2i, budget := PIXELS) -> float:
+	return clampf(sqrt(float(budget) / maxi(1, size.x * size.y)), .5, 1.0)
 
 
 func _apply() -> void:
@@ -52,7 +53,7 @@ func _apply() -> void:
 		super._apply()
 		return
 	var window := get_tree().root
-	var scale := 1.0 if _native else scale_for(window.size)
+	var scale := 1.0 if _native else scale_for(window.size, pixel_budget)
 	if scale < 1.0:
 		window.use_taa = false
 		window.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
