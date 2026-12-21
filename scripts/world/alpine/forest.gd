@@ -293,10 +293,11 @@ func _grow_trees() -> Dictionary:
 			tint *= Color(0.96, 0.96, 1.04)
 		var material := needles.duplicate()
 		material.set_shader_parameter("tint", tint)
-		var close := generator.generate(shape, growth_seed, TreeGenerator.Lod.NEAR)
-		var mid := generator.generate(shape, growth_seed, TreeGenerator.Lod.FAR)
+		var pair := generator.generate_pair(shape, growth_seed)
+		var close: Dictionary = pair.near
+		var mid: Dictionary = pair.far
 		trees.close_shadow.append(VegetationLibrary.shadow_mesh(close, shadow))
-		trees.mid_shadow.append(VegetationLibrary.shadow_mesh(generator.shadow(), shadow))
+		trees.mid_shadow.append(VegetationLibrary.shadow_mesh(generator.shadow(close), shadow))
 		trees.radii.append(close.trunk_radius)
 		trees.close.append(TreeGenerator.build_mesh(close, bark, material))
 		trees.mid.append(TreeGenerator.build_mesh(mid, bark, material))

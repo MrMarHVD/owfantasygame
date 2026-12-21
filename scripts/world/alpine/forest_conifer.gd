@@ -1,6 +1,6 @@
 extends TreeGenerator
-## Keep the full crown and its branch origins in both meshes. The forest
-## simplifier only reduces the radial and longitudinal samples on thin wood.
+## Keep the same branch origins and foliage patterns in both meshes. The
+## distant crown groups overlapping sprays along the original tiers.
 
 func _emit_tube(surface: SurfaceArrays, branch: Branch, radius: float, _woods: bool) -> void:
 	super._emit_tube(surface, branch, radius, true)
@@ -10,11 +10,8 @@ func _emit_tube(surface: SurfaceArrays, branch: Branch, radius: float, _woods: b
 ## keep one per pocket above the player, using the original twig positions,
 ## orientation, colour and wind. Isolated needles survive on the silhouette.
 func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: Dictionary, spacing: float) -> void:
-	if spacing == 0.0:
-		if _lod == Lod.FAR:
-			spacing = .54
-		elif attachment.position.y > 4.0:
-			spacing = .27
+	if spacing == 0.0 and attachment.position.y > 4.0:
+		spacing = .27
 	super._emit_leaf_card(surface, attachment, occupied, spacing)
 
 
@@ -23,7 +20,7 @@ func _emit_leaf_card(surface: SurfaceArrays, attachment: Dictionary, occupied: D
 func _collect_leaf_attachments() -> Array[Dictionary]:
 	var shoots := super._collect_leaf_attachments()
 	var stem := _branches[0]
-	var count := 94 if _lod == Lod.NEAR else 46
+	var count := 94
 	for i in count:
 		var u := (i + _rng.randf()) / count
 		var t := lerpf(0.71, 0.997, u)
@@ -87,14 +84,14 @@ func _root(wood: SurfaceArrays, path: PackedVector3Array, radius: float) -> void
 
 ## Beyond the player, group overlapping sprays into larger tufts on
 ## the same branches. Keep the trunk, wind weights and alpha cutouts.
-func shadow() -> Dictionary:
+func shadow(close: Dictionary) -> Dictionary:
 	var bark := SurfaceArrays.new()
-	var leaves := SurfaceArrays.new()
-	var occupied := {}
+	var leaves := _reduce_crown(close, .69, 1.90)
 	for branch in _branches:
 		if branch.depth == 0:
 			_emit_tube(bark, branch, branch.radii[0], true)
-	for shoot in _collect_leaf_attachments():
-		shoot.size *= 1.23
-		_emit_leaf_card(leaves, shoot, occupied, .72)
 	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays()}
+
+
+func _pocket_size(_woods: bool) -> float:
+	return .575

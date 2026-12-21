@@ -114,9 +114,7 @@ func _generate_all_plants() -> void:
 	for variant: Dictionary in VARIANTS:
 		var generator := TreeGenerator.new()
 		generator.near_trunk_segments = near_trunk_segments
-		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR, true)
-		var far := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.FAR, true)
-		_generated[variant["name"]] = {"near": near, "far": far}
+		_generated[variant["name"]] = generator.generate_pair(variant["species"], variant["seed"], true)
 
 
 func _finalize_plant(variant: Dictionary) -> Dictionary:

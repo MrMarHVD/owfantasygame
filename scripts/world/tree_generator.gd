@@ -90,11 +90,105 @@ var _crown_center := Vector3.ZERO
 var _crown_radii := Vector3.ONE
 
 
+## Build both woodland distances from one growth pass. The live crown and
+## the shadow caster keep the same shoot directions, phases and pigmentation.
+func generate_pair(params: Dictionary, seed_value: int, with_woods := false) -> Dictionary:
+	var near := _grow(params, seed_value, with_woods)
+	return {"near": near, "far": _simplify(near)}
+
+
+func generate(params: Dictionary, seed_value: int, lod: Lod, with_woods := false) -> Dictionary:
+	var near := _grow(params, seed_value, with_woods)
+	return near if lod == Lod.NEAR else _simplify(near)
+
+
+func _simplify(near: Dictionary) -> Dictionary:
+	_lod = Lod.FAR
+	var far := _distant(near, false)
+	far["height"] = near.height
+	far["trunk_stride"] = _ring_segments(0, near.trunk_radius) + 1
+	far["trunk_radius"] = near.trunk_radius
+	far["crown_radius"] = near.crown_radius
+	if near.has("woods"):
+		far["woods"] = _distant(near.woods, true)
+	return far
+
+
+func _distant(source: Dictionary, woods: bool) -> Dictionary:
+	var bark := _branch_surface(_branches[0].radii[0], woods)
+	var leaves := _reduce_crown(source, _pocket_size(woods))
+	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays()}
+
+
+## The open tiers of spruce and birch have more isolated shoots. Use
+## species-specific spacing to keep their previous far triangle budgets.
+func _pocket_size(woods: bool) -> float:
+	if _params.get("flat_leaves", false):
+		return .72
+	if _params.leaf == "birch":
+		return .955 if woods else .905
+	var spacing: float = _params.leaf_size * (.90 if woods else .84)
+	return spacing * .84 if _params.has("stems") else spacing
+
+
+class Tuft:
+	var first: int
+	var row: int
+	var largest := 0.0
+	var area := 0.0
+
+
+## Preserve isolated sprays and favour the largest leaf card in each
+## overlapping group. Scale it about its centre to keep the tier in place.
+func _reduce_crown(crown: Dictionary, spacing: float, max_scale := 1.60) -> SurfaceArrays:
+	var source: Array = crown.leaves
+	var limit: int = crown.crown_vertices
+	var points: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = source[Mesh.ARRAY_INDEX]
+	var tangent: PackedFloat32Array = source[Mesh.ARRAY_TANGENT]
+	var pockets: Dictionary[Vector3i, Tuft] = {}
+	var i := 0
+	while i < indices.size() and indices[i] < limit:
+		var first := indices[i]
+		# Each row of a folded card has a third vertex at its crease.
+		var row := indices[i + 1] - first
+		var last := first + row * 2 - 1
+		var centre := (points[first] + points[last]) * .5
+		var cell := Vector3i((centre / spacing).floor())
+		# Relative area, since a species uses a single cutout aspect ratio.
+		var area := points[first].distance_squared_to(points[first + row])
+		if not pockets.has(cell):
+			pockets[cell] = Tuft.new()
+		var group := pockets[cell]
+		group.area += area
+		if area > group.largest:
+			group.first = first
+			group.row = row
+			group.largest = area
+		i += (row - 1) * 6
+
+	var leaves := SurfaceArrays.new()
+	for group: Tuft in pockets.values():
+		var first := group.first
+		var row := group.row
+		var centre := (points[first] + points[first + row * 2 - 1]) * .5
+		var scale := minf(max_scale, sqrt(group.area / group.largest))
+		var start := leaves.vertices.size()
+		for k: int in [first, first + row - 1, first + row, first + row * 2 - 1]:
+			var p := points[k] + (points[k] - centre) * (scale - 1.0)
+			var t := k * 4
+			leaves.add_vertex(p, source[Mesh.ARRAY_NORMAL][k], Vector3(tangent[t], tangent[t + 1], tangent[t + 2]),
+					source[Mesh.ARRAY_TEX_UV][k], source[Mesh.ARRAY_TEX_UV2][k], source[Mesh.ARRAY_COLOR][k])
+			leaves.tangents[-1] = tangent[t + 3]
+		leaves.indices.append_array([start, start + 2, start + 3, start, start + 3, start + 1])
+	return leaves
+
+
 ## Grows one plant. Returns { "bark": Array, "leaves": Array (mesh arrays),
 ## "height": float, "trunk_radius": float, "crown_radius": float }.
-func generate(params: Dictionary, seed_value: int, lod: Lod, with_woods := false) -> Dictionary:
+func _grow(params: Dictionary, seed_value: int, with_woods: bool) -> Dictionary:
 	_params = params
-	_lod = lod
+	_lod = Lod.NEAR
 	_rng.seed = seed_value
 	_branches.clear()
 	var height_range: Vector2 = params["height"]
@@ -132,7 +226,7 @@ func generate(params: Dictionary, seed_value: int, lod: Lod, with_woods := false
 	return data
 
 
-func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool) -> Dictionary:
+func _branch_surface(trunk_radius: float, woods: bool) -> SurfaceArrays:
 	var bark := SurfaceArrays.new()
 	for branch in _branches:
 		# Far away, thin branches disappear inside the leaf clusters.
@@ -142,22 +236,29 @@ func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool)
 			if woods and branch.depth > 1 and branch.radii[0] < 0.053:
 				continue
 		_emit_tube(bark, branch, trunk_radius, woods)
+	return bark
+
+
+func _surfaces(attachments: Array[Dictionary], trunk_radius: float, woods: bool) -> Dictionary:
+	var bark := _branch_surface(trunk_radius, woods)
 	var leaves := SurfaceArrays.new()
 	var occupied := {}
-	var spacing: float = _params["leaf_size"] * (0.78 if _lod == Lod.FAR else 0.40)
+	var spacing: float = _params["leaf_size"] * 0.40
 	for attachment in attachments:
 		_emit_leaf_card(leaves, attachment, occupied, spacing if woods else 0.0)
+	# Stop before the trunk ivy, which belongs to the near mesh only.
+	var crown_vertices := leaves.vertices.size()
 	var roots := Vector4i.ZERO
-	if _lod == Lod.NEAR and trunk_radius >= 0.3 and _params["leaf"] in ["oak", "ash"]:
+	if trunk_radius >= 0.3 and _params["leaf"] in ["oak", "ash"]:
 		var start := Vector2i(bark.vertices.size(), bark.indices.size())
 		_emit_roots(bark, trunk_radius)
 		roots = Vector4i(start.x, start.y, bark.vertices.size(), bark.indices.size())
 	# Colonise only a subset of mature broadleaves. The trunk phase is a
 	# stable random draw shared by both meshes, independent of leaf thinning.
-	if _lod == Lod.NEAR and trunk_radius > 0.36 and _branches[0].phase < 0.35 \
+	if trunk_radius > 0.36 and _branches[0].phase < 0.35 \
 			and _params["leaf"] in ["oak", "ash"]:
 		_emit_ivy(bark, leaves, trunk_radius)
-	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays(), "roots": roots}
+	return {"bark": bark.to_mesh_arrays(), "leaves": leaves.to_mesh_arrays(), "roots": roots, "crown_vertices": crown_vertices}
 
 
 ## Builds an ArrayMesh (surface 0 bark, surface 1 leaves) from `generate()` output.
@@ -317,9 +418,6 @@ func _collect_leaf_attachments() -> Array[Dictionary]:
 	var first_leaf := 0.08 if _params.get("flat_leaves", false) else 0.3
 	var density: float = _params["leaf_density"]
 	var size: float = _params["leaf_size"]
-	if _lod == Lod.FAR:
-		density *= 0.29
-		size *= 1.65
 	for branch in _branches:
 		if branch.depth < leaf_from:
 			continue
@@ -331,9 +429,6 @@ func _collect_leaf_attachments() -> Array[Dictionary]:
 			var sample := _sample_branch(branch, minf(t, 0.999))
 			# Cards should not overshoot short branches by much.
 			var card_size := minf(size * _rng.randf_range(0.8, 1.2), maxf(branch.length * 0.9, size * 0.45))
-			if _lod == Lod.FAR:
-				# A single card represents a tuft of leaves on short twigs.
-				card_size = maxf(card_size, size * _rng.randf_range(0.62, 0.83))
 			attachments.append({
 				"position": sample["position"],
 				"tangent": sample["tangent"],
