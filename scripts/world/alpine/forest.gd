@@ -3,6 +3,8 @@ extends RefCounted
 ## dissolve into relit silhouettes from the project's baked conifer atlas.
 
 const SPACING := 4.0
+# Full canopy cover still leaves space to walk under mature crowns.
+const MAX_OCCUPANCY := .48
 const TILE_SIZE := 64
 const Stand := preload("res://scripts/world/forest_view_batch.gd")
 const Conifer := preload("res://scripts/world/alpine/forest_conifer.gd")
@@ -152,7 +154,7 @@ func scatter(land: RefCounted, radii: PackedFloat32Array, area := Rect2i(-416, -
 			var x := (column + rng.randf_range(0.08, 0.92)) * SPACING
 			var z := (row + rng.randf_range(0.08, 0.92)) * SPACING
 			var cover: float = land.tree_cover(x, z)
-			if rng.randf() >= cover or land.blocked(x, z):
+			if rng.randf() >= cover * MAX_OCCUPANCY or land.blocked(x, z):
 				continue
 			var site := _surface(land, x, z)
 			var slope := Vector2(site.x, site.z).length()
