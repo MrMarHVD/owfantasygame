@@ -16,10 +16,15 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
+	root.size = Vector2i(1920, 1080)
+	var taa := root.use_taa
+	var lod := root.mesh_lod_threshold
 	for scene: PackedScene in [preload("res://scenes/dev/magic_forest.tscn"), preload("res://scenes/dev/elderwood.tscn"),
 			preload("res://scenes/dev/frostfall.tscn")]:
 		var grove := scene.instantiate()
 		root.add_child(grove)
+		if RenderingServer.get_current_rendering_driver_name() == "metal":
+			_check_rendering(grove)
 		var player: CharacterBody3D = grove.player
 		var ui := player.get_node("Inventory")
 		_check(player.creative_mode and player.first_person, "Missing exploration controls")
@@ -58,8 +63,26 @@ func _run() -> void:
 		_check(not player.flying and player.position.is_equal_approx(trailhead), "Trailhead reset")
 		print(grove.name, "   ", grove.VIEWS.size(), " stations")
 		grove.free()
+		_check(root.use_taa == taa and root.mesh_lod_threshold == lod, "Viewport settings leaked")
+		_check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR and root.scaling_3d_scale == 1.0,
+				"Upscaling leaked between studies")
 		await process_frame
 	quit(1 if _failed else 0)
+
+
+func _check_rendering(study: Node3D) -> void:
+	var ice := study.has_node("Glacier")
+	var sun: DirectionalLight3D = study.get_node("Weather/Afternoon" if ice else "GroveLight/Sun")
+	var native := OS.get_cmdline_user_args().has("--native")
+	for i in 3:
+		var scale := 1.0 if native else (.75 if ice else .6)
+		var distance := 265.0 if ice else (172.0 if native else 96.0)
+		_check(is_equal_approx(root.scaling_3d_scale, scale), "Wrong study resolution")
+		_check(sun.shadow_enabled and sun.directional_shadow_max_distance == distance, "Incorrect shadow range")
+		_check(sun.get_world_3d().environment.ssr_enabled == native, "Reflection setting did not follow F8")
+		if i < 2:
+			_key(KEY_F8)
+			native = not native
 
 
 func _key(key: Key) -> void:
