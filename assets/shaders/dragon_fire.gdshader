@@ -5,6 +5,8 @@ render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, shadows
 // plume. Coordinates are in metres, up local +Y from the dragon's jaw.
 uniform sampler3D eddies : repeat_enable, filter_linear;
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+// Fire (default), acid spray, storm corona, poison gas, snow.
+uniform int medium = 0;
 uniform float reach = 0.0;
 uniform float power = 0.0;
 uniform float age = 0.0;
@@ -79,7 +81,12 @@ void fragment() {
 	for (int i = 0; i < samples; ++i) {
 		float s = clamp(p.y / reach, 0.0, 1.0);
 		float hot_front = smoothstep(.76, 1.0, s) * contact;
-		float width = (nozzle + opening * p.y) * (mix(.53, 1.0, power) + .19 * hot_front);
+		float expansion = medium == 0 ? mix(.53, 1.0, power) : 1.0;
+		float width = (nozzle + opening * p.y) * (expansion + .19 * hot_front);
+		if (medium == 1) {
+			// Liquids emerge from a narrow mouth before fanning into spray.
+			width *= .18 + .82 * smoothstep(0., 3.8, p.y);
+		}
 		vec2 lateral = p.xz - drift * s * s;
 		float fringe = length(lateral) / width;
 		if (fringe < 1.48) {
@@ -87,6 +94,11 @@ void fragment() {
 			// at long range so a distant jet retains distinct tongues of flame.
 			float spread = p.y / (p.y + 18.0);
 			float stream = p.y * (.51 + .59 * spread);
+			if (medium == 1 || medium == 4) {
+				stream *= .42; // elongate streaks of spray and driven sleet
+			} else if (medium == 3) {
+				stream *= 1.66;
+			}
 			vec2 column = lateral * (1.0 - .54 * spread);
 			vec3 flow = vec3(column.x, stream - age * 15.4, column.y);
 			float roll = textureLod(eddies, flow * .061, 0.0).r - .5;
@@ -109,7 +121,28 @@ void fragment() {
 			float density = smoothstep(-.31, .32, fuel) * (1.0 - smoothstep(1.05, 1.48, fringe));
 			density *= (1.0 - tip) * trailing;
 			float opacity = 1.0 - exp(-density * step_size * 2.25 * power / max(.24, width));
-			plume += (1.0 - plume.a) * opacity * vec4(radiance(heat, seam), 1.0);
+			vec3 light = radiance(heat, seam);
+			if (medium == 1) {
+				float fluid = smoothstep(.23, .52, fuel);
+				float foam = smoothstep(.15, .28, streak + curl * .26);
+				light = mix(vec3(.31, .18, .02), vec3(2.8, 2.25, .05), fluid)
+						+ vec3(1.4, 1.7, .63) * foam;
+				opacity *= .28 + .72 * max(foam, fluid);
+			} else if (medium == 2) {
+				// The branching ribbons supply the channel itself.
+				light = vec3(.36, .76, 2.9) * (.75 + .2 * sin(64.0 * age));
+				opacity *= .17 * (1.0 - smoothstep(.0, .93, fringe));
+			} else if (medium == 3) {
+				float billow = smoothstep(-.28, .47, roll + .35 * curl + .11 * seam);
+				light = mix(vec3(.017, .063, .036), vec3(.46, 1.46, .14), billow);
+				opacity *= .4;
+			} else if (medium == 4) {
+				float glint = pow(max(.0, 2.7 * streak), 4.0);
+				light = mix(vec3(.17, .53, .89), vec3(1.34, 2.32, 2.63),
+						smoothstep(-.2, .45, heat)) + glint * 4.0;
+				opacity *= .42;
+			}
+			plume += (1.0 - plume.a) * opacity * vec4(light, 1.0);
 			if (plume.a > .983) {
 				break;
 			}
