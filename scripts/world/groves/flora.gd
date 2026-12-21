@@ -188,4 +188,7 @@ func _plant(p: Vector2, kind: String, scale: float) -> void:
 		_colonies.get_or_add(StringName(kind), []).append(tr)
 	else:
 		var tiles: Dictionary = _groups.get_or_add(kind, {})
-		tiles.get_or_add(Vector2i((p / TILE).floor()), []).append(tr)
+		# Keep thousands of small stems out of the largest LOD when
+		# the camera passes just one clump in the corner of a tile.
+		var cell := TILE * .5 if kind == _bloom or kind == "wood_sorrel" else TILE
+		tiles.get_or_add(Vector2i((p / cell).floor()), []).append(tr)

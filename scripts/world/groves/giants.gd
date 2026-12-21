@@ -63,7 +63,7 @@ func _materials() -> void:
 	limb.set_shader_parameter("bark_roughness", preload("res://assets/textures/vegetation/Bark012_1K-JPG_Roughness.jpg"))
 	limb.set_shader_parameter("weathering", _bark.get_shader_parameter("bark_albedo"))
 	var foliage := ShaderMaterial.new()
-	foliage.shader = preload("res://assets/shaders/foliage.gdshader")
+	foliage.shader = preload("res://scripts/world/alpine/forest_spray.gdshader")
 	foliage.set_shader_parameter("leaf_texture", preload("res://assets/textures/vegetation/leaf_cluster_conifer.png"))
 	foliage.set_shader_parameter("leaf_normal", preload("res://assets/textures/vegetation/leaf_cluster_conifer_normal.png"))
 	foliage.set_shader_parameter("tint", VegetationLibrary.LEAF_TINTS.conifer)
