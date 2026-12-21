@@ -35,9 +35,11 @@ Run `./run --ocopton` to watch the boss fight a patrol in the catacombs. Press *
 
 The boss has 5,200 HP and 1,750 mana. It can raise up to four skeletons in one cast. Occupying a seal blocks that summon. Later casts refill empty places and killing the boss dismisses its guard.
 
-Mass Wither occupies one hand. Leave the five-metre circle before the 0.9-second windup ends. Once caught, enemies stay suspended for up to 4.8 seconds. Interrupting the caster, breaking its sight to the seal or exhausting its mana frees them. Lethal Wither pulses reduce the victim to ash. The free hand can cast other spells, including Chain Lightning. Spread out beyond 5.5 metres from the primary target or use cover to prevent a fork. Up to three nearby enemy NPCs can conduct the shock.
+An amber outline and red ground mark show where the next strike will land. The moving line reaches the outline at impact. The marks stay fixed, and NPCs ignore them. Mass Wither gives you 1.9 seconds to leave its five-metre radius. For the tentacles, step out of the small circle or across the nearest long edge of a marked strip within 0.9 seconds.
 
-The ward blocks spells for 1.6 seconds. Physical attacks still get through. Watch for dark ground marks within 8.5 metres. The tendrils can bind one foe, sweep across a group or impale enemies in a line.
+Mass Wither occupies one hand. Once caught, enemies stay suspended for up to 4.8 seconds. Interrupting the caster, breaking its sight to the seal or exhausting its mana frees them. Lethal Wither pulses reduce the victim to ash. The free hand can cast other spells, including Chain Lightning. Spread out beyond 5.5 metres from the primary target or use cover to prevent a fork. Up to three nearby enemy NPCs can conduct the shock.
+
+The ward blocks spells for 1.6 seconds. Physical attacks still get through. Within 8.5 metres the tendrils can bind one foe, sweep across a group or impale enemies in a line.
 
 ## Weapons and archers
 

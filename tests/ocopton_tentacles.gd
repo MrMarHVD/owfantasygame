@@ -61,9 +61,9 @@ func _run() -> void:
 	await physics_frame
 	_check(not lashes.begin(ally, &"bind") and not lashes.begin(flank, &"impale"), "Reject allies and cover")
 	_check(lashes.begin(foe, &"cleave"), "Begin a broadside")
-	lashes.advance(.55)
+	lashes.advance(Tentacles.WINDUP - .01)
 	_check(_hp(foe) == 1000 and lashes._stroke._mark.visible, "Warn before cutting")
-	lashes.advance(.52)
+	lashes.advance(.26)
 	_check(_hp(foe) == 675 and _hp(flank) == 1000 and _hp(behind) == 1000 and _hp(ally) == 1000,
 			"Only opponents on the exposed stripe take damage")
 	lashes.advance(.45)
@@ -71,28 +71,28 @@ func _run() -> void:
 	cover.free()
 	await physics_frame
 	_check(lashes.begin(foe, &"cleave"), "Repeat a cleave")
-	for i in 80:
+	for i in 96:
 		lashes.advance(1.0 / 60.0)
 	_check(_hp(foe) == 350 and _hp(flank) == 675, "Exactly one hit on each exposed target")
 	_check(lashes.begin(behind, &"bind"), "Begin a snare")
-	lashes.advance(.65)
+	lashes.advance(Tentacles.WINDUP + .01)
 	_check(OcoptonHold.held(behind) and _hp(behind) == 885, "Attach the victim to the coil")
 	lashes.cancel()
 	_check(not OcoptonHold.held(behind), "Interrupting the attack releases the victim")
 	_check(lashes.begin(behind, &"bind"), "Repeat after interruption")
-	for i in 200:
+	for i in 230:
 		lashes.advance(1.0 / 60.0)
 	_check(not OcoptonHold.held(behind) and _hp(behind) == 770, "Release after a finite grip")
 	_check(lashes.begin(behind, &"bind"), "The mark commits before impact")
 	behind.position.x = -2.0
-	lashes.advance(1.0)
+	lashes.advance(1.5)
 	_check(not OcoptonHold.held(behind) and _hp(behind) == 770, "Side-stepping evades a bind")
 	behind.position.x = 0.0
 	await physics_frame
 	_check(lashes.begin(behind, &"bind"), "Target in clear sight")
 	cover = _block(Vector3(0, 1.0, 2.0), Vector3(2.0, 2.0, .25))
 	await physics_frame
-	lashes.advance(1.1)
+	lashes.advance(1.5)
 	_check(not OcoptonHold.held(behind) and _hp(behind) == 770, "Late cover stops the coil")
 	cover.free()
 	await physics_frame
@@ -100,7 +100,7 @@ func _run() -> void:
 	flank.combatant.advance(1.0, true)
 	flank.combatant.set_guard(true)
 	_check(lashes.begin(flank, &"bind"), "Aim at raised guard")
-	lashes.advance(.66)
+	lashes.advance(Tentacles.WINDUP + .01)
 	_check(not OcoptonHold.held(flank) and _hp(flank) == 675 and not lashes.active,
 			"A guarded snare glances away")
 	boss.combatant.advance(1.0, true)

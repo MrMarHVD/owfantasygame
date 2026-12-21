@@ -29,7 +29,7 @@ func setup(center: Vector3, radius: float, normal: Vector3) -> void:
 	global_transform = Transform3D(Basis.IDENTITY, center)
 	set_process(false)
 	var box := BoxMesh.new()
-	box.size = Vector3(radius * 2.18, 2.4, radius * 2.18)
+	box.size = Vector3(radius * 2.18, MassWither.HALF_HEIGHT * 2.0, radius * 2.18)
 	var ring := MeshInstance3D.new()
 	ring.name = "OreicSeal"
 	ring.mesh = box
@@ -37,6 +37,7 @@ func setup(center: Vector3, radius: float, normal: Vector3) -> void:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glyph.shader = SEAL
 	_glyph.set_shader_parameter(&"radius", radius)
+	_glyph.set_shader_parameter(&"half_height", MassWither.HALF_HEIGHT)
 	ring.material_override = _glyph
 	add_child(ring)
 	if not _field:
@@ -60,6 +61,7 @@ func setup(center: Vector3, radius: float, normal: Vector3) -> void:
 		add_child(light)
 	_floor.omni_range = radius * 1.36
 	_floor.position.y = 1.15
+	_floor.light_color = Color("ff6a32")
 	_hand.omni_range = 1.84
 	_choir.name = "WitherChoir"
 	_choir.stream = CHANT
@@ -105,6 +107,7 @@ func update_field(delta: float, origin: Vector3, charge: float, victims: Array[C
 	_elapsed += delta
 	if _charge < 1.0 and charge >= 1.0:
 		_beat = 1.0
+		_floor.light_color = _hand.light_color
 		SpellAudio.impact(self, &"rally", global_position)
 	_charge = charge
 	_hand.global_position = origin
@@ -148,6 +151,9 @@ func _refresh(delta: float) -> void:
 func finish() -> void:
 	if is_processing():
 		return
+	if _charge < 1.0:
+		# A cancelled windup leaves no danger zone, even while the ash fades.
+		$OreicSeal.hide()
 	SpellAudio.cancel(self)
 	if _charge > .15:
 		SpellAudio.impact(self, &"hush", global_position)

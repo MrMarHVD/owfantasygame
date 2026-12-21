@@ -47,7 +47,7 @@ func _run() -> void:
 	var primary := _fighter(Vector3(0, 0, 11))
 	var other := _fighter(Vector3(2, 0, 12))
 	var ally := _fighter(Vector3(-2, 0, 11), &"skeleton")
-	for i in 180:
+	for i in 240:
 		await physics_frame
 		if boss._chain and boss._chain._links.size() == 1:
 			break

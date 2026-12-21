@@ -8,11 +8,12 @@ const RANGE := 8.5
 const HOLD_TIME := 2.2
 const HEIGHT := 1.08
 const REACH := Vector3.UP * HEIGHT
-# Damage, windup, sweep time and width on each side of the cutting edge.
+const WINDUP := .9
+# Damage, sweep time and width on each side of the cutting edge.
 const STRIKES := {
-	&"cleave": Vector4(325, .69, .24, .85),
-	&"impale": Vector4(410, .79, .19, .54),
-	&"bind": Vector4(115, .52, .12, .85),
+	&"cleave": Vector3(325, .24, .85),
+	&"impale": Vector3(410, .19, .54),
+	&"bind": Vector3(115, .12, .85),
 }
 
 var active := false
@@ -69,15 +70,15 @@ func begin(target: CharacterBody3D, attack: StringName) -> bool:
 	if origin.distance_to(aim) > RANGE or not _wall(origin, aim).is_empty():
 		return false
 	kind = attack
-	var stats: Vector4 = STRIKES[kind]
+	var stats: Vector3 = STRIKES[kind]
 	_move = MoveDef.new()
 	_move.clip = &"shadow_" + String(kind)
 	_move.damage = stats.x
-	_move.wind_up = stats.y
-	_move.active = stats.z
+	_move.wind_up = WINDUP
+	_move.active = stats.y
 	_move.recovery = .36
 	_move.block_cost = stats.x * 1.07
-	_width = stats.w
+	_width = stats.z
 	_victim = target
 	_age = 0.0
 	active = true

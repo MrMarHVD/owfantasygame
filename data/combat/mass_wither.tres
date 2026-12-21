@@ -23,6 +23,6 @@ targeting = 2
 costs = Dictionary[StringName, float]({&"mana": 60.0})
 target_effects = Array[ExtResource("2_effect")]([SubResource("pulse")])
 blocked_by_tags = Array[StringName]([&"state.silenced"])
-cast_time = 0.9
+cast_time = 1.9
 cooldown = 14.0
 cast_range = 18.0

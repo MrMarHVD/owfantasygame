@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_test_disabled, depth_draw_never, cull_front, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_test_disabled, depth_draw_never, cull_front, shadows_disabled;
 
 // Project the stationary seal onto opaque floors and stair treads. Drawing the
 // back of a box keeps it visible even when the camera stands inside the field.
@@ -7,6 +7,7 @@ uniform sampler2D floor_depth : hint_depth_texture, repeat_disable, filter_neare
 uniform float age;
 uniform float charge;
 uniform float radius;
+uniform float half_height;
 uniform float beat;
 uniform float release;
 
@@ -52,14 +53,15 @@ void fragment() {
 	vec3 local = transpose(mat3(MODEL_MATRIX)) * offset;
 	vec2 p = local.xz / radius;
 	float r = length(p);
-	float height = local.y;
-	float skin = 1.0 - smoothstep(0.36, 1.14, abs(height));
+	// Keep the mark on walkable surfaces, off passing legs and nearby walls.
+	vec3 surface = cross(dFdx(local), dFdy(local));
+	float up = abs(surface.y) / max(length(surface), .0000001);
+	float skin = smoothstep(.28, .62, up) * (1.0 - smoothstep(half_height - .08, half_height, abs(local.y)));
 	float pixel = clamp(max(length(dFdx(p)), length(dFdy(p))), 0.0005, 0.023);
 	if (r > 1.082 || skin < .001) {
 		discard;
 	}
 	float a = atan(p.y, p.x + 0.000001);
-	float charge_sweep = smoothstep(.01, .82, charge);
 	float pulse = beat + .32 * pow(0.5 + 0.5 * cos(3.0 * PI * age - 5.1 * r), 4.0);
 	float seal = min(abs(r - 1.0), abs(r - .854));
 	float line = min(abs(r - .969), abs(r - .864));
@@ -90,16 +92,33 @@ void fragment() {
 	float stroke = min(seal * .67, line);
 	float bright = (1.0 - smoothstep(.0, ink + pixel, stroke)) * ink / (ink + .57 * pixel);
 	float corona = exp(-79.0 * stroke) + .58 * exp(-36.0 * seal);
-	float sweep = .5 + .5 * sin(3.0 * a - age * 3.05 + 4.0 * r);
-	vec3 violet = mix(vec3(.18, .029, .94), vec3(.81, .048, 1.0), sweep);
-	float flash = exp(-29.0 * abs(r - 1.1 * charge_sweep));
-	float glow = corona * .64 + .088 * (1.0 - r) + .15 * flash + .88 * spark;
-	vec3 light = violet * glow + vec3(1.72, .87, 2.5) * (bright + spark);
-	// The outer warning is immediate. The inner figures reach full strength
-	// at capture, then drain toward the centre on release.
-	float onset = max(.43 * smoothstep(.8, 1.0, r), 1.0 - smoothstep(charge_sweep, charge_sweep + .16, r));
-	float intensity = smoothstep(0.0, .16, charge) * onset * (.86 + .36 * pulse + .5 * flash);
-	float drain = 1.0 - smoothstep(.0, 1.0, release + .54 * r * release);
-	ALBEDO = light * intensity;
-	ALPHA = skin * drain * (1.0 - smoothstep(1.005, 1.082, r));
+	if (charge < 1.0) {
+		// The perimeter stays at the capture radius. A second front lights
+		// each rune it passes and meets the perimeter at the instant of capture.
+		float edge = abs(r - 1.0);
+		float front = abs(r - charge);
+		float marked = 1.0 - smoothstep(1.0 - pixel, 1.0 + pixel, r);
+		float lit = 1.0 - smoothstep(charge - .03, charge + .03, r);
+		float rim = 1.0 - smoothstep(.006, .014 + pixel, edge);
+		float wave = 1.0 - smoothstep(.003, .011 + pixel, front);
+		float heat = exp(-35.0 * edge) + marked * exp(-32.0 * front);
+		float glyphs = (.24 + .46 * lit) * (bright + .24 * corona + spark);
+		float flare = smoothstep(.76, 1., charge);
+		float fill = marked * (.52 + .17 * lit + .16 * flare);
+		vec3 field = (vec3(.31, .005, .009) + vec3(.34, .024, .004) * (lit + flare)) * fill;
+		field += vec3(1.0, .075, .008) * (glyphs + .56 * heat);
+		field += vec3(3.9, .73, .075) * rim * (1. + .6 * flare);
+		field += vec3(2.8, .32, .025) * wave * marked;
+		ALBEDO = field * skin;
+		ALPHA = skin * min(.98, fill + rim + wave * marked);
+	} else {
+		// Zero coverage preserves additive violet light once the seal is active.
+		float sweep = .5 + .5 * sin(3.0 * a - age * 3.05 + 4.0 * r);
+		vec3 violet = mix(vec3(.18, .029, .94), vec3(.81, .048, 1.0), sweep);
+		float glow = corona * .64 + .088 * (1.0 - r) + .88 * spark;
+		vec3 light = violet * glow + vec3(1.72, .87, 2.5) * (bright + spark);
+		float drain = 1.0 - smoothstep(.0, 1.0, release + .54 * r * release);
+		ALBEDO = light * (.86 + .36 * pulse) * skin * drain * (1.0 - smoothstep(1.005, 1.082, r));
+		ALPHA = 0.0;
+	}
 }

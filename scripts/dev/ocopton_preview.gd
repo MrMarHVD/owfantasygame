@@ -7,8 +7,9 @@ const OUT := "res://screenshots/ocopton/"
 const INTRO := 1.65
 const ARRIVAL := Vector3(0, 0.08, -4.65)
 const SHOTS := {
-	&"mass_wither": 1.64, &"ocopton_chain": 1.04, &"ward": .22,
-	&"cleave": .83, &"bind": .89, &"impale": .92,
+	&"ocopton_chain": 1.04, &"ward": .22,
+	&"cleave": OcoptonTentacles.WINDUP + .14, &"bind": OcoptonTentacles.WINDUP + .37,
+	&"impale": OcoptonTentacles.WINDUP + .13,
 	&"summon_skeleton": 1.69,
 }
 const ESCORT := [
@@ -95,7 +96,8 @@ func _physics_process(delta: float) -> void:
 		_focus = Vector3(0, 1.26, -.67)
 		_camera.reset_physics_interpolation()
 	# Reinforcements arrive after the first channel to test close-range attacks.
-	if not _reserve and _elapsed >= INTRO + 5.7 and is_instance_valid(_boss):
+	var duration := MassWither.SPELL.cast_time + MassWither.PULSES * MassWither.INTERVAL
+	if not _reserve and _elapsed >= INTRO + duration and is_instance_valid(_boss):
 		_reserve = true
 		for i in 3:
 			_deploy(&"soldier" if i == 1 else &"knight", Vector3((i-1) * 1.88, .08, 9.71))
@@ -151,7 +153,14 @@ func _battle(delta: float) -> void:
 func _on_ability(id: StringName) -> void:
 	if id == &"summon_skeleton":
 		_summoning_until = _elapsed + 2.2
-	if _capture and SHOTS.has(id) and not _pending.has(id) and not _shot.has(id):
+	if not _capture or _pending.has(id) or _shot.has(id):
+		return
+	if id == Ocopton.WITHER:
+		_pending[&"mass_wither_warning"] = _elapsed + MassWither.SPELL.cast_time * .45
+		_pending[id] = _elapsed + MassWither.SPELL.cast_time + .74
+	elif SHOTS.has(id):
+		if id in OcoptonTentacles.STRIKES:
+			_pending[StringName(String(id) + "_warning")] = _elapsed + OcoptonTentacles.WINDUP * .55
 		_pending[id] = _elapsed + SHOTS[id]
 
 
@@ -167,7 +176,7 @@ func _process(delta: float) -> void:
 				_pending.erase(id)
 				_shot[id] = true
 				_save(id)
-		if _elapsed > 16.0:
+		if _elapsed > 18.0:
 			get_tree().quit()
 
 
@@ -175,7 +184,8 @@ func _save(id: StringName) -> void:
 	var original := _camera.transform
 	# A strike can coincide with a summon. Photograph it broadside so that
 	# the full blade and its point of contact are visible in the same frame.
-	if id in OcoptonTentacles.STRIKES and is_instance_valid(_boss) and is_instance_valid(_boss.target):
+	var strike := StringName(String(id).trim_suffix("_warning"))
+	if strike in OcoptonTentacles.STRIKES and is_instance_valid(_boss) and is_instance_valid(_boss.target):
 		var toward := (_boss.target.global_position - _boss.global_position).slide(Vector3.UP)
 		var center := _boss.global_position + .5 * toward + Vector3.UP * 1.02
 		var side := toward.normalized().rotated(Vector3.UP, 1.27)

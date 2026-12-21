@@ -5,6 +5,8 @@ extends MeshInstance3D
 const SHADOW := preload("res://assets/shaders/magic/ocopton_lash.gdshader")
 const MARK := preload("res://assets/shaders/magic/ocopton_cut.gdshader")
 const ROWS := 104
+const WARNING_COLOR := Color("ff5831")
+const LASH_COLOR := Color("a86aff")
 
 static var _strands: ArrayMesh
 var _lash := ShaderMaterial.new()
@@ -26,12 +28,14 @@ func _ready() -> void:
 	_lash.set_shader_parameter(&"vapour", preload("res://assets/shaders/daylight_noise.tres"))
 	material_override = _lash
 	_mark.top_level = true
+	# Each cast places a new, stationary warning, even when the previous
+	# one was on the other side of the caster.
+	_mark.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ink.shader = MARK
 	_mark.material_override = _ink
 	add_child(_mark)
 	_light.omni_range = 2.25
-	_light.light_color = Color("a86aff")
 	add_child(_light)
 	hide()
 
@@ -41,12 +45,14 @@ func tell(kind: StringName, start: Vector3, end: Vector3, width: float) -> void:
 	show()
 	_lash.set_shader_parameter(&"bind", kind == &"bind")
 	_lash.set_shader_parameter(&"slash", kind == &"cleave")
-	# Sample both edges, following changes of grade across a long thrust.
+	# Sample the floor across the stripe, including the rounded ends.
+	# Keep UVs in metres so the shader can trace the actual hit radius.
 	var line := (end - start).slide(Vector3.UP)
 	var axis := line.normalized() if line.length_squared() > .001 else Vector3.BACK
 	var side := axis.cross(Vector3.UP)
 	var extent := line.length() + 2.0 * width
 	var count := ceili(extent / .28)
+	var columns := 5
 	var vertices := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
@@ -58,17 +64,19 @@ func tell(kind: StringName, start: Vector3, end: Vector3, width: float) -> void:
 		var z := extent * i / float(count) - width
 		var base := start.lerp(end, clampf(z / maxf(.001, line.length()), 0.0, 1.0))
 		base += axis * (z - clampf(z, 0.0, line.length()))
-		for s: float in [-1.0, 0.0, 1.0]:
-			var p := base + side * width * s
+		for j in columns:
+			var x := lerpf(-width, width, float(j) / (columns - 1))
+			var p := base + side * x
 			query.from = p
 			query.to = p - Vector3.UP * 4.0
 			var hit := space.intersect_ray(query)
 			var point: Vector3 = hit.get("position", p - Vector3.UP)
 			vertices.append(point + Vector3.UP * .047 - _mark.global_position)
-			uvs.append(Vector2(s * width, z))
-		if i < count:
-			for k in [i * 3, i * 3 + 1]:
-				indices.append_array([k, k + 1, k + 3, k + 3, k + 1, k + 4])
+			uvs.append(Vector2(x, z))
+			if i < count and j < columns - 1:
+				var k := i * columns + j
+				var next := k + columns
+				indices.append_array([k, k + 1, next, next, k + 1, next + 1])
 	_mark.mesh = _surface(vertices, uvs, indices)
 	_ink.set_shader_parameter(&"size", Vector2(width, line.length()))
 	_wind = SpellAudio._source(self, SpellAudio.CAST[&"hush"], Vector3.ZERO, 3.0, 26.0)
@@ -84,6 +92,7 @@ func pose(origin: Vector3, tip: Vector3, age: float, charge: float, recovery: fl
 	_lash.set_shader_parameter(&"coil", (1.0 - recovery) if bound else 0.0)
 	_mark.visible = charge < 1.0
 	_ink.set_shader_parameter(&"charge", charge)
+	_light.light_color = WARNING_COLOR.lerp(LASH_COLOR, smoothstep(.90, 1.0, charge))
 	_light.global_position = tip.lerp(_mark.global_position + Vector3.UP * .32, 1.0 - smoothstep(.88, 1.0, charge))
 	_light.light_energy = (1.0 - recovery) * (.35 + .5 * charge + .19 * sin(age * 21.0))
 
@@ -149,6 +158,7 @@ func contact(point: Vector3, blocked: bool) -> void:
 
 
 func finish() -> void:
+	_mark.hide()
 	if is_instance_valid(_wind):
 		_wind.stop()
 		_wind.queue_free()

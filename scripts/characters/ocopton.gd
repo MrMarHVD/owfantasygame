@@ -128,19 +128,20 @@ func _end_field() -> void:
 func _try_field(distance: float) -> void:
 	if _wither or _ward.active or _left_wait > 0 or _cooldowns.get(WITHER, 0.0) > 0.0:
 		return
-	if distance > MassWither.SPELL.cast_range or distance < 3.0:
+	if distance > MassWither.SPELL.cast_range or distance < 3.0 or OcoptonHold.held(target):
 		return
 	# Lead the front rank only during the tell. Even an empty field stays
 	# committed to this patch of floor if the entire formation dodges away.
-	var step := target.get_real_velocity().slide(Vector3.UP) * .65
-	var point := target.global_position + step.limit_length(2.25)
+	var step := target.get_real_velocity().slide(Vector3.UP) * (MassWither.SPELL.cast_time * .6)
+	var point := target.global_position + step.limit_length(MassWither.RADIUS * .9)
 	_wither = MassWither.begin(self, point)
 	if not _wither:
 		_left_wait = .55
 		return
 	_left_spell = WITHER
 	_cooldowns[WITHER] = MassWither.SPELL.cooldown
-	_wait = maxf(_wait, 1.14)
+	# Leave the full warning clear before choosing a follow-up spell.
+	_wait = maxf(_wait, MassWither.SPELL.cast_time + .24)
 	ability_started.emit(WITHER)
 
 
@@ -151,6 +152,10 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 	if silenced:
 		_interrupt()
 		return _glide_motion(forward, distance, delta)
+	# Observe a new patrol long enough to estimate its approach before
+	# committing the first mark, even if it spawned at rest.
+	if _engaged_time < .44:
+		return _glide_motion(forward, distance, delta) * .16
 	if aligned:
 		_try_field(distance)
 	if aligned and not _tentacles.active and _melee_wait <= 0.0 and distance <= OcoptonTentacles.RANGE \
@@ -159,7 +164,7 @@ func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:
 		if _tentacles.begin(target, strike):
 			_next_strike = (_next_strike + 1) % STRIKES.size()
 			_melee_wait = 3.35
-			_wait = maxf(_wait, .85)
+			_wait = maxf(_wait, OcoptonTentacles.WINDUP)
 			ability_started.emit(strike)
 	if _siphon.active:
 		if _siphon.advance(delta):

@@ -91,8 +91,15 @@ func _run() -> void:
 	var palm := caster.global_position + Vector3.UP * 1.5
 	_check(not SpellRules.granted(&"mass_wither"), "Mass Wither is reserved for the boss")
 	_check(not MassWither.begin(caster, center + Vector3.BACK * 15), "Reject a distant circle")
+	var windup := MassWither.SPELL.cast_time
 	var field := MassWither.begin(caster, center)
-	_check(field and field.advance(.88, palm) and field.victims.is_empty(), "Windup signals before capture")
+	var mark := field._fx.get_node("OreicSeal") as MeshInstance3D
+	_check(mark.is_visible_in_tree(), "Mark the floor immediately")
+	field.advance(windup * .5, palm)
+	field.stop()
+	_check(not mark.is_visible_in_tree() and not OcoptonHold.held(victim), "Cancel the warning without capture")
+	field = MassWither.begin(caster, center)
+	_check(field and field.advance(windup - .02, palm) and field.victims.is_empty(), "Windup signals before capture")
 	_check(caster.sheet.get_stat(&"mana") == 500, "No cost before release")
 	_check(field.advance(.02, palm) and field.victims.size() == 2 and OcoptonHold.held(victim)
 			and OcoptonHold.held(frail), "Capture all exposed opponents at release")
@@ -128,23 +135,25 @@ func _run() -> void:
 		await physics_frame
 	_check(victim.is_on_floor(), "Released survivor falls to the floor")
 	field = MassWither.begin(caster, center)
-	field.advance(.9, palm)
+	field.advance(windup, palm)
 	caster.combatant.react_to_blast()
 	_check(not field.advance(.5, palm) and not OcoptonHold.held(victim), "Stagger interrupts concentration")
 	caster.combatant.cancel_action()
 	caster.sheet.stats.set_base_value(&"mana", 60)
 	field = MassWither.begin(caster, center)
-	_check(not field.advance(1.3, palm) and victim.sheet.get_stat(&"hp") == hp - 72
+	_check(not field.advance(windup + MassWither.INTERVAL, palm) and victim.sheet.get_stat(&"hp") == hp - 72
 			and not OcoptonHold.held(victim), "No unpaid pulse after mana runs dry")
 	caster.sheet.stats.set_base_value(&"mana", 500)
 	field = MassWither.begin(caster, center)
-	_check(not field.advance(5.7, palm) and victim.sheet.get_stat(&"hp") == hp - 72 - 432
+	var duration := windup + MassWither.PULSES * MassWither.INTERVAL
+	_check(not field.advance(duration, palm) and victim.sheet.get_stat(&"hp") == hp - 72 - 432
 			and not OcoptonHold.held(victim), "Complete twelve pulses on a long frame")
 	field = MassWither.begin(caster, center + Vector3.BACK * 8)
-	_check(field.advance(1.3, palm) and field.victims.is_empty(), "Empty seal still requires concentration")
+	_check(field.advance(windup + MassWither.INTERVAL, palm) and field.victims.is_empty(),
+			"Empty seal still requires concentration")
 	field.stop()
 	field = MassWither.begin(caster, center)
-	field.advance(.9, palm)
+	field.advance(windup, palm)
 	_check(OcoptonHold.held(victim), "Last channel captured the survivor")
 	caster.free()
 	_check(not OcoptonHold.held(victim), "Removing the caster releases its victims")
