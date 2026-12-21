@@ -2,7 +2,6 @@ extends TreeGenerator
 ## A reusable upper bole's tier of redwood boughs. Old snags below the
 ## crown give way to hanging sprays and finally short upright shoots.
 
-
 # Use the same random stream for both passes. Samples near unoccupied
 # branch tips survive even in the coarser shadow grid.
 var _occupied := {}
@@ -39,6 +38,10 @@ func _bough(limbs: SurfaceArrays, fans: SurfaceArrays, y: float, axis: Vector3, 
 	if not live:
 		_snag(limbs, Vector3.UP * y, axis, spread)
 		return
+	# Short twigs taper with the treetop. Their smaller cell size must
+	# never collide with an unrelated cell in the main crown grid.
+	var spacing := minf(1., spread / 8.) * (2.8 if _shadow else 1.15)
+	var occupied := _occupied if spread >= 8. else {}
 	var bough := Branch.new()
 	bough.depth = 1
 	bough.phase = _rng.randf()
@@ -61,10 +64,8 @@ func _bough(limbs: SurfaceArrays, fans: SurfaceArrays, y: float, axis: Vector3, 
 			var tangent := axis.rotated(Vector3.UP, (k - 2.5) * .47)
 			tangent.y = droop + _rng.randf_range(-.36, .5)
 			var size := _rng.randf_range(.35, .75) * minf(8., spread)
-			# At the tip of the crown the tufts and the gaps both narrow.
-			var spacing := minf(1., spread / 8.) * (2.8 if _shadow else 1.15)
 			_emit_leaf_card(fans, {"position": p, "tangent": tangent, "sway": .19,
-					"phase": bough.phase, "size": size * (1.19 if _shadow else 1.)}, _occupied, spacing)
+					"phase": bough.phase, "size": size * (1.19 if _shadow else 1.)}, occupied, spacing)
 	_emit_tube(limbs, bough, girth, false)
 
 
