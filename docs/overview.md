@@ -59,7 +59,7 @@ These commands open the game for the designer. Agents use headless checks only.
   - Haiku for trivial lookups.
 - **Quality bar:** agents must self-review against reference images or photos, write an honest critique, and fix blockers before delivering. They must report remaining weaknesses honestly.
 - **No disturbance to the user:**
-  - Agents use headless Godot only. Even offscreen capture windows can take focus. Use existing screenshots for review.
+  - Use headless Godot for routine tests. Hidden offscreen renders and benchmarks are pre-approved under [CLAUDE.md](../CLAUDE.md).
   - Blender always runs headless with `-b`.
 - **Screenshots:** go in `screenshots/<domain>/`, which is gitignored and never only in `/tmp`.
 - **Communication:** be very concise. Lead with the result, then risks and trade-offs.
