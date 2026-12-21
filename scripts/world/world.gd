@@ -45,6 +45,9 @@ var _collision_mutex := Mutex.new()
 func _ready() -> void:
 	if get_viewport() == get_tree().root:
 		var scale := preload("res://scripts/world/biome_render_scale.gd").new()
+		# The day/night cycle lights both outdoor terrain and cave interiors.
+		# Retain reflected light throughout the transition.
+		scale.keep_reflections = true
 		add_child(scale)
 		scale.configure_sun($Sun)
 	TerrainSurface.warm_up()
