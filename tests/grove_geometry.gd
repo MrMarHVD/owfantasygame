@@ -3,6 +3,7 @@ extends SceneTree
 ## Check that the compact raceme meshes still have one petal per part
 ## and the smaller rock batches keep the original collision placements.
 
+const Crown := preload("res://scripts/world/groves/giants_crown.gd")
 const Blooms := preload("res://scripts/world/groves/wisteria_blooms.gd")
 const Debris := preload("res://scripts/world/groves/debris.gd")
 const Land := preload("res://scripts/world/groves/land.gd")
@@ -17,6 +18,21 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _initialize() -> void:
+	var crown := Crown.new()
+	for i in 4:
+		var live := crown.grow(i)
+		var shadow := crown.grow(i, true)
+		_check(live.bark[Mesh.ARRAY_VERTEX] == shadow.bark[Mesh.ARRAY_VERTEX], "Detached shadow boughs")
+		var sprays: PackedVector3Array = live.leaves[Mesh.ARRAY_VERTEX]
+		var casters: PackedVector3Array = shadow.leaves[Mesh.ARRAY_VERTEX]
+		_check(casters.size() < sprays.size() and not casters.is_empty(), "Missing simplified crown")
+		var bounds := AABB(casters[0], Vector3.ZERO)
+		for point in casters:
+			bounds = bounds.expand(point)
+		# The shadow silhouette should match the canopy within one spray.
+		var padded := bounds.grow(6.)
+		for point in sprays:
+			_check(padded.has_point(point), "Crown shadow lost a tier")
 	var blooms := Blooms.new()
 	var material := StandardMaterial3D.new()
 	for i in Blooms.VARIANTS:
@@ -54,5 +70,5 @@ func _initialize() -> void:
 			_check(count == debris._batches[kind].size(), "Lost rocks")
 		root_node.free()
 	if not _failed:
-		print("All six raceme meshes and both debris fields passed")
+		print("Four crowns, six raceme meshes and both debris fields passed")
 	quit(1 if _failed else 0)
