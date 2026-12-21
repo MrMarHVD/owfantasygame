@@ -60,6 +60,13 @@ func _ready() -> void:
 	collider.position.y = capsule.height * 0.5
 	add_child(collider)
 
+	_build_model()
+	_parts.assign(model.find_children("*", "MeshInstance3D", true, false))
+	_previous_yaw = rotation.y
+	_process(0.0)
+
+
+func _build_model() -> void:
 	if not _scene:
 		_scene = load(MODEL)
 		_robe = load(ROBE)
@@ -99,9 +106,6 @@ func _ready() -> void:
 		part.set_instance_shader_parameter(&"breath", breath)
 	_arms.setup(model)
 	_cloth.setup(model)
-	_parts.assign(model.find_children("*", "MeshInstance3D", true, false))
-	_previous_yaw = rotation.y
-	_process(0.0)
 
 
 func recoil(direction: Vector3, damage: float) -> void:
@@ -112,7 +116,6 @@ func recoil(direction: Vector3, damage: float) -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	var fall := smoothstep(0.0, 1.0, death_progress)
-	var alive := 1.0 - fall
 	# Integrate drift in world space. When the caster pivots, the hem and
 	# shoulders retain their momentum instead of snapping through the turn.
 	var response := 1.0 - exp(-7.5 * delta)
@@ -139,16 +142,21 @@ func _process(delta: float) -> void:
 	if is_zero_approx(_charge) and cast_release <= 0.0:
 		cast_spell = &""
 	_pose_body(motion, surge, fall, delta)
+	_pose_parts(delta, motion, local, fall)
+	if death_progress > 0.0:
+		var fade := smoothstep(0.07, 0.94, death_progress)
+		for part in _parts:
+			part.transparency = fade
+
+
+func _pose_parts(delta: float, motion: Vector3, local: Basis, fall: float) -> void:
+	var alive := 1.0 - fall
 	_arms.follow_air(local * GarmentWind.velocity_at(global_position, _clock),
 			motion, _bank, delta)
 	_arms.pose(_clock, motion, cast_spell, _charge * alive, cast_release * alive,
 			fall, _recoil.length() * alive, _pitch + model.rotation.x, _work)
 	_cloth.pose(_clock, motion, _turn, _charge * alive, cast_release * alive, fall,
 			Vector2(_work.weight, _work.lean))
-	if death_progress > 0.0:
-		var fade := smoothstep(0.07, 0.94, death_progress)
-		for part in _parts:
-			part.transparency = fade
 
 
 func _pose_body(motion: Vector3, surge: Vector3, fall: float, delta: float) -> void:
