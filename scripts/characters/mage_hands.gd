@@ -26,7 +26,7 @@ func extinguish() -> void:
 
 func retarget() -> void:
 	# Lose the windup on a broken sightline, but finish an existing throw.
-	if casting() and _elapsed < _cast.cast_time:
+	if _hands[true].winding_up():
 		_interrupt()
 	_wait = _rng.randf_range(0.34, 0.70)
 	_side = -1.0 if _rng.randf() < 0.5 else 1.0
@@ -57,7 +57,7 @@ func decide(foe: CharacterBody3D, delta: float) -> Vector3:
 	if _wait <= 0 and facing > 0.92 and cooldown(FIRE) <= 0 and distance <= definition.cast_range \
 			and not _sheet.tags.has_tag(&"state.silenced") and _sheet.get_stat(&"mana") >= definition.costs[&"mana"]:
 		var origin := _animator.spell_socket(true).global_position
-		if _aim_point(origin).is_finite():
+		if _aim_point(origin, definition.cast_range).is_finite():
 			press(true)
 			# Leave room for a melee opponent to close between casts.
 			_wait = _rng.randf_range(2.38, 3.10)
@@ -71,7 +71,7 @@ func decide(foe: CharacterBody3D, delta: float) -> Vector3:
 
 ## Predict a short intercept from observed motion. A long-range dodge or
 ## reversal after release can still evade this projectile.
-func _aim_point(origin: Vector3) -> Vector3:
+func _aim_point(origin: Vector3, _reach: float) -> Vector3:
 	var foe: CharacterBody3D = _player.target
 	if not is_instance_valid(foe) or foe.combatant.action == &"death":
 		return Vector3.INF

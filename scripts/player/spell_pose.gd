@@ -43,7 +43,7 @@ func reset() -> void:
 
 func update(delta: float, velocity: Vector3, grounded: bool, left_id: StringName,
 		right_id: StringName, cast_left: bool, phase: float, action: StringName,
-		elapsed: float, first_person: bool) -> void:
+		elapsed: float, first_person: bool, other_phase := -1.0) -> void:
 	# Losing health can stop Mend without a separate hit reaction. Ease out
 	# of a broken charge using the same blend as a change of equipment.
 	var interrupted := _charging and phase < 0
@@ -72,6 +72,75 @@ func update(delta: float, velocity: Vector3, grounded: bool, left_id: StringName
 
 	var cast := left_id if cast_left else right_id
 	var side := 1.0 if cast_left else -1.0
+	var timing := _timing(cast, phase)
+	var other := right_id if cast_left else left_id
+	var off_timing := _timing(other, other_phase) if other_phase >= 0 else Vector3.ZERO
+	var dodge := sin(PI * clampf(elapsed / .45, 0, 1)) if action == &"dodge" else 0.0
+	var evade := flat.normalized() * dodge
+	var hit := sin(PI * clampf(elapsed / .30, 0, 1)) if action == &"hit" else 0.0
+	var fall := smoothstep(.17, .84, elapsed) if action == &"death" else 0.0
+	var collapse := Basis(Vector3.RIGHT, -fall * PI * .5)
+	var pivot := Vector3(0, .92, 0)
+	var drop := Vector3(0, -.77 * fall * fall, -.52 * fall)
+	var root := Transform3D(collapse, pivot + drop - collapse * pivot)
+
+	# Load the back leg, bring the casting shoulder through before the wrist.
+	var balance := _balance(cast, timing, breath)
+	# Opposing shoulders share the load. Both wrists retain their own timing.
+	var reach := Vector2(timing.x, timing.y)
+	var shift := timing.y
+	if other_phase >= 0.0:
+		var off := _balance(other, off_timing, breath)
+		balance.x -= off.x
+		balance.y = clampf(balance.y + off.y, -.2, .26)
+		balance.z = maxf(balance.z, off.z)
+		balance.w -= off.w
+		reach = reach.max(Vector2(off_timing.x, off_timing.y))
+		shift -= off_timing.y
+	var twist := clampf(balance.x, -.72, .72)
+	var lean := balance.y
+	var dip := balance.z
+	var roll := balance.w
+	twist *= side
+	twist += .11 * run * cos(_stride_phase * TAU) - .36 * hit + .22 * evade.x
+	lean += .06 + .13 * run - .20 * hit + .18 * evade.z
+	dip += .16 * dodge + .085 * hit
+	var hips := Vector3(-side * .035 * shift, .925 + bob - dip - run * .055, .074 * reach.y - .05 * reach.x - .08 * hit)
+	hips += evade * .08
+	var pelvis := Basis(Vector3.UP, twist * .34) * PlayerRig.rest_global("Hips").basis
+	_set_global("Hips", root * Transform3D(pelvis, hips))
+	for bone: String in SPINE_WEIGHTS:
+		var w: float = SPINE_WEIGHTS[bone]
+		var basis := Basis(Vector3.UP, twist * w) * Basis(Vector3.RIGHT, lean * w)
+		basis = Basis(Vector3.BACK, (roll * side - .24 * evade.x) * w) * basis
+		_orient(bone, collapse * basis * PlayerRig.rest_global(bone).basis)
+
+	for left in [true, false]:
+		var name := "Left" if left else "Right"
+		var s := 1.0 if left else -1.0
+		var id := left_id if left else right_id
+		# Release any clavicle or toe roll left by the last locomotion clip.
+		if _blend < 1:
+			_rig.reset_bone_pose(_rig.find_bone(name + "Shoulder"))
+			_rig.reset_bone_pose(_rig.find_bone(name + "Toes"))
+		_leg(name, s, root, stride, evade)
+		var gesture_phase := phase if left == cast_left else other_phase
+		var weights := timing if left == cast_left or other_phase < 0.0 else off_timing
+		var gesture := _gesture(id, s, gesture_phase, run, bob, weights.x, weights.y, weights.z)
+		_arm(name, s, root, gesture, dodge + hit, fall)
+
+	if _blend < 1:
+		_blend = minf(1, _blend + delta / (.065 if action == &"hit" else .13))
+		for i in PlayerRig.BONE_ORDER.size():
+			var index := _rig.find_bone(PlayerRig.BONE_ORDER[i])
+			var target := _rig.get_bone_pose(index)
+			_rig.set_bone_pose(index, _start[i].interpolate_with(target, smoothstep(0, 1, _blend)))
+	_place_socket("Left", true)
+	_place_socket("Right", false)
+
+
+## Gather, drive and recoil for a single wrist.
+func _timing(cast: StringName, phase: float) -> Vector3:
 	var gather := smoothstep(.0, .55, phase) * (1.0 - smoothstep(.56, .96, phase))
 	var drive := smoothstep(.55, .97, phase) * (1.0 - smoothstep(1.13, 1.94, phase))
 	var recoil := smoothstep(1.0, 1.24, phase) * (1.0 - smoothstep(1.24, 1.8, phase))
@@ -84,17 +153,15 @@ func update(delta: float, velocity: Vector3, grounded: bool, left_id: StringName
 		&"mend":
 			gather = smoothstep(0, .3, phase) * (1.0 - smoothstep(.72, 1, phase))
 			drive = smoothstep(.68, 1, phase) * (1.0 - smoothstep(1.1, 2, phase))
-	var dodge := sin(PI * clampf(elapsed / .45, 0, 1)) if action == &"dodge" else 0.0
-	var evade := flat.normalized() * dodge
-	var hit := sin(PI * clampf(elapsed / .30, 0, 1)) if action == &"hit" else 0.0
-	var fall := smoothstep(.17, .84, elapsed) if action == &"death" else 0.0
-	var collapse := Basis(Vector3.RIGHT, -fall * PI * .5)
-	var pivot := Vector3(0, .92, 0)
-	var drop := Vector3(0, -.77 * fall * fall, -.52 * fall)
-	var root := Transform3D(collapse, pivot + drop - collapse * pivot)
+	return Vector3(gather, drive, recoil)
 
-	# Load the back leg, bring the casting shoulder through before the wrist.
-	var twist := (.22 if first_person or cast == &"ice_storm" else .56) * gather - .48 * drive + .11 * recoil
+
+## Torso twist, lean, dip and roll before mirroring the casting side.
+func _balance(cast: StringName, timing: Vector3, breath: float) -> Vector4:
+	var gather := timing.x
+	var drive := timing.y
+	var recoil := timing.z
+	var twist := (.22 if _eyes or cast == &"ice_storm" else .56) * gather - .48 * drive + .11 * recoil
 	var lean := .17 * drive - .14 * gather
 	var dip := .075 * gather + .05 * drive
 	var roll := .09 * gather
@@ -128,40 +195,7 @@ func update(delta: float, velocity: Vector3, grounded: bool, left_id: StringName
 			twist = .16 * gather - .29 * drive
 			dip *= .22
 			lean = -.075 * drive
-	twist *= side
-	twist += .11 * run * cos(_stride_phase * TAU) - .36 * hit + .22 * evade.x
-	lean += .06 + .13 * run - .20 * hit + .18 * evade.z
-	dip += .16 * dodge + .085 * hit
-	var hips := Vector3(-side * .035 * drive, .925 + bob - dip - run * .055, .074 * drive - .05 * gather - .08 * hit)
-	hips += evade * .08
-	var pelvis := Basis(Vector3.UP, twist * .34) * PlayerRig.rest_global("Hips").basis
-	_set_global("Hips", root * Transform3D(pelvis, hips))
-	for bone: String in SPINE_WEIGHTS:
-		var w: float = SPINE_WEIGHTS[bone]
-		var basis := Basis(Vector3.UP, twist * w) * Basis(Vector3.RIGHT, lean * w)
-		basis = Basis(Vector3.BACK, (roll * side - .24 * evade.x) * w) * basis
-		_orient(bone, collapse * basis * PlayerRig.rest_global(bone).basis)
-
-	for left in [true, false]:
-		var name := "Left" if left else "Right"
-		var s := 1.0 if left else -1.0
-		var id := left_id if left else right_id
-		# Release any clavicle or toe roll left by the last locomotion clip.
-		if _blend < 1:
-			_rig.reset_bone_pose(_rig.find_bone(name + "Shoulder"))
-			_rig.reset_bone_pose(_rig.find_bone(name + "Toes"))
-		_leg(name, s, root, stride, evade)
-		var gesture := _gesture(id, s, phase if left == cast_left else -1, run, bob, gather, drive, recoil)
-		_arm(name, s, root, gesture, dodge + hit, fall)
-
-	if _blend < 1:
-		_blend = minf(1, _blend + delta / (.065 if action == &"hit" else .13))
-		for i in PlayerRig.BONE_ORDER.size():
-			var index := _rig.find_bone(PlayerRig.BONE_ORDER[i])
-			var target := _rig.get_bone_pose(index)
-			_rig.set_bone_pose(index, _start[i].interpolate_with(target, smoothstep(0, 1, _blend)))
-	_place_socket("Left", true)
-	_place_socket("Right", false)
+	return Vector4(twist, lean, dip, roll)
 
 
 ## The eye camera uses a shorter backswing to keep the gesture visible.

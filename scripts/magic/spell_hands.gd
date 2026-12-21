@@ -1,7 +1,7 @@
 class_name SpellHands
 extends RefCounted
-## One cast at a time. Both hands share cooldowns, even across weapon swaps.
-## The player advances the clock after moving so release uses the posed hand.
+## Each hand winds up, delivers and recovers independently. Mana and each
+## spell's cooldown belong to the caster, even across equipment changes.
 
 signal changed
 signal notice(message: String)
@@ -9,18 +9,33 @@ signal notice(message: String)
 const RECOVERY := 0.32
 const MANA_REGEN := 8.0
 
+
+class Hand:
+	var left: bool
+	var voice: StringName
+	var id: StringName
+	var glow: Node3D
+	var pending := false
+	var cast: SpellDef
+	var bolt: LightningBolt
+	var elapsed := 0.0
+	var phase := -1.0
+	var release := false
+
+	func _init(is_left: bool) -> void:
+		left = is_left
+		voice = &"SpellCast" if left else &"SpellCastRight"
+
+	func winding_up() -> bool:
+		return cast != null and elapsed < cast.cast_time
+
+
 var _player: CharacterBody3D
 var _animator: PlayerAnimator
 var _sheet: CharacterSheet
 var _bag: PlayerInventory
-var _hands: Dictionary[bool, StringName] = {true: &"", false: &""}
-var _glows: Dictionary[bool, Node3D] = {}
+var _hands: Dictionary[bool, Hand] = {true: Hand.new(true), false: Hand.new(false)}
 var _cooldown: Dictionary[StringName, float] = {}
-var _pending := false
-var _left := false
-var _cast: SpellDef
-var _bolt: LightningBolt
-var _elapsed := 0.0
 
 
 func _init(player: CharacterBody3D, inventory: PlayerInventory = null) -> void:
@@ -33,7 +48,7 @@ func _init(player: CharacterBody3D, inventory: PlayerInventory = null) -> void:
 
 
 func spell(left: bool) -> StringName:
-	return _hands[left]
+	return _hands[left].id
 
 
 func equipped() -> bool:
@@ -41,7 +56,7 @@ func equipped() -> bool:
 
 
 func casting() -> bool:
-	return _cast != null
+	return _hands[true].cast != null or _hands[false].cast != null
 
 
 func cooldown(id: StringName) -> float:
@@ -49,13 +64,14 @@ func cooldown(id: StringName) -> float:
 
 
 func equip(id: StringName, left: bool) -> void:
-	cancel_input()
+	if id != &"" and not SpellRules.granted(id):
+		return
 	_remove(left)
 	if id != &"":
-		_hands[left] = id
-		var glow := SpellDelivery.hand(id)
-		_animator.spell_socket(left).add_child(glow)
-		_glows[left] = glow
+		var hand := _hands[left]
+		hand.id = id
+		hand.glow = SpellDelivery.hand(id)
+		_animator.spell_socket(left).add_child(hand.glow)
 	if not equipped():
 		_animator.sheathe_spells()
 	changed.emit()
@@ -64,7 +80,6 @@ func equip(id: StringName, left: bool) -> void:
 func clear() -> void:
 	if not equipped():
 		return
-	cancel_input()
 	_remove(true)
 	_remove(false)
 	_animator.sheathe_spells()
@@ -72,70 +87,80 @@ func clear() -> void:
 
 
 func _remove(left: bool) -> void:
-	if _left == left:
-		_interrupt()
-	_hands[left] = &""
-	if _glows.has(left):
-		_glows[left].queue_free()
-		_glows.erase(left)
+	var hand := _hands[left]
+	_cancel(hand)
+	hand.id = &""
+	if hand.glow:
+		hand.glow.queue_free()
+		hand.glow = null
 
 
 func press(left: bool) -> void:
-	if not casting() and not _pending and spell(left) != &"":
-		_pending = true
-		_left = left
+	var hand := _hands[left]
+	if not hand.cast and hand.id != &"":
+		hand.pending = true
 
 
 func cancel_input() -> void:
-	_pending = false
-	if _cast and _cast.id == LightningBolt.ID:
-		_interrupt()
+	for hand: Hand in _hands.values():
+		hand.pending = false
+		if hand.cast and hand.id == LightningBolt.ID:
+			_cancel(hand)
 
 
-func _end_bolt() -> void:
-	_bolt.stop()
-	_bolt = null
-	_cooldown[_cast.id] = _cast.cooldown
+func _end_bolt(hand: Hand) -> void:
+	hand.bolt.stop()
+	hand.bolt = null
+	_cooldown[hand.id] = hand.cast.cooldown
+
+
+func _cancel(hand: Hand) -> void:
+	if hand.bolt:
+		_end_bolt(hand)
+	elif hand.winding_up():
+		SpellAudio.cancel(_player, hand.voice)
+	hand.pending = false
+	hand.cast = null
+	hand.phase = -1.0
+	hand.release = false
 
 
 func _interrupt() -> void:
-	if _bolt:
-		_end_bolt()
-	elif _cast and _elapsed < _cast.cast_time:
-		SpellAudio.cancel(_player)
-	_cast = null
+	_cancel(_hands[true])
+	_cancel(_hands[false])
 
 
-## Periodic damage and hits absorbed by poise can break the channel even
-## without putting the combatant into the hit animation.
+## Periodic damage and hits absorbed by poise can break Mend without
+## interrupting a different spell in the other hand.
 func _on_stat_changed(id: StringName, previous: float, current: float) -> void:
-	if id == &"hp" and current < previous and _cast and _cast.id == &"mend" and _elapsed < _cast.cast_time:
-		_interrupt()
-		notice.emit("Mend interrupted")
+	if id != &"hp" or current >= previous:
+		return
+	for hand: Hand in _hands.values():
+		if hand.id == &"mend" and hand.winding_up():
+			_cancel(hand)
+			notice.emit("Mend interrupted")
 
 
-func _begin() -> void:
+func _begin(hand: Hand) -> void:
 	var bag: PlayerInventory = _bag if _bag else _player.get_node("Inventory").bag
-	if bag.quantity(spell(_left)) == 0:
+	if bag.quantity(hand.id) == 0:
 		return
-	var definition := _sheet.database.get_spell(spell(_left))
+	var definition := _sheet.database.get_spell(hand.id)
 	if not definition:
-		return
-	if _sheet.tags.has_tag(&"state.silenced"):
-		notice.emit("Silenced")
 		return
 	if definition.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
 		notice.emit("Health full")
 		return
-	if cooldown(definition.id) > 0.0:
+	var other := _hands[not hand.left]
+	if cooldown(hand.id) > 0.0 or (other.cast and other.id == hand.id):
 		notice.emit(definition.display_name + " is recharging")
 		return
 	if _sheet.get_stat(&"mana") < definition.costs[&"mana"]:
 		notice.emit("Not enough mana")
 		return
-	_cast = definition
-	_elapsed = 0.0
-	SpellAudio.cast(_player, _cast.id)
+	hand.cast = definition
+	hand.elapsed = 0.0
+	SpellAudio.cast(_player, hand.id, hand.voice)
 
 
 func advance(delta: float) -> void:
@@ -146,73 +171,123 @@ func advance(delta: float) -> void:
 	var fighter: Combatant = _player.combatant
 	if fighter.action != &"ready" or _player.duel_over:
 		_interrupt()
-	elif _cast and (_bolt or _elapsed < _cast.cast_time) and _sheet.tags.has_tag(&"state.silenced"):
-		_interrupt()
+	var silenced := _sheet.tags.has_tag(&"state.silenced")
+	var disrupted := false
+	for hand: Hand in _hands.values():
+		if silenced and (hand.pending or hand.bolt or hand.winding_up()):
+			_cancel(hand)
+			disrupted = true
+		elif hand.pending:
+			_begin(hand)
+			hand.pending = false
+		_advance_hand(hand, delta)
+	if disrupted:
 		notice.emit("Silenced")
-	elif _pending:
-		_begin()
-	_pending = false
 
+	# Solve the rig once, then release from the two resulting wrist sockets.
+	var velocity: Vector3 = _player.model.global_basis.inverse() * _player.get_real_velocity()
+	var lead := _hands[true].cast != null
+	_animator.update_spells(delta, velocity, _player.is_on_floor(), spell(true), spell(false),
+			lead, _hands[lead].phase, fighter.action, fighter.elapsed, _hands[not lead].phase)
+	for hand: Hand in _hands.values():
+		if hand.glow:
+			hand.glow.visible = fighter.action != &"death"
+			var size := 1.0
+			if hand.phase >= 0.0:
+				size = 1.0 + smoothstep(0.0, 1.0, hand.phase) if hand.phase < 1.0 else lerpf(0.1, 1.0, smoothstep(1.0, 2.0, hand.phase))
+			hand.glow.scale = Vector3.ONE * size
+		if hand.bolt or hand.release:
+			_deliver(hand, delta)
+
+
+func _advance_hand(hand: Hand, delta: float) -> void:
+	hand.release = false
+	hand.phase = -1.0
+	if not hand.cast:
+		return
 	# A press still has to reach gameplay to start the spell. Poll the held
 	# action so even a release swallowed by another control stops the stream.
-	if _cast and _cast.id == LightningBolt.ID and not Input.is_action_pressed(&"attack" if _left else &"guard"):
-		if _bolt:
-			_end_bolt()
-		elif _elapsed < _cast.cast_time:
-			_interrupt()
-
-	var phase := -1.0
-	var release := false
-	if _bolt:
-		phase = 1.0
-	elif _cast:
-		var previous := _elapsed
-		_elapsed += delta
-		if _elapsed >= _cast.cast_time + RECOVERY:
-			_cast = null
-		elif _elapsed >= _cast.cast_time:
-			release = previous < _cast.cast_time
-			phase = 1.0 if release else 1.0 + (_elapsed - _cast.cast_time) / RECOVERY
-		else:
-			phase = _elapsed / _cast.cast_time
-
-	var velocity: Vector3 = _player.model.global_basis.inverse() * _player.get_real_velocity()
-	_animator.update_spells(delta, velocity, _player.is_on_floor(), spell(true), spell(false),
-			_left, phase, fighter.action, fighter.elapsed)
-	for left in _glows:
-		var glow := _glows[left]
-		glow.visible = fighter.action != &"death"
-		var size := 1.0
-		if _cast and left == _left:
-			size = 1.0 + smoothstep(0.0, 1.0, phase) if phase < 1.0 else lerpf(0.1, 1.0, smoothstep(1.0, 2.0, phase))
-		glow.scale = Vector3.ONE * size
-	if _bolt:
-		var palm := _animator.spell_socket(_left).global_position
-		if not _bolt.advance(delta, palm, _aim_point(palm)):
-			_end_bolt()
-	elif release:
-		if _cast.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
-			notice.emit("Health full")
-			_cast = null
+	if hand.id == LightningBolt.ID and not Input.is_action_pressed(&"attack" if hand.left else &"guard"):
+		if hand.bolt:
+			_end_bolt(hand)
+		elif hand.winding_up():
+			_cancel(hand)
 			return
-		var origin := _animator.spell_socket(_left).global_position
-		var aim := _aim_point(origin) if _cast.cast_range > 0.0 else _player.global_position
-		if not aim.is_finite():
-			# An ally may have moved in front of an AI caster during windup.
-			SpellAudio.cancel(_player)
-			_cast = null
-		elif SpellRules.pay(_sheet, _cast):
-			if _cast.id == LightningBolt.ID:
-				_bolt = LightningBolt.begin(_player, _cast)
-				if not _bolt.advance(_elapsed - _cast.cast_time, origin, aim):
-					_end_bolt()
-				_elapsed = _cast.cast_time
-			else:
-				_cooldown[_cast.id] = _cast.cooldown
-				SpellDelivery.launch(_player, _cast, origin, aim)
-		else:
-			notice.emit("Cannot cast " + _cast.display_name)
-			_cast = null
+	if hand.bolt:
+		hand.phase = 1.0
+		return
+	var cast_time := hand.cast.cast_time
+	var previous := hand.elapsed
+	hand.elapsed += delta
+	if hand.elapsed < cast_time:
+		hand.phase = hand.elapsed / cast_time
+	elif previous < cast_time:
+		hand.release = true
+		hand.phase = 1.0
+	elif hand.elapsed < cast_time + RECOVERY:
+		hand.phase = 1.0 + (hand.elapsed - cast_time) / RECOVERY
+	else:
+		hand.cast = null
+
+
+func _deliver(hand: Hand, delta: float) -> void:
+	var origin := _animator.spell_socket(hand.left).global_position
+	var aim := _aim_point(origin, hand.cast.cast_range) if hand.cast.cast_range > 0.0 else _player.global_position
+	if hand.bolt:
+		if not hand.bolt.advance(delta, origin, aim):
+			_end_bolt(hand)
+		return
+	if hand.id == &"mend" and _sheet.stats.get_fraction(&"hp") >= 1.0:
+		notice.emit("Health full")
+		_cancel(hand)
+		return
+	# The other hand may have spent the remaining mana during this windup.
+	if not aim.is_finite() or not SpellRules.pay(_sheet, hand.cast):
+		if aim.is_finite():
+			notice.emit("Cannot cast " + hand.cast.display_name)
+		SpellAudio.cancel(_player, hand.voice)
+		_cancel(hand)
+		return
+	if hand.id == LightningBolt.ID:
+		hand.bolt = LightningBolt.begin(_player, hand.cast)
+		if not hand.bolt.advance(hand.elapsed - hand.cast.cast_time, origin, aim):
+			_end_bolt(hand)
+		hand.elapsed = hand.cast.cast_time
+	else:
+		_cooldown[hand.id] = hand.cast.cooldown
+		SpellDelivery.launch(_player, hand.cast, origin, aim)
+
+
+## Ward users can read an incoming cast before release, including a sustained
+## beam. Only hostile gestures aimed near the defender count as a threat.
+func threatens(body: CharacterBody3D) -> bool:
+	if not casting() or not is_instance_valid(body):
+		return false
+	var chest := body.global_position + Vector3.UP * 1.15
+	for hand: Hand in _hands.values():
+		if not (hand.bolt or hand.winding_up()):
+			continue
+		if hand.id not in [&"fireball", &"ice_storm", &"hush", &"spark_lance", LightningBolt.ID]:
+			continue
+		var origin := _animator.spell_socket(hand.left).global_position
+		var reach := hand.cast.cast_range
+		var radius := 1.0
+		if hand.id == &"ice_storm":
+			radius = SpellDelivery.STORM_RADIUS
+		elif hand.id == &"fireball":
+			radius = SpellDelivery.FIRE_RADIUS
+		if origin.distance_to(chest) > reach + radius:
+			continue
+		var aim := _aim_point(origin, reach)
+		if not aim.is_finite() or origin.is_equal_approx(aim):
+			continue
+		var closest := Geometry3D.get_closest_point_to_segment(chest, origin, aim)
+		if closest.distance_to(chest) > radius:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(origin, chest, SpellDelivery.WORLD)
+		if _player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			return true
+	return false
 
 
 func lock_point() -> Vector3:
@@ -223,13 +298,13 @@ func lock_point() -> Vector3:
 
 ## Free aim converges on the reticle, compensating for the offset shoulder
 ## camera. Delivery checks solids from the hand, even while locked on.
-func _aim_point(origin: Vector3) -> Vector3:
+func _aim_point(origin: Vector3, reach: float) -> Vector3:
 	if _player.target_locked and _player.opponent:
 		return lock_point()
 	var camera: Camera3D = _player.camera
 	var centre := camera.get_viewport().get_visible_rect().get_center()
 	var start := camera.project_ray_origin(centre)
-	var end := start + camera.project_ray_normal(centre) * (_cast.cast_range + start.distance_to(origin))
+	var end := start + camera.project_ray_normal(centre) * (reach + start.distance_to(origin))
 	var query := PhysicsRayQueryParameters3D.create(start, end, 1 | 2 | 4 | 8, [_player.get_rid()])
 	var contact := _player.get_world_3d().direct_space_state.intersect_ray(query)
 	return contact.get("position", end)

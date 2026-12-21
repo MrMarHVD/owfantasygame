@@ -29,17 +29,17 @@ const DISCHARGE := preload("res://assets/audio/magic/lightning_bolt_release.wav"
 static var _rng := RandomNumberGenerator.new()
 
 
-static func cast(player: Node3D, id: StringName) -> void:
+static func cast(player: Node3D, id: StringName, voice := &"SpellCast") -> void:
 	if not CAST.has(id):
 		return
-	cancel(player)
+	cancel(player, voice)
 	var source := _source(player, CAST[id], Vector3.UP * 1.35, 2.5, 20.0)
-	source.name = "SpellCast"
+	source.name = voice
 
 
 ## Fade a disrupted charge before the throw. A fresh cast can start immediately.
-static func cancel(player: Node3D) -> void:
-	var source := player.get_node_or_null("SpellCast") as AudioStreamPlayer3D
+static func cancel(player: Node3D, voice := &"SpellCast") -> void:
+	var source := player.get_node_or_null(NodePath(voice)) as AudioStreamPlayer3D
 	if source:
 		source.name = "FadingCast"
 		var fade := source.create_tween()

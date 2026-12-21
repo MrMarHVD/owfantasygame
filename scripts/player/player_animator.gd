@@ -238,12 +238,12 @@ func spell_socket(left: bool) -> Node3D:
 ## Charge occupies phase 0..1, follow-through 1..2, idle is -1.
 func update_spells(delta: float, local_velocity: Vector3, grounded: bool,
 		left_id: StringName, right_id: StringName, cast_left: bool, phase: float,
-		action: StringName = &"ready", elapsed: float = 0.0) -> void:
+		action: StringName = &"ready", elapsed: float = 0.0, other_phase := -1.0) -> void:
 	if _swim:
 		finish_swim()
 	active = false
 	_spell_pose().update(delta, local_velocity, grounded, left_id, right_id,
-			cast_left, phase, action, elapsed, first_person)
+			cast_left, phase, action, elapsed, first_person, other_phase)
 
 
 func sheathe_spells() -> void:
