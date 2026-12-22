@@ -10,13 +10,14 @@ var _flora := CityFlora.new()
 var _finish: Material
 
 
-static func build(host: Node3D, plan: Dictionary, library: VegetationLibrary, finish: Material) -> void:
+static func build(host: Node3D, city: City, library: VegetationLibrary, finish: Material) -> void:
+	var plan := city.plan
 	var garden := HighroadTownGardens.new()
 	garden._finish = finish
 	var beds := Node3D.new()
 	beds.name = "StreetGardens"
 	host.add_child(beds)
-	garden._forecourt(beds, plan)
+	garden._forecourt(beds, city)
 	garden._gutters(beds, plan)
 	for i in plan.trees.size():
 		var foot: Vector3 = plan.trees[i]
@@ -29,7 +30,7 @@ static func build(host: Node3D, plan: Dictionary, library: VegetationLibrary, fi
 		# Keep market stalls clear. Plant the intervening frontages and
 		# alternate a sparser assortment along the outer lanes.
 		if i in [0, 2, 3, 4, 6, 8] or (i > 8 and lot.seed % 3 == 0):
-			garden._frontage(beds, lot, i)
+			garden._frontage(city.house(i), lot, i)
 
 
 func _tree(host: Node3D, library: VegetationLibrary, foot: Vector3, index: int, district: int) -> void:
@@ -202,16 +203,17 @@ func _limit_detail(batch: MeshInstance3D, distance: float) -> void:
 	leaves.visibility_range_end_margin = 3.0
 
 
-func _forecourt(host: Node3D, plan: Dictionary) -> void:
-	var m := CityMesh.new()
-	_flora._m = m
-	_flora._rng.seed = plan.seed ^ 0x46C8
+func _forecourt(host: Node3D, city: City) -> void:
+	_flora._rng.seed = city.plan.seed ^ 0x46C8
 	# The road looks onto the west house's end wall and the east house's
 	# rear. Dress only the bay nearest the gate, away from the front doors.
-	for lot: Dictionary in plan.houses:
+	for i in city.plan.houses.size():
+		var lot: Dictionary = city.plan.houses[i]
 		var frame: Transform3D = lot.frame
 		if frame.origin.z < 46.0 or absf(frame.origin.x) > 18.0:
 			continue
+		var m := CityMesh.new()
+		_flora._m = m
 		var side := signf(frame.origin.x)
 		var bay: Transform3D
 		if side < 0:
@@ -228,6 +230,10 @@ func _forecourt(host: Node3D, plan: Dictionary) -> void:
 				m.beam(Vector3(x, -0.25, -0.23), Vector3(x, 0.064, 0.14), 0.068, 0.078, &"iron")
 			_window_box(m, 1.24, &"pink" if level == 0 else &"white", 4)
 
+		_limit_detail(m.instantiate(city.house(i), "Trellis", _finish), 112.0)
+
+	var m := CityMesh.new()
+	_flora._m = m
 	m.frame = Transform3D(Basis.IDENTITY, Vector3(HighroadPlan.road_x(53), 0, 53))
 	for side: float in [-1.0, 1.0]:
 		_gate_border(m, side)

@@ -13,13 +13,14 @@ const DYES: Array[StringName] = [&"blue", &"terracotta", &"leaf_dark"]
 const SHOPS := {1: Trade.DRAPER, 3: Trade.POTTER, 5: Trade.FRUITERER, 7: Trade.POTTER}
 
 
-static func build(host: Node3D, plan: Dictionary, material: Material) -> void:
-	Bays.build(host, plan.houses, material)
+static func build(city: City, material: Material) -> void:
+	var plan := city.plan
+	Bays.build(city, material)
 	# CityPlan places the two terraces and market first, before the outer lanes.
-	var masonry := CityMesh.new()
 	for i in mini(9, plan.houses.size()):
 		var lot: Dictionary = plan.houses[i]
-		var m := CityMesh.new() if SHOPS.has(i) else masonry
+		var host := city.house(i)
+		var m := CityMesh.new()
 		m.frame = lot.frame
 		var width: float = lot.width
 		var style: int = lot.style
@@ -29,6 +30,7 @@ static func build(host: Node3D, plan: Dictionary, material: Material) -> void:
 		if style == 2:
 			_rose_window(m, lot)
 		if not SHOPS.has(i):
+			m.instantiate(host, "GuildMasonry", material).visibility_range_end = 76.0
 			continue
 		# Keep the swinging door, stone ramp, lantern and planted jamb clear.
 		var front := m.frame
@@ -52,8 +54,6 @@ static func build(host: Node3D, plan: Dictionary, material: Material) -> void:
 		node.visibility_range_end = 64.0
 		node.visibility_range_end_margin = 5.0
 		node.set_instance_shader_parameter(&"board_axis", Vector2(lot.frame.basis.x.x, lot.frame.basis.x.z))
-	if not masonry.vertices.is_empty():
-		masonry.instantiate(host, "GuildMasonry", material).visibility_range_end = 76.0
 
 
 ## Inlaid lozenges under the balcony rail, or along the stringcourse.

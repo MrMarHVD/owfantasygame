@@ -6,16 +6,15 @@ const STOREY := CityHouse.STOREY
 const STONES := [&"cream", &"limestone", &"trim", &"limestone", &"sand"]
 
 
-static func build(host: Node3D, lots: Array, finish: Material) -> void:
-	var gate := CityMesh.new()
-	var street := CityMesh.new()
-	for lot: Dictionary in lots:
+static func build(city: City, finish: Material) -> void:
+	for i in city.plan.houses.size():
+		var lot: Dictionary = city.plan.houses[i]
 		var frame: Transform3D = lot.frame
 		var p := frame.origin
 		var forecourt := p.z > 46 and absf(p.x) < 18
 		if not forecourt and (p.z < 10 or absf(p.x) > 7):
 			continue
-		var m := gate if forecourt else street
+		var m := CityMesh.new()
 		var h: float = lot.floors * STOREY
 		var rng := RandomNumberGenerator.new()
 		rng.seed = int(lot.seed) ^ 0x70A71
@@ -40,13 +39,8 @@ static func build(host: Node3D, lots: Array, finish: Material) -> void:
 		elif not across and lot.style != 0:
 			m.frame = frame
 			_gutter(m, lot.width, h, 0.26, side, false)
-	# Group fine work by sightline. At roofline distances only the base
-	# silhouette is needed. No extra collision proxies in narrow alleys.
-	for m: CityMesh in [gate, street]:
-		if m.vertices.is_empty():
-			continue
-		var node := m.instantiate(host, "GateBays" if m == gate else "StreetBays", finish)
-		node.visibility_range_end = 56.0 if m == gate else 45.0
+		var node := m.instantiate(city.house(i), "GateBays" if forecourt else "StreetBays", finish)
+		node.visibility_range_end = 56.0 if forecourt else 45.0
 		node.visibility_range_end_margin = 4.0
 
 

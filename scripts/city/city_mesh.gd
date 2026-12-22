@@ -288,9 +288,7 @@ func ball(center: Vector3, radii: Vector3, mat: StringName, sides := 8, rings :=
 		row = next
 
 
-func instantiate(parent: Node3D, label: String, material: Material, layer := 2) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.name = label
+func to_mesh() -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -304,7 +302,13 @@ func instantiate(parent: Node3D, label: String, material: Material, layer := 2) 
 		arrays[Mesh.ARRAY_TEX_UV2] = stock
 	var surface := ArrayMesh.new()
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	node.mesh = surface
+	return surface
+
+
+func instantiate(parent: Node3D, label: String, material: Material, layer := 2) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = label
+	node.mesh = to_mesh()
 	node.material_override = material
 	parent.add_child(node)
 	if not _walls.is_empty():

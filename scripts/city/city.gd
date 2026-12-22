@@ -16,6 +16,7 @@ func generate(seed_value: int) -> void:
 func generate_plan(layout: Dictionary, include_surroundings := true) -> void:
 	for child in get_children():
 		child.free()
+	add_to_group(&"city_districts")
 	_material = CityPaint.material()
 	plan = layout
 	build(plan, _add_batch, true, include_surroundings)
@@ -23,14 +24,20 @@ func generate_plan(layout: Dictionary, include_surroundings := true) -> void:
 		var lot: Dictionary = plan.houses[i]
 		var rooms := get_node("Rooms%02d" % i) as MeshInstance3D
 		# The outer shell and the room partitions have separate materials.
-		var shell := get_node("House%02d" % i) as MeshInstance3D
+		var shell := house(i)
 		var pattern := float(lot.seed % 997) / 997.0
 		shell.set_instance_shader_parameter(&"wall_seed", pattern)
 		rooms.set_instance_shader_parameter(&"wall_seed", pattern)
 		var door := CityDoorway.new()
-		add_child(door)
+		shell.add_child(door)
 		door.install(lot, _material, rooms)
 		CityInterior.light_rooms(rooms, lot)
+
+
+## Each lot owns its facade fittings, including interactive ones, so they
+## leave the world together when a house is destroyed.
+func house(index: int) -> MeshInstance3D:
+	return get_node_or_null("House%02d" % index) as MeshInstance3D
 
 
 func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:

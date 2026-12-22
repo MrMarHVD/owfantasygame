@@ -42,8 +42,8 @@ func build(library: VegetationLibrary) -> void:
 		node.material_override = finish
 		node.visibility_range_end = Skyline.CHANGEOVER + Skyline.BLEND
 	Gate.new().build(self, gate, finish)
-	Facades.build(self, plan, finish)
-	Gardens.build(self, plan, library, finish)
+	Facades.build(city, finish)
+	Gardens.build(self, city, library, finish)
 
 
 static func create_finish() -> ShaderMaterial:
