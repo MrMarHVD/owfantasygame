@@ -94,7 +94,8 @@ func update(delta: float, look_yaw := 0.0) -> CharacterBody3D:
 func _enemy(body: CharacterBody3D) -> bool:
 	return (is_instance_valid(body) and body.is_inside_tree() and not body.is_queued_for_deletion()
 			and ((body.is_in_group(GROUP) and body.faction != _actor.faction)
-				or (is_instance_valid(_actor.combatant.intruder) and body == _actor.combatant.intruder.get_parent()))
+				or (is_instance_valid(_actor.combatant.intruder) and body == _actor.combatant.intruder.get_parent()
+					and body.collision_layer != 0))
 			and body.combatant.action != &"death")
 
 

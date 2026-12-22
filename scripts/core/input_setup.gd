@@ -4,6 +4,7 @@ extends Node
 
 const KEY_ACTIONS := {
 	"inventory": [KEY_I],
+	"character_forms": [KEY_O],
 	"creative_menu": [KEY_P],
 	"inspect_fighter": [KEY_T],
 	"spellbook": [KEY_B],

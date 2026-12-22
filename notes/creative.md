@@ -37,9 +37,28 @@ Select **Aptyne** beside Ocopton and press a free number key. Close the menu and
 
 Run `./run --ocopton` to watch the boss fight a patrol in the catacombs. Press **R** to restart. For a custom encounter, open **P → Spawn**, select **Ocopton** beside Aptyne, assign a number and use it on clear ground. The Ocopton fights for Oreum. It ignores Creative spectators and attacks Survival players on sight.
 
-The boss has 5,200 HP and 1,750 mana. It can raise up to four skeletons in one cast. Occupying a seal blocks that summon. Later casts refill empty places and killing the boss dismisses its guard.
+Press **O** in the world to open **Character Forms**. Choose **Ocopton** with the mouse or press **Enter**. Repeat to return to your human. Health and mana carry over proportionally. The original equipment, shortcut bar and camera settings return with the human. Summons disperse on changing back. Death in either form ends the run.
 
-An amber outline and red ground mark show where the next strike will land. The moving line reaches the outline at impact. The marks stay fixed, and NPCs ignore them. Mass Wither gives you 1.9 seconds to leave its five-metre radius. For the tentacles, step out of the small circle or across the nearest long edge of a marked strip within 0.9 seconds.
+Use **WASD** to move, **Shift** to accelerate, **Space** to jump and the mouse to aim. Press a number to preview an ability, then press it again or left-click to confirm. Right-click or **Esc** cancels. Another number changes the preview. The bar shows blocked targets, active spells and remaining cooldowns.
+
+| Key | Ability | Aim |
+| --- | --- | --- |
+| 1 | Fireball | Aim the projectile and its blast |
+| 2 | Ice Storm | Place the storm on the ground |
+| 3 | Chain Lightning | Target a hostile creature |
+| 4 | Cleave | Sweep across the marked strip |
+| 5 | Bind | Restrain a marked foe |
+| 6 | Impale | Thrust along the marked line |
+| 7 | Mass Wither | Fix the circle to the ground |
+| 8 | Siphon | Drain a nearby enemy |
+| 9 | Summon | Rotate the formation to find up to four clear sites |
+| 0 | Ward | Protect yourself with a free hand |
+
+Press **3**, **7** or **8** during its channel to end it early. While maintaining Mass Wither, you can use the other hand for spells and still attack with tentacles.
+
+The boss has 10,400 HP and 1,750 mana. It can raise up to four skeletons in one cast. Occupying a seal blocks that summon. Later casts refill empty places and killing the boss dismisses its guard.
+
+An amber outline and red ground mark show where the next strike will land. The moving line reaches the outline at impact. The marks stay fixed, and NPCs ignore them. Mass Wither gives you 1.9 seconds to leave its five-metre radius. For the tentacles, step out of the small circle or across the nearest long edge of a marked strip within 1.15 seconds. Cleave sweeps over 0.48 seconds and knocks victims diagonally up to 2.25 metres. Impale travels over 0.38 seconds and drives victims back up to 3.15 metres. Blocking stops the shove. Bind restrains without knockback.
 
 Mass Wither occupies one hand. Once caught, enemies stay suspended for up to 4.8 seconds. Interrupting the caster, breaking its sight to the seal or exhausting its mana frees them. Lethal Wither pulses reduce the victim to ash. The free hand can cast other spells, including Chain Lightning. Spread out beyond 5.5 metres from the primary target or use cover to prevent a fork. Up to three nearby enemy NPCs can conduct the shock.
 

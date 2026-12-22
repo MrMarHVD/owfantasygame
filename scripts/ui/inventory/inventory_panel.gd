@@ -379,6 +379,7 @@ func _draw() -> void:
 		var start := Vector2(40 - margin.x, 658 + margin.y)
 		var width := _key_hint("I", "Inventory", start)
 		_key_hint("B", "Spellbook", start + Vector2(width + 16, 0))
+		_key_hint("O", "Forms", start - Vector2(0, 38))
 		if not _message.is_empty():
 			var top := _slot_rect(BAR).position.y - 52
 			_banner(Rect2(430, top, 420, 34), _message)

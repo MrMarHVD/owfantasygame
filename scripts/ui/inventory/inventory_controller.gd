@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Local player's inventory. This layer stays interactive while gameplay is paused.
 
+const FormsMenu := preload("res://scripts/ui/inventory/forms_menu.gd")
+const FormBar := preload("res://scripts/ui/hud/ocopton_bar.gd")
 const Pages := preload("res://scripts/ui/spellbook/spellbook_pages.gd")
 const FighterPanel := preload("res://scripts/ui/creative/fighter_panel.gd")
 const CreativePanel := preload("res://scripts/ui/creative/creative_panel.gd")
@@ -20,6 +22,9 @@ const DIRECTIONS := {
 @onready var panel: Control = $Panel
 @onready var book: Control = $Spellbook
 @onready var map: Control = $Map
+var forms := PlayerForms.new()
+var forms_menu := FormsMenu.new()
+var form_bar := FormBar.new()
 var inspector: FighterPanel
 var creative: CreativePanel
 var bag := PlayerInventory.new()
@@ -35,6 +40,15 @@ var _showing_result := false
 
 
 func _ready() -> void:
+	forms_menu.name = "CharacterForms"
+	form_bar.name = "OcoptonBar"
+	for control: Control in [forms_menu, form_bar]:
+		control.hide()
+		add_child(control)
+		control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	move_child(form_bar, map.get_index())
+	forms_menu.form_requested.connect(_change_form)
+	forms_menu.close_requested.connect(_show_menu.bind(null))
 	if player.creative_mode:
 		creative = CreativePanel.new()
 		creative.name = "Creative"
@@ -93,6 +107,8 @@ func _weapon_id() -> String:
 
 
 func _process(delta: float) -> void:
+	if forms.actor:
+		return
 	if not opened:
 		var result: bool = player.duel_over or player.combatant.action == &"death"
 		# Let scene-specific HUD toggles stand between result transitions.
@@ -130,7 +146,7 @@ func _bag_changed() -> void:
 
 func _refresh(open_book := false) -> void:
 	_weapon = _weapon_id()
-	if map.expanded or (inspector and inspector.visible):
+	if forms_menu.visible or forms.actor or map.expanded or (inspector and inspector.visible):
 		return
 	var active := -1
 	if _weapon != "":
@@ -310,6 +326,30 @@ func _toggle() -> void:
 	_show_menu(null if opened and panel.visible else panel)
 
 
+func _change_form(ocopton: bool) -> void:
+	if ocopton:
+		forms.enter(player)
+		forms.actor.dissolved.connect(_change_form.bind(false))
+	else:
+		forms.leave(player)
+	form_bar.setup(forms.actor)
+	_show_menu(null)
+
+
+func _toggle_forms() -> void:
+	if forms_menu.visible:
+		_show_menu(null)
+		return
+	var reason := forms.blocked(player)
+	if not reason.is_empty():
+		if forms.actor:
+			forms.actor.notice(reason)
+		else:
+			_tell(reason)
+		return
+	_show_menu(forms_menu)
+
+
 ## Switching directly between menus keeps the original mouse mode and pause.
 func _show_menu(menu: Control) -> void:
 	if not opened and menu:
@@ -317,15 +357,21 @@ func _show_menu(menu: Control) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		player._attack_pressed = false
 		player.spells.cancel_input()
+		if forms.actor:
+			forms.actor.cancel_aim()
 	elif opened and not menu:
 		Input.mouse_mode = _previous_mouse
 	opened = menu != null
-	$Display.visible = not opened
+	forms_menu.visible = menu == forms_menu
+	if forms_menu.visible:
+		forms_menu.present(forms.actor != null)
+	form_bar.visible = not opened and forms.actor != null
+	$Display.visible = not opened and not forms.actor
 	book.visible = menu == book
 	if creative:
 		inspector.visible = menu == inspector
 		creative.visible = menu == creative
-	panel.visible = (not opened and not _showing_result) or menu == panel
+	panel.visible = (not opened and not _showing_result and not forms.actor) or menu == panel
 	map.visible = (not opened and not _showing_result) or menu == map
 	map.set_expanded(menu == map)
 	get_tree().paused = opened
@@ -397,6 +443,19 @@ func _input(event: InputEvent) -> void:
 	if opened and event.is_action_pressed("toggle_mouse_capture"):
 		get_viewport().set_input_as_handled()
 		_show_menu(null)
+		return
+	if event.is_action_pressed("character_forms"):
+		get_viewport().set_input_as_handled()
+		_toggle_forms()
+		return
+	if forms_menu.visible:
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+			forms_menu.handle_key(event)
+		return
+	if forms.actor and not event.is_action_pressed("map"):
+		if not opened and forms.actor.handle_input(event):
+			get_viewport().set_input_as_handled()
 		return
 	if inspector and event.is_action_pressed("inspect_fighter"):
 		get_viewport().set_input_as_handled()

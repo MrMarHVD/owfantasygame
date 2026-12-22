@@ -51,10 +51,15 @@ func _pick_destination() -> void:
 	super._pick_destination()
 
 
+func _prey() -> Combatant:
+	var form := _player.get("active_form") as CharacterBody3D
+	return form.combatant if form else _player.combatant
+
+
 ## Even a fatal blow alerts the rest of this pack. A ranged attacker can
 ## draw the wolves out from farther away than their normal detection range.
 func _alarm_herd(attacker: Combatant) -> void:
-	if _player == self or attacker != _player.combatant:
+	if _player == self or attacker != _prey():
 		return
 	for sibling in get_parent().get_children():
 		if sibling.is_in_group("wolves") and sibling._home == _home and sibling.state != &"death":
@@ -70,7 +75,7 @@ func _clear_line(point: Vector3) -> bool:
 func _pursue(delta: float) -> bool:
 	_alert = maxf(0.0, _alert - delta)
 	var distance := global_position.distance_squared_to(_player.global_position)
-	if distance > LEASH * LEASH or _player == self or _player.combatant.action == &"death":
+	if distance > LEASH * LEASH or _player == self or _prey().action == &"death":
 		_alert = 0.0
 		return false
 	if _alert > 0.0:
@@ -124,7 +129,7 @@ func _physics_process(delta: float) -> void:
 		_steer_time = 0.0
 	combatant.advance(delta)
 	_cooldown -= delta
-	var target: Combatant = _player.combatant
+	var target: Combatant = _prey()
 	var offset := (_player.global_position - global_position) * Vector3(1, 0, 1)
 	_speed = 0.0
 	if combatant.action in [&"hit", &"recoil"]:

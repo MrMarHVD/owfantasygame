@@ -83,6 +83,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9
 
 var _camera_yaw := 0.0
 var _camera_pitch := deg_to_rad(-12.0)
+var active_form: CharacterBody3D
 var _target_zoom := 3.4
 var _zoom_delay := 0.0
 var _camera_height := CAMERA_HEIGHT_STANDING
@@ -208,6 +209,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
+	if active_form:
+		_camera_input(event)
+		return
 	if event.is_action_pressed("toggle_view") and combatant.action != &"death":
 		set_first_person(not first_person)
 	var axe := event.is_action_pressed("toggle_axe")
@@ -231,6 +235,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		if heavy or event.is_action_pressed("attack"):
 			_attack_pressed = true
 			_heavy_pressed = heavy
+	_camera_input(event)
+	if OcoptonHold.held(self):
+		return
+	if creative_mode and event.is_action_pressed("jump") and not duel_over and combatant.action != &"death":
+		_flight_tap()
+	if not flying and event.is_action_pressed("sneak") and _water.immersion < STAND_DEPTH \
+			and not opponent and not sword_drawn and not spells.equipped():
+		_toggle_sneak()
+	if event.is_action_pressed("walk_toggle"):
+		is_walk_toggled = not is_walk_toggled
+
+
+func _camera_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		var sensitivity := MOUSE_SENSITIVITY * (1.0 - 0.28 * _aim_blend)
@@ -244,15 +261,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_zoom(_target_zoom - ZOOM_STEP)
 		elif button == MOUSE_BUTTON_WHEEL_DOWN:
 			set_zoom(_target_zoom + ZOOM_STEP)
-	if OcoptonHold.held(self):
-		return
-	if creative_mode and event.is_action_pressed("jump") and not duel_over and combatant.action != &"death":
-		_flight_tap()
-	if not flying and event.is_action_pressed("sneak") and _water.immersion < STAND_DEPTH \
-			and not opponent and not sword_drawn and not spells.equipped():
-		_toggle_sneak()
-	if event.is_action_pressed("walk_toggle"):
-		is_walk_toggled = not is_walk_toggled
 
 
 ## Orbits the camera; yaw/pitch deltas in radians.
@@ -728,7 +736,8 @@ func _update_camera(delta: float) -> void:
 	camera_rig.global_position = follow
 	camera_rig.rotation = Vector3(0.0, _camera_yaw, 0.0)
 	camera_pitch.rotation = Vector3(_camera_pitch, 0.0, 0.0)
-	shoulder.position = Vector3(SHOULDER_OFFSET * clampf(spring_arm.spring_length / 3.0, 0.4, 1.0), 0.0, 0.0)
+	var offset := 1.16 if active_form else SHOULDER_OFFSET
+	shoulder.position = Vector3(offset * clampf(spring_arm.spring_length / 3.0, 0.4, 1.0), 0.0, 0.0)
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, _target_zoom, 1.0 - exp(-delta * 10.0))
 
 

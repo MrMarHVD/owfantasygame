@@ -401,6 +401,8 @@ func _trace_segment(previous: PackedVector3Array, segment: PackedVector3Array,
 ## Faction strikes and blasts only harm opposing fighters. Unaffiliated
 ## players, animals and scripted encounters retain their usual targeting.
 func can_harm(target: Combatant) -> bool:
+	if target.faction == &"" and is_in_group(&"controlled_forms") and target.get_parent().is_in_group(&"wolves"):
+		return true
 	return faction == &"" or target == intruder or (target.faction != &"" and target.faction != faction)
 
 
