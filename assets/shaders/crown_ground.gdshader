@@ -15,6 +15,8 @@ uniform sampler2D block : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D cut : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D caustics : filter_linear_mipmap, repeat_enable;
+#include "res://assets/shaders/crown_sand.gdshaderinc"
+
 varying vec3 wp;
 varying vec3 normal;
 
@@ -23,18 +25,13 @@ void vertex() {
 	normal = NORMAL;
 }
 
-void fragment() {
-	vec2 p = wp.xz;
-	vec3 n = normalize(normal);
+void island(vec2 p, vec3 n, out vec3 color, out vec2 detail, out float rough) {
 	vec3 masks = texture(cover, .5+p/grid).rgb;
 	float cloud = texture(macro_noise,p*.0038).r;
 	float speckle = texture(macro_noise,p*.065).r;
 	float washes = texture(macro_noise,p*.014).r;
 	float variation = (washes-.5)*.44+ (cloud-.5)*.72+(speckle-.5)*.38;
 	float apron = length(p/vec2(431.,367.));
-	vec3 color;
-	vec2 detail;
-	float rough;
 	if (apron < .995) {
 		// Stagger the coursing. Roll the exposed lips into dark, sandy joints.
 		vec2 tile = p / vec2(1.41,.88) + (speckle-.5)*.029;
@@ -92,6 +89,47 @@ void fragment() {
 			color *= .8+.42*glints;
 		}
 	}
+}
+
+void fragment() {
+	vec2 p = wp.xz;
+	vec3 n = normalize(normal);
+	vec3 color = vec3(0.0);
+	vec2 detail = vec2(0.0);
+	float rough = 0.0;
+	float ao = 1.0;
+	float spec = 0.5;
+	// Keep a subpixel-width blend where the sand meets the paving.
+	float edge = length(p * vec2(0.75, 1.0)) - 192.0;
+	float pixel = max(0.001, fwidth(edge) * 0.5);
+	if (edge > -pixel) {
+		island(p, n, color, detail, rough);
+		if (UV.x > 0.0) {
+			vec2 uv = p * 0.43;
+			float rubble = texture(trail, uv).g;
+			float broken = smoothstep(0.01, 0.19, UV.x * (0.65 + 1.9 * rubble));
+			vec3 soil = texture(dirt_albedo, uv).rgb * vec3(0.51, 0.38, 0.27);
+			soil *= (0.64 + 1.9 * rubble) * (1.0 - 0.57 * smoothstep(0.15, 1.20, UV.x));
+			color = mix(color, soil, broken);
+			detail = mix(detail, (texture(dirt_normal, uv).rg - 0.5) * vec2(2., -2.), broken);
+			rough = mix(rough, 0.93 - 0.24 * rubble, broken);
+		}
+	}
+	if (edge < pixel) {
+		vec3 sand;
+		vec2 relief;
+		float sand_ao;
+		float sand_rough;
+		arena_sand(p, UV.x, sand, relief, sand_ao, sand_rough);
+		float cover_sand = 1.0 - smoothstep(-pixel, pixel, edge);
+		color = mix(color, sand, cover_sand);
+		detail = mix(detail, relief, cover_sand);
+		rough = mix(rough, sand_rough, cover_sand);
+		ao = mix(ao, sand_ao, cover_sand);
+		spec = mix(spec, 0.26, cover_sand);
+	}
+	AO = ao;
+	SPECULAR = spec;
 	NORMAL = mat3(VIEW_MATRIX)*normalize(n+vec3(detail.x,0,detail.y));
 	ALBEDO = color;
 	ROUGHNESS = clamp(rough,.19,.97);

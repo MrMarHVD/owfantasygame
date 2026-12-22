@@ -1,16 +1,4 @@
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-
-uniform sampler2D grit : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grit_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grit_arm : filter_linear_mipmap, repeat_enable;
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-
-varying vec2 sand_xz;
-
-void vertex() {
-	sand_xz = VERTEX.xz;
-}
+uniform sampler2D grit_arm : filter_linear_mipmap_anisotropic, repeat_enable;
 
 // One seed per group of scratches, stride or scuff. Keep these independent
 // of camera position and the time of day.
@@ -36,7 +24,7 @@ float boot(vec2 p, float jitter) {
 
 // Staggered steps on a curving path. Several of the older, larger prints
 // have almost filled in with loose sand.
-float trail(vec2 path, float stride, float scale, float jitter, float pixel) {
+float boot_trail(vec2 path, float stride, float scale, float jitter, float pixel) {
 	float step_id = floor(path.y / stride);
 	vec3 seed = variation(vec2(step_id, stride));
 	vec2 q = vec2(path.x, path.y - (step_id + 0.5) * stride) / scale;
@@ -70,35 +58,42 @@ vec2 scratches(vec2 p, float crust, float pixel) {
 		return vec2(0.0);
 	}
 	float taper = 1.0 - smoothstep(0.17, 1.0, abs(x + tine * 0.097));
-	float cut = y - tine * pitch + crust * 0.17;
-	return vec2(groove(cut, 0.27, pixel), groove(cut - 0.24, 0.132, pixel)) * taper;
+	float cut_depth = y - tine * pitch + crust * 0.17;
+	return vec2(groove(cut_depth, 0.27, pixel), groove(cut_depth - 0.24, 0.132, pixel)) * taper;
 }
 
-void fragment() {
-	vec2 p = sand_xz;
+void arena_sand(vec2 p, float depth, out vec3 color, out vec2 relief, out float ao, out float roughness) {
+	// Reconstruct the old eight sectors on the shared, deformable survey.
+	// Gate-relative coordinates keep the tracks anchored during excavation.
+	vec2 radii = vec2(256.0, 192.0);
+	float angle = round(atan(p.y / radii.y, p.x / radii.x + 1e-8) * (4.0 / PI)) * (PI * 0.25);
+	vec2 gate = vec2(cos(angle), sin(angle)) * radii;
+	vec2 inward = -normalize(gate);
+	vec2 gate_uv = vec2(dot(p - gate, vec2(inward.y, -inward.x)), dot(p - gate, inward));
+	vec2 seed_uv = vec2(sin(angle * 3.0), cos(angle));
 	vec2 dx = dFdx(p);
 	vec2 dy = dFdy(p);
 	float pixel = max(length(dx), length(dy));
 	const mat2 turn = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6));
-	float bleach = texture(grain, p * 0.0038).r;
-	float drift = texture(grain, turn * p * 0.0197 + 0.29).r;
-	float stain = texture(grain, (p + 2.6 * (drift - 0.5)) * 0.0691).r;
-	float crumble = texture(grain, p * 0.46).r;
+	float bleach = texture(macro_noise, p * 0.0038).r;
+	float drift = texture(macro_noise, turn * p * 0.0197 + 0.29).r;
+	float stain = texture(macro_noise, (p + 2.6 * (drift - 0.5)) * 0.0691).r;
+	float crumble = texture(macro_noise, p * 0.46).r;
 
 	// A finer aggregate from the Highroad scan. Cross the two courses to
 	// bury recurring stones, leaving small chips exposed at hard patches.
 	vec2 a = p * 1.15;
 	vec2 b = turn * p * 1.91;
 	float blend = smoothstep(0.27, 0.72, stain + 0.4 * (crumble - 0.5));
-	vec3 scan = mix(texture(grit, a).rgb, texture(grit, b).rgb, blend);
+	vec3 scan = mix(texture(trail, a).rgb, texture(trail, b).rgb, blend);
 	float grit_value = clamp(dot(scan, vec3(1.4, 3.1, 0.65)), 0.18, 2.1);
 	float crust = crumble - 0.5 + 0.32 * (grit_value - 0.8);
 
 	// Rakes pulled around the bowl leave grouped parallel furrows. The
 	// outside teeth cut deeper and survive in places after the rest fade.
 	float r = length(p * vec2(0.75, 1.0));
-	float streak = texture(grain, vec2(0.029 * (p.x + p.y), 0.22 * r)).r;
-	float ridges = texture(grain, vec2(0.17 * (p.x - p.y), 0.91 * r)).r;
+	float streak = texture(macro_noise, vec2(0.029 * (p.x + p.y), 0.22 * r)).r;
+	float ridges = texture(macro_noise, vec2(0.17 * (p.x - p.y), 0.91 * r)).r;
 	float radial_pixel = fwidth(r) * 0.58;
 	float sweep = r + 0.51 * (drift - 0.5) + 0.15 * (stain - 0.5) + 0.05 * crust;
 	float band = mod(sweep + 4.8 + 2.7 * sin(r * 0.099), 32.0) - 11.0;
@@ -116,17 +111,17 @@ void fragment() {
 		* smoothstep(14.0, 32.0, r);
 
 	// Packed approaches fan out as combatants disperse from each gate.
-	float lane = UV.x - 1.8 * (drift - 0.5) - 0.74 * crust;
-	float packed = (1.0 - smoothstep(2.0, 8.0 + 0.13 * UV.y, abs(lane)))
-		* (1.0 - smoothstep(9.0, 69.0, UV.y));
+	float lane = gate_uv.x - 1.8 * (drift - 0.5) - 0.74 * crust;
+	float packed = (1.0 - smoothstep(2.0, 8.0 + 0.13 * gate_uv.y, abs(lane)))
+		* (1.0 - smoothstep(9.0, 69.0, gate_uv.y));
 	float tracks = 0.0;
-	if (UV.y < 138.0 && abs(UV.x) < 31.0) {
-		float path = UV.y * (0.064 + 0.013 * UV2.x) + UV2.y * 2.1;
-		float bow = sin(path) * min(UV.y * 0.31, 11.0 + 3.0 * UV2.y);
-		tracks = trail(vec2(UV.x - bow, UV.y), 1.72 + 0.072 * UV2.y, 2.95, crust * 0.056, pixel);
-		tracks += 0.68 * trail(vec2(UV.x + 2.4 + (0.12 + 0.054 * UV2.x) * UV.y - 0.34 * bow, UV.y),
+	if (gate_uv.y < 138.0 && abs(gate_uv.x) < 31.0) {
+		float path = gate_uv.y * (0.064 + 0.013 * seed_uv.x) + seed_uv.y * 2.1;
+		float bow = sin(path) * min(gate_uv.y * 0.31, 11.0 + 3.0 * seed_uv.y);
+		tracks = boot_trail(vec2(gate_uv.x - bow, gate_uv.y), 1.72 + 0.072 * seed_uv.y, 2.95, crust * 0.056, pixel);
+		tracks += 0.68 * boot_trail(vec2(gate_uv.x + 2.4 + (0.12 + 0.054 * seed_uv.x) * gate_uv.y - 0.34 * bow, gate_uv.y),
 			0.81, 1.0, crust * 0.049, pixel);
-		tracks *= 1.0 - smoothstep(87.0, 134.0, UV.y);
+		tracks *= 1.0 - smoothstep(87.0, 134.0, gate_uv.y);
 	}
 	// Older broken prints from spars and bystanders. Densest at the gates.
 	if (pixel < 0.19) {
@@ -138,7 +133,11 @@ void fragment() {
 		tracks += boot(q, crust * 0.071) * smoothstep(0.69, 1.17, seed.z + 0.55 * packed)
 			* (1.0 - smoothstep(0.03, 0.19, pixel)) * 0.55;
 	}
-	vec2 cuts = scratches(p, crust, pixel * 0.40);
+	// The shock breaks the packed surface and erases old impressions.
+	float churn = smoothstep(0.01, 0.21, depth * (1.0 + 0.8 * crust));
+	vec2 cuts = scratches(p, crust, pixel * 0.40) * (1.0 - churn);
+	tracks *= 1.0 - churn;
+	rake *= 1.0 - churn;
 	float hollow = min(1.0, cuts.x + tracks + rake * (1.0 - packed * 0.74));
 	float hardpan = clamp(0.40 * packed + 0.84 * (1.0 - bleach) + 0.83 * (0.5 - drift)
 		+ 0.71 * (0.5 - stain) + 0.82 * (0.5 - streak) - 0.31 * crust + 0.42 * smoothstep(186.0, 192.0, r), 0.0, 1.0);
@@ -151,14 +150,14 @@ void fragment() {
 	// derivatives. This lets the lips of prints respond to changing light.
 	float height = 0.031 * cuts.y - 0.079 * cuts.x - 0.024 * tracks - 0.023 * rake;
 	vec2 grad = vec2(dFdx(height), dFdy(height));
-	vec2 relief = vec2(0.0);
-	float ao = 1.0;
-	float roughness = 0.93;
+	relief = vec2(0.0);
+	ao = 1.0;
+	roughness = 0.93;
 	float area = dx.x * dy.y - dx.y * dy.x;
 	if (pixel < 0.18 && abs(area) > 1e-10) {
 		float detail = 1.0 - smoothstep(0.047, 0.18, pixel);
-		vec2 n1 = textureGrad(grit_normal, a, dx * 1.15, dy * 1.15).rg;
-		vec2 n2 = textureGrad(grit_normal, b, turn * dx * 1.91, turn * dy * 1.91).rg;
+		vec2 n1 = textureGrad(rut, a, dx * 1.15, dy * 1.15).rg;
+		vec2 n2 = textureGrad(rut, b, turn * dx * 1.91, turn * dy * 1.91).rg;
 		vec2 arm = textureGrad(grit_arm, a, dx * 1.15, dy * 1.15).rg;
 		vec2 slope = (grad.x * vec2(dy.y, -dy.x) - grad.y * vec2(dx.y, -dx.x)) / area;
 		relief = mix((n1 - 0.5) * vec2(2., -2.), (n2 - 0.5) * vec2(2., -2.) * turn, blend);
@@ -166,9 +165,9 @@ void fragment() {
 		ao = mix(1.0, arm.r, (1.0 - blend) * detail);
 		roughness = mix(roughness, 0.53 + arm.g * 0.46, detail);
 	}
-	NORMAL = mat3(VIEW_MATRIX) * normalize(vec3(relief.x, 1.0, relief.y));
-	ALBEDO = sand;
-	AO = ao * (1.0 - 0.31 * hollow);
-	ROUGHNESS = roughness - 0.12 * hardpan - 0.07 * hollow;
-	SPECULAR = 0.26;
+	vec3 exposed = vec3(0.23, 0.093, 0.028) * (0.31 + 0.81 * grit_value + 0.42 * crumble);
+	color = mix(sand, exposed * (1.0 - 0.64 * smoothstep(0.10, 1.2, depth)), churn);
+	relief *= 1.0 + churn * 0.34;
+	ao *= 1.0 - 0.31 * hollow;
+	roughness = mix(roughness - 0.12 * hardpan - 0.07 * hollow, 0.85 + 0.11 * crumble, churn);
 }

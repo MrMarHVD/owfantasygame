@@ -3,11 +3,12 @@ extends "res://scripts/dev/landscape_study.gd"
 
 const Plan := preload("res://scripts/world/crown_plan.gd")
 const Chart := preload("res://scripts/world/crown_chart.gd")
+const Strand := preload("res://scripts/world/crown_strand.gd")
+const Ground := preload("res://scripts/world/crown_ground.gd")
 const Flora := preload("res://scripts/world/crown_flora.gd")
 const BUILDERS := {
 	"Mainland": preload("res://scripts/world/crown_skyline.gd"),
-	"Land": preload("res://scripts/world/crown_ground.gd"),
-	"Floor": preload("res://scripts/world/crown_sand.gd"),
+	"Land": Ground,
 	"Tunnels": preload("res://scripts/world/crown_gates.gd"),
 	"Stands": preload("res://scripts/world/crown_stands.gd"),
 	"Arcades": preload("res://scripts/world/crown_gallery.gd"),
@@ -30,6 +31,7 @@ const VIEWS := [
 	Vector4(600, 129, -45, -7),
 ]
 var _previous_culling: bool
+var _ground: Ground
 
 
 func _ready() -> void:
@@ -61,6 +63,8 @@ func _ready() -> void:
 		part.name = label
 		add_child(part)
 		BUILDERS[label].build(part)
+	_ground = $Land/Survey
+	_ground.excavated.connect(Strand.settle.bind($Headlands/Outcrops, _ground))
 	var ocean := WaterSurface.new()
 	ocean.ocean_only_level = SEA_LEVEL
 	ocean.ocean_radius = FAR
@@ -69,7 +73,7 @@ func _ready() -> void:
 	var forest := Flora.new()
 	forest.name = "Woodland"
 	add_child(forest)
-	forest.setup(camera if camera else player)
+	forest.setup(camera if camera else player, _ground)
 
 
 func _exit_tree() -> void:
@@ -78,7 +82,7 @@ func _exit_tree() -> void:
 
 func _visit(index: int) -> void:
 	var view: Vector4 = VIEWS[index]
-	var h := Plan.get_height(view.x, view.y)
+	var h := _ground.height(view.x, view.y)
 	if index == 0:
 		h = 2
 	elif index == 3:
@@ -99,7 +103,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _water(x: float, z: float) -> float:
 	# Swimming and creative placement share WorldGen's dry-ground sentinel.
-	return SEA_LEVEL if Plan.get_height(x, z) < SEA_LEVEL else -INF
+	return SEA_LEVEL if _ground.height(x, z) < SEA_LEVEL else -INF
 
 
 func _physics_process(_delta: float) -> void:

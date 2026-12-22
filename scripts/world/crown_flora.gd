@@ -2,6 +2,7 @@ extends Node3D
 ## Keep the entire island's skyline in the tree atlas. Promote those same
 ## roots to detailed, collidable groves around the camera and player.
 
+const Ground := preload("res://scripts/world/crown_ground.gd")
 const Plan := preload("res://scripts/world/crown_plan.gd")
 const Rocks := preload("res://scripts/world/crown_rocks.gd")
 const Sward := preload("res://scripts/world/crown_sward.gd")
@@ -15,6 +16,8 @@ const PITCH := TILE / CELLS
 const BLUFF := Vector2(-415, -491)
 
 var _player: Node3D
+var _ground: Ground
+var _horizon: Dictionary[Vector2i, MultiMeshInstance3D] = {}
 var _library := VegetationLibrary.new()
 var _sward := Sward.new()
 var _groves := {}
@@ -23,8 +26,10 @@ var _view: TreeBatch.View
 var _last := Vector2.INF
 
 
-func setup(player: Node3D) -> void:
+func setup(player: Node3D, ground: Ground) -> void:
 	_player = player
+	_ground = ground
+	_ground.excavated.connect(_settle)
 	process_priority = 100
 	_library.near_trunk_segments = 42
 	_library.start_generation()
@@ -100,7 +105,46 @@ func _plant_island() -> void:
 	var horizon := DistantTrees.new()
 	for sector: Vector2i in sectors:
 		if not sectors[sector].is_empty():
-			add_child(horizon._make_tile(sector, {"buffer": sectors[sector]}, FAR.z, FAR.w))
+			_horizon[sector] = horizon._make_tile(sector, {"buffer": sectors[sector]}, FAR.z, FAR.w)
+			add_child(_horizon[sector])
+
+
+## Retain the original poses for repeated strikes. Rebuild only the groves
+## whose trunks actually moved, including their colliders and shadow meshes.
+func _settle(point: Vector3, reach: float) -> void:
+	if Plan.offset(point.x, point.z) < Sward.ROOT_MARGIN - reach:
+		return
+	_sward.clear_clumps(point, reach)
+	var center := Vector2(point.x, point.z)
+	var span := Vector2.ONE * (reach + 0.5)
+	var first := Vector2i(((center - span) / TILE).floor())
+	var last := Vector2i(((center + span) / TILE).floor())
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coord := Vector2i(x, z)
+			if not _groves.has(coord):
+				continue
+			var origin := _center(coord)
+			var tile := _horizon[DistantTrees.tile_for(origin)]
+			var roots: PackedVector3Array = tile.get_meta(&"roots")
+			for trees: Array in _groves[coord].values():
+				for pose: Transform3D in trees:
+					var p := origin + pose.origin
+					if Vector2(p.x, p.z).distance_to(center) > reach + 0.5:
+						continue
+					var shift := _ground.height(p.x, p.z) - Plan.get_height(p.x, p.z)
+					if shift >= 0.0:
+						continue
+					for index in roots.size():
+						if (roots[index] + tile.position).distance_squared_to(p) < 0.001:
+							var size := pose.basis.y.length()
+							var lower := roots[index] + Vector3.UP * shift
+							tile.multimesh.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * size), lower))
+							break
+					if _active.has(coord):
+						_active[coord].queue_free()
+						_active.erase(coord)
+						_last = Vector2.INF
 
 
 ## Keep the landing open and protect the downhill view across the bowl.
@@ -167,6 +211,8 @@ func _stream(point: Vector2) -> void:
 				for pose: Transform3D in _groves[coord][kind]:
 					var b := pose.basis
 					var p := pose.origin
+					var root := body.position + p
+					p.y += _ground.height(root.x, root.z) - Plan.get_height(root.x, root.z)
 					buffer.append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, p.x,
 							b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z]))
 					var shape := CylinderShape3D.new()

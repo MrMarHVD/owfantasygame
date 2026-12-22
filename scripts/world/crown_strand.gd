@@ -2,6 +2,7 @@ extends "res://scripts/highroad/highroad_deadfall.gd"
 ## Broken wrack lines, salt-worn boughs and the first grass on the dunes.
 ## Reuse the Highroad splintered timber and wind-driven meadow seed heads.
 
+const Ground := preload("res://scripts/world/crown_ground.gd")
 const Plan := preload("res://scripts/world/crown_plan.gd")
 const TILE := 48
 const LANDING := [
@@ -140,6 +141,7 @@ func _emit(parent: Node3D, tile: Vector2i, timber: Material, tuft: Mesh) -> void
 		wood.name = "Wrack_%d_%d" % [tile.x, tile.y]
 		wood.mesh = mesh
 		wood.visibility_range_end = 175
+		wood.set_meta(&"rest", _wood.vertices)
 		parent.add_child(wood)
 	if _dunes.is_empty():
 		return
@@ -156,4 +158,40 @@ func _emit(parent: Node3D, tile: Vector2i, timber: Material, tuft: Mesh) -> void
 	patch.name = "DuneGrass_%d_%d" % [tile.x, tile.y]
 	patch.multimesh = grass
 	patch.visibility_range_end = 202
+	patch.set_meta(&"rest", _dunes.duplicate())
 	parent.add_child(patch)
+
+
+## Strand batches span tile edges. Settle each visible piece against the
+## changed surface using its original pose, even after overlapping blasts.
+static func settle(point: Vector3, reach: float, host: Node3D, ground: Ground) -> void:
+	if point.z < TILE * 4 - reach - 8.0:
+		return
+	var center := Vector2(point.x, point.z)
+	var span := Vector2.ONE * (reach + 8.0)
+	var first := Vector2i(((center - span) / TILE).floor())
+	var last := Vector2i(((center + span) / TILE).floor())
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var patch := host.get_node_or_null("DuneGrass_%d_%d" % [x, z]) as MultiMeshInstance3D
+			if patch:
+				var stems: Array = patch.get_meta(&"rest")
+				for i in stems.size():
+					var pose: Transform3D = stems[i]
+					var p := pose.origin
+					if Vector2(p.x, p.z).distance_to(center) <= reach + 0.5:
+						pose.origin.y += ground.height(p.x, p.z) - Plan.get_height(p.x, p.z)
+						patch.multimesh.set_instance_transform(i, pose)
+			var wood := host.get_node_or_null("Wrack_%d_%d" % [x, z]) as MeshInstance3D
+			if not wood or not wood.get_aabb().grow(reach).has_point(point):
+				continue
+			var points: PackedVector3Array = wood.get_meta(&"rest").duplicate()
+			for i in points.size():
+				var p := points[i]
+				points[i].y += ground.height(p.x, p.z) - Plan.get_height(p.x, p.z)
+			var arrays := wood.mesh.surface_get_arrays(0)
+			arrays[Mesh.ARRAY_VERTEX] = points
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(0, wood.mesh.surface_get_material(0))
+			wood.mesh = mesh

@@ -15,6 +15,7 @@ var _beds := FastNoiseLite.new()
 
 
 func prepare(library: VegetationLibrary) -> void:
+	tile_cleared.connect(_clear_herbs)
 	tile_size = 24
 	radius = 122
 	max_density = 7.5
@@ -198,5 +199,27 @@ func _apply_finished_tiles() -> bool:
 				fade = HighroadForestFloor.SHRUB_FADE
 			var batch := HighroadForestFloor.plant_batch(_plants[kind], beds[kind], fade)
 			batch.name = kind
+			batch.set_meta(&"roots", beds[kind])
 			_tiles[coord].add_child(batch)
+		for circle: Vector3 in clearings.get(coord, PackedVector3Array()):
+			_clear_herbs(coord, Vector2(circle.x, circle.y), circle.z)
 	return changed
+
+
+## Compact the companion species in place. Store the original transforms
+## beside each tile to avoid a GPU readback during impact.
+func _clear_herbs(coord: Vector2i, center: Vector2, reach: float) -> void:
+	if not _tiles.has(coord):
+		return
+	for batch in _tiles[coord].get_children():
+		if not batch.has_meta(&"roots"):
+			continue
+		var roots: Array = batch.get_meta(&"roots")
+		for i in range(roots.size() - 1, -1, -1):
+			var p: Vector3 = roots[i].origin
+			if Vector2(p.x, p.z).distance_squared_to(center) >= reach * reach:
+				continue
+			roots[i] = roots.back()
+			batch.multimesh.set_instance_transform(i, roots[i])
+			roots.pop_back()
+		batch.multimesh.visible_instance_count = roots.size()
