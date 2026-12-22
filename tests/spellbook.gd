@@ -83,11 +83,16 @@ func _check_catalogue(book: Control, bag: PlayerInventory) -> void:
 	_check(book._page == 1, "Previous chakra")
 	_key(KEY_RIGHT)
 	_check(book._page == 2, "Next chakra")
+	# Chain Lightning can precede Fireball in the alphabetical catalogue.
+	_select(book, "fireball", KEY_DOWN)
 	var fire: Dictionary = book._selection()
 	_check(fire.id == "fireball" and fire.mana == 20 and is_equal_approx(fire.cast_time, 0.36)
-		and is_equal_approx(fire.cooldown, 0.7), "Fireball details")
+		and is_equal_approx(fire.cooldown, 0.7)
+		and fire.description == preload("res://data/spells/fireball.tres").description, "Fireball details")
 	_click(_center(book, book._spell_rect(0, 0)), MOUSE_BUTTON_WHEEL_DOWN)
-	_check(book.selected_spell() == "ice_storm", "Scroll down to next spell")
+	_check(book.selected_spell() == "ice_storm"
+		and book._selection().description == preload("res://data/spells/ice_storm.tres").description,
+		"Scroll down to Ice Storm details")
 	_click(_center(book, book._spell_rect(0, 0)), MOUSE_BUTTON_WHEEL_UP)
 	_check(book.selected_spell() == "fireball", "Scroll up to previous spell")
 

@@ -7,7 +7,12 @@ const VIEWS := ["outwash", "ford", "gate", "saxifrage", "moraine", "divide"]
 var land := Land.new()
 
 
+func blast_water_level(point: Vector3) -> float:
+	return _water(point.x, point.z)
+
+
 func _ready() -> void:
+	add_to_group(&"blast_water")
 	_layer("Weather", preload("res://scripts/world/frostfall/light.gd"), land)
 	_rendering($Weather/Afternoon, 265.0, 1440 * 810)
 	_layer("Divide", preload("res://scripts/world/frostfall/peaks.gd"), land)

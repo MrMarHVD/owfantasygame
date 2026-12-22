@@ -23,7 +23,12 @@ var player: CharacterBody3D
 var _excursion := -1
 
 
+func blast_water_level(point: Vector3) -> float:
+	return land.water_level(point.x, point.z)
+
+
 func _ready() -> void:
+	add_to_group(&"blast_water")
 	var generators := {}
 	for key in LAYERS:
 		var layer := Node3D.new()

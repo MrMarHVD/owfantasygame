@@ -40,9 +40,32 @@ Press **5** for Fireball in the left hand and **6** for Ice Storm in the right. 
 | Fireball | 20 | 0.36 / 0.7 s | 38 m at 20 m/s, 2.2 m blast radius | 200 impact damage and 35 every 0.5 s for 4 s |
 | Ice Storm | 35 | 0.55 / 2.5 s | Centre within 12 m of the caster's feet, 3.6 m radius | Five 65-damage pulses over 3 s. Movement falls to 50% and stamina regeneration to 35% for 2.5 s after a hit. |
 
-The initial storm reach of 26 m from the hand was too long. Measure the final centre in three dimensions, including on slopes and drops. This limit applies to free aim and lock-on. The outer edge can still catch someone beyond the target range. Terrain and solid obstacles can stop casts and shield targets. The caster is excluded. Repeated applications refresh the status duration. Burning can finish an encounter.
+The initial storm reach of 26 m from the hand was too long. Measure the final centre in three dimensions, including on slopes and drops. This limit applies to free aim and lock-on. The outer edge can still catch someone beyond the target range. Terrain and solid obstacles can stop casts and shield targets. The initial hit excludes the caster. Repeated applications refresh the status duration. Burning can finish an encounter.
 
-The player starts with 100 mana and recovers 8 per second. Charges and cooldowns begin on release. The gestures, hand glow, projectile, impact light, scorch, embers, hail and ground frost are temporary. Trees and terrain retain their original state. Rendered lighting, audio balance and effect readability need a playtest.
+The player starts with 100 mana and recovers 8 per second. Charges and cooldowns begin on release.
+
+## Impacts and terrain
+
+On Crown Isle, use **F3**, equip Fireball with **5**, and fire at the sand about 8 m ahead. A direct ground hit cuts a bowl up to 4 m in radius and 1.32 m deep. The 2.2 m damage radius above still determines which characters take the direct hit. Lower airbursts leave smaller craters. Overlapping explosions take the deepest cut at each point. Terrain edits last until scene reload, including across chunk reloads in Journey and Wilds. Distant terrain in those two maps uses the original coarse mesh. Highroad and Crown Isle protect town paving and stadium foundations.
+
+Fireball leaves seven seconds of ground fire. Red dragon breath leaves five. A creature in contact takes 35 damage every half second after a short grace period. Leaving the flames stops contact damage. The four-second burn from a direct hit runs independently and takes precedence over contact damage. Faction rules and cover apply. An unowned fire affects everyone.
+
+Equip Ice Storm with **6** and aim into the crater to put out the fire. Each pulse can extinguish fires within reach. Ice shards lodge in the struck surface, remain for five seconds after the storm and melt over 2.5 seconds. They do not block movement. Removing their support also clears them.
+
+In Highroad or Town, aim at a house. One blast can destroy the nearest house within half the blast radius. The old collision, interior, lights and doors disappear. Loose pieces collide with the world and fade within six seconds. Low rubble remains walkable. The map retains the original street plan.
+
+### Triggering an impact from another system
+
+Call [WorldImpact](../scripts/world/world_impact.gd) during a physics tick with a scene node and world coordinates. Resolve direct damage first so walls still provide cover. A trigger that runs in a physics overlap signal should defer the call until the physics server finishes its queries.
+
+```gdscript
+WorldImpact.explode(self, point)                        # Physical blast
+WorldImpact.explode(self, point, 4.0, true, attacker)   # Add fire
+WorldImpact.ignite(self, ground_point, 2.5, 7.0)       # Fire only
+WorldImpact.extinguish(self, ground_point, 3.6)
+```
+
+For a surface impact, also pass the hit normal and collider to `explode`. A ground provider in the `blast_terrain` group implements `excavate(point, radius)` and can supply `blast_material(point)`. Water providers in `blast_water` supply `blast_water_level(point)` in world metres. Static props and unregistered surfaces can receive contact effects but keep their geometry.
 
 ## Decided (2026-12-16)
 

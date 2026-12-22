@@ -107,11 +107,11 @@ func _travel(motion: Vector3) -> bool:
 		return false
 	var point := _sweep.get_collision_point(0)
 	var normal := _sweep.get_collision_normal(0)
-	if _sweep.get_collider(0) is CharacterBody3D:
+	var collider := _sweep.get_collider(0) as CollisionObject3D
+	if collider is CharacterBody3D:
 		normal = Vector3.ZERO
-	_place(FireballFX.burst(normal, FIRE_RADIUS), point)
-	SpellAudio.impact(get_parent(), _spell.id, point)
 	_damage(point + normal * 0.04, FIRE_RADIUS)
+	WorldImpact.explode(get_parent(), point, 4.0, true, _caster.get_parent(), normal, collider)
 	queue_free()
 	return true
 
@@ -189,6 +189,7 @@ func _physics_process(delta: float) -> void:
 
 func _pulse() -> void:
 	_pulses += 1
+	WorldImpact.extinguish(self, global_position, STORM_RADIUS)
 	_damage(global_position + Vector3.UP * 0.6, STORM_RADIUS)
 
 

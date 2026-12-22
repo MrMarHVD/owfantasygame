@@ -266,7 +266,9 @@ func _impact(point: Vector3, normal: Vector3, reach: float) -> void:
 		return
 	_cooldown = 0.4
 	_last_mark = point
-	var effect := FireballFX.burst(normal, clampf(reach * OPENING, 1.25, 2.8))
+	var radius := clampf(reach * OPENING, 1.25, 2.8)
+	WorldImpact.ignite(_dragon.get_parent(), point, radius, 5.0, _dragon)
+	var effect := FireballFX.burst(normal, radius)
 	effect.top_level = true
 	effect.position = point
 	_dragon.get_parent().add_child(effect)

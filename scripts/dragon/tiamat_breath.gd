@@ -36,6 +36,7 @@ func setup(owner_body: RedDragon) -> void:
 	_area.collision_mask = SpellDelivery.CHARACTERS
 	_area.exclude = [owner_body.get_rid()]
 	_area.shape = BoxShape3D.new()
+	_plume._dragon = owner_body
 	add_child(_plume)
 
 

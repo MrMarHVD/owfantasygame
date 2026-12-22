@@ -154,8 +154,12 @@ func _surface(point: Vector3, normal: Vector3, radius: float) -> void:
 	var flash: Node3D
 	match _head:
 		&"blue": return # The channel forks with sparks at the contact.
-		&"red": flash = FireballFX.burst(normal, radius)
-		&"white": flash = IceStormFX.storm(normal, radius, 1.25)
+		&"red":
+			WorldImpact.ignite(_dragon.get_parent(), point, radius, 5.0, _dragon)
+			flash = FireballFX.burst(normal, radius)
+		&"white":
+			WorldImpact.extinguish(self, point, radius)
+			flash = IceStormFX.storm(normal, radius, 1.25)
 		_:
 			_fumes(self, point, normal, radius)
 			return
