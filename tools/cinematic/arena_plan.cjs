@@ -2,11 +2,13 @@
 // architectural sections use the same metre scale. No runtime dependencies.
 // Install @napi-rs/canvas 1.2.1 and run node tools/cinematic/arena_plan.cjs.
 function arenaSurvey(canvas, plate, screenWidth, night) {
-  const c = canvas.getContext('2d'),
+  const c = canvas?.getContext('2d'),
     W = 2160,
     H = 1900
-  canvas.width = W
-  canvas.height = H
+  if (canvas) {
+    canvas.width = W
+    canvas.height = H
+  }
   const tau = Math.PI * 2,
     { cos, sin, sqrt, hypot, abs, min, max, round, floor, exp } = Math
   let seed = 712379
@@ -294,6 +296,8 @@ function arenaSurvey(canvas, plate, screenWidth, night) {
   function canopy(x, y) {
     return 0.43 - y / 690 - x / 1110 + 0.78 * n(x, y, 138) + 0.42 * n(x, y, 55) + 0.21 * n(x, y, 22)
   }
+  // The terrain baker samples the same survey before any drawing takes place.
+  if (!canvas) return { shore, routes, pier, polyline, relief, canopy, n }
   // Distance to the coast, with two chamfer passes from the shoreline.
   function terrain() {
     rect(0, 0, W, H, '#000')
@@ -1212,6 +1216,8 @@ function arenaSurvey(canvas, plate, screenWidth, night) {
   c.putImageData(pixels, 0, 0)
   return { landArea: area(shore), shore, routes, bluffHeight: relief(-415, -491) }
 }
+
+if (typeof module !== 'undefined') module.exports = arenaSurvey
 
 // Print full-resolution copies for reviews outside the game.
 if (typeof module !== 'undefined' && require.main === module) {
