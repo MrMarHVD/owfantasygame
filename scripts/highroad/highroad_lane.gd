@@ -37,6 +37,7 @@ const HOLLOWS := [
 
 var soil := ShaderMaterial.new()
 var paving := HighroadTown.create_finish()
+var _intact: Dictionary[MeshInstance3D, PackedVector3Array] = {}
 
 
 func build() -> void:
@@ -60,6 +61,38 @@ func build() -> void:
 		_paving(z, stop, rng, paving)
 		_scatter(z, stop, rng, stone, flora)
 		z = stop
+
+
+## Sink the road dressing, stones and gravel just below the torn soil.
+## Sample the terrain triangles instead of evaluating the analytic bowl
+## again on this finer grid. Keep uncut heights for overlapping strikes.
+func excavate(terrain: HighroadTerrain, bounds: Rect2) -> void:
+	for child in get_children():
+		var node := child as MeshInstance3D
+		if not node:
+			continue
+		var box: AABB = node.get_aabb()
+		if not bounds.intersects(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
+			continue
+		var arrays: Array = node.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if not _intact.has(node):
+			_intact[node] = vertices.duplicate()
+		var original := _intact[node]
+		var changed := false
+		for i in vertices.size():
+			var p := original[i]
+			if not bounds.has_point(Vector2(p.x, p.z)):
+				continue
+			var depth := HighroadTerrain.visual_height(p.x, p.z) - terrain.ground_height(p.x, p.z)
+			if depth > 0.0001:
+				vertices[i].y = p.y - depth - minf(0.18, depth * 2.5)
+				changed = true
+		if changed:
+			arrays[Mesh.ARRAY_VERTEX] = vertices
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			node.mesh = mesh
 
 
 ## The pair of wheel depressions follows the same wandering axle as the

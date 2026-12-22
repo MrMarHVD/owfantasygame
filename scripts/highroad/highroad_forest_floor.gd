@@ -322,6 +322,7 @@ static func plant_batch(mesh: Mesh, transforms: Array, fade := Vector2.ZERO, cus
 		batch.set_instance_transform(i, tr)
 	batch.custom_aabb = bounds
 	var instance := MultiMeshInstance3D.new()
+	instance.add_to_group(&"highroad_cover")
 	instance.multimesh = batch
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var distance := fade.y

@@ -8,16 +8,37 @@ const ROOT := preload("res://assets/shaders/highroad_roots.gdshader")
 const SPECIES := ["oak", "ash", "birch"]
 
 var contacts := PackedVector4Array()
+var spans: Dictionary[Vector3, Span] = {}
 var _trunks := {}
 var _grain := {}
 var _flutes := {}
 var _patches := {}
 var _debris := {}
+var _tile_spans := {}
 var _sprout := RandomNumberGenerator.new()
 var _wood: Surface
 var _moss := 0.0
 var _detailed := false
 var _near_road := false
+
+
+## Each tree owns contiguous vertices in its species' bark and the tile's
+## shared litter. Collapse just those triangles when the tree is uprooted.
+class Span:
+	var wood: ArrayMesh
+	var litter: ArrayMesh
+	var surface: int
+	var first: Vector2i
+	var count: Vector2i
+
+	func erase() -> void:
+		# Uncompressed position streams store three floats per vertex.
+		var blank := PackedByteArray()
+		blank.resize(count.x * 12)
+		wood.surface_update_vertex_region(surface, first.x * 12, blank)
+		if count.y:
+			blank.resize(count.y * 12)
+			litter.surface_update_vertex_region(0, first.y * 12, blank)
 
 
 func grow(pose: Transform3D, tree: Dictionary, radius: float, kind: int, setback: float, veteran: bool) -> void:
@@ -33,6 +54,10 @@ func grow(pose: Transform3D, tree: Dictionary, radius: float, kind: int, setback
 		_patches[tile][species] = Surface.new()
 	_wood = _patches[tile][species]
 	_surface = _debris[tile]
+	var span := Span.new()
+	span.surface = _patches[tile].keys().find(species)
+	span.first = Vector2i(_wood.vertices.size(), _surface.vertices.size())
+	_tile_spans.get_or_add(tile, []).append(span)
 	_rng.seed = hash([HighroadPlan.SEED, origin.x, origin.z])
 	_sprout.seed = _rng.seed ^ 0x14fb
 	_detailed = veteran or setback < 18.0 or origin.z < 110.0
@@ -59,6 +84,8 @@ func grow(pose: Transform3D, tree: Dictionary, radius: float, kind: int, setback
 		_match_collar(tree, kind, pose, axis, first)
 	if veteran or (_detailed and radius > .22 and _sprout.randf() < .44 * moisture):
 		_creeper(tree, kind, pose, origin, veteran)
+	span.count = Vector2i(_wood.vertices.size(), _surface.vertices.size()) - span.first
+	spans[pose.origin] = span
 
 
 ## Find the crests of the flared ring by distance from its centre.
@@ -312,7 +339,8 @@ func finish(host: Node3D) -> void:
 		var mesh := ArrayMesh.new()
 		for species in _patches[key]:
 			var patch: Surface = _patches[key][species]
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, patch.to_mesh_arrays())
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, patch.to_mesh_arrays(),
+					[], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, materials[species])
 		var roots := MeshInstance3D.new()
 		roots.name = "Buttresses%d_%d" % [key.x, key.y]
@@ -320,12 +348,17 @@ func finish(host: Node3D) -> void:
 		roots.visibility_range_end = SINK_RANGE.y + mesh.get_aabb().size.length() * .5
 		host.add_child(roots)
 		var leaves: Surface = _debris[key]
+		var litter_mesh := ArrayMesh.new()
 		if not leaves.vertices.is_empty():
 			var litter := MeshInstance3D.new()
 			litter.name = "RootLitter%d_%d" % [key.x, key.y]
-			litter.mesh = ArrayMesh.new()
-			litter.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaves.to_mesh_arrays())
+			litter.mesh = litter_mesh
+			litter_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaves.to_mesh_arrays(),
+					[], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
 			litter.mesh.surface_set_material(0, debris)
 			litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			litter.visibility_range_end = 56.0
 			host.add_child(litter)
+		for span: Span in _tile_spans[key]:
+			span.wood = mesh
+			span.litter = litter_mesh

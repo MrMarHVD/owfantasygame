@@ -118,6 +118,13 @@ void fragment() {
 		float duff = smoothstep(0.40, 0.76, 0.48 * canopy + 0.61 * (1.0 - stain)
 				+ 0.32 * (region - grain) + value(litter - turf) + slope * 0.54 + 0.42 * earth);
 		float moss = smoothstep(0.50, 0.78, wet * 0.56 + earth * 0.41 + grain * 0.32 + stain * 0.18);
+#ifndef ALPINE_BANKS
+		// B stores excavation depth on the pass and cavity on projecting cliffs.
+		float cut = smoothstep(0.0, 0.09 + 0.13 * grain, COLOR.b * COLOR.a);
+		duff = max(duff, cut);
+		moss *= 1.0 - cut;
+		litter *= mix(vec3(1.0), vec3(0.78, 0.58, 0.43) * (0.76 + 0.48 * stain), cut);
+#endif
 		turf *= mix(vec3(0.62, 0.89, 0.45), vec3(0.32, 0.73, 0.29), wet);
 		litter *= mix(vec3(0.94, 0.80, 0.66), vec3(0.64, 0.53, 0.43), imprint.g);
 		litter *= mix(vec3(1.0), vec3(1.14, 1.22, 1.33), imprint.b);

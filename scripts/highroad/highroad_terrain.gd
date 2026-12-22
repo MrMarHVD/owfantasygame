@@ -4,6 +4,7 @@ extends Node3D
 ## shared samples across changes of step so even oblique views have no seams.
 
 const Massif := preload("res://scripts/highroad/highroad_massif.gd")
+const Crater := preload("res://scripts/world/blast_crater.gd")
 const GROUND := preload("res://assets/shaders/terrain_material.tres")
 const SURFACE := preload("res://assets/shaders/highroad_terrain.gdshader")
 const CELLS := 64
@@ -25,6 +26,12 @@ const SHEAR := SUN.x / SUN.z
 var surface := ShaderMaterial.new()
 var _massif := Massif.new()
 var _horizon := PackedFloat32Array()
+var _ground := PackedFloat32Array()
+var _patches: Dictionary[Rect2i, Patch] = {}
+
+class Patch:
+	var tile := MeshInstance3D.new()
+	var shape := ConcavePolygonShape3D.new()
 
 static var _xs := _axis(EAST)
 static var _zs := _axis(SOUTH)
@@ -142,10 +149,10 @@ static func drop(x: float, z: float) -> float:
 	return 0.055 * (1.0 - smoothstep(62.0, 65.0, sqrt(x*x + z*z)))
 
 
-static func _sample(i: int, j: int) -> float:
+static func _sample(i: int, j: int, grid: PackedFloat32Array) -> float:
 	var x := _xs[i]
 	var z := _zs[j]
-	var h := _heights[j * _xs.size() + i] if not _heights.is_empty() else HighroadPlan.height(x, z)
+	var h := grid[j * _xs.size() + i] if not grid.is_empty() else HighroadPlan.height(x, z)
 	return h - drop(x, z)
 
 
@@ -155,23 +162,23 @@ static func visual_height(x: float, z: float) -> float:
 
 ## Face normal and barycentric height at the actual triangle, for placing
 ## close vegetation on sloping banks without hovering or cutting into rock.
-static func visual_ground(x: float, z: float) -> Vector4:
+static func visual_ground(x: float, z: float, grid := _heights) -> Vector4:
 	var i := clampi(_xs.bsearch(x) - 1, 0, _xs.size() - 2)
 	var j := clampi(_zs.bsearch(z) - 1, 0, _zs.size() - 2)
 	var width := _xs[i+1] - _xs[i]
 	var depth := _zs[j+1] - _zs[j]
 	var u := (x - _xs[i]) / width
 	var v := (z - _zs[j]) / depth
-	var right := _sample(i+1, j)
-	var back := _sample(i, j+1)
+	var right := _sample(i+1, j, grid)
+	var back := _sample(i, j+1, grid)
 	var h: float
 	var n: Vector3
 	if u + v <= 1.0:
-		var a := _sample(i, j)
+		var a := _sample(i, j, grid)
 		h = a + (right-a)*u + (back-a)*v
 		n = Vector3((a-right)/width, 1, (a-back)/depth).normalized()
 	else:
-		var b := _sample(i+1, j+1)
+		var b := _sample(i+1, j+1, grid)
 		h = b + (back-b)*(1-u) + (right-b)*(1-v)
 		n = Vector3((back-b)/width, 1, (right-b)/depth).normalized()
 	return Vector4(n.x, n.y, n.z, h)
@@ -185,6 +192,9 @@ func build() -> void:
 			for i in _xs.size():
 				grid[j * _xs.size() + i] = HighroadPlan.height(_xs[i], _zs[j])
 		_heights = grid
+	# The deterministic placement grid stays pristine across scene reloads.
+	_ground = _heights.duplicate()
+	add_to_group(&"blast_terrain")
 	_horizon.resize(SKY_WIDTH * SKY_DEPTH)
 	_horizon.fill(-32.)
 	surface.shader = SURFACE
@@ -192,14 +202,98 @@ func build() -> void:
 	for param in [&"grass_albedo", &"grass_normal", &"grass_roughness", &"dirt_albedo", &"dirt_normal",
 			&"dirt_roughness", &"rock_albedo", &"rock_normal", &"rock_roughness", &"macro_noise"]:
 		surface.set_shader_parameter(param, GROUND.get_shader_parameter(param))
+	# Smaller collision shapes along the walking corridor keep blast
+	# updates local without multiplying draws in the surrounding ranges.
 	for z in range(0, _zs.size() - 1, CELLS):
 		for x in range(0, _xs.size() - 1, CELLS):
-			_patch(x, z, _xs, _zs, _heights, surface)
+			var width := mini(CELLS, _xs.size() - x - 1)
+			var depth := mini(CELLS, _zs.size() - z - 1)
+			var step := CELLS
+			if _xs[x] <= 20 and _xs[x + width] >= -20 and _zs[z] < 304 and _zs[z + depth] > 62:
+				step = CELLS / 2
+			for j in range(0, depth, step):
+				for i in range(0, width, step):
+					var area := Rect2i(x + i, z + j, mini(step, width - i) + 1, mini(step, depth - j) + 1)
+					_patch(area, _xs, _zs, _ground, surface)
 	_massif.build(self, surface)
 	surface.set_shader_parameter("horizon", _skyline())
 	surface.set_shader_parameter("horizon_scale", Vector3(1. / (SKY_WIDTH * SKY_STEP), SHEAR,
 			1. / (SKY_DEPTH * SKY_STEP)))
 	_horizon.clear()
+
+
+func ground_height(x: float, z: float) -> float:
+	return visual_ground(x, z, _ground).w
+
+
+## Cut the shared samples first. Expand the dirty range by one sample so
+## opposite edges of a patch get identical positions and slope normals.
+func excavate(point: Vector3, radius: float) -> bool:
+	var p := to_local(point)
+	if radius <= 0.0 or absf(p.y - ground_height(p.x, p.z)) > 0.5:
+		return false
+	var center := Vector2(p.x, p.z)
+	if center.length_squared() <= 62.0 * 62.0:
+		return false
+	var start := Vector2i(_xs.bsearch(p.x - radius), _zs.bsearch(p.z - radius))
+	var stop := Vector2i(_xs.bsearch(p.x + radius), _zs.bsearch(p.z + radius))
+	var changed := false
+	var affected := false
+	for j in range(start.y, stop.y):
+		for i in range(start.x, stop.x):
+			var site := Vector2(_xs[i], _zs[j])
+			# The town's flat foundation and paving are a separate surface.
+			var cut := Crater.depth(site - center, radius) * smoothstep(62.0, 65.0, site.length())
+			affected = affected or cut > 0.0
+			var k := j * _xs.size() + i
+			var y := _heights[k] - cut
+			if y < _ground[k] - 0.0001:
+				_ground[k] = y
+				changed = true
+	if not changed:
+		return affected
+	var dirty := Rect2i(start, stop - start).grow(1)
+	for area in _patches:
+		if dirty.intersects(area):
+			_patch(area, _xs, _zs, _ground, surface)
+	var low := Vector2(_xs[maxi(0, start.x - 1)], _zs[maxi(0, start.y - 1)])
+	var high := Vector2(_xs[mini(stop.x, _xs.size() - 1)], _zs[mini(stop.y, _zs.size() - 1)])
+	var bounds := Rect2(low, high - low)
+	for part in get_parent().get_children():
+		if part is HighroadLane or part is HighroadForest:
+			part.excavate(self, bounds)
+	_clear_cover(bounds)
+	return true
+
+
+## Remove uprooted clumps from both detail and distance batches. All pass
+## plant batches use terrain-local coordinates and static bounds.
+func _clear_cover(bounds: Rect2) -> void:
+	for node: MultiMeshInstance3D in get_tree().get_nodes_in_group(&"highroad_cover"):
+		if node.get_world_3d() != get_world_3d():
+			continue
+		var batch := node.multimesh
+		var box := batch.custom_aabb
+		if not bounds.intersects(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
+			continue
+		var count := batch.visible_instance_count
+		if count < 0:
+			count = batch.instance_count
+		var remaining := count
+		for i in range(count - 1, -1, -1):
+			var p := batch.get_instance_transform(i).origin
+			if not bounds.has_point(Vector2(p.x, p.z)):
+				continue
+			var y := visual_height(p.x, p.z)
+			if absf(p.y - y) > 0.5 or y - ground_height(p.x, p.z) < 0.01:
+				continue
+			remaining -= 1
+			if remaining != i:
+				batch.set_instance_transform(i, batch.get_instance_transform(remaining))
+				if batch.use_custom_data:
+					batch.set_instance_custom_data(i, batch.get_instance_custom_data(remaining))
+		if remaining < count:
+			batch.visible_instance_count = remaining
 
 
 ## Stamp both the terrain and overhanging cliffs before mesh upload.
@@ -241,11 +335,18 @@ func cliff_plants(library: VegetationLibrary, exclusion: RefCounted = null) -> v
 	_massif.plant(self, library, exclusion)
 
 
-func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
+func _patch(area: Rect2i, xs: PackedFloat32Array, zs: PackedFloat32Array,
 		h: PackedFloat32Array, surface: Material) -> void:
+	var patch: Patch = _patches.get(area)
+	var rebuilding := patch != null
+	if not rebuilding:
+		patch = Patch.new()
+		_patches[area] = patch
+	var x0 := area.position.x
+	var z0 := area.position.y
 	var stride := xs.size()
-	var width := mini(CELLS + 1, stride - x0)
-	var depth := mini(CELLS + 1, zs.size() - z0)
+	var width := area.size.x
+	var depth := area.size.y
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var paint := PackedColorArray()
@@ -276,7 +377,8 @@ func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
 			var cover := 0.0
 			if y < 26.0 and absf(x) < 102.0 and z > 63.0 and z < 359.0:
 				cover = HighroadPlan.canopy(x, z)
-			paint[index] = Color(cover, clampf(0.5 + hollows * 0.22, 0, 1), 0)
+			var cut := clampf(_heights[j * stride + i] - y, 0, 1) if rebuilding else 0.0
+			paint[index] = Color(cover, clampf(0.5 + hollows * 0.22, 0, 1), cut)
 			if row == 0 or column == 0:
 				continue
 			# The barrow cap covers this cut. Omit the same cells in both
@@ -298,20 +400,21 @@ func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
 	faces.resize(indices.size())
 	for n in indices.size():
 		faces[n] = vertices[indices[n]]
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(faces)
-	var collision := CollisionShape3D.new()
-	collision.shape = shape
-	var ground := StaticBody3D.new()
-	ground.collision_layer = 1
-	ground.collision_mask = 0
-	ground.add_child(collision)
-	add_child(ground)
+	patch.shape.set_faces(faces)
+	if not rebuilding:
+		var collision := CollisionShape3D.new()
+		collision.shape = patch.shape
+		var ground := StaticBody3D.new()
+		ground.collision_layer = 1
+		ground.collision_mask = 0
+		ground.add_child(collision)
+		add_child(ground)
 
 	for k in vertices.size():
 		vertices[k].y -= drop(vertices[k].x, vertices[k].z)
 
-	record_horizon(vertices)
+	if not rebuilding:
+		record_horizon(vertices)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -320,7 +423,7 @@ func _patch(x0: int, z0: int, xs: PackedFloat32Array, zs: PackedFloat32Array,
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var tile := MeshInstance3D.new()
-	tile.mesh = mesh
-	tile.material_override = surface
-	add_child(tile)
+	patch.tile.mesh = mesh
+	if not rebuilding:
+		patch.tile.material_override = surface
+		add_child(patch.tile)

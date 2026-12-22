@@ -37,6 +37,17 @@ var _sites := {}
 var _groves := {}
 var _batches: Array[TreeBatch] = []
 var _view: TreeBatch.View
+var _atlas := MultiMesh.new()
+var _trees: Array[Planting] = []
+
+## The near, distant and shadow batches share an original slot even when
+## camera culling reorders the submitted transforms.
+class Planting:
+	var pose: Transform3D
+	var roots: Roots.Span
+	var trunk: CollisionShape3D
+	var batch: int
+	var slot: int
 
 
 func _init() -> void:
@@ -217,7 +228,7 @@ func _build_groves() -> void:
 	var rays := -sun.global_basis.z if sun else Vector3.ZERO
 	var capture := sun and not sun.get_parent().find_children("*", "ReflectionProbe", false, false).is_empty()
 	_view = TreeBatch.View.new(rays, 30 if capture else 0)
-	var atlas := MultiMesh.new()
+	var atlas := _atlas
 	atlas.transform_format = MultiMesh.TRANSFORM_3D
 	atlas.use_custom_data = true
 	var quad := QuadMesh.new()
@@ -243,6 +254,12 @@ func _build_groves() -> void:
 			var tree: Dictionary = library.trees[TreeSpecies.TREE_VARIANTS[kind].name]
 			var buffer := PackedFloat32Array()
 			for pose: Transform3D in _groves[tile][variant]:
+				var planting := Planting.new()
+				planting.pose = pose
+				planting.roots = _roots.spans.get(pose.origin)
+				planting.batch = _batches.size()
+				planting.slot = buffer.size() / ForestBatch.STRIDE
+				_trees.append(planting)
 				atlas.set_instance_transform(index, pose)
 				atlas.set_instance_custom_data(index, Color(kind % 4, floori(kind / 4.0), FAR.z, FAR.w))
 				index += 1
@@ -252,7 +269,7 @@ func _build_groves() -> void:
 						b.x.x, b.y.x, b.z.x, p.x,
 						b.x.y, b.y.y, b.z.y, p.y,
 						b.x.z, b.y.z, b.z.z, p.z]))
-				_trunk(body, tree, p, b)
+				planting.trunk = _trunk(body, tree, p, b)
 			if not stems.has(variant):
 				var source: ArrayMesh = tree.near if variant >= VETERAN else tree.woods_near
 				stems[variant] = _stem(source) if variant >= FITTED else source
@@ -268,11 +285,11 @@ func _build_groves() -> void:
 	add_child(horizon)
 
 
-func _trunk(body: StaticBody3D, tree: Dictionary, p: Vector3, axes: Basis) -> void:
+func _trunk(body: StaticBody3D, tree: Dictionary, p: Vector3, axes: Basis) -> CollisionShape3D:
 	var size := axes.y.length()
 	var radius: float = tree.trunk_radius * size
 	if radius < 0.11:
-		return
+		return null
 	var shape := CylinderShape3D.new()
 	shape.radius = radius * 0.90
 	shape.height = tree.height * size * 0.46 + 0.40
@@ -281,6 +298,35 @@ func _trunk(body: StaticBody3D, tree: Dictionary, p: Vector3, axes: Basis) -> vo
 	trunk.basis = axes.orthonormalized()
 	trunk.position = p + trunk.basis.y * (shape.height * 0.5 - 0.40)
 	body.add_child(trunk)
+	return trunk
+
+
+## Remove stems that lost their footing. Compact the billboard atlas
+## independently of the three detail batches' camera-dependent ordering.
+func excavate(terrain: HighroadTerrain, bounds: Rect2) -> void:
+	for i in range(_trees.size() - 1, -1, -1):
+		var tree := _trees[i]
+		var p := tree.pose.origin
+		if not bounds.has_point(Vector2(p.x, p.z)):
+			continue
+		if HighroadTerrain.visual_height(p.x, p.z) - terrain.ground_height(p.x, p.z) < 0.025:
+			continue
+		for j in range(tree.batch, tree.batch + 3):
+			var batch := _batches[j]
+			batch.origins[tree.slot] = Vector3.INF
+			batch.hide_tree(tree.slot)
+		if tree.roots:
+			tree.roots.erase()
+		if tree.trunk:
+			tree.trunk.disabled = true
+			tree.trunk.queue_free()
+		tree_count -= 1
+		if i != tree_count:
+			_trees[i] = _trees[tree_count]
+			_atlas.set_instance_transform(i, _trees[i].pose)
+			_atlas.set_instance_custom_data(i, _atlas.get_instance_custom_data(tree_count))
+		_trees.pop_back()
+		_atlas.visible_instance_count = tree_count
 
 
 func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, fade: Vector4, shadow := false) -> void:
