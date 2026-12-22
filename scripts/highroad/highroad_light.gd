@@ -17,9 +17,11 @@ var sun := DirectionalLight3D.new()
 var _depth := -1.0
 var _air := Node3D.new()
 var _materials: Array[ShaderMaterial] = []
+var canopy_query: Callable = HighroadPlan.canopy
+var height_query: Callable = HighroadPlan.height
 
 
-func build() -> void:
+func build(road_mist := true) -> void:
 	var world := WorldEnvironment.new()
 	world.name = "WorldEnvironment"
 	world.environment = environment
@@ -100,6 +102,8 @@ func build() -> void:
 	_cloud("Leaves", 54, false)
 	_cloud("Pollen", 220, true)
 
+	if not road_mist:
+		return
 	var mist := ShaderMaterial.new()
 	mist.shader = MIST
 	mist.set_shader_parameter("weather", WEATHER)
@@ -191,8 +195,8 @@ func _process(_delta: float) -> void:
 	if not camera:
 		return
 	var eye := camera.global_position
-	var canopy := HighroadPlan.canopy(eye.x, eye.z)
-	var height := eye.y - HighroadPlan.height(eye.x, eye.z)
+	var canopy: float = canopy_query.call(eye.x, eye.z)
+	var height: float = eye.y - height_query.call(eye.x, eye.z)
 	var woodland := (1.0 - _depth) * canopy * (1.0 - smoothstep(13.0, 27.0, height))
 	_air.visible = woodland > 0.01
 	# Shorten the scattering volume below ground to resolve the shafts.

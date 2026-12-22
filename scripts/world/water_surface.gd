@@ -10,6 +10,9 @@ const LAKE_DISTANCE := 1024.0
 const WAVE_END := 120.0
 const REFRESH := 64.0
 
+## A finite value supplies a single ocean to standalone island maps.
+var ocean_only_level := NAN
+var ocean_radius := HORIZON
 var _material: ShaderMaterial
 var _ocean: MeshInstance3D
 var _swell: ArrayMesh
@@ -33,7 +36,7 @@ var _terrain_seed := WorldGen.world_seed
 func _ready() -> void:
 	_material = MATERIAL.duplicate()
 	# Build all four grids during loading, never on the first approach.
-	_swell = _ocean_grid()
+	_swell = _ocean_grid(ocean_radius)
 	_horizon = PlaneMesh.new()
 	_horizon.size = Vector2.ONE * (2.0 * HORIZON)
 	_ocean = _surface("Ocean")
@@ -77,13 +80,24 @@ func _process(_delta: float) -> void:
 				_pending.erase(point)
 	# Half-metre snap keeps close vertices fixed in world space. The shader
 	# samples world coordinates, independent of the camera's orientation.
-	_ocean.position = Vector3(snappedf(eye.x, 0.5), WorldGen.SEA_LEVEL, snappedf(eye.z, 0.5))
+	_ocean.position = Vector3(snappedf(eye.x, 0.5), _sea_level(), snappedf(eye.z, 0.5))
 	_ocean.visible = _ocean.mesh == _swell or not _ground_blocks_ocean(camera)
 	_camera_waterline(camera)
 	_wake(get_tree().get_first_node_in_group("player") as CharacterBody3D)
 
 
+func _sea_level() -> float:
+	return WorldGen.SEA_LEVEL if is_nan(ocean_only_level) else ocean_only_level
+
+
+func _level(point: Vector3) -> float:
+	return WorldGen.get_water_level(point.x, point.z) if is_nan(ocean_only_level) else ocean_only_level
+
+
 func _refresh(center: Vector2) -> void:
+	if not is_nan(ocean_only_level):
+		_ocean.mesh = _swell
+		return
 	# From inland the horizon needs just two triangles. Include one full
 	# grid of margin for shoreline bends and motion until the next refresh.
 	_ocean.mesh = _swell if _near_sea(center) else _horizon
@@ -177,7 +191,7 @@ func _near_sea(center: Vector2) -> bool:
 func _wake(body: CharacterBody3D) -> void:
 	if body:
 		var feet := body.global_position
-		var level := WorldGen.get_water_level(feet.x, feet.z)
+		var level := _level(feet)
 		if feet.y < level and feet.y > level - 2.0:
 			var velocity := Vector2(body.velocity.x, body.velocity.z)
 			var strength := lerpf(0.3, 1.0, smoothstep(0.0, 3.0, velocity.length()))
@@ -195,8 +209,8 @@ func _wake(body: CharacterBody3D) -> void:
 ## between environments when a spring arm rests against the waterline.
 func _camera_waterline(camera: Camera3D) -> void:
 	var eye := camera.global_position
-	var level := WorldGen.get_water_level(eye.x, eye.z)
-	var at_sea := level == WorldGen.SEA_LEVEL
+	var level := _level(eye)
+	var at_sea := level == _sea_level()
 	var depth := level - eye.y
 	if _wet_camera and (_wet_camera != camera or _wet_at_sea != at_sea or depth < -0.03):
 		_restore_camera()
@@ -207,6 +221,7 @@ func _camera_waterline(camera: Camera3D) -> void:
 			return
 		_underwater = source.duplicate()
 		_underwater.fog_enabled = true
+		_underwater.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 		# Match the surface tint and shorter sightline of silty inland water.
 		_wet_at_sea = at_sea
 		_underwater.fog_light_color = Color("257782") if at_sea else Color("437965")
@@ -230,13 +245,13 @@ func _restore_camera() -> void:
 
 ## Expand a single grid towards the horizon. No overlapping transparent
 ## rings or T-junctions. Outside the last band wave displacement is zero.
-static func _ocean_grid() -> ArrayMesh:
+static func _ocean_grid(horizon := HORIZON) -> ArrayMesh:
 	var axis := PackedFloat32Array([0.0])
 	for band in 4:
 		var step := 0.5 * (1 << band)
 		for i in (32 if band == 0 else 16):
 			axis.append(axis[-1] + step)
-	axis.append(HORIZON)
+	axis.append(horizon)
 	var negative := PackedFloat32Array()
 	for i in range(axis.size() - 1, 0, -1):
 		negative.append(-axis[i])
