@@ -222,3 +222,96 @@ static func build_collision_heights(coord: Vector2i, samples_per_side: int) -> P
 				for x in range(mouth.x - HALF_WIDTH + 1, mouth.x + HALF_WIDTH):
 					heights[z * samples_per_side + x] = NAN
 	return heights
+
+
+## A sparse, scene-local displacement field per damaged leaf. Keep a one-metre
+## apron so the central-difference normals agree on both sides of a seam.
+## Applied on the main thread, after any cave cuts and worker generation.
+class Excavation:
+	const Profile := preload("res://scripts/world/blast_crater.gd")
+	const SIDE := int(WorldGen.CHUNK_SIZE)
+	const ROW := SIDE + 1
+	var _depth: Dictionary[Vector2i, float] = {}
+	var _affected: Dictionary[Vector2i, bool] = {}
+
+	func stamp(center: Vector2, radius: float) -> bool:
+		var first := Vector2i((center - Vector2.ONE * radius).ceil()).max(-Vector2i.ONE)
+		var last := Vector2i((center + Vector2.ONE * radius).floor()).min(Vector2i.ONE * ROW)
+		var changed := false
+		for z in range(first.y, last.y + 1):
+			for x in range(first.x, last.x + 1):
+				var p := Vector2i(x, z)
+				var cut := Profile.depth(Vector2(p) - center, radius)
+				if cut <= _depth.get(p, 0.0):
+					continue
+				_depth[p] = cut
+				for vertex in [p, p + Vector2i.LEFT, p + Vector2i.RIGHT, p + Vector2i.UP, p + Vector2i.DOWN]:
+					if vertex.x >= 0 and vertex.y >= 0 and vertex.x <= SIDE and vertex.y <= SIDE:
+						_affected[vertex] = true
+						changed = true
+		return changed
+
+	func heights(source: PackedFloat32Array) -> PackedFloat32Array:
+		var result := source.duplicate()
+		for p: Vector2i in _affected:
+			result[p.y * ROW + p.x] -= _depth.get(p, 0.0)
+		return result
+
+	func surface(source: Array) -> Array:
+		var arrays := source.duplicate()
+		var vertices: PackedVector3Array = source[Mesh.ARRAY_VERTEX].duplicate()
+		var normals: PackedVector3Array = source[Mesh.ARRAY_NORMAL].duplicate()
+		var colors: PackedColorArray = source[Mesh.ARRAY_COLOR].duplicate()
+		var water := PackedVector2Array()
+		if source[Mesh.ARRAY_TEX_UV] != null:
+			water = source[Mesh.ARRAY_TEX_UV].duplicate()
+		for p: Vector2i in _affected:
+			var i := p.y * ROW + p.x
+			# Recover the original height differences before adding the cut.
+			var slope := normals[i] * (2.0 / normals[i].y)
+			slope.x += _depth.get(p + Vector2i.RIGHT, 0.0) - _depth.get(p + Vector2i.LEFT, 0.0)
+			slope.z += _depth.get(p + Vector2i.DOWN, 0.0) - _depth.get(p + Vector2i.UP, 0.0)
+			normals[i] = slope.normalized()
+			var cut: float = _depth.get(p, 0.0)
+			vertices[i].y -= cut
+			# Strip grass and gravel to expose damp, rough subsoil.
+			var bare := smoothstep(0.0, 0.12, cut)
+			colors[i].g = maxf(colors[i].g, bare)
+			colors[i].r = maxf(colors[i].r, smoothstep(0.1, 1.5, cut))
+			if WorldGen.atlas:
+				colors[i].a = maxf(colors[i].a, bare)
+				if not water.is_empty() and water[i].x > 0.0:
+					water[i].x = minf(4.0, water[i].x + cut)
+			elif colors[i].a < 1.0:
+				colors[i].a = maxf(0.0, colors[i].a - cut * 0.25)
+		var border := TerrainMesher.border_vertex_indices(SIDE)
+		for j in border.size():
+			var i := border[j]
+			var skirt := ROW * ROW + j
+			vertices[skirt] = vertices[i] - Vector3.UP * 3.0
+			normals[skirt] = normals[i]
+			colors[skirt] = colors[i]
+			if not water.is_empty():
+				water[skirt] = water[i]
+		# Jolt's heightmap splits every quad from top right to bottom left.
+		# A checkerboard diagonal through a steep cut can miss by 15 cm.
+		# Traverse actual quads so omitted cave entrances remain open.
+		var indices: PackedInt32Array = source[Mesh.ARRAY_INDEX].duplicate()
+		var skirt_indices := 4 * SIDE * 12
+		for offset in range(0, indices.size() - skirt_indices, 6):
+			var corner := indices[offset]
+			if indices[offset + 2] == corner + ROW:
+				continue
+			@warning_ignore("integer_division")
+			var cell := Vector2i(corner % ROW, corner / ROW)
+			if not _affected.has(cell) and not _depth.has(cell + Vector2i.ONE):
+				continue
+			indices[offset + 2] = corner + ROW
+			indices[offset + 3] = corner + 1
+		arrays[Mesh.ARRAY_INDEX] = indices
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		if not water.is_empty():
+			arrays[Mesh.ARRAY_TEX_UV] = water
+		return arrays

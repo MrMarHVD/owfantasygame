@@ -14,6 +14,9 @@ extends Node3D
 ## patches of taller/shorter grass (baked into the instance's vertical scale),
 ## drier/lusher hue, and whether seed stalks or weed rosettes are shown.
 
+## Tile-local circles also let companion herbs follow the same clearings.
+signal tile_cleared(coord: Vector2i, center: Vector2, radius: float)
+
 @export var material: Material
 @export var tile_size := 16.0
 ## Grass is drawn out to this distance; the shader fades it before this.
@@ -81,6 +84,8 @@ var _sedge_middle: ArrayMesh
 var _sedge_low: ArrayMesh
 ## tile coord -> Tile.
 var _tiles := {}
+## Scene-local, in tile coordinates (x, z, radius).
+var clearings: Dictionary[Vector2i, PackedVector3Array] = {}
 ## tile coord -> task id.
 var _building := {}
 ## tile coord -> meadow and woodland buffers.
@@ -324,6 +329,63 @@ func _make_layer(buffer: PackedFloat32Array, meshes: Array) -> Tile:
 	return tile
 
 
+## Remove roots from the resident layers and their high-detail partitions.
+## Filter future worker results on arrival so jobs already running are safe.
+func clear_clumps(point: Vector3, reach: float) -> void:
+	var center := Vector2(point.x, point.z)
+	var first := Vector2i(((center - Vector2.ONE * reach) / tile_size).floor())
+	var last := Vector2i(((center + Vector2.ONE * reach) / tile_size).floor())
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coord := Vector2i(x, z)
+			var local := center - Vector2(coord) * tile_size
+			if local.distance_to(local.clamp(Vector2.ZERO, Vector2.ONE * tile_size)) >= reach:
+				continue
+			var circle := Vector3(local.x, local.y, reach)
+			var circles: PackedVector3Array = clearings.get(coord, PackedVector3Array())
+			if circles.has(circle):
+				continue
+			circles.append(circle)
+			clearings[coord] = circles
+			var tile: Tile = _tiles.get(coord)
+			if tile:
+				var cut := PackedVector3Array([circle])
+				var layer := tile
+				while layer:
+					_trim_layer(layer, cut, tile.lod_level, tile.lod_density)
+					layer = layer.understory
+				for cell in tile.cells:
+					_trim_layer(cell, cut, cell.lod_level, cell.lod_density)
+			tile_cleared.emit(coord, local, reach)
+
+
+func _trim_layer(layer: Tile, cut: PackedVector3Array, level: int, density: float) -> void:
+	var trimmed := remove_cleared(layer.clumps, cut)
+	if trimmed.size() == layer.clumps.size():
+		return
+	layer.clumps = trimmed
+	if layer.multimesh and level >= 0:
+		layer.multimesh = null
+		_set_layer_lod(layer, level, density)
+
+
+## Copy consecutive runs to retain density rank, species and wind phase.
+static func remove_cleared(buffer: PackedFloat32Array, circles: PackedVector3Array) -> PackedFloat32Array:
+	var kept := PackedFloat32Array()
+	var start := 0
+	for i in range(0, buffer.size(), FLOATS_PER_INSTANCE):
+		var root := Vector2(buffer[i + 3], buffer[i + 11])
+		for circle in circles:
+			if root.distance_squared_to(Vector2(circle.x, circle.y)) < circle.z * circle.z:
+				kept.append_array(buffer.slice(start, i))
+				start = i + FLOATS_PER_INSTANCE
+				break
+	if start == 0:
+		return buffer
+	kept.append_array(buffer.slice(start))
+	return kept
+
+
 func _apply_finished_tiles() -> bool:
 	var applied := 0
 	for coord: Vector2i in _building.keys():
@@ -344,6 +406,8 @@ func _apply_finished_tiles() -> bool:
 		var tile: Tile
 		var last: Tile
 		for i in layers.size():
+			if clearings.has(coord):
+				layers[i] = remove_cleared(layers[i], clearings[coord])
 			if layers[i].is_empty():
 				continue
 			var layer := _make_layer(layers[i], _profiles[i])

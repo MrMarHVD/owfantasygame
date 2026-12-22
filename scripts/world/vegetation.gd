@@ -56,6 +56,8 @@ var _forest_batches: Dictionary[Vector2i, Array] = {}
 var _batch_range_squared: Dictionary[Vector2i, float] = {}
 var _forest_camera := Vector3.INF
 var _cuts := {}
+var _roots: Dictionary[Vector2i, Node3D] = {}
+var _clearings: Dictionary[Vector2i, Dictionary] = {}
 var _loot: Dictionary[Vector2i, Dictionary] = {}
 var _distant := DistantTrees.new()
 var _shrubs := FoliageTiles.new()
@@ -113,6 +115,8 @@ func _ready() -> void:
 	_terrain = world.get_node_or_null("Terrain") as TerrainStreamer
 	world.chunk_loaded.connect(_on_chunk_loaded)
 	world.chunk_unloaded.connect(_on_chunk_unloaded)
+	if world.has_signal("ground_cleared"):
+		world.ground_cleared.connect(clear_clumps)
 
 
 func _exit_tree() -> void:
@@ -127,6 +131,7 @@ func _exit_tree() -> void:
 
 
 func _on_chunk_loaded(coord: Vector2i, chunk_root: Node3D) -> void:
+	_roots[coord] = chunk_root
 	if _chunks.has(coord) and _chunks[coord]["state"] == "cancelled":
 		# Reloaded while its old job is still running: reuse that job.
 		_chunks[coord]["root"] = chunk_root
@@ -137,6 +142,7 @@ func _on_chunk_loaded(coord: Vector2i, chunk_root: Node3D) -> void:
 
 
 func _on_chunk_unloaded(coord: Vector2i) -> void:
+	_roots.erase(coord)
 	_forest_batches.erase(coord)
 	_batch_range_squared.erase(coord)
 	if not _chunks.has(coord):
@@ -149,6 +155,78 @@ func _on_chunk_unloaded(coord: Vector2i) -> void:
 	_chunks.erase(coord)
 	_queue.erase(coord)
 	_build_queue.erase(coord)
+
+
+## Record excavated footprints on the main thread. Worker jobs may already
+## have rolled the original placements, so apply cuts again at upload time.
+func clear_clumps(point: Vector3, radius: float) -> void:
+	var center := Vector2(point.x, point.z)
+	var margin := Vector3(radius, 0, radius)
+	var first := WorldGen.chunk_coord_for(point - margin)
+	var last := WorldGen.chunk_coord_for(point + margin)
+	var tiles := {}
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coord := Vector2i(x, z)
+			var marks: Dictionary = _clearings.get_or_add(coord, {})
+			if marks.get(center, 0.0) >= radius:
+				continue
+			marks[center] = radius
+			tiles[FoliageTiles.tile_for(WorldGen.chunk_origin(coord))] = true
+			if _roots.has(coord):
+				for child in _roots[coord].get_children():
+					_clear_item(child, center, radius)
+	for tile: Vector2i in tiles:
+		var shrubs: Node3D = _shrubs._tiles.get(tile, _shrubs._spares.get(tile))
+		if shrubs:
+			for batch in shrubs.get_children():
+				_clear_item(batch, center, radius)
+
+
+func _apply_clearings(node: Node, coord: Vector2i) -> void:
+	if _clearings.has(coord):
+		for center: Vector2 in _clearings[coord]:
+			_clear_item(node, center, _clearings[coord][center])
+
+
+func _clear_item(node: Node, center: Vector2, radius: float) -> void:
+	if not node is Node3D:
+		return
+	var offset := center - Vector2(node.global_position.x, node.global_position.z)
+	var limit := radius * radius
+	if node is ForestBatch:
+		# Use stable root indices even if the visible prefix was reordered.
+		for i in node._roots.size():
+			var p: Vector3 = node._roots[i]
+			if offset.distance_squared_to(Vector2(p.x, p.z)) < limit:
+				node.hide_tree(i)
+	elif node.has_meta("flower_buffer"):
+		var buffer: PackedFloat32Array = node.get_meta("flower_buffer")
+		for i in range(node.multimesh.visible_instance_count - 1, -1, -1):
+			var p := FlowerPickup._origin(buffer, i, 12)
+			if offset.distance_squared_to(Vector2(p.x, p.z)) < limit:
+				_flower_pickup._remove(node, i)
+				if _flower_pickup._target == node:
+					_flower_pickup._target = null
+					_flower_pickup.hide()
+	elif node.has_meta("rock_roots"):
+		var roots: PackedVector3Array = node.get_meta("rock_roots")
+		for i in roots.size():
+			if offset.distance_squared_to(Vector2(roots[i].x, roots[i].z)) < limit:
+				_hide_tree(node, {"index": i, "position": roots[i] + CHUNK_CENTER})
+	elif node.name == &"VegetationCollision":
+		for shape: CollisionShape3D in node.get_children():
+			var p := shape.position
+			if shape.disabled or offset.distance_squared_to(Vector2(p.x, p.z)) >= limit:
+				continue
+			shape.disabled = true
+			if shape.shape is CylinderShape3D:
+				var base := shape.global_position - Vector3.UP * (shape.shape as CylinderShape3D).height * .5
+				if not _distant._removed.get(FoliageTiles.tile_for(base), []).has(base):
+					_distant.remove_tree(base)
+	elif node is FellingTree and offset.length_squared() < limit:
+		_cuts.erase(node.global_position)
+		node.queue_free()
 
 
 func _process(_delta: float) -> void:
@@ -704,7 +782,7 @@ func _scatter_shrub_tile(tile: Vector2i, result: Dictionary) -> void:
 		result[species] = _transforms_to_buffer(grouped[species], Vector3.ZERO)
 
 
-func _make_shrub_tile(_tile: Vector2i, result: Dictionary) -> Node3D:
+func _make_shrub_tile(tile: Vector2i, result: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	var fade := Vector4(BUSH_TILE_START - BUSH_LOD_BAND, BUSH_TILE_START, BUSH_FAR_END - 40.0, BUSH_FAR_END)
 	for species: String in result:
@@ -724,7 +802,17 @@ func _make_shrub_tile(_tile: Vector2i, result: Dictionary) -> Node3D:
 		root.add_child(view)
 		if _forest_camera.is_finite():
 			view.ready.connect(view.update_focus.bind(_forest_camera), CONNECT_ONE_SHOT)
+	if not _clearings.is_empty():
+		root.ready.connect(_clear_shrub_tile.bind(root, tile), CONNECT_ONE_SHOT)
 	return root
+
+
+func _clear_shrub_tile(root: Node3D, tile: Vector2i) -> void:
+	for z in FoliageTiles.TILE_CHUNKS:
+		for x in FoliageTiles.TILE_CHUNKS:
+			var coord := tile * FoliageTiles.TILE_CHUNKS + Vector2i(x, z)
+			for batch in root.get_children():
+				_apply_clearings(batch, coord)
 
 
 ## Mark metre squares touched by each trunk, so each plant needs one lookup.
@@ -1147,6 +1235,13 @@ func _build_item(root: Node3D, item: Dictionary) -> void:
 		instance.update_focus(_forest_camera)
 	if kind == "flower":
 		_flower_pickup.register_batch(instance, item["buffer"])
+	elif kind == "rock":
+		# Never stall the renderer to read back a MultiMesh on impact.
+		var roots := PackedVector3Array()
+		for i in item.count:
+			roots.append(FlowerPickup._origin(item.buffer, i, 12))
+		instance.set_meta("rock_roots", roots)
+	_apply_clearings(instance, WorldGen.chunk_coord_for(root.global_position))
 
 
 ## Shader fade bands (see `vegetation_lod_fade.gdshaderinc`) for one LOD:
@@ -1179,10 +1274,11 @@ func _build_collision(root: Node3D, shapes: Array) -> void:
 			collision.transform = shape_data["transform"]
 		body.add_child(collision)
 	root.add_child(body)
+	_apply_clearings(body, WorldGen.chunk_coord_for(root.global_position))
 	if not _cuts.is_empty():
 		for i in shapes.size():
 			var data: Dictionary = shapes[i]
-			if data.type == "trunk" and _cuts.has(root.global_position + data.position):
+			if data.type == "trunk" and not body.get_child(i).disabled and _cuts.has(root.global_position + data.position):
 				_restore(root, body.get_child(i), data)
 
 

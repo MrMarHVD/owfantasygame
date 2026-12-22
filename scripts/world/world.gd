@@ -10,6 +10,7 @@ extends Node3D
 
 signal chunk_loaded(coord: Vector2i, chunk_root: Node3D)
 signal chunk_unloaded(coord: Vector2i)
+signal ground_cleared(point: Vector3, radius: float)
 
 ## Chunks within this Chebyshev distance (in chunks) of the player get a content root.
 @export var content_radius := 3
@@ -36,6 +37,7 @@ var _collision_center: Vector2i
 var _collision_radius_loaded := -1
 ## coord -> StaticBody3D, or null while its heights are being built.
 var _collision_bodies := {}
+var _base_heights: Dictionary[Vector2i, PackedFloat32Array] = {}
 ## coord -> WorkerThreadPool task id.
 var _collision_tasks := {}
 ## coord -> PackedFloat32Array, written by workers.
@@ -44,6 +46,10 @@ var _collision_mutex := Mutex.new()
 
 
 func _ready() -> void:
+	add_to_group(&"blast_terrain")
+	add_to_group(&"blast_water")
+	if _grass:
+		ground_cleared.connect(_grass.clear_clumps)
 	if get_viewport() == get_tree().root:
 		var scale := preload("res://scripts/world/biome_render_scale.gd").new()
 		# The day/night cycle lights both outdoor terrain and cave interiors.
@@ -90,6 +96,58 @@ func _process(_delta: float) -> void:
 	_update_collision(player_coord)
 	if _habitats:
 		_habitats.update(self, player_coord)
+
+
+func blast_water_level(point: Vector3) -> float:
+	# Check the new shoreline where a cut has exposed lake bed or sea.
+	var level := WorldGen.get_water_level_at_height(point.x, point.z, point.y)
+	if not is_finite(level):
+		return -INF
+	if _terrain.excavations.has(WorldGen.chunk_coord_for(point)) and _on_surface(point):
+		return level
+	return WorldGen.get_water_level(point.x, point.z)
+
+
+## A layer-1 hit may instead be a cave floor or a bridge. Only disturb
+## the heightfield at its current surface, including previous excavations.
+func excavate(point: Vector3, radius: float) -> bool:
+	if radius <= 0.0 or not _on_surface(point):
+		return false
+	var margin := Vector3(radius + 1.0, 0.0, radius + 1.0)
+	var first := WorldGen.chunk_coord_for(point - margin)
+	var last := WorldGen.chunk_coord_for(point + margin)
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coord := Vector2i(x, z)
+			if not _terrain.excavate_leaf(coord, Vector2(point.x, point.z), radius):
+				continue
+			var body: StaticBody3D = _collision_bodies.get(coord)
+			if body:
+				var collider := body.get_child(0) as CollisionShape3D
+				var shape := collider.shape as HeightMapShape3D
+				shape.map_data = _terrain.excavations[coord].heights(_base_heights[coord])
+	ground_cleared.emit(point, radius + 0.2)
+	return true
+
+
+func _on_surface(point: Vector3) -> bool:
+	var coord := WorldGen.chunk_coord_for(point)
+	var body: StaticBody3D = _collision_bodies.get(coord)
+	if not body:
+		return false
+	var local := point - WorldGen.chunk_origin(coord)
+	var collider := body.get_child(0) as CollisionShape3D
+	var shape := collider.shape as HeightMapShape3D
+	var data := shape.map_data
+	var index := floori(local.x) + floori(local.z) * COLLISION_SAMPLES
+	var bottom := index + COLLISION_SAMPLES
+	var fx := local.x - floorf(local.x)
+	var fz := local.z - floorf(local.z)
+	# Match Jolt's top-right to bottom-left diagonal.
+	var height := data[index] * (1.0 - fx - fz) + data[index + 1] * fx + data[bottom] * fz
+	if fx + fz > 1.0:
+		height = data[bottom + 1] * (fx + fz - 1.0) + data[index + 1] * (1.0 - fz) + data[bottom] * (1.0 - fx)
+	return absf(point.y - height) < 0.4
 
 
 ## A foot traveller cannot wait for the next terrain job after a long
@@ -183,6 +241,7 @@ func _update_collision(center: Vector2i) -> void:
 			if body:
 				body.queue_free()
 			_collision_bodies.erase(coord)
+			_base_heights.erase(coord)
 
 	for offset_z in range(-collision_radius, collision_radius + 1):
 		for offset_x in range(-collision_radius, collision_radius + 1):
@@ -219,6 +278,9 @@ func _add_collision_body(coord: Vector2i, heights: PackedFloat32Array) -> void:
 	var shape := HeightMapShape3D.new()
 	shape.map_width = COLLISION_SAMPLES
 	shape.map_depth = COLLISION_SAMPLES
+	_base_heights[coord] = heights
+	if _terrain.excavations.has(coord):
+		heights = _terrain.excavations[coord].heights(heights)
 	shape.map_data = heights
 	var collision_shape := CollisionShape3D.new()
 	collision_shape.shape = shape

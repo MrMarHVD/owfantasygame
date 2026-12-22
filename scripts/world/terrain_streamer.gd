@@ -29,6 +29,9 @@ extends Node3D
 var _shared_indices: PackedInt32Array
 ## Ready nodes: key -> MeshInstance3D.
 var _ready_nodes := {}
+## Retain only the finest resident grids for edits without GPU readback.
+var _leaf_sources: Dictionary[Vector2i, Array] = {}
+var excavations: Dictionary[Vector2i, TerrainMesher.Excavation] = {}
 ## In-flight builds: key -> WorkerThreadPool task id.
 var _building := {}
 ## Finished worker output waiting to be applied: key -> Array (mesh arrays).
@@ -55,17 +58,21 @@ class CaveLeaf extends MeshInstance3D:
 
 	func _init(world: Node, coord: Vector2i, cut: ArrayMesh, arrays: Array, indices: PackedInt32Array) -> void:
 		_coord = coord
-		_open = cut
-		var full := arrays.duplicate()
-		full[Mesh.ARRAY_INDEX] = indices
-		_closed = ArrayMesh.new()
-		_closed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, full)
-		mesh = _closed
+		update_surfaces(cut, arrays, indices)
 		if world.has_method("get_chunk_root"):
 			world.chunk_loaded.connect(_loaded)
 			world.chunk_unloaded.connect(_unloaded)
 			if world.get_chunk_root(coord):
 				mesh = _open
+
+	func update_surfaces(cut: ArrayMesh, arrays: Array, indices: PackedInt32Array) -> void:
+		var opened := _open != null and mesh == _open
+		_open = cut
+		var full := arrays.duplicate()
+		full[Mesh.ARRAY_INDEX] = indices
+		_closed = ArrayMesh.new()
+		_closed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, full)
+		mesh = _open if opened else _closed
 
 	func _loaded(coord: Vector2i, _chunk: Node3D) -> void:
 		if coord == _coord:
@@ -220,6 +227,11 @@ func _apply_finished_meshes() -> bool:
 		_finished_mutex.unlock()
 		if not _desired.has(key) or _ready_nodes.has(key):
 			continue
+		if key.z == 0 and leaf_size == WorldGen.CHUNK_SIZE and cells_per_node == leaf_size:
+			var coord := Vector2i(key.x, key.y)
+			_leaf_sources[coord] = arrays
+			if excavations.has(coord):
+				arrays = excavations[coord].surface(arrays)
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var instance: MeshInstance3D
@@ -238,6 +250,26 @@ func _apply_finished_meshes() -> bool:
 	return applied > 0
 
 
+## Store the edit even for neighbours that are still loading or out of range.
+func excavate_leaf(coord: Vector2i, center: Vector2, radius: float) -> bool:
+	var cut := excavations.get(coord) as TerrainMesher.Excavation
+	if not cut:
+		cut = TerrainMesher.Excavation.new()
+	if not cut.stamp(center - Vector2(coord) * WorldGen.CHUNK_SIZE, radius):
+		return false
+	excavations[coord] = cut
+	if _leaf_sources.has(coord):
+		var arrays := cut.surface(_leaf_sources[coord])
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var leaf: MeshInstance3D = _ready_nodes[Vector3i(coord.x, coord.y, 0)]
+		if leaf is CaveLeaf:
+			leaf.update_surfaces(mesh, arrays, _shared_indices)
+		else:
+			leaf.mesh = mesh
+	return true
+
+
 ## Frees ready nodes that are no longer desired once their area is fully
 ## covered by ready replacements.
 func _remove_replaced_nodes() -> void:
@@ -247,6 +279,8 @@ func _remove_replaced_nodes() -> void:
 		if _is_area_covered(key):
 			_ready_nodes[key].queue_free()
 			_ready_nodes.erase(key)
+			if key.z == 0:
+				_leaf_sources.erase(Vector2i(key.x, key.y))
 
 
 func _is_area_covered(old_key: Vector3i) -> bool:
