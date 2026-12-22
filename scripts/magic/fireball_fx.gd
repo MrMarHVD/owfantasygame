@@ -126,19 +126,53 @@ static func burn(target: Combatant) -> void:
 	body.add_child(fire)
 
 
+## The caller owns the lifetime, so a fresh strike can renew the field
+## without spawning another light or resetting the rising smoke.
+static func ground_flames(anchors: PackedVector3Array, radius: float) -> FireballFX:
+	var fire := FireballFX.new()
+	fire.name = "GroundFlames"
+	var density := clampf(anchors.size() / 16.0, .6, 5.0)
+	var size := clampf(radius * .56, .75, 1.55)
+	fire._kindle(anchors, size, density)
+	# Low sheets of fire spread along the fuel between taller, broken jets.
+	var bed := fire._wisps(roundi(17 * density), .42, Vector2(.82, .51) * size, .86, .8)
+	bed.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	bed.emission_points = anchors
+	bed.gravity = Vector3(.39, .86, -.15)
+	bed.initial_velocity_min = .1
+	bed.initial_velocity_max = .42
+	bed.spread = 52
+	bed.preprocess = .36
+	fire._light.position.y = .6
+	fire._light.omni_range = radius + 3.0
+	fire._energy = clampf(radius * 1.55, 1.0, 5.0)
+	return fire
+
+
+func move_flames(anchors: PackedVector3Array) -> void:
+	for layer in get_children():
+		if layer is CPUParticles3D:
+			layer.emission_points = anchors
+
+
+func smother() -> void:
+	_set_emitting(false)
+	_afterglow = 0.0
+
+
 ## The same rising combustion layers serve clothes, hide and scorched terrain.
-func _kindle(anchors: PackedVector3Array, size: float) -> void:
-	var tongues := _wisps(24, .55, Vector2(.39, .84) * size, 1.01, .9)
+func _kindle(anchors: PackedVector3Array, size: float, density := 1.0) -> void:
+	var tongues := _wisps(roundi(24 * density), .55, Vector2(.39, .84) * size, 1.01, .9)
 	tongues.local_coords = _target != null
 	tongues.initial_velocity_min = .38 * size
 	tongues.initial_velocity_max = 1.13 * size
 	tongues.gravity = Vector3.UP * 1.93 * size
-	var smoke := _wisps(11, 1.72, Vector2(.72, .98) * size, .12, .27)
+	var smoke := _wisps(roundi(11 * sqrt(density)), 1.72, Vector2(.72, .98) * size, .12, .27)
 	smoke.position.y = .33 * size
 	smoke.initial_velocity_min = .62 * size
 	smoke.initial_velocity_max = 1.06 * size
 	smoke.gravity = Vector3(.54, .81, -.14)
-	var sparks := _embers(13, 1.07, .006 * size, 1.64 * size)
+	var sparks := _embers(roundi(13 * sqrt(density)), 1.07, .006 * size, 1.64 * size)
 	sparks.gravity = Vector3(.5, .84, -.1)
 	for layer in [tongues, smoke, sparks]:
 		layer.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
@@ -166,8 +200,7 @@ func _process(delta: float) -> void:
 		# one's last smoke is still drifting. Never extend the damage tag.
 		name = "DyingEmbers"
 		_target = null
-		_afterglow = 0.0
-		_set_emitting(false)
+		smother()
 	var fuel := 1.0
 	if _afterglow >= 0.0:
 		_afterglow += delta
@@ -251,14 +284,20 @@ func _physics_process(_delta: float) -> void:
 	if count >= PATCH_LIMIT:
 		oldest.queue_free()
 	add_to_group(PATCHES)
-	_scorch = Decal.new()
-	_scorch.texture_albedo = _char
-	_scorch.texture_emission = _coals
-	_scorch.normal_fade = .68
-	_scorch.size = Vector3(1.56, .26, 1.56) * _blast_radius
+	_scorch = scorch(1.56 * _blast_radius, .26 * _blast_radius)
 	add_child(_scorch)
 	_scorch.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, _normal)), point)
 	_ignite()
+
+
+static func scorch(diameter: float, depth: float) -> Decal:
+	turbulence()
+	var mark := Decal.new()
+	mark.texture_albedo = _char
+	mark.texture_emission = _coals
+	mark.normal_fade = .68
+	mark.size = Vector3(diameter, depth, diameter)
+	return mark
 
 
 func _ignite() -> void:
@@ -312,7 +351,7 @@ static func _bake_scorch(noise: Image) -> void:
 	_coals = ImageTexture.create_from_image(coals)
 
 
-func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
+static func turbulence() -> Texture2D:
 	if not _noise:
 		var noise := FastNoiseLite.new()
 		noise.frequency = .067
@@ -321,9 +360,13 @@ func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
 		_bake_scorch(field)
 		field.generate_mipmaps()
 		_noise = ImageTexture.create_from_image(field)
+	return _noise
+
+
+func _flame_card(size: Vector2, heat: float, density: float) -> QuadMesh:
 	var material := ShaderMaterial.new()
 	material.shader = FLAME
-	material.set_shader_parameter("turbulence", _noise)
+	material.set_shader_parameter("turbulence", turbulence())
 	material.set_shader_parameter("heat", heat)
 	material.set_shader_parameter("density", density)
 	_flames.append(material)
