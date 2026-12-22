@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-    echo 'Usage: ./run [--journey | --wilds | --creative | --magic-forest | --elderwood | --frostfall | --atlas | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --alpine | --highroad | --realism | --ruins | --den | --cave | --aptyne | --ocopton | --dragon | --tiamat | --duel] [Godot options]'
+    echo 'Usage: ./run [--journey | --wilds | --creative | --magic-forest | --elderwood | --frostfall | --atlas | --horses | --sheep | --cattle | --wolves | --axe | --forest | --lake | --sea | --city | --town | --alpine | --arena | --highroad | --realism | --ruins | --den | --cave | --aptyne | --ocopton | --dragon | --tiamat | --duel] [Godot options]'
     echo '--den starts inside a generated Oreic Den two minutes before nightfall. F4 jail, G keys or lock, F5 lab, F6 hall, F7 entrance, N nightfall/dawn, R reset.'
     echo '--cave starts at an unoccupied forest cave. Try --den or --cave with -- --site 2 for another location.'
     echo '--ruins starts at a generated forest sanctuary. Approach the chest and press G to loot.'
@@ -15,6 +15,7 @@ usage() {
     echo '--wilds starts the original infinite world.'
     echo '--atlas opens the 10 km survey. M map, right-click to fly anywhere, F1 northern pass, F2–F6 town sites, F7 islets, R return.'
     echo '--alpine explores a glacial valley with normal controls. I inventory, P creative, M map, B spells, V camera, double Space fly, H HUD, R return. F1–F7 visit the overlook, river, flowers, arch, rapids, pass and bear grove. Add -- --survey to save pictures.'
+    echo '--arena explores Crown Isle. F1–F7 visit the pier, entrance, sand, stands, bluff, wood and beach. F9 meadow, M map, H HUD, R return.'
     echo '--highroad follows the forest road to town. F1–F6 visit the trail, shrine, summit view, overlook, gate and street. Shift+F3 faces the catacomb. F7 crags, F9 oak, F10 wet lane, H HUD, R restart. Add -- --survey for screenshots.'
     echo '--city or --town starts a walkable district with creative flight. Try ./run --city -- --city-seed 42'
     echo 'With no scene flag, start normal exploration. --creative enables the item selector and double-Space flight. --wolves starts wolf combat. --axe opens the felling grove. --forest opens a woodland clearing. --lake and --sea start on the shore facing water. --duel starts longsword sparring.'
@@ -47,6 +48,7 @@ case ${1-} in
     --wilds) shift; exec godot --path . res://scenes/main.tscn "$@" ;;
     --atlas) scene=atlas ;;
     --alpine) scene=alpine ;;
+    --arena|--crown-isle) scene=crown_isle ;;
     --highroad) scene=highroad ;;
     --realism) scene=realism ;;
     --ruins) scene=ruins ;;
