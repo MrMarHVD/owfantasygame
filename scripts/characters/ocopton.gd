@@ -5,7 +5,7 @@ extends AptyneCaster
 
 signal ability_started(id: StringName)
 
-const BOSS_HEALTH := 5200.0
+const BOSS_HEALTH := 10400.0
 const BOSS_MANA := 1750.0
 const WARD := &"ward"
 const WITHER := &"mass_wither"
@@ -58,8 +58,18 @@ func _ready() -> void:
 
 func _pose_parts(delta: float, _motion: Vector3, _local: Basis, fall: float) -> void:
 	var right := WARD if _ward_right else cast_spell
-	_body.pose(delta, _left_spell, _left_charge, right, 1.0 if _ward_right else cast_charge,
-			_pitch + model.rotation.x, fall)
+	var power := 1.0 if _ward_right else cast_charge
+	var gesture := _tentacles.gesture() * (1.0 - fall)
+	if not gesture.is_zero_approx():
+		# Wind up about the waist, limiting the turn when a palm is
+		# directing another spell. Restore the balance point after the turn.
+		var pivot := model.basis * BALANCE_POINT
+		var twist := .46 if _tentacles.kind == &"cleave" else .17
+		var motion := Vector3(-.16, twist, -.11) * gesture.x + Vector3(.25, -twist, .13) * gesture.y
+		model.rotation += motion * (1.0 - .75 * maxf(power, _left_charge))
+		model.position += pivot - model.basis * BALANCE_POINT
+	_body.pose(delta, _left_spell, _left_charge, right, power,
+			_pitch + model.rotation.x, fall, _tentacles.kind, gesture)
 
 
 func _spell_origin() -> Vector3:
@@ -97,14 +107,20 @@ func _defend() -> void:
 	var right := _wither != null or _left_wait > 0.0
 	if right and (_cast or _siphon.active or cast_release > 0.0):
 		return
-	if not _ward.threatened() or not _ward.begin():
-		return
+	if _ward.threatened():
+		_raise_ward(right)
+
+
+func _raise_ward(right: bool) -> bool:
+	if not _ward.begin():
+		return false
 	_ward_right = right
 	if not right:
 		_left_spell = WARD
 		_left_charge = 1.0
 	_cooldowns[WARD] = 6.0
 	ability_started.emit(WARD)
+	return true
 
 
 func _end_ward() -> void:
@@ -134,15 +150,20 @@ func _try_field(distance: float) -> void:
 	# committed to this patch of floor if the entire formation dodges away.
 	var step := target.get_real_velocity().slide(Vector3.UP) * (MassWither.SPELL.cast_time * .6)
 	var point := target.global_position + step.limit_length(MassWither.RADIUS * .9)
+	if not _begin_field(point):
+		_left_wait = .55
+
+
+func _begin_field(point: Vector3) -> bool:
 	_wither = MassWither.begin(self, point)
 	if not _wither:
-		_left_wait = .55
-		return
+		return false
 	_left_spell = WITHER
 	_cooldowns[WITHER] = MassWither.SPELL.cooldown
 	# Leave the full warning clear before choosing a follow-up spell.
 	_wait = maxf(_wait, MassWither.SPELL.cast_time + .24)
 	ability_started.emit(WITHER)
+	return true
 
 
 func _engage(forward: Vector3, distance: float, delta: float) -> Vector3:

@@ -41,7 +41,13 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 
-	_check(summon.begin(caster, Vector3.BACK, 1.0), "Start raising a squad")
+	var children := caster.get_child_count()
+	var points := summon.preview(caster, Vector3.BACK, 1.0)
+	_check(points.size() == 4 and summon._seals.is_empty() and children == caster.get_child_count(),
+			"Aiming previews all four positions without placing seals")
+	_check(summon.begin(caster, Vector3.BACK, 1.0) and summon._seals.keys() == points,
+			"Confirmation reserves the previewed positions")
+	_check(summon.preview(caster, Vector3.BACK, 1.0).is_empty(), "No new preview during a summon")
 	_check(summon._seals.size() == 4, "Four distinct seals open together")
 	var seals := summon._seals.values()
 	summon.charge(.75)
@@ -61,7 +67,8 @@ func _run() -> void:
 		_check(ally.combatant.can_harm(caster.combatant.intruder), "Inherit the caster's intruder")
 		_check(ally.faction == &"skeleton" and ally.model.position.y < -1.5
 				and not ally.is_physics_processing(), "All four start below ground together")
-	_check(not summon.begin(caster, Vector3.BACK, 1.0), "Cannot summon a fifth ally")
+	_check(summon.preview(caster, Vector3.BACK, 1.0).is_empty()
+			and not summon.begin(caster, Vector3.BACK, 1.0), "Cannot summon a fifth ally")
 	for frame in 50:
 		await physics_frame
 	for ally in summon._allies:
@@ -70,7 +77,9 @@ func _run() -> void:
 	# A blocker arrives during windup. The unoccupied seal still works.
 	for i in 2:
 		summon._allies[i].combatant.sheet.stats.set_base_value(&"hp", 0)
-	_check(summon.begin(caster, Vector3.BACK, -1.0) and summon._seals.size() == 2,
+	points = summon.preview(caster, Vector3.BACK, -1.0)
+	_check(points.size() == 2 and summon._allies.size() == 4, "Preview losses without changing the squad")
+	_check(summon.begin(caster, Vector3.BACK, -1.0) and summon._seals.keys() == points,
 			"Only replace lost skeletons")
 	var blocker := StaticBody3D.new()
 	var box := CollisionShape3D.new()

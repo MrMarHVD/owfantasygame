@@ -8,12 +8,13 @@ const RANGE := 8.5
 const HOLD_TIME := 2.2
 const HEIGHT := 1.08
 const REACH := Vector3.UP * HEIGHT
-const WINDUP := .9
+const WINDUP := 1.15
+const RECOVERY := .52
 # Damage, sweep time and width on each side of the cutting edge.
 const STRIKES := {
-	&"cleave": Vector3(325, .24, .85),
-	&"impale": Vector3(410, .19, .54),
-	&"bind": Vector3(115, .12, .85),
+	&"cleave": Vector3(325, .48, .85),
+	&"impale": Vector3(410, .38, .54),
+	&"bind": Vector3(115, .24, .85),
 }
 
 var active := false
@@ -62,12 +63,51 @@ func _wall(from: Vector3, to: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
-func begin(target: CharacterBody3D, attack: StringName) -> bool:
-	if active or not STRIKES.has(attack) or _source.action != &"ready" or not _opponent(target):
-		return false
+func width(attack: StringName) -> float:
+	return STRIKES.get(attack, Vector3.ZERO).z
+
+
+## Both the aiming reticle and the committed strike use chest-height endpoints.
+## Only an NPC predicts its opponent's motion before marking the floor.
+func footprint(point: Vector3, attack: StringName, lead := Vector3.ZERO) -> PackedVector3Array:
+	if not STRIKES.has(attack) or not point.is_finite():
+		return []
 	var origin := _caster.global_position + REACH
-	var aim := target.global_position + REACH
-	if origin.distance_to(aim) > RANGE or not _wall(origin, aim).is_empty():
+	var aim := point + REACH
+	if origin.distance_to(aim) > RANGE + .00001 or not _wall(origin, aim).is_empty():
+		return []
+	if not lead.is_zero_approx() and _wall(origin, aim + lead).is_empty():
+		aim = origin + (aim + lead - origin).limit_length(RANGE)
+	var forward := (aim - origin).slide(Vector3.UP).normalized()
+	if forward.is_zero_approx():
+		forward = _caster.global_basis.z
+	match attack:
+		&"cleave":
+			var across := forward.cross(Vector3.UP) * 2.35
+			return [aim - across, aim + across]
+		&"impale":
+			var tip := origin + (origin.direction_to(aim) if aim != origin else forward) * RANGE
+			var wall := _wall(origin, tip)
+			return [origin, wall.get("position", tip)]
+	return [aim, aim]
+
+
+func begin(target: CharacterBody3D, attack: StringName) -> bool:
+	if not _opponent(target):
+		return false
+	var lead := target.get_real_velocity().slide(Vector3.UP).limit_length(3.0) * .31
+	return _commit(attack, footprint(target.global_position, attack, lead), target)
+
+
+## Area strikes can cover empty ground. A bind can only catch the selected foe.
+func begin_at(point: Vector3, attack: StringName, victim: CharacterBody3D = null) -> bool:
+	if attack == &"bind" and not _opponent(victim):
+		return false
+	return _commit(attack, footprint(point, attack), victim)
+
+
+func _commit(attack: StringName, segment: PackedVector3Array, victim: CharacterBody3D) -> bool:
+	if active or _source.action != &"ready" or segment.is_empty():
 		return false
 	kind = attack
 	var stats: Vector3 = STRIKES[kind]
@@ -76,38 +116,22 @@ func begin(target: CharacterBody3D, attack: StringName) -> bool:
 	_move.damage = stats.x
 	_move.wind_up = WINDUP
 	_move.active = stats.y
-	_move.recovery = .36
+	_move.recovery = RECOVERY
 	_move.block_cost = stats.x * 1.07
-	_width = stats.z
-	_victim = target
-	_age = 0.0
-	active = true
-	_struck.clear()
-	# Commit before the tell. Lead a running opponent slightly, then allow
-	# them to escape by changing direction, dodging or raising a guard.
-	var lead := target.get_real_velocity().slide(Vector3.UP).limit_length(3.0) * .31
-	if _wall(origin, aim + lead).is_empty():
-		aim = origin + (aim + lead - origin).limit_length(RANGE)
-	var forward := (aim - origin).slide(Vector3.UP).normalized()
-	if forward.is_zero_approx():
-		forward = _caster.global_basis.z
-	var across := forward.cross(Vector3.UP)
 	match kind:
 		&"cleave":
 			_move.damage_type = &"slashing"
-			_start = aim - across * 2.35
-			_end = aim + across * 2.35
 		&"impale":
 			_move.damage_type = &"piercing"
-			_start = origin
-			_end = origin + (origin.direction_to(aim) if aim != origin else forward) * RANGE
-			var wall := _wall(_start, _end)
-			if not wall.is_empty():
-				_end = wall.position
 		&"bind":
 			_move.damage_type = &"blunt"
-			_start = aim
-			_end = aim
+	_start = segment[0]
+	_end = segment[1]
+	_width = stats.z
+	_victim = victim
+	_age = 0.0
+	active = true
+	_struck.clear()
 	_stroke.tell(kind, _start, _end, _width)
 	advance(0.0)
 	return true
@@ -157,7 +181,19 @@ func advance(delta: float) -> void:
 		OcoptonHold.release(_victim, self, &"bind")
 	var mantle := _caster.get_node("Model") as Node3D
 	var anchor := mantle.to_global(Vector3(-.30, 1.53, .03))
-	_stroke.pose(anchor, tip, _age, charge, recovery, _gripping)
+	_stroke.pose(anchor, tip, _age, charge, sweep, recovery, _gripping)
+
+
+## Blend weights for the windup and follow-through. Lead contact with
+## the shoulders and sustain the clenched hand for a successful bind.
+func gesture() -> Vector2:
+	if not active:
+		return Vector2.ZERO
+	var elapsed := _age - WINDUP
+	var release := _move.active + (HOLD_TIME if _gripping else 0.0)
+	var swing := smoothstep(-.18, _move.active * (.88 if kind == &"cleave" else .45), elapsed)
+	var weight := smoothstep(0.0, .72, charge) * (1.0 - smoothstep(release, release + RECOVERY, elapsed))
+	return Vector2(1.0 - swing, swing) * weight
 
 
 func _sweep(a: Vector3, b: Vector3) -> void:
@@ -196,8 +232,16 @@ func _strike(body: CharacterBody3D, a: Vector3, b: Vector3) -> void:
 		return
 	_struck[body] = true
 	_stroke.contact(contact, false)
-	if kind == &"bind" and defender.action != &"death":
+	if defender.action == &"death":
+		return
+	if kind == &"bind":
 		_gripping = OcoptonHold.apply(body, self, &"bind", HOLD_TIME + _move.active) != null
+	elif kind == &"impale":
+		ShadowImpulse.push(body, defender, travel.slide(Vector3.UP).normalized() * 3.15)
+	else:
+		# Carry the victim away from the caster and across the arc.
+		var away := origin.direction_to(chest).slide(Vector3.UP)
+		ShadowImpulse.push(body, defender, (away + travel * .55).normalized() * 2.25)
 
 
 func cancel() -> void:
@@ -211,3 +255,45 @@ func cancel() -> void:
 	_stroke.finish()
 	active = false
 	charge = 0.0
+
+
+## Victim-owned motion survives the caster's recovery. Integrate one decaying
+## shove independently of voluntary movement, including unarmed players.
+class ShadowImpulse extends Node:
+	const DURATION := .32
+	var _fighter: Combatant
+	var _body: CharacterBody3D
+	var _travel: Vector3
+	var _remaining := 0.0
+
+	static func push(body: CharacterBody3D, fighter: Combatant, travel: Vector3) -> void:
+		var impulse := body.get_node_or_null(^"ShadowImpulse") as ShadowImpulse
+		if not impulse:
+			impulse = ShadowImpulse.new()
+			impulse.name = "ShadowImpulse"
+			impulse._body = body
+			impulse._fighter = fighter
+			body.add_child(impulse)
+		impulse._travel = travel
+		impulse._remaining = 1.0
+
+	func _physics_process(delta: float) -> void:
+		if _fighter.action == &"death" or OcoptonHold.held(_body):
+			_finish()
+			return
+		var before := _remaining
+		_remaining = maxf(0.0, before - delta / DURATION)
+		var hit := _body.move_and_collide(_travel * (before * before - _remaining * _remaining))
+		if hit:
+			# Resolve the remaining slide along the floor or a glancing wall.
+			# A head-on contact consumes the impulse rather than storing it.
+			var normal := hit.get_normal()
+			_body.move_and_collide(hit.get_remainder().slide(normal))
+			if normal.y < .65:
+				_travel = _travel.slide(normal).slide(Vector3.UP)
+		if _remaining <= 0.0 or _travel.is_zero_approx():
+			_finish()
+
+	func _finish() -> void:
+		_body.remove_child(self)
+		queue_free()

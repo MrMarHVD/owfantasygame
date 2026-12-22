@@ -19,6 +19,9 @@ var _kind: StringName
 
 func _ready() -> void:
 	top_level = true
+	# The shader's reach and the warning vertices are in world axes.
+	# Discard the facing inherited when the caster entered the scene.
+	global_transform = Transform3D.IDENTITY
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not _strands:
 		_strands = _build()
@@ -35,7 +38,8 @@ func _ready() -> void:
 	_ink.shader = MARK
 	_mark.material_override = _ink
 	add_child(_mark)
-	_light.omni_range = 2.25
+	_mark.global_transform = Transform3D.IDENTITY
+	_light.omni_range = 2.85
 	add_child(_light)
 	hide()
 
@@ -50,6 +54,7 @@ func tell(kind: StringName, start: Vector3, end: Vector3, width: float) -> void:
 	var line := (end - start).slide(Vector3.UP)
 	var axis := line.normalized() if line.length_squared() > .001 else Vector3.BACK
 	var side := axis.cross(Vector3.UP)
+	_lash.set_shader_parameter(&"axis", -axis if kind == &"cleave" else side)
 	var extent := line.length() + 2.0 * width
 	var count := ceili(extent / .28)
 	var columns := 5
@@ -83,18 +88,21 @@ func tell(kind: StringName, start: Vector3, end: Vector3, width: float) -> void:
 	_wind.pitch_scale = .73
 
 
-func pose(origin: Vector3, tip: Vector3, age: float, charge: float, recovery: float, bound: bool) -> void:
+func pose(origin: Vector3, tip: Vector3, age: float, charge: float, sweep: float, recovery: float, bound: bool) -> void:
 	global_position = origin
+	var recoil := smoothstep(.06, 1.0, recovery)
 	_lash.set_shader_parameter(&"reach", tip - origin)
 	_lash.set_shader_parameter(&"age", age)
-	_lash.set_shader_parameter(&"growth", smoothstep(.0, .45, charge) * (1.0 - recovery))
-	_lash.set_shader_parameter(&"lunge", smoothstep(.62, 1.0, charge) * (1.0 - recovery))
-	_lash.set_shader_parameter(&"coil", (1.0 - recovery) if bound else 0.0)
-	_mark.visible = charge < 1.0
+	_lash.set_shader_parameter(&"growth", smoothstep(.0, .6, charge) * (1.0 - recoil))
+	_lash.set_shader_parameter(&"lunge", smoothstep(.61, 1.0, charge) * (1.0 - recoil))
+	_lash.set_shader_parameter(&"coil", (1.0 - recoil) * smoothstep(0., .85, sweep) if bound else 0.0)
+	_mark.visible = sweep < 1.0
 	_ink.set_shader_parameter(&"charge", charge)
+	_ink.set_shader_parameter(&"sweep", sweep)
 	_light.light_color = WARNING_COLOR.lerp(LASH_COLOR, smoothstep(.90, 1.0, charge))
 	_light.global_position = tip.lerp(_mark.global_position + Vector3.UP * .32, 1.0 - smoothstep(.88, 1.0, charge))
-	_light.light_energy = (1.0 - recovery) * (.35 + .5 * charge + .19 * sin(age * 21.0))
+	_light.light_energy = (1.0 - recoil) * (.35 + .5 * charge + .19 * sin(age * 21.0)
+			+ 1.55 * smoothstep(.89, 1.0, charge) * (1.0 - .79 * smoothstep(.8, 1.0, sweep)))
 
 
 func whip() -> void:

@@ -62,7 +62,7 @@ func _run() -> void:
 		var mark := lashes._stroke._mark
 		var footprint := mark.global_transform
 		_check(mark.is_visible_in_tree(), "Immediate warning for " + kind)
-		for frame in 90:
+		for frame in 132:
 			if frame == REACTION:
 				Input.action_press(action)
 			await physics_frame
@@ -73,6 +73,14 @@ func _run() -> void:
 		_check(not mark.is_visible_in_tree() and not OcoptonHold.held(_player)
 				and _player.combatant.sheet.get_stat(&"hp") == hp, "Escape " + kind)
 		lashes.cancel()
+	await _reset()
+	_check(lashes.begin(_player, &"impale"), "Impale a stationary player")
+	for frame in 132:
+		await physics_frame
+		lashes.advance(1.0 / 60)
+	_check(_player.position.z > START.z + 2.8 and _player.position.z < START.z + 3.6
+			and _player.combatant.sheet.get_stat(&"hp") == hp - 410,
+			"Unarmed player takes one outward impulse")
 	_stage.queue_free()
 	await process_frame
 	await process_frame

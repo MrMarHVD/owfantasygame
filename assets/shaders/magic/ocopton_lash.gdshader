@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
 
 uniform vec3 reach;
+uniform vec3 axis;
 uniform float age;
 uniform bool bind;
 uniform bool slash;
@@ -13,17 +14,29 @@ uniform sampler2D vapour : repeat_enable, filter_linear_mipmap;
 varying flat float strand;
 varying float ridge;
 varying float blade;
+varying float rim;
 
 vec3 spine(float t, float strip, vec3 side) {
 	// The shoulder rears back, then the slack travels toward the tip.
 	vec3 up = vec3(0.,1.,0.);
 	float bend = sin(PI * t);
 	float loose = (1. - lunge) * growth;
-	vec3 hook = side * (1.06 * sin(t * 4.42) + .64 * t)
-		+ up * (.81 * t + .53 * sin(5.9 * t)) + vec3(0.,0.,-.47*t);
+	// Draw a high loop clear of the idle shroud. A thrust coils above
+	// the right shoulder, while the cleaver curls over to the left.
+	vec3 behind = cross(up, side) * (slash ? 1. : -1.);
+	vec3 hook = side * (1.49 * sin(t * 4.42) + .61 * t) * (slash ? -1. : 1.)
+		+ up * (1.58 * t + .55 * sin(5.9 * t))
+		+ behind * (.86 * sin(t * PI) - .39 * t);
 	float u = mix(t, min(1., t / .59), coil);
 	vec3 stem = hook * loose + reach * u * lunge;
-	vec3 flex = side * (.69 * sin(4. * t + age * 4.) + .63) + up * (.25 + .28 * sin(t * 6.2 - age * 4.));
+	if (!bind && !slash) {
+		// At the start of a thrust the contact point is directly below
+		// the shoulder. Store the slack in a coil until the spear runs out.
+		float slack = 1. - smoothstep(.6,4.,length(reach));
+		stem += (side * sin(t * TAU) + up * 1.26 + behind * .82)
+				* slack * sin(PI*t) * lunge;
+	}
+	vec3 flex = side * (.57 * sin(4. * t + age * 3.) + .62) + up * (.39 + .28 * sin(t * 6.2 - age * 3.));
 	stem += flex * sin(PI*u) * lunge * (slash ? 1.0 : .42);
 	// Counter-rotating swells travel out from the shoulder. Keep the blade
 	// tip on its strike path and the binding rings tight around the victim.
@@ -45,41 +58,49 @@ vec3 spine(float t, float strip, vec3 side) {
 void vertex() {
 	strand = VERTEX.x;
 	float t = UV.y;
-	vec3 side = vec3(-reach.z, 0., reach.x);
-	side = length(side) < .05 ? vec3(1.,0.,0.) : normalize(side);
+	vec3 side = bind && length(reach.xz) > .05 ? normalize(vec3(-reach.z, 0., reach.x)) : axis;
 	vec3 p = spine(t,strand,side);
 	vec3 tangent = spine(t+.002,strand,side) - spine(t-.002,strand,side);
 	tangent *= inversesqrt(max(1e-12,dot(tangent,tangent)));
-	float taper = (1. - smoothstep(.82, 1., t)) * (1. - .62*t);
-	float swell = 1. + .34*sin(25.*t-age*14.) + .18*cos(39.*t-age*8.);
-	float r = .105 * swell * taper * growth;
+	float taper = (1. - smoothstep(.82, 1., t)) * (1. - .45*t);
+	float swell = 1. + .21*sin(25.*t-age*11.) + .11*cos(39.*t-age*6.);
+	float r = mix(.165, .10, coil) * swell * taper * growth;
 	blade = smoothstep(.49, .91, t) * lunge * float(!bind);
 	ridge = 0.;
+	rim = 0.;
 	if (strand < .5) {
 		float a = UV.x*TAU + 2.*sin(4.*t+age);
 		vec3 normal = abs(tangent.y) > .97 ? side : vec3(0.,1.,0.);
 		vec3 wide = cross(tangent, normal);
 		wide *= inversesqrt(max(1e-12, dot(wide, wide)));
 		vec3 thin = cross(wide, tangent);
+		// Cant the cutting edge so its width reads in profile too.
+		if (slash) {
+			wide = .8 * wide + .6 * thin;
+			thin = cross(wide, tangent);
+		}
 		float lobes = .87 + .13*cos(4.*a + 18.*t - age*11.);
 		// Flatten the tip into a scythe on a cut and a needle on a thrust.
-		float sharpening = slash ? 2.9 : .68;
-		vec3 edge = wide * cos(a) * mix(1., sharpening, blade) + thin * sin(a) * (1. - .78*blade);
+		float sharpening = slash ? 4.1 : 1.2;
+		vec3 edge = wide * cos(a) * mix(1., sharpening, blade) + thin * sin(a) * (1. - .53*blade);
 		VERTEX = p + r * edge * lobes;
-		ridge = pow(abs(cos(a)),8.);
+		ridge = pow(abs(cos(a)),4.);
+		vec3 normal_view = mat3(MODELVIEW_MATRIX) * (wide * cos(a) + thin * sin(a));
+		vec3 eye = normalize((MODELVIEW_MATRIX * vec4(p,1.)).xyz);
+		rim = 1. - smoothstep(.0, .45, abs(dot(normal_view, eye)));
 	} else {
 		// Face the smoke to the camera while allowing each strand to coil
 		// in its own plane. This also works when viewed along the stroke.
 		vec3 across = cross((MODELVIEW_MATRIX * vec4(p,1.)).xyz, mat3(MODELVIEW_MATRIX)*tangent);
 		across *= inversesqrt(max(1e-12, dot(across,across)));
-		float width = strand < 6. ? 3.75 : .34 + .2*sin(strand*.75);
-		if (strand > 13.5) width = 5.5;
+		float width = strand < 6. ? 2.8 : .33 + .16*sin(strand*.75);
+		if (strand > 13.5) width = 4.;
 		VERTEX = p + transpose(mat3(MODELVIEW_MATRIX))*across * r * width * (2.*UV.x-1.);
 	}
 }
 
 void fragment() {
-	float path = UV.y*28. - age*13.;
+	float path = UV.y*28. - age*10.;
 	float across = UV.x*2. - 1.;
 	// Two speeds of flowing noise shear the vapour into fine streamers.
 	vec2 flow = vec2(UV.y*1.32 - age*.46, across*.24 + strand*.37);
@@ -89,19 +110,21 @@ void fragment() {
 	float pulse = pow(.5 + .5*sin(path*.61 + 2.4*eddy),4.);
 	float ink;
 	vec3 color = vec3(.004,.003,.012);
-	vec3 light = vec3(.54,.28,1.4);
+	vec3 light = vec3(.67,.22,1.91);
 	if (strand < .5) {
-		ink = .21 + .56*cloud;
-		color += light * ridge * (.12 + blade) * (.05 + pulse*mist);
+		ink = .82 + .17*cloud;
+		color += light * rim * (.36 + .9*cloud + pulse);
+		color += light * ridge * (.11 + blade*1.5) * (.52 + pulse*mist);
 	} else {
 		float soft = 1.-abs(across);
-		ink = soft * cloud * (.64 + .33*sin(path*.72 + strand));
+		ink = soft * cloud * (.47 + .29*sin(path*.72 + strand));
 		if (strand > 13.5) {
 			// A soft penumbra wraps the travelling flash.
-			ink = soft*soft*pulse*(.035 + .33*cloud);
+			ink = soft*soft*(.03 + pulse*(.045 + .29*cloud) + .11*blade);
 			color = light;
 		} else if (strand > 10.) {
-			color += light * (.14 + 2.5*pulse);
+			ink += soft * (.12 + .06 * blade);
+			color += light * (.27 + 2.1*pulse + blade);
 		} else {
 			color += vec3(.041,.033,.085) * mist*mist;
 		}

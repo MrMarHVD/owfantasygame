@@ -92,6 +92,12 @@ func _physics_process(delta: float) -> void:
 	for id in _cooldowns:
 		_cooldowns[id] = maxf(0.0, _cooldowns[id] - delta)
 	_wait -= delta
+	_drive(delta)
+
+
+## Player-controlled casters replace perception and steering while keeping
+## the same combat clocks, channel effects and death sequence.
+func _drive(delta: float) -> void:
 	var visible_foe := _senses.update(delta)
 	_summon.advance(delta)
 	if visible_foe != target or _senses.searching:
@@ -302,6 +308,10 @@ func _channel(delta: float, forward: Vector3) -> void:
 	if _cast != AptyneSummon.SPELL and (_cast.id != LANCE or cast_charge < 0.72) \
 			and global_basis.z.dot(forward) > 0.75:
 		_aim = _predict(_cast)
+	_advance_cast(delta, forward)
+
+
+func _advance_cast(delta: float, forward: Vector3, check_target := true) -> void:
 	cast_spell = _cast.id
 	cast_charge = minf(1.0, cast_charge + delta / _cast.cast_time)
 	_cues.charge(_cast.id, cast_charge)
@@ -318,7 +328,7 @@ func _channel(delta: float, forward: Vector3) -> void:
 			_break_link()
 			return
 	else:
-		if (_cast.id == FIRE and not _clear_shot(origin, _aim)) or not SpellRules.pay(combatant.sheet, _cast):
+		if (check_target and _cast.id == FIRE and not _clear_shot(origin, _aim)) or not SpellRules.pay(combatant.sheet, _cast):
 			_break_link()
 			return
 		SpellDelivery.launch(self, _cast, origin, _aim)

@@ -45,7 +45,7 @@ func advance(delta: float) -> void:
 	_elapsed += delta
 	while _elapsed + 0.000001 >= INTERVAL:
 		_elapsed -= INTERVAL
-		_pending = _rng.randf() < CHANCE and _has_room()
+		_pending = _rng.randf() < CHANCE and _living().size() < _limit
 
 
 func take_roll() -> bool:
@@ -54,19 +54,37 @@ func take_roll() -> bool:
 	return success
 
 
-func _has_room() -> bool:
-	_allies = _allies.filter(func(ally):
+func _living() -> Array[FactionFighter]:
+	return _allies.filter(func(ally):
 		return is_instance_valid(ally) and not ally.is_queued_for_deletion() and ally.combatant.action != &"death")
-	return _allies.size() < _limit
+
+
+## Aim without reserving the floor, starting effects or changing the squad.
+func preview(caster: Aptyne, direction: Vector3, side: float) -> Array[Vector3]:
+	return _sites(caster, direction, side, _living().size()).keys()
 
 
 func begin(caster: Aptyne, direction: Vector3, side: float) -> bool:
-	if not _seals.is_empty() or not _has_room():
-		return false
+	_allies = _living()
+	var sites := _sites(caster, direction, side, _allies.size())
+	for p: Vector3 in sites:
+		if _seals.is_empty():
+			_point = p
+		var seal := AptyneSummonFX.new()
+		caster.add_child(seal)
+		seal.place(p, sites[p])
+		_seals[p] = seal
+	return not sites.is_empty()
+
+
+func _sites(caster: Aptyne, direction: Vector3, side: float, living: int) -> Dictionary[Vector3, Vector3]:
+	var sites: Dictionary[Vector3, Vector3] = {}
+	if not _seals.is_empty() or living >= _limit or not direction.is_finite():
+		return sites
 	# Aptyne favour a single flank. Ocopton reserve four quadrants first,
 	# then try the gaps to accommodate walls and previously raised allies.
 	var boss := _limit == BOSS_LIMIT
-	var count := _limit - _allies.size() if boss else 1
+	var count := _limit - living if boss else 1
 	var forward := direction.slide(Vector3.UP).normalized()
 	if forward.is_zero_approx():
 		forward = caster.global_basis.z
@@ -79,17 +97,12 @@ func begin(caster: Aptyne, direction: Vector3, side: float) -> bool:
 		if hit.is_empty() or hit.normal.y < 0.87:
 			continue
 		p = hit.position
-		if _seals.has(p) or not _clear(caster, p) or WorldGen.get_water_level(p.x, p.z) != -INF:
+		if sites.has(p) or not _clear(caster, p) or WorldGen.get_water_level(p.x, p.z) != -INF:
 			continue
-		if _seals.is_empty():
-			_point = p
-		var seal := AptyneSummonFX.new()
-		caster.add_child(seal)
-		seal.place(p, hit.normal)
-		_seals[p] = seal
-		if _seals.size() == count:
+		sites[p] = hit.normal
+		if sites.size() == count:
 			break
-	return not _seals.is_empty()
+	return sites
 
 
 func _clear(caster: Aptyne, p: Vector3) -> bool:

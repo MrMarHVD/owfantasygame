@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
 uniform vec2 size;
 uniform float charge;
+uniform float sweep;
 
 void fragment() {
 	// Distance to the committed segment, or to one point for Bind.
@@ -31,6 +32,14 @@ void fragment() {
 	vec3 fire = vec3(3.9, .73, .075) * rim * (1. + .6 * flare)
 			+ vec3(2.8, .32, .025) * (wave + .48 * thread)
 			+ vec3(.72, .06, .008) * halo;
-	ALBEDO = coals + fire;
-	ALPHA = mask * min(.98, .52 + .17 * filled + .16 * flare + rim + wave + .35 * thread);
+	// A thin violet front traces the blade over the committed stripe.
+	// Extinguish the warning immediately behind the passing edge.
+	float contact = smoothstep(0., .08, sweep);
+	float along = UV.y - sweep * size.y;
+	float remaining = smoothstep(-.38, .0, along);
+	float gleam = exp(-6. * abs(along)) * contact;
+	float fade = 1. - smoothstep(.85, 1., sweep);
+	ALBEDO = coals + fire + vec3(2.8,1.3,6.) * gleam;
+	ALPHA = mask * fade * min(.98, .52 + .17 * filled + .16 * flare + rim + wave + .35 * thread)
+			* min(1., mix(1., .66 * remaining, contact) + gleam);
 }

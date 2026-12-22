@@ -95,7 +95,7 @@ func _bind(source: Mesh, sleeve: bool, left: bool) -> ArrayMesh:
 
 
 func pose(delta: float, clock: float, spell: StringName, charge: float,
-		pitch: float, wind: Vector3, fall: float) -> void:
+		pitch: float, wind: Vector3, fall: float, strike: StringName, gesture: Vector2) -> void:
 	if charge > 0.0:
 		_gesture = spell
 	_charge = move_toward(_charge, charge, delta * (6.4 if charge > _charge else 2.8))
@@ -146,6 +146,24 @@ func pose(delta: float, clock: float, spell: StringName, charge: float,
 	bend = bend * snap + .31 * gather + idle * (.11 * drift - .09)
 	roll = roll * snap - .14 * gather + idle * (.16 * wave)
 	grip = grip * snap + .45 * gather + idle * (.13 + .16 * drift)
+	# Lead the lash with the free right arm, counterbalance with the
+	# left. A casting hand decouples as soon as its spell gathers.
+	gesture *= 1.0 - smoothstep(0.0, .28, _charge)
+	var rest := 1.0 - gesture.x - gesture.y
+	if left:
+		spread = spread * rest + .52 * gesture.x + 1.06 * gesture.y
+		lift = lift * rest + .81 * gesture.x - .34 * gesture.y
+		reach = reach * rest + 1.62 * gesture.x + .31 * gesture.y
+	else:
+		var sweep := strike == &"cleave"
+		var bind := strike == &"bind"
+		lift = lift * rest + (1.47 if sweep else .45) * gesture.x + 1.51 * gesture.y
+		reach = reach * rest + 2.48 * gesture.x + (1.27 if sweep else 1.78) * gesture.y
+		spread = spread * rest + .64 * gesture.x + (.94 if sweep else .24) * gesture.y
+		turn = turn * rest + (.9 if sweep else -.35) * gesture.x - (.81 if sweep else .18) * gesture.y
+		bend = bend * rest + .33 * gesture.x - .32 * gesture.y
+		roll = roll * rest - .55 * gesture.x + .48 * gesture.y
+		grip = grip * rest + .3 * gesture.x + (.89 if bind else -.29) * gesture.y
 	lift = lerpf(lift, .19, fall)
 	reach = lerpf(reach, .63, fall)
 	bend = lerpf(bend, -.52, fall)

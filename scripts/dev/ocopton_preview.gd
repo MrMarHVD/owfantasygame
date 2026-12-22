@@ -8,8 +8,8 @@ const INTRO := 1.65
 const ARRIVAL := Vector3(0, 0.08, -4.65)
 const SHOTS := {
 	&"ocopton_chain": 1.04, &"ward": .22,
-	&"cleave": OcoptonTentacles.WINDUP + .14, &"bind": OcoptonTentacles.WINDUP + .37,
-	&"impale": OcoptonTentacles.WINDUP + .13,
+	&"cleave": OcoptonTentacles.WINDUP + .29, &"bind": OcoptonTentacles.WINDUP + .37,
+	&"impale": OcoptonTentacles.WINDUP + .26,
 	&"summon_skeleton": 1.69,
 }
 const ESCORT := [

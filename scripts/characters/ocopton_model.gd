@@ -161,10 +161,11 @@ func _setup_hand_light() -> void:
 
 
 func pose(delta: float, left_spell: StringName, left_charge: float,
-		right_spell: StringName, right_charge: float, aim_pitch: float, fall: float) -> void:
+		right_spell: StringName, right_charge: float, aim_pitch: float, fall: float,
+		strike: StringName = &"", gesture := Vector2.ZERO) -> void:
 	_clock += delta
 	var alive := 1.0 - fall
-	var intensity := maxf(left_charge, right_charge) * alive
+	var intensity := maxf(maxf(left_charge, right_charge), gesture.x + gesture.y) * alive
 	# Retain the world-space drift of the cloak through changes of heading.
 	var pressure := GarmentWind.velocity_at(global_position, _clock)
 	if _actor:
@@ -179,6 +180,7 @@ func pose(delta: float, left_spell: StringName, left_charge: float,
 
 	_pitch = lerpf(_pitch, clampf(aim_pitch, -.5, .52), 1.0 - exp(-12.0 * delta))
 	var yaw := .115 * sin(_clock * .91) * (1.0 - intensity) * alive
+	yaw -= rotation.y * (gesture.x + gesture.y) * .73
 	var nod := (-_pitch * .65 - rotation.x * .74 + .041 * sin(_clock * 1.73)) * alive
 	var turn := Basis.from_euler(Vector3(nod + .21 * fall, yaw, .037 * cos(1.38 * _clock)))
 	var gaze := Transform3D(turn, NECK - turn * NECK)
@@ -190,8 +192,8 @@ func pose(delta: float, left_spell: StringName, left_charge: float,
 	_glow.set_instance_shader_parameter(&"energy", (flicker + .31 * intensity) * alive)
 	_eye_light.light_energy = (.135 * flicker + .14 * intensity) * alive
 
-	_left.pose(delta, _clock, left_spell, left_charge, _pitch, local, fall)
-	_right.pose(delta, _clock, right_spell, right_charge, _pitch, local, fall)
+	_left.pose(delta, _clock, left_spell, left_charge, _pitch, local, fall, strike, gesture)
+	_right.pose(delta, _clock, right_spell, right_charge, _pitch, local, fall, strike, gesture)
 	_halo.visible = left_charge > 0.0 and alive > 0.0
 	if _halo.visible:
 		var tint := Color("b960ff") if left_spell == &"mass_wither" else Color("8a8eff")
