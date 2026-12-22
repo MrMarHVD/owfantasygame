@@ -29,6 +29,13 @@ func _run() -> void:
 			await physics_frame
 		_check(player.is_on_floor() and at.distance_to(player.position) < .4,
 				"Unstable arrival at %s %s" % [scene.STATIONS[i], player.position])
+		if scene.STATIONS[i] == "sand":
+			# Use the default F3 crosshair before moving or adjusting the camera.
+			var result := FighterSpawner.spawn(player, &"knight")
+			var knight := get_first_node_in_group(&"faction_fighters") as FactionFighter
+			_check(knight and knight.faction == &"knight" and absf(knight.global_position.y - 20) < .1,
+					"Could not summon a knight on arena sand: " + result)
+			FighterSpawner.clear(player)
 	_check(absf(Plan.get_height(-415,-491) - 197.47) < .1, "Lost bluff overlook")
 	for i in 8:
 		var a := TAU * i / 8
@@ -63,8 +70,12 @@ func _run() -> void:
 			"Could not walk through the south tunnel at %s" % player.position)
 	player.position = Vector3(25,-1.4,736)
 	player.velocity = Vector3.ZERO
+	player.rotate_camera(0, deg_to_rad(-60) - player._camera_pitch)
 	for frame in 24:
 		await physics_frame
 	_check(player.is_swimming and player.water_level == 0, "Sea level disagrees with swimming")
+	var result := FighterSpawner.spawn(player, &"knight")
+	_check(result == "Aim at dry ground" and not get_first_node_in_group(&"faction_fighters"),
+			"Expected a submerged seabed to reject the summon: " + result)
 	print("Crown Isle ", "FAILED" if _failed else "passed")
 	quit(1 if _failed else 0)

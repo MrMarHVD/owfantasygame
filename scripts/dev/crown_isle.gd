@@ -16,12 +16,13 @@ const BUILDERS := {
 	"Headlands": preload("res://scripts/world/crown_rocks.gd"),
 }
 const FAR := 6000.0
+const SEA_LEVEL := 0.0
 const STATIONS := ["pier", "entrance", "sand", "stands", "bluff", "wood", "beach", "meadow"]
 # X, Z, yaw, pitch. The pier and south aisle have elevated walking surfaces.
 const VIEWS := [
 	Vector4(0, 680, 0, 5),
 	Vector4(0, 357, 0, 23),
-	Vector4(0, 183, -7, 7),
+	Vector4(0, 183, -7, 5), # Keep the arrival view within level-aim spawning range.
 	Vector4(0, 221, 0, -10),
 	Vector4(-415, -491, -140, -14),
 	Vector4(-673, 128, -68, -7),
@@ -61,7 +62,7 @@ func _ready() -> void:
 		add_child(part)
 		BUILDERS[label].build(part)
 	var ocean := WaterSurface.new()
-	ocean.ocean_only_level = 0.0
+	ocean.ocean_only_level = SEA_LEVEL
 	ocean.ocean_radius = FAR
 	add_child(ocean)
 	_start(Chart, Plan.new(), "crown_isle", STATIONS, FAR)
@@ -96,8 +97,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		super(event)
 
 
-func _water(_x: float, _z: float) -> float:
-	return 0.0
+func _water(x: float, z: float) -> float:
+	# Swimming and creative placement share WorldGen's dry-ground sentinel.
+	return SEA_LEVEL if Plan.get_height(x, z) < SEA_LEVEL else -INF
 
 
 func _physics_process(_delta: float) -> void:
