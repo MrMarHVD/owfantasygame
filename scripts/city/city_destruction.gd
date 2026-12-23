@@ -20,11 +20,12 @@ var _radius: float
 var _finish: Material
 var _rng := RandomNumberGenerator.new()
 var _samples := {}
+var _contact: Dictionary
 var _palette := CityPaint.COLORS.keys()
 var _falling: Array[MeshInstance3D] = []
 
 
-static func blast(host: Node3D, point: Vector3, radius: float) -> bool:
+static func blast(host: Node3D, point: Vector3, radius: float, contact := {}) -> bool:
 	if radius <= 0.0 or not host.is_inside_tree():
 		return false
 	var changed := false
@@ -42,7 +43,9 @@ static func blast(host: Node3D, point: Vector3, radius: float) -> bool:
 			var shell := city.house(i)
 			if not shell or shell.is_queued_for_deletion() or shell.has_meta(&"collapsing"):
 				continue
-			if new()._breach(city, i, shell, point, radius):
+			var damage := new()
+			damage._contact = contact
+			if damage._breach(city, i, shell, point, radius):
 				changed = true
 	return changed
 
@@ -141,6 +144,10 @@ func _cut_mesh(model: MeshInstance3D, structural := false) -> bool:
 			sample.material = swatch
 		else:
 			continue
+		if offset.length_squared() < _contact.get("distance_squared", INF):
+			_contact.distance_squared = offset.length_squared()
+			_contact.material = sample.material
+			_contact.tint = Color(sample.color, 1)
 		var cell := Vector3i((offset / .39).floor())
 		if not _samples.has(cell) or swatch in STONES:
 			sample.finish = model.material_override
@@ -364,6 +371,18 @@ func _ruin(index: int) -> void:
 				_heap(m)
 	var ruin := m.instantiate(_city, "Ruin%02d" % index, _finish)
 	ruin.set_instance_shader_parameter(&"board_axis", Vector2(base.basis.x.x, base.basis.x.z))
+	# The replacement deck must not bridge craters or seal an earlier breach.
+	var rooms := _falling[1]
+	if rooms.mesh:
+		for volume: Transform3D in rooms.mesh.get_meta(&"blast_cuts", []):
+			var reach := volume.basis.x.length()
+			if absf(volume.origin.y - CityInterior.FLOOR) > reach + .45:
+				continue
+			var center := rooms.to_global(volume.origin)
+			Cut.cut(ruin, center, reach)
+			for child in ruin.get_children():
+				if child is StaticBody3D:
+					Collision.cut(child, center, reach)
 
 
 func _heap(m: CityMesh) -> void:

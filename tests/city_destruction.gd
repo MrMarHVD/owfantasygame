@@ -55,7 +55,9 @@ func _run() -> void:
 	_check(not Destruction.blast(city, point + 40 * Vector3.UP, 3.4), "Air burst hit a house")
 	_check(not Destruction.blast(city, point + 4.5 * frame.basis.z, 1.5), "Street burst hit a house")
 	var started := Time.get_ticks_usec()
-	_check(Destruction.blast(city, point, 1.65), "Wall blast failed")
+	var contact := {}
+	_check(Destruction.blast(city, point, 1.65, contact), "Wall blast failed")
+	_check(contact.has("material") and contact.has("tint"), "Lost impact finish")
 	print("Local breach took %d us" % (Time.get_ticks_usec() - started))
 	var pieces := get_nodes_in_group(Debris.HOUSE)
 	_check(not pieces.is_empty(), "Missing local fragments")
@@ -106,6 +108,9 @@ func _run() -> void:
 			"Orphan light")
 	await create_timer(4.0).timeout
 	_check(get_node_count_in_group(Debris.HOUSE) == 0, "Debris did not retire")
+	var deck := frame * Vector3(-2.72, 0, -.5)
+	var floor_ray := PhysicsRayQueryParameters3D.create(deck + Vector3.UP, deck - Vector3.UP, 2)
+	_check(space.intersect_ray(floor_ray).is_empty(), "Ruin restored a destroyed floor")
 	var other: Dictionary = plan.houses[1]
 	var roof: Vector3 = other.frame * Vector3(0, other.floors * CityHouse.STOREY + 1, -other.depth * 0.5)
 	var lower: int = second.get_meta("lost_support").size()
