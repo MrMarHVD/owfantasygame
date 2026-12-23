@@ -10,6 +10,55 @@ const STONES := [&"cobble", &"cobble", &"cobble", &"cobble_light", &"cobble_ligh
 const FLAGS := [&"sand", &"cobble_light", &"cobble_light", &"curb"]
 
 
+## Keep each sett intact, including its chipped edges and kerb faces. A blast
+## can lift individual stones by dropping their index spans from a small tile.
+class Setts:
+	var centers := PackedVector2Array()
+	var starts := PackedInt32Array()
+
+	func lift(node: MeshInstance3D, center: Vector2, radius: float) -> void:
+		var old := node.mesh.surface_get_arrays(0)
+		var source: PackedInt32Array = old[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		var remaining := Setts.new()
+		for i in centers.size():
+			if centers[i].distance_squared_to(center) <= radius * radius:
+				continue
+			remaining.centers.append(centers[i])
+			remaining.starts.append(keep.size())
+			var end := starts[i + 1] if i + 1 < starts.size() else source.size()
+			keep.append_array(source.slice(starts[i], end))
+		if keep.size() == source.size():
+			return
+		centers = remaining.centers
+		starts = remaining.starts
+		if keep.is_empty():
+			node.mesh = null
+			return
+		old[Mesh.ARRAY_INDEX] = keep
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, old)
+		node.mesh = mesh
+
+
+class Tile extends CityMesh:
+	var setts := Setts.new()
+
+
+class Partition extends CityMesh:
+	var tiles: Dictionary[Vector2i, Tile] = {}
+
+	func batch(point: Vector3) -> Tile:
+		var center := Vector2(point.x, point.z)
+		var key := Vector2i((center / 10.0).floor())
+		if not tiles.has(key):
+			tiles[key] = Tile.new()
+		var tile := tiles[key]
+		tile.setts.centers.append(center)
+		tile.setts.starts.append(tile.indices.size())
+		return tile
+
+
 static func build(m: CityMesh, plan: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(plan.seed) ^ 0x50D375
@@ -137,6 +186,8 @@ static func _walkway(m: CityMesh, rng: RandomNumberGenerator, plan: Dictionary,
 
 
 static func _tuft(m: CityMesh, rng: RandomNumberGenerator, root: Vector3) -> void:
+	if m is Partition:
+		m = m.batch(root)
 	for blade in 8:
 		var side := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
 		var foot := root + side * rng.randf_range(0.005, 0.038) + Vector3.UP * 0.034
@@ -186,6 +237,8 @@ static func _stone(m: CityMesh, rng: RandomNumberGenerator, a: Vector3, b: Vecto
 		c = d
 		d = first
 	var center := (a + b + c + d) * 0.25
+	if m is Partition:
+		m = m.batch(center)
 	var rise := height + rng.randf_range(-0.005, 0.006)
 	var up := Vector3.UP * rise
 	var ta := a.lerp(center, rng.randf_range(0.075, 0.186)) + up

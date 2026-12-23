@@ -14,7 +14,7 @@ const EAST := [
 	[-436, 0], [-316, 12], [-184, 4], [-76, 4], [-44, 2], [-20, 1], [20, 0.5],
 	[114, 1], [146, 2], [194, 4], [446, 9],
 ]
-const SOUTH := [[-608, 0], [-368, 12], [-224, 6], [32, 2], [304, 0.5], [340, 2], [400, 4], [592, 12]]
+const SOUTH := [[-608, 0], [-368, 12], [-224, 6], [-96, 2], [32, 1], [304, 0.5], [340, 2], [400, 4], [592, 12]]
 
 # Columns run along the fixed sun's azimuth. Each cell covers 3 m.
 const SKY_WIDTH := 544
@@ -228,12 +228,12 @@ func ground_height(x: float, z: float) -> float:
 
 ## Cut the shared samples first. Expand the dirty range by one sample so
 ## opposite edges of a patch get identical positions and slope normals.
-func excavate(point: Vector3, radius: float) -> bool:
+func excavate(point: Vector3, radius: float, lift_paving := false) -> bool:
 	var p := to_local(point)
 	if radius <= 0.0 or absf(p.y - ground_height(p.x, p.z)) > 0.5:
 		return false
 	var center := Vector2(p.x, p.z)
-	if center.length_squared() <= 62.0 * 62.0:
+	if not lift_paving and center.length_squared() <= 62.0 * 62.0:
 		return false
 	var start := Vector2i(_xs.bsearch(p.x - radius), _zs.bsearch(p.z - radius))
 	var stop := Vector2i(_xs.bsearch(p.x + radius), _zs.bsearch(p.z + radius))
@@ -242,8 +242,10 @@ func excavate(point: Vector3, radius: float) -> bool:
 	for j in range(start.y, stop.y):
 		for i in range(start.x, stop.x):
 			var site := Vector2(_xs[i], _zs[j])
-			# The town's flat foundation and paving are a separate surface.
-			var cut := Crater.depth(site - center, radius) * smoothstep(62.0, 65.0, site.length())
+			# Only the district can lift the paving over the festival square.
+			var cut := Crater.depth(site - center, radius)
+			if not lift_paving:
+				cut *= smoothstep(62.0, 65.0, site.length())
 			affected = affected or cut > 0.0
 			var k := j * _xs.size() + i
 			var y := _heights[k] - cut

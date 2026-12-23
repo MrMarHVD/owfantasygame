@@ -3,6 +3,7 @@ extends Area3D
 ## Proximity works in both directions, including for other characters.
 ## Wait for everyone to clear the threshold before bringing the leaf back.
 
+var breached := false
 var _pivot := Node3D.new()
 var _blocker: CollisionShape3D
 var _angle: float
@@ -44,7 +45,7 @@ func install(lot: Dictionary, material: Material, rooms: MeshInstance3D) -> void
 ## outside. Collision stays active, including for NPCs behind closed doors.
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	var visible_inside := _blocker.disabled or (camera and _inside.has_point(to_local(camera.global_position)))
+	var visible_inside := breached or _blocker.disabled or (camera and _inside.has_point(to_local(camera.global_position)))
 	if _rooms.visible != visible_inside:
 		_rooms.visible = visible_inside
 

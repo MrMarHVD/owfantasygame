@@ -4,8 +4,10 @@ extends Node3D
 ## Emit one surface per house to keep detail behind the camera out of the draw.
 
 const DEFAULT_SEED := 7301
+const StreetGround := preload("res://scripts/city/street_ground.gd")
 var plan: Dictionary
 var _material: Material
+var _streets: StreetGround
 
 
 func generate(seed_value: int) -> void:
@@ -19,12 +21,17 @@ func generate_plan(layout: Dictionary, include_surroundings := true) -> void:
 	add_to_group(&"city_districts")
 	_material = CityPaint.material()
 	plan = layout
+	_streets = StreetGround.new()
+	_streets.name = "StreetGround"
+	add_child(_streets)
 	build(plan, _add_batch, true, include_surroundings)
 	for i in plan.houses.size():
 		var lot: Dictionary = plan.houses[i]
 		var rooms := get_node("Rooms%02d" % i) as MeshInstance3D
 		# The outer shell and the room partitions have separate materials.
 		var shell := house(i)
+		shell.add_to_group(&"blast_managed")
+		rooms.add_to_group(&"blast_managed")
 		var pattern := float(lot.seed % 997) / 997.0
 		shell.set_instance_shader_parameter(&"wall_seed", pattern)
 		rooms.set_instance_shader_parameter(&"wall_seed", pattern)
@@ -50,6 +57,8 @@ func _add_batch(mesh: CityMesh, label: String, layer: int) -> void:
 		flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	var batch := mesh.instantiate(self, label, _material, layer)
+	if _streets and (label == "Ground" or label.begins_with("Streets")):
+		_streets.register(batch, mesh)
 	if label.begins_with("Rooms"):
 		var right := mesh.frame.basis.x
 		batch.set_instance_shader_parameter(&"board_axis", Vector2(right.x, right.z))
@@ -65,9 +74,12 @@ static func build(layout: Dictionary, emit: Callable, interactive := false, incl
 		ground.collider(Vector3(0, -0.5, 0), Vector3(136, 1, 136))
 		emit.call(ground, "Ground", 1)
 
-	var road := CityMesh.new()
+	var road := CityStreets.Partition.new() if interactive else CityMesh.new()
 	CityStreets.build(road, layout)
 	emit.call(road, "Streets", 1)
+	if road is CityStreets.Partition:
+		for key: Vector2i in road.tiles:
+			emit.call(road.tiles[key], "Streets_%d_%d" % [key.x, key.y], 1)
 	var tower := CityMesh.new()
 	CityLandmark.build(tower, layout)
 	emit.call(tower, "Belfry", 2)

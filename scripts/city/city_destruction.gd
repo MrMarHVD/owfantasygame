@@ -1,11 +1,17 @@
 extends RefCounted
-## Reuse the district's joinery, masonry and slating at their original scale.
-## Only build loose sections at impact. Intact houses remain single batches.
+## Each blast trims the same sphere out of the exterior, occupied rooms,
+## fittings, distant proxy and Jolt shapes. Only lost bearing walls contribute
+## to a progressive structural failure.
 
+const Cut := preload("res://scripts/world/blast_cut.gd")
+const Collision := preload("res://scripts/world/blast_collision.gd")
 const Debris := preload("res://scripts/world/blast_debris.gd")
 const Flash := preload("res://scripts/world/blast_fx.gd")
 const STONES := [&"limestone", &"sand", &"cream", &"mortar"]
 const SLATES := [&"slate", &"slate_blue", &"slate_light"]
+const TIMBERS := [&"wood", &"oak", &"cedar", &"walnut", &"blue", &"navy"]
+const SUPPORT_SPACING := .3
+const FAILURE := .48
 
 var _city: City
 var _lot: Dictionary
@@ -13,16 +19,15 @@ var _point: Vector3
 var _radius: float
 var _finish: Material
 var _rng := RandomNumberGenerator.new()
+var _samples := {}
+var _palette := CityPaint.COLORS.keys()
+var _falling: Array[MeshInstance3D] = []
 
 
-## Test in each lot's street frame. Only the nearest house in the high-pressure
-## core fails, even on narrow lanes where the shock reaches both terraces.
 static func blast(host: Node3D, point: Vector3, radius: float) -> bool:
 	if radius <= 0.0 or not host.is_inside_tree():
 		return false
-	var district: City
-	var index := -1
-	var best := radius * 0.5
+	var changed := false
 	for city: City in host.get_tree().get_nodes_in_group(&"city_districts"):
 		if city.get_world_3d() != host.get_world_3d() or city.is_queued_for_deletion():
 			continue
@@ -30,58 +35,254 @@ static func blast(host: Node3D, point: Vector3, radius: float) -> bool:
 		for i in city.plan.houses.size():
 			var lot: Dictionary = city.plan.houses[i]
 			var p: Vector3 = lot.frame.affine_inverse() * hit
-			var half: float = lot.width * 0.5
-			var dx := maxf(0, absf(p.x) - half)
-			var dz := maxf(0, maxf(p.z, -lot.depth - p.z))
-			if dx > best or dz > best:
+			# Include overhanging balconies, pitched roofs and street stalls.
+			var reach := radius + 2.5
+			if absf(p.x) > lot.width * .5 + reach or p.z > reach or p.z < -lot.depth - reach:
 				continue
 			var shell := city.house(i)
-			if not shell or shell.is_queued_for_deletion():
+			if not shell or shell.is_queued_for_deletion() or shell.has_meta(&"collapsing"):
 				continue
-			var dy := maxf(0, maxf(-p.y, p.y - shell.get_aabb().end.y))
-			var distance := Vector3(dx, dy, dz).length()
-			if distance <= best:
-				district = city
-				index = i
-				best = distance
-	if index < 0:
-		return false
-	var collapse := new()
-	collapse._destroy(district, index, point, radius)
-	return true
+			if new()._breach(city, i, shell, point, radius):
+				changed = true
+	return changed
 
 
-func _destroy(city: City, index: int, point: Vector3, radius: float) -> void:
+func _breach(city: City, index: int, shell: MeshInstance3D, point: Vector3, radius: float) -> bool:
 	_city = city
 	_lot = city.plan.houses[index]
 	_point = point
 	_radius = radius
-	_rng.seed = _lot.seed ^ 0xA553
-	var shell := city.house(index)
+	_rng.seed = hash([_lot.seed, point, radius])
 	_finish = shell.material_override
-	# Tear the actual leaf from its hinges, including an open or moving door.
-	var leaf := shell.find_child("Leaf", true, false) as MeshInstance3D
-	Debris.launch_piece(city, leaf.mesh, leaf.global_transform, point, radius, &"wood", _finish)
-	_roof(shell)
-	_walls()
-	Flash.collapse(city, city.global_transform * _lot.frame,
-			Vector3(_lot.width, _lot.floors * CityHouse.STOREY, _lot.depth))
-	# The doorway owns the proximity trigger, the rooms own the lights.
-	# Retire their collisions before any more physics queries this tick.
-	for node: Node3D in [shell, city.get_node("Rooms%02d" % index),
-			city.get_node_or_null("Skyline%02d" % index)]:
-		if not node:
+	var rooms := city.get_node("Rooms%02d" % index) as MeshInstance3D
+	var skyline := city.get_node_or_null("Skyline%02d" % index) as MeshInstance3D
+	var exterior := _cut_part(shell)
+	var interior := _cut_part(rooms)
+	if not exterior and not interior:
+		return false
+	if skyline:
+		# Godot rebuilds the HLOD parent's rendering instance on mesh swaps.
+		var dependency := shell.visibility_parent
+		shell.visibility_parent = NodePath()
+		Cut.cut(skyline, point, radius)
+		if shell.mesh and skyline.mesh:
+			shell.visibility_parent = dependency
+	if exterior:
+		# The old occluder covered the entire wall and a closed door used to
+		# hide furniture. Breaches create new sight lines into the building.
+		for wall: OccluderInstance3D in shell.find_children("*", "OccluderInstance3D", true, false):
+			wall.hide()
+		rooms.show()
+		for door in shell.get_children():
+			if door is CityDoorway:
+				door.breached = true
+				var leaf := door.find_child("Leaf", true, false) as MeshInstance3D
+				if not leaf or not leaf.mesh:
+					door.queue_free()
+	_scatter()
+	if exterior and _unsupported(shell):
+		shell.set_meta(&"collapsing", true)
+		_falling = [shell, rooms]
+		if skyline:
+			_falling.append(skyline)
+		# A brief delay separates the initial pressure front from gravity.
+		var fall := shell.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		fall.tween_interval(.24)
+		fall.tween_callback(_give_way.bind(index))
+		var height: float = _lot.floors * CityHouse.STOREY + 5.0
+		fall.tween_method(_fall, 0.0, 1.0, sqrt(2.0 * height / 9.81)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fall.tween_callback(_settled)
+	return true
+
+
+func _cut_part(part: MeshInstance3D) -> bool:
+	var models := part.find_children("*", "MeshInstance3D", true, false)
+	var changed := _cut_mesh(part, true)
+	for model: MeshInstance3D in models:
+		if _cut_mesh(model):
+			changed = true
+	for body: StaticBody3D in part.find_children("*", "StaticBody3D", true, false):
+		if Collision.cut(body, _point, _radius):
+			changed = true
+	for lamp: OmniLight3D in part.find_children("*", "OmniLight3D", true, false):
+		if lamp.global_position.distance_to(_point) <= _radius:
+			lamp.hide()
+			lamp.queue_free()
+	return changed
+
+
+func _cut_mesh(model: MeshInstance3D, structural := false) -> bool:
+	if not model.mesh:
+		return false
+	var samples := []
+	var edges := []
+	if not Cut.cut(model, _point, _radius, samples, edges):
+		return false
+	if model.name == &"Foliage" or model.has_meta(&"broken_edge"):
+		return true
+	if structural and model.mesh:
+		_fracture(model, edges)
+	# One candidate per small cell keeps ornate carved windows from claiming
+	# the entire debris budget at the expense of nearby timber and plaster.
+	for sample: Dictionary in samples:
+		var offset: Vector3 = sample.point - _point
+		if offset.length_squared() > _radius * _radius or sample.normal.is_zero_approx():
 			continue
-		node.hide()
+		# Flowers, curtains and food in the same batch cannot make stone
+		# fragments. Pick only material with a matching physical response.
+		var swatch := _swatch(sample.color)
+		if swatch in TIMBERS:
+			sample.material = &"wood"
+		elif swatch in STONES or swatch in SLATES or swatch in [&"marble", &"trim", &"terracotta"]:
+			sample.material = &"stone"
+		elif swatch in [&"iron", &"gold"]:
+			sample.material = &"metal"
+		elif swatch in [&"glass", &"plaster"]:
+			sample.material = swatch
+		else:
+			continue
+		var cell := Vector3i((offset / .39).floor())
+		if not _samples.has(cell) or swatch in STONES:
+			sample.finish = model.material_override
+			sample.swatch = swatch
+			_samples[cell] = sample
+	return true
+
+
+func _swatch(tint: Color) -> StringName:
+	return _palette[clampi(roundi(tint.a * 255), 0, _palette.size() - 1)]
+
+
+## Expose irregular aggregate and splintered ends along the actual cut.
+## A later blast trims this batch just like the surviving masonry.
+func _fracture(model: MeshInstance3D, edges: Array) -> void:
+	var m := CityMesh.new()
+	var cells := {}
+	var local := model.global_transform.affine_inverse()
+	for edge: Dictionary in edges:
+		var mat := _swatch(edge.color)
+		var wood := mat in TIMBERS
+		if not wood and mat not in STONES and mat != &"plaster":
+			continue
+		var length: float = edge.a.distance_to(edge.b)
+		var count := ceili(length / .32)
+		var x: Vector3 = (edge.b - edge.a) / length
+		for j in count:
+			var p: Vector3 = edge.a.lerp(edge.b, (j + .5) / count)
+			var cell := Vector3i(((p - _point) / .16).floor())
+			if cells.has(cell):
+				continue
+			cells[cell] = true
+			var z := x.cross(_point - p).normalized()
+			if z.is_zero_approx():
+				continue
+			var inward := z.cross(x)
+			m.frame = local * Transform3D(Basis(x, inward, z), p - inward * .055)
+			var start := m.colors.size()
+			if wood:
+				var tip := Vector3(_rng.randf_range(-.065, .065), _rng.randf_range(.1, .34), 0)
+				m.beam(Vector3.ZERO, tip, _rng.randf_range(.021, .058), .04, mat)
+			else:
+				var reach := minf(.14 * _radius, _rng.randf_range(.13, .43))
+				_chip(m, Vector3(length / count * 1.58, reach, _rng.randf_range(.24, .42)), mat)
+			for i in range(start, m.colors.size()):
+				var value := _rng.randf_range(.61, 1.08)
+				m.colors[i] = edge.color * Color(value, value, value)
+	if not m.vertices.is_empty():
+		var detail := m.instantiate(model, "Fracture", model.material_override)
+		detail.visibility_range_end = 34.0
+		detail.set_meta(&"broken_edge", true)
+
+
+func _scatter() -> void:
+	var pieces := _samples.values()
+	for i in mini(pieces.size(), clampi(ceili(5 * _radius), 2, 22)):
+		var sample: Dictionary = pieces.pop_at(_rng.randi_range(0, pieces.size() - 1))
+		var tint: Color = sample.color
+		var swatch: StringName = sample.swatch
+		var m := CityMesh.new()
+		var scale := minf(_radius * .25, 1.0) * _rng.randf_range(.4, 1.12)
+		if sample.material == &"wood":
+			_timber(m, .87 * scale)
+		else:
+			if sample.material in [&"glass", &"metal"]:
+				scale *= .38
+			var thickness := .07 if swatch in SLATES or sample.material != &"stone" else .28
+			var size := Vector3(.64, thickness, _rng.randf_range(.25, .52)) * scale
+			m.frame.origin.y = -.36 * size.y
+			_chip(m, size, swatch)
+		m.colors.fill(tint)
+		var normal: Vector3 = sample.normal
+		var basis := Basis(Quaternion(Vector3.UP, normal)).rotated(normal, _rng.randf() * TAU)
+		Debris.launch_piece(_city, m.to_mesh(), Transform3D(basis, sample.point),
+				_point, _radius, sample.material, sample.finish)
+
+
+## Sample vertical load paths through the ground storey, excluding the door.
+## Interrupting an already severed path never counts as more lost support.
+func _unsupported(shell: MeshInstance3D) -> bool:
+	var lost: Dictionary = shell.get_meta(&"lost_support", {})
+	var hit: Vector3 = _lot.frame.affine_inverse() * _city.to_local(_point)
+	var door_x: float = _lot.width * (-.31 if _lot.style % 2 == 0 else .31)
+	var faces := Collision.planes(_point, _radius, true)
+	var total := 0
+	for side in 4:
+		var facing := Basis(Vector3.UP, side * PI * .5)
+		var span: float = _lot.width if side % 2 == 0 else _lot.depth
+		var offset: float = _lot.depth if side % 2 == 0 else _lot.width
+		var count := ceili(span / SUPPORT_SPACING)
+		for i in count:
+			var along := span * ((i + .5) / count - .5)
+			if side == 0 and absf(along - door_x) < CityHouse.DOOR_HALF:
+				continue
+			total += 1
+			var site: Vector3 = Vector3.FORWARD * _lot.depth * .5 + facing * Vector3(along,
+					clampf(hit.y, .14, CityHouse.STOREY - .24), (offset - CityHouse.WALL) * .5)
+			# A superficial chip in a facing stone cannot cut a load path.
+			var relative: Vector3 = _city.global_transform * (_lot.frame * site) - _point
+			if relative.length() > _radius:
+				continue
+			var severed := true
+			for face in faces:
+				if face.distance_to(relative) > -CityHouse.WALL * .5:
+					severed = false
+					break
+			if severed:
+				lost[Vector2i(side, i)] = true
+	shell.set_meta(&"lost_support", lost)
+	return lost.size() >= FAILURE * total
+
+
+func _give_way(index: int) -> void:
+	for node in _falling:
+		for door in node.get_children():
+			if door is CityDoorway:
+				door.set_process(false)
 		for body: CollisionObject3D in node.find_children("*", "CollisionObject3D", true, false):
 			body.collision_layer = 0
 			body.collision_mask = 0
-		node.queue_free()
+		for lamp: OmniLight3D in node.find_children("*", "OmniLight3D", true, false):
+			lamp.hide()
 	_ruin(index)
+	_roof(_falling[0])
+	Flash.collapse(_city, _city.global_transform * _lot.frame,
+			Vector3(_lot.width, _lot.floors * CityHouse.STOREY, _lot.depth), CityPaint.COLORS[&"limestone"])
 
 
-func _launch(m: CityMesh, pose: Transform3D, kind: StringName) -> void:
-	Debris.launch_piece(_city, m.to_mesh(), _city.global_transform * pose, _point, _radius, kind, _finish)
+## Accelerate downward and lean toward the failed wall, preserving every
+## existing cut and the relative placement of doors, upper floors and roof.
+func _fall(progress: float) -> void:
+	var base: Vector3 = _lot.frame * Vector3(0, 0, -_lot.depth * .5)
+	var axis := Vector3.UP.cross(_city.to_local(_point) - base).normalized()
+	var tilt := Basis(axis, .098 * progress) if not axis.is_zero_approx() else Basis.IDENTITY
+	var sink: float = (_lot.floors * CityHouse.STOREY + 5.0) * progress
+	for node in _falling:
+		node.transform = Transform3D(tilt, base - tilt * base - Vector3.UP * sink)
+
+
+func _settled() -> void:
+	for node in _falling:
+		node.queue_free()
 
 
 ## The sloped roof colliders follow the generated hips, pitch and gables.
@@ -90,7 +291,7 @@ func _roof(shell: MeshInstance3D) -> void:
 	var slopes: Array[CollisionShape3D] = []
 	for body: StaticBody3D in shell.find_children("*", "StaticBody3D", false, false):
 		for shape: CollisionShape3D in body.find_children("*", "CollisionShape3D", false, false):
-			if shape.position.y > _lot.floors * CityHouse.STOREY and shape.basis.y.y < 0.99:
+			if shape.shape is BoxShape3D and shape.position.y > _lot.floors * CityHouse.STOREY and shape.basis.y.y < 0.99:
 				slopes.append(shape)
 	if slopes.is_empty():
 		return
@@ -106,43 +307,8 @@ func _roof(shell: MeshInstance3D) -> void:
 		m.box(Vector3.DOWN * 0.043, Vector3(half_span * 2, 0.086, run), &"walnut")
 		m.frame.origin.y = -CityRoof.EAVE
 		CityRoof._slope(m, _rng, half_span, run, 0, 0, run * 0.5, SLATES[i % 2])
-		_launch(m, slope.transform.translated_local(Vector3(x, 0.055, z)), &"wood")
-
-
-func _walls() -> void:
-	var height: float = _lot.floors * CityHouse.STOREY
-	var center := Vector3(0, 0, -_lot.depth * 0.5)
-	for side in 4:
-		var rotation := Basis(Vector3.UP, side * PI * 0.5)
-		var span: float = _lot.width if side % 2 == 0 else _lot.depth
-		var depth: float = _lot.depth if side % 2 == 0 else _lot.width
-		var wall: Transform3D = _lot.frame * Transform3D(rotation, center + rotation.z * depth * 0.5)
-		# The street window opposite the entrance and the simpler service bays.
-		var x := 0.23 * span if side == 2 else 0.0
-		if side == 0:
-			x = span * (0.31 if _lot.style % 2 == 0 else -0.31)
-		var bay := CityMesh.new()
-		CityDoors.window(bay, 0, 0, _lot.style if side == 0 else _lot.style + 4)
-		_launch(bay, wall.translated_local(Vector3.RIGHT * x), &"stone")
-		for j in 3:
-			var m := CityMesh.new()
-			var y := _rng.randf_range(2.9, height - 0.68)
-			var offset := (j - 1.0 + _rng.randf_range(-0.21, 0.21)) * span * 0.32
-			for row in _rng.randi_range(1, 3):
-				var left := _rng.randf_range(-0.94, -0.49)
-				var right := _rng.randf_range(0.47, 0.97)
-				var seam := _rng.randf_range(-0.23, 0.23)
-				var low := row * 0.4 - 0.25
-				for interval in [Vector2(left, seam), Vector2(seam, right)]:
-					var stone: StringName = STONES[_rng.randi() % 3]
-					var width: float = interval.y - interval.x
-					var origin := Vector3(interval.x + width * 0.5, low + 0.2, -CityHouse.WALL * 0.5)
-					m.box(origin, Vector3(width - 0.009, 0.39, CityHouse.WALL), stone)
-					CityHouse._block(m, interval.x, interval.y, low, low + 0.4, stone, _rng)
-			_launch(m, wall.translated_local(Vector3(offset, y, 0)), &"stone")
-		var beam := CityMesh.new()
-		_timber(beam, _rng.randf_range(1.9, 3.2))
-		_launch(beam, wall.translated_local(Vector3(0, CityHouse.STOREY - 0.14, -0.41)), &"wood")
+		var pose := slope.global_transform.translated_local(Vector3(x, 0.055, z))
+		Debris.drop_piece(_city, m.to_mesh(), pose, &"wood", _finish)
 
 
 ## Keep a walkable deck with nail heads and split boards. Broken courses sit
@@ -158,14 +324,14 @@ func _ruin(index: int) -> void:
 	CityStair._slab(m, -half, half, -depth, 0, 0)
 	CityDecor._boards(m, _rng, -half, half, -depth, 0)
 	var base := m.frame
-	# Soot follows the strike. Leave the swatch index in alpha intact so
+	# Darken the deck under the settling dust. Leave the swatch index in alpha intact so
 	# the exposed grain and metal nails still catch the sun independently.
 	var origin := _city.to_local(_point)
 	origin.y = base.origin.y
 	for i in m.vertices.size():
 		var distance := m.vertices[i].distance_to(origin)
-		var charred := smoothstep(0.35, _radius * 1.6, distance)
-		var value := (0.19 + 0.61 * charred) * _rng.randf_range(0.79, 1.1)
+		var dust := smoothstep(0.35, _radius * 1.6, distance)
+		var value := (0.52 + 0.28 * dust) * _rng.randf_range(0.79, 1.1)
 		m.colors[i] *= Color(value, value, value, 1)
 	for side in 4:
 		var span := half * 2.0 if side % 2 == 0 else depth
@@ -241,7 +407,9 @@ func _chip(m: CityMesh, size: Vector3, stone: StringName) -> void:
 		else:
 			m.quad(prev, last, q, p, &"mortar" if i % 3 == 0 else stone)
 			m.tri(last, Vector3.UP * size.y, q, stone)
+			m.tri(Vector3.ZERO, prev, p, stone)
 		prev = p
 		last = q
 	m.quad(prev, last, top, first, stone)
 	m.tri(last, Vector3.UP * size.y, top, stone)
+	m.tri(Vector3.ZERO, prev, first, stone)

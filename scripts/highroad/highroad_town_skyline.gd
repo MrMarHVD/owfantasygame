@@ -29,6 +29,7 @@ func build(city: City, index: int, finish: Material) -> void:
 	CityRoof.build(self, lot)
 	solids.clear() # Keep all collision on the full-resolution building.
 	var distant := instantiate(city, "Skyline%02d" % index, finish)
+	distant.add_to_group(&"blast_managed")
 	distant.visibility_range_begin = CHANGEOVER
 	distant.visibility_range_begin_margin = BLEND
 	distant.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DEPENDENCIES
