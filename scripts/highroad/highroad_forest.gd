@@ -13,6 +13,7 @@ const VETERANS := [
 	Vector4(-6.15, 181, 0, 1.56), Vector4(-7.25, 162, 1, 1.70),
 	Vector4(-6.25, 90, 0, 1.50)
 ]
+const BlastTimber := preload("res://scripts/world/blast_timber.gd")
 const TreeBatch := preload("res://scripts/world/forest_view_batch.gd")
 const NEAR := Vector4(-2, -1, 16, 21)
 const FAR := Vector4(NEAR.z, NEAR.w, DistantTrees.FOREST_FADE.x, DistantTrees.FOREST_FADE.y)
@@ -43,6 +44,7 @@ var _trees: Array[Planting] = []
 ## The near, distant and shadow batches share an original slot even when
 ## camera culling reorders the submitted transforms.
 class Planting:
+	var kind: int
 	var pose: Transform3D
 	var roots: Roots.Span
 	var trunk: CollisionShape3D
@@ -221,6 +223,7 @@ func _stem(source: ArrayMesh) -> ArrayMesh:
 
 
 func _build_groves() -> void:
+	add_to_group(&"blast_forest")
 	# The two grove studies rotate the sun and replace Highroad's two
 	# reflection probes with local mist. Use the installed light direction.
 	process_priority = 100
@@ -255,6 +258,7 @@ func _build_groves() -> void:
 			var buffer := PackedFloat32Array()
 			for pose: Transform3D in _groves[tile][variant]:
 				var planting := Planting.new()
+				planting.kind = kind
 				planting.pose = pose
 				planting.roots = _roots.spans.get(pose.origin)
 				planting.batch = _batches.size()
@@ -311,22 +315,42 @@ func excavate(terrain: HighroadTerrain, bounds: Rect2) -> void:
 			continue
 		if HighroadTerrain.visual_height(p.x, p.z) - terrain.ground_height(p.x, p.z) < 0.025:
 			continue
-		for j in range(tree.batch, tree.batch + 3):
-			var batch := _batches[j]
-			batch.origins[tree.slot] = Vector3.INF
-			batch.hide_tree(tree.slot)
-		if tree.roots:
-			tree.roots.erase()
-		if tree.trunk:
-			tree.trunk.disabled = true
-			tree.trunk.queue_free()
-		tree_count -= 1
-		if i != tree_count:
-			_trees[i] = _trees[tree_count]
-			_atlas.set_instance_transform(i, _trees[i].pose)
-			_atlas.set_instance_custom_data(i, _atlas.get_instance_custom_data(tree_count))
-		_trees.pop_back()
-		_atlas.visible_instance_count = tree_count
+		_remove_tree(i)
+
+
+func blast(point: Vector3, radius: float) -> bool:
+	var local := to_local(point)
+	var struck := false
+	for i in range(_trees.size() - 1, -1, -1):
+		var tree := _trees[i]
+		var d := tree.pose.origin - local
+		if d.x*d.x + d.z*d.z > (radius + 5.0) ** 2:
+			continue
+		var definition: Dictionary = library.trees[TreeSpecies.TREE_VARIANTS[tree.kind].name]
+		if BlastTimber.strike(self, global_transform * tree.pose, definition, point, radius):
+			_remove_tree(i)
+			struck = true
+	return struck
+
+
+func _remove_tree(i: int) -> void:
+	var tree := _trees[i]
+	for j in range(tree.batch, tree.batch + 3):
+		var batch := _batches[j]
+		batch.origins[tree.slot] = Vector3.INF
+		batch.hide_tree(tree.slot)
+	if tree.roots:
+		tree.roots.erase()
+	if tree.trunk:
+		tree.trunk.disabled = true
+		tree.trunk.queue_free()
+	tree_count -= 1
+	if i != tree_count:
+		_trees[i] = _trees[tree_count]
+		_atlas.set_instance_transform(i, _trees[i].pose)
+		_atlas.set_instance_custom_data(i, _atlas.get_instance_custom_data(tree_count))
+	_trees.pop_back()
+	_atlas.visible_instance_count = tree_count
 
 
 func _batch(center: Vector3, mesh: Mesh, buffer: PackedFloat32Array, fade: Vector4, shadow := false) -> void:

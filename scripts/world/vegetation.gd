@@ -18,6 +18,9 @@ extends Node3D
 ## Main-thread budget per frame for creating nodes, in milliseconds.
 @export var build_budget_ms := 2.0
 
+const BlastCollision := preload("res://scripts/world/blast_collision.gd")
+const Debris := preload("res://scripts/world/blast_debris.gd")
+const BlastTimber := preload("res://scripts/world/blast_timber.gd")
 const AtlasCover := preload("res://scripts/world/atlas/cover.gd")
 const FoliageTiles := preload("res://scripts/world/foliage_tiles.gd")
 const CHUNK_CENTER := Vector3(WorldGen.CHUNK_SIZE * 0.5, 0.0, WorldGen.CHUNK_SIZE * 0.5)
@@ -55,6 +58,8 @@ const LARGE_ROCKS := ["rock_boulder_a", "rock_boulder_b", "rock_slab", "rock_rou
 var _forest_batches: Dictionary[Vector2i, Array] = {}
 var _batch_range_squared: Dictionary[Vector2i, float] = {}
 var _forest_camera := Vector3.INF
+var last_blast_material: StringName
+var _broken_rocks: Dictionary[Vector3, Shape3D] = {}
 var _cuts := {}
 var _roots: Dictionary[Vector2i, Node3D] = {}
 var _clearings: Dictionary[Vector2i, Dictionary] = {}
@@ -86,6 +91,7 @@ var _rock_noise: FastNoiseLite
 
 
 func _ready() -> void:
+	add_to_group(&"blast_forest")
 	# The player updates the orbit camera during _process. Compact batches
 	# afterwards so even a camera mode switch uses the current frame's view.
 	process_priority = 1
@@ -220,6 +226,7 @@ func _clear_item(node: Node, center: Vector2, radius: float) -> void:
 			if shape.disabled or offset.distance_squared_to(Vector2(p.x, p.z)) >= limit:
 				continue
 			shape.disabled = true
+			shape.hide()
 			if shape.shape is CylinderShape3D:
 				var base := shape.global_position - Vector3.UP * (shape.shape as CylinderShape3D).height * .5
 				if not _distant._removed.get(FoliageTiles.tile_for(base), []).has(base):
@@ -401,9 +408,11 @@ func _compute_chunk(coord: Vector2i, holder: Dictionary) -> void:
 		items.append({"kind": "rock", "name": rock_name, "buffer": _transforms_to_buffer(transforms), "count": transforms.size()})
 		if rock_name in LARGE_ROCKS:
 			var radius: float = _rock_info[rock_name]["radius"]
-			for transform: Transform3D in transforms:
+			for index in transforms.size():
+				var transform: Transform3D = transforms[index]
 				if radius * transform.basis.get_scale().x >= LARGE_ROCK_RADIUS:
-					collision_shapes.append({"type": "rock", "name": rock_name, "transform": transform})
+					collision_shapes.append({"type": "rock", "name": rock_name, "transform": transform,
+							"index": index, "position": transform.origin})
 	if not collision_shapes.is_empty():
 		items.append({"kind": "collision", "shapes": collision_shapes})
 	holder["items"] = items
@@ -1255,6 +1264,110 @@ func _plant_fade_range(lod: String, lod_distance: float, band: float, far_end: f
 	return Vector4(band_start, band_end, far_end - band, far_end)
 
 
+func blast(point: Vector3, radius: float) -> bool:
+	var margin := Vector3(radius + 5, 0, radius + 5)
+	var first := WorldGen.chunk_coord_for(point - margin)
+	var last := WorldGen.chunk_coord_for(point + margin)
+	last_blast_material = &""
+	var closest := INF
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var root: Node3D = _roots.get(Vector2i(x, z))
+			if not root:
+				continue
+			var body := root.get_node_or_null("VegetationCollision")
+			if not body:
+				continue
+			for shape: CollisionShape3D in body.get_children():
+				if shape.disabled:
+					continue
+				if shape.has_meta("rock"):
+					var distance := _break_rock(root, shape, point, radius)
+					if distance < closest:
+						closest = distance
+						last_blast_material = &"stone"
+					continue
+				if not shape.has_meta("tree"):
+					continue
+				var data: Dictionary = shape.get_meta("tree")
+				var pose: Transform3D = root.global_transform * data.placement
+				var base := pose.origin
+				if _cuts.has(base) and _cuts[base].felled:
+					continue
+				if not BlastTimber.strike(self, pose, _library.trees[data.species], point, radius):
+					continue
+				if _cuts.has(base):
+					for node in root.get_children():
+						if node is FellingTree and node.position == data.position:
+							node.hide()
+							node.queue_free()
+				else:
+					_hide_original(root, data)
+				shape.disabled = true
+				_cuts[base] = {"blasted": true, "felled": true}
+				_distant.remove_tree(base)
+				var distance := (base - point).slide(Vector3.UP).length()
+				if distance < closest:
+					closest = distance
+					last_blast_material = &"wood"
+	return last_blast_material != &""
+
+
+## Cut a single boulder with the same faceted volume used on buildings.
+## The static body also holds every other tree and rock in this chunk.
+func _break_rock(root: Node3D, shape: CollisionShape3D, point: Vector3, radius: float) -> float:
+	var data: Dictionary = shape.get_meta("rock")
+	var mesh: Mesh = _library.rocks[data.name].mesh
+	var bounds := mesh.get_aabb()
+	var local := shape.to_local(point)
+	var contact := shape.to_global(local.clamp(bounds.position, bounds.end))
+	var distance := point.distance_to(contact)
+	if distance >= radius:
+		return INF
+	var stone := StaticBody3D.new()
+	stone.collision_layer = 0
+	root.add_child(stone)
+	var part := CollisionShape3D.new()
+	part.transform = shape.transform
+	part.shape = shape.shape
+	stone.add_child(part)
+	if not BlastCollision.cut(stone, point, radius):
+		stone.free()
+		return INF
+	_broken_rocks[shape.global_position] = part.shape
+	stone.free()
+	_retire_rock(root, shape, data, shape.global_position)
+	var axis := (point - shape.to_global(bounds.get_center())).normalized()
+	Debris.erupt(self, contact, Vector3.UP if axis.is_zero_approx() else axis,
+			radius, &"stone", Color("938774"), 14 if shape.disabled else 7)
+	return distance
+
+
+## Promote just this instance. Rebuild any remaining shell directly from
+## the capped collision faces, including on a streamed chunk reload.
+func _retire_rock(root: Node3D, shape: CollisionShape3D, data: Dictionary, key: Vector3) -> void:
+	var batch := root.get_node_or_null(data.name + "_")
+	if batch:
+		_hide_tree(batch, data)
+	for old in shape.get_children():
+		old.free()
+	shape.shape = _broken_rocks[key]
+	shape.disabled = not shape.shape
+	if shape.disabled:
+		return
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(_library.rock_material)
+	surface.set_smooth_group(-1)
+	for vertex in (shape.shape as ConcavePolygonShape3D).get_faces():
+		surface.add_vertex(vertex)
+	surface.generate_normals()
+	var shell := MeshInstance3D.new()
+	shell.mesh = surface.commit()
+	shell.visibility_range_end = BOULDER_END
+	shape.add_child(shell)
+
+
 func _build_collision(root: Node3D, shapes: Array) -> void:
 	var body := StaticBody3D.new()
 	body.name = "VegetationCollision"
@@ -1267,11 +1380,17 @@ func _build_collision(root: Node3D, shapes: Array) -> void:
 			cylinder.radius = shape_data["radius"]
 			cylinder.height = shape_data["height"]
 			collision.shape = cylinder
+			if shape_data.has("placement"):
+				collision.set_meta("tree", shape_data)
 			collision.set_meta("chop", _promote.bind(root, collision, shape_data))
 			collision.position = shape_data["position"] + Vector3(0.0, cylinder.height * 0.5, 0.0)
 		else:
 			collision.shape = _rock_shapes[shape_data["name"]]
 			collision.transform = shape_data["transform"]
+			if shape_data.has("index"):
+				collision.set_meta("rock", shape_data)
+				if _broken_rocks.has(root.global_position + collision.position):
+					_retire_rock(root, collision, shape_data, root.global_position + collision.position)
 		body.add_child(collision)
 	root.add_child(body)
 	_apply_clearings(body, WorldGen.chunk_coord_for(root.global_position))
@@ -1279,7 +1398,11 @@ func _build_collision(root: Node3D, shapes: Array) -> void:
 		for i in shapes.size():
 			var data: Dictionary = shapes[i]
 			if data.type == "trunk" and not body.get_child(i).disabled and _cuts.has(root.global_position + data.position):
-				_restore(root, body.get_child(i), data)
+				if _cuts[root.global_position + data.position].has("blasted"):
+					_hide_original(root, data)
+					body.get_child(i).disabled = true
+				else:
+					_restore(root, body.get_child(i), data)
 
 
 func _hide_tree(batch: MultiMeshInstance3D, data: Dictionary) -> void:
@@ -1302,7 +1425,7 @@ func _promote(point: Vector3, attacker: Vector3, root: Node3D, shape: CollisionS
 	tree.chop(point, attacker)
 
 
-func _restore(root: Node3D, shape: CollisionShape3D, data: Dictionary) -> FellingTree:
+func _hide_original(root: Node3D, data: Dictionary) -> void:
 	var promoted: Array = root.get_meta("promoted", [])
 	promoted.append(data)
 	root.set_meta("promoted", promoted)
@@ -1310,6 +1433,10 @@ func _restore(root: Node3D, shape: CollisionShape3D, data: Dictionary) -> Fellin
 		var batch := root.get_node_or_null(data.species + "_" + lod)
 		if batch:
 			_hide_tree(batch, data)
+
+
+func _restore(root: Node3D, shape: CollisionShape3D, data: Dictionary) -> FellingTree:
+	_hide_original(root, data)
 	var definition: Dictionary = _library.trees[data.species]
 	if not definition.has("cut_trunk"):
 		definition.cut_trunk = CutTrunk.new(definition)

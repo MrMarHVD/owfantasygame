@@ -9,19 +9,21 @@ var _rings: Array
 var _roots: Vector4i
 var _stride: int
 var _top: int
+var _join := 3.6
 var _radius: float
 var _wood := StandardMaterial3D.new()
 
 
-func _init(tree: Dictionary) -> void:
+func _init(tree: Dictionary, split_height := 0.0) -> void:
 	var source: ArrayMesh = tree.near
 	_rings = source.surface_get_arrays(0)
 	_radius = tree.trunk_radius
 	_stride = tree.trunk_stride
 	var vertices: PackedVector3Array = _rings[Mesh.ARRAY_VERTEX]
 	_top = _stride
-	while vertices[_top].y < 2.45:
+	while vertices[_top].y < maxf(2.45, split_height + .42):
 		_top += _stride
+	_join = maxf(_join, vertices[_top].y + .12)
 	var arrays := _rings.duplicate()
 	_roots = source.get_meta("root_span", Vector4i.ZERO)
 	var start := 6 * (_stride - 1) * (_top / _stride)
@@ -72,7 +74,7 @@ func section(height: float, cuts: Array, upper: bool) -> ArrayMesh:
 	bark = TreeGenerator.SurfaceArrays.new()
 	for row in 6:
 		for i in _stride:
-			var y := lerpf(height if upper else -.9, 3.6 if upper else height, row / 5.0)
+			var y := lerpf(height if upper else -.9, _join if upper else height, row / 5.0)
 			if row == (0 if upper else 5):
 				var probe := _sample(TreeGenerator.SurfaceArrays.new(), i, height)
 				y += _split(probe - center, cuts, side)
