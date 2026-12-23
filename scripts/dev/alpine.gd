@@ -59,7 +59,10 @@ func _ready() -> void:
 		_survey.call_deferred()
 		return
 
-	Collision.new().build(self, land, generators.Ground.walking_surface())
+	Collision.new().build(self, land)
+	var scars := preload("res://scripts/world/alpine/excavation.gd").new()
+	add_child(scars)
+	scars.setup(stream, meadow, generators.Flowers.pickup, land)
 	player = PLAYER.instantiate()
 	player.creative_mode = true
 	player._water.water_query = land.water_level

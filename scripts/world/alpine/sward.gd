@@ -23,6 +23,7 @@ var _land: Valley
 var _home: Dictionary[Vector2i, Cell] = {}
 var _patches: Array[ArrayMesh] = []
 var _cells := {}
+var _cuts := {}
 var _last := Vector2i.MAX
 var _pending: Array[Vector2i] = []
 
@@ -132,8 +133,33 @@ static func _sample(index: int, jobs: Array[Cell], land: Valley, patch_count: in
 	cell.patch = rng.randi() % patch_count
 
 
+func clear_blast(point: Vector3, radius: float) -> void:
+	var start := Vector2i(floori((point.x - radius) / CELL), floori((point.z - radius) / CELL))
+	var end := Vector2i(floori((point.x + radius) / CELL), floori((point.z + radius) / CELL))
+	for z in range(start.y, end.y + 1):
+		for x in range(start.x, end.x + 1):
+			var key := Vector2i(x, z)
+			_cuts.get_or_add(key, []).append(Vector4(point.x, point.y, point.z, radius))
+			if _cells.get(key):
+				_cells[key].queue_free()
+				var cell := _home.get(key) as Cell
+				if not cell:
+					cell = Cell.new(key)
+					_sample(0, [cell], _land, _patches.size())
+				_cells[key] = _tufts(cell)
+
+
 func _tufts(cell: Cell) -> MultiMeshInstance3D:
 	var data := cell.buffer
+	for mark: Vector4 in _cuts.get(cell.coord, []):
+		var point := Vector3(mark.x, mark.y, mark.z)
+		for i in range(data.size() - 16, -1, -16):
+			var foot := Vector3(data[i + 3], data[i + 7], data[i + 11])
+			if foot.distance_squared_to(point) < mark.w * mark.w:
+				var tail := data.size() - 16
+				for j in 16:
+					data[i + j] = data[tail + j]
+				data.resize(tail)
 	if data.is_empty():
 		return null
 	var batch := MultiMesh.new()

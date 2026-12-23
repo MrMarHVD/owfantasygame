@@ -2,7 +2,7 @@ extends "res://scripts/highroad/highroad_deadfall.gd"
 ## Reuse Highroad's damp bark, cut grain and turkey-tail brackets. The
 ## broken bole is large enough for the player to walk on its upper surface.
 
-func lay(host: Node3D, land: RefCounted, plants: Dictionary) -> void:
+func lay(host: Node3D, land: RefCounted, plants: Dictionary, litter: Node3D) -> void:
 	_rng.seed = 8177
 	var material := ShaderMaterial.new()
 	material.shader = WOOD
@@ -39,7 +39,7 @@ func lay(host: Node3D, land: RefCounted, plants: Dictionary) -> void:
 			var twig := Vector3.UP.rotated(axis, _rng.randf_range(-1.37, 1.37))
 			_bough(point, point + (twig + axis * .55) * r * 2.5, r * .22, r * .075, .65, 6)
 	if not _wood.vertices.is_empty():
-		_finish(host, material, "Deadwood")
+		_finish(litter, material, "Deadwood")
 
 
 func _fits(land: RefCounted, a: Vector3, b: Vector3, radius: float) -> bool:

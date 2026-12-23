@@ -2,12 +2,14 @@ extends "res://scripts/world/alpine/river.gd"
 ## Frostfall's braids share one continuous surface so forks and confluences
 ## have no seams. The terrain cuts its exposed shingle bars out of this sheet.
 
+const Rubble := preload("res://scripts/world/study_rubble.gd")
 const WATER := preload("res://assets/frostfall/streams.gdshader")
 const WEST := -44
 const NORTH := -46
 const SOUTH := 182
 const SHINGLE_START := NORTH + 3
 const SUBDIV := 4
+const BANK_REACH := 8.0
 const STRIDE := -WEST * 2 * SUBDIV + 1
 
 var _foam := PackedFloat32Array()
@@ -21,7 +23,6 @@ func build(parent: Node3D, land: RefCounted) -> void:
 	_foam.resize(STRIDE * ((SOUTH - NORTH) * SUBDIV + 1))
 	_foam.fill(0.0)
 	_shingle(parent)
-	_place_stones(parent)
 	var material := ShaderMaterial.new()
 	material.shader = WATER
 	material.set_shader_parameter("wind", preload("res://assets/textures/water/wind.png"))
@@ -48,9 +49,9 @@ func _braids() -> ArrayMesh:
 		for col in STRIDE:
 			var x := WEST + float(col) / SUBDIV
 			var distance: float = _land.channel(x, z)
-			# The last ground tiles have two-metre row spacing. Allow the
-			# corners of bends to cut further under their coarse banks.
-			if distance > (3.5 if z > 86.0 else 1.35):
+			# Continue under the gravel bars so a broken bank exposes
+			# continuous meltwater all the way into the depression.
+			if distance > BANK_REACH:
 				continue
 			var i := row * STRIDE + col
 			var a := points.size()
@@ -77,7 +78,7 @@ func _braids() -> ArrayMesh:
 
 
 func _shingle(parent: Node3D) -> void:
-	var body := StaticBody3D.new()
+	var body := Rubble.new()
 	body.name = "FordStones"
 	body.collision_layer = 2
 	parent.add_child(body)
@@ -130,6 +131,7 @@ func _shingle(parent: Node3D) -> void:
 			_erratic(body, shapes, q, shelf.z * _random.randf_range(.27, .65), false)
 		if _land.channel(p.x, p.y) < 0:
 			_breakers(parent, drops, p, flow, shelf.z)
+	_place_stones(body)
 
 
 func _breakers(parent: Node3D, drops: Mesh, p: Vector2, flow: Vector2, radius: float) -> void:
@@ -158,7 +160,7 @@ func _breakers(parent: Node3D, drops: Mesh, p: Vector2, flow: Vector2, radius: f
 	parent.add_child(spray)
 
 
-func _erratic(body: StaticBody3D, shapes: Array[Shape3D], p: Vector2, radius: float, gravel: bool) -> void:
+func _erratic(body: Rubble, shapes: Array[Shape3D], p: Vector2, radius: float, gravel: bool) -> void:
 	var bank: float = _land.channel(p.x, p.y)
 	if bank > 0.45 or (gravel and bank < -0.65):
 		return
@@ -189,7 +191,7 @@ func _erratic(body: StaticBody3D, shapes: Array[Shape3D], p: Vector2, radius: fl
 		var collider := CollisionShape3D.new()
 		collider.shape = shapes[kind]
 		collider.transform = pose
-		body.add_child(collider)
+		body.add_rock(collider)
 		if clearance > -0.11:
 			_bow_wave(p, radius)
 

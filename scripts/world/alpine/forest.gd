@@ -25,11 +25,85 @@ var library := {}
 ## The crown atlas stays resident. Only stands inside the mesh crossover
 ## allocate near draws, shadow batches and per-instance shader parameters.
 class Groves extends Node3D:
+	const Timber := preload("res://scripts/world/blast_timber.gd")
 	var stands := {}
+	var crowns := {}
 	var batches := {}
 	var library: Dictionary
 	const Daylight := preload("daylight.gd")
 	var view := Stand.View.new(Daylight.SUN_DIRECTION, 12)
+
+	## Remove a severed trunk from every representation, including the crown
+	## atlas and the source buffers used to re-open a stand after travelling.
+	func fell(host: Node3D, point: Vector3, radius: float, restoring := false) -> Dictionary:
+		var fallen := {}
+		var pine := get_node_or_null("../../Pine/LookoutPine") as MeshInstance3D
+		if pine and not pine.is_queued_for_deletion():
+			var hit := pine.position == point if restoring else Timber.strike(
+					host, pine.global_transform, pine.get_meta(&"timber"), point, radius)
+			if hit:
+				fallen[pine.position] = true
+				pine.hide()
+				pine.queue_free()
+		for center: Vector3 in stands:
+			var offset := (point - center).abs()
+			if maxf(offset.x, offset.z) > TILE_SIZE * .5 + radius + 1:
+				continue
+			var tile: Tile = stands[center]
+			var before := fallen.size()
+			for variant in tile.trees.size():
+				var data := tile.trees[variant]
+				for i in range(0, data.size(), 12):
+					var foot := center + Vector3(data[i + 3], data[i + 7], data[i + 11])
+					if restoring:
+						if foot == point:
+							fallen[foot] = true
+						continue
+					if (foot - point).slide(Vector3.UP).length_squared() > (radius + 1) ** 2:
+						continue
+					var pose := Transform3D(Vector3(data[i], 0, data[i + 8]), Vector3.UP * data[i + 5],
+							Vector3(data[i + 2], 0, data[i + 10]), foot)
+					if Timber.strike(host, pose, library.timber[variant], point, radius):
+						fallen[foot] = true
+			if fallen.size() == before:
+				continue
+			for variant in tile.trees.size():
+				_prune(tile.trees[variant], 12, center, fallen)
+			_prune(tile.roots, 12, center, fallen)
+			_prune(tile.distant, 16, center, fallen)
+			if tile.distant.is_empty():
+				crowns[center].hide()
+			else:
+				crowns[center].multimesh = _multimesh(library.crown, tile.distant, true)
+			for batch: Stand in batches.get(center, []):
+				batch.hide()
+				batch.queue_free()
+			batches.erase(center)
+			view.eye = Vector3.INF
+		if not fallen.is_empty():
+			_remove_trunks(fallen)
+		return fallen
+
+	static func _prune(data: PackedFloat32Array, stride: int, center: Vector3, fallen: Dictionary) -> void:
+		for i in range(data.size() - stride, -1, -stride):
+			if fallen.has(center + Vector3(data[i + 3], data[i + 7], data[i + 11])):
+				var tail := data.size() - stride
+				for j in stride:
+					data[i + j] = data[tail + j]
+				data.resize(tail)
+
+	func _remove_trunks(fallen: Dictionary) -> void:
+		for body in get_parent().get_children():
+			if not body.has_meta(&"trunk_tile"):
+				continue
+			for foot: Vector3 in fallen:
+				if body.get_meta(&"trunk_tile") != Vector2i(floori(foot.x / 32), floori(foot.z / 32)):
+					continue
+				for id in body.get_shape_owners():
+					var delta: Vector3 = body.shape_owner_get_transform(id).origin - foot
+					if delta.x * delta.x + delta.z * delta.z < .001:
+						body.remove_shape_owner(id)
+						break
 
 	func _process(_delta: float) -> void:
 		var camera := get_viewport().get_camera_3d()
@@ -134,6 +208,8 @@ func attach(parent: Node3D, meshes: Dictionary, tiles: Dictionary, close: bool) 
 		stand.set_instance_shader_parameter("lod_fade_range", DISTANT)
 		stand.extra_cull_margin = 12.0
 		forest.add_child(stand)
+		if close:
+			forest.crowns[center] = stand
 
 
 func _center(coord: Vector2i) -> Vector3:
@@ -253,7 +329,7 @@ func _grow_trees() -> Dictionary:
 	shadow.shader = preload("res://assets/shaders/forest_shadow.gdshader")
 	shadow.set_shader_parameter("leaf_texture", NEEDLES)
 	shadow.set_shader_parameter("alpha_cutoff", 0.55)
-	var trees := {"close": [], "mid": [], "close_shadow": [], "mid_shadow": [],
+	var trees := {"timber": [], "close": [], "mid": [], "close_shadow": [], "mid_shadow": [],
 			"radii": PackedFloat32Array(), "roots": generator.root_fan(bark)}
 	for variant in 6:
 		var species := variant % 3
@@ -303,4 +379,6 @@ func _grow_trees() -> Dictionary:
 		trees.radii.append(close.trunk_radius)
 		trees.close.append(TreeGenerator.build_mesh(close, bark, material))
 		trees.mid.append(TreeGenerator.build_mesh(mid, bark, material))
+		trees.timber.append({"woods_near": trees.close.back(), "trunk_stride": close.trunk_stride,
+				"trunk_radius": close.trunk_radius, "height": close.height, "crown_radius": close.crown_radius})
 	return trees

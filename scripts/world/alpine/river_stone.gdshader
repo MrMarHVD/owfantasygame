@@ -4,6 +4,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D granite : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_enable;
 
+// A clipped stone leaves its MultiMesh but retains its original waterline and colour.
+instance uniform vec4 stone_detail = vec4(0.0, 0.0, 0.0, -1.0);
+
 varying vec3 position;
 varying vec3 grain;
 varying float waterline;
@@ -12,9 +15,10 @@ void vertex() {
 	position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 offset = position - MODEL_MATRIX[3].xyz;
 	// Track the local water plane, including the grade along rapids.
-	waterline = offset.y - INSTANCE_CUSTOM.r + offset.z * INSTANCE_CUSTOM.g;
-	grain = mix(vec3(0.66, 0.80, 0.94), vec3(1.12, 0.92, 0.78), INSTANCE_CUSTOM.b);
-	grain *= mix(0.60, 1.24, INSTANCE_CUSTOM.a);
+	vec4 data = stone_detail.a < 0.0 ? INSTANCE_CUSTOM : stone_detail;
+	waterline = offset.y - data.r + offset.z * data.g;
+	grain = mix(vec3(0.66, 0.80, 0.94), vec3(1.12, 0.92, 0.78), data.b);
+	grain *= mix(0.60, 1.24, data.a);
 }
 
 void fragment() {

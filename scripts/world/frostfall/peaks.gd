@@ -204,5 +204,7 @@ func _add_collision(parent: MeshInstance3D, points: PackedVector3Array, width: i
 	shape.set_faces(faces)
 	var body := StaticBody3D.new()
 	body.collision_mask = 0
-	body.shape_owner_add_shape(body.create_shape_owner(body), shape)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
 	parent.add_child(body)

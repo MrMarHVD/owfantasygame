@@ -2,6 +2,7 @@ extends "res://scripts/dev/landscape_study.gd"
 ## Follow the dry moraine upstream to the mouth of the glacier.
 
 const Land := preload("res://scripts/world/frostfall/land.gd")
+const Streams := preload("res://scripts/world/frostfall/streams.gd")
 const Chart := preload("res://scripts/world/frostfall/chart.gd")
 const VIEWS := ["outwash", "ford", "gate", "saxifrage", "moraine", "divide"]
 var land := Land.new()
@@ -19,13 +20,21 @@ func _ready() -> void:
 	_layer("Ground", preload("res://scripts/world/frostfall/ground.gd"), land)
 	_layer("Glacier", preload("res://scripts/world/frostfall/ice.gd"), land)
 	_layer("Moraine", preload("res://scripts/world/frostfall/moraine.gd"), land)
-	_layer("Meltwater", preload("res://scripts/world/frostfall/streams.gd"), land)
+	_layer("Meltwater", Streams, land)
 	_layer("Flora", preload("res://scripts/world/frostfall/plants.gd"), land)
+	$Ground/Moraine.flora = $Flora
 	_start(Chart, land, "frostfall", VIEWS, 2600)
+	if player:
+		FighterSpawner.for_player(player).height_query = $Ground/Moraine.height
 
 
 func _water(x: float, z: float) -> float:
-	return land.level(z) if land.channel(x, z) < 0.0 else -INF
+	var shore := land.channel(x, z)
+	if shore < 0.0:
+		return land.level(z)
+	if shore >= Streams.BANK_REACH or absf(x) > -Streams.WEST or z < Streams.NORTH or z > Streams.SOUTH:
+		return -INF
+	return land.level(z) if $Ground/Moraine.height(x, z) < land.level(z) else -INF
 
 
 func _visit(index: int) -> void:

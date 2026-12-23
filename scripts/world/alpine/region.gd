@@ -86,6 +86,7 @@ func enter(parent: Node3D, soil: ShaderMaterial, trees: Dictionary, plants: Flow
 		var area := Valley.bounds(key)
 		soil.set_shader_parameter("contact_map", ImageTexture.create_from_image(_contact))
 		soil.set_shader_parameter("contact_region", Vector4(-area.position.x, -area.position.y, area.size.x, area.size.y))
+	root.add_to_group(&"blast_ground_mesh")
 	root.material_override = soil
 	parent.add_child(root)
 	if _river:

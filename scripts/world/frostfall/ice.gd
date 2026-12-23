@@ -75,8 +75,9 @@ func build(root: Node3D, land: RefCounted) -> void:
 	var body := StaticBody3D.new()
 	body.collision_mask = 0
 	body.collision_layer = 2
-	var id := body.create_shape_owner(body)
-	body.shape_owner_add_shape(id, mesh.create_trimesh_shape())
+	var collider := CollisionShape3D.new()
+	collider.shape = mesh.create_trimesh_shape()
+	body.add_child(collider)
 	ice.add_child(body)
 
 

@@ -10,7 +10,7 @@ var _land: RefCounted
 var _batches := {}
 var _library: VegetationLibrary
 var _colliders := {}
-var _body := StaticBody3D.new()
+var _body := preload("res://scripts/world/study_rubble.gd").new()
 
 
 func build(root: Node3D, land: RefCounted) -> void:
@@ -24,7 +24,7 @@ func build(root: Node3D, land: RefCounted) -> void:
 	root.add_child(_body)
 	for kind in STONES + ["leaf_litter", "fern", "wood_sorrel", "chips"]:
 		_batches[kind] = []
-	Timber.new().lay(root, land, _batches)
+	Timber.new().lay(root, land, _batches, _body)
 	for i in 78:
 		var z := _rng.randf_range(-59, 59)
 		var dx := _rng.randf_range(3.7, 48) * (-1 if i % 2 else 1)
@@ -59,7 +59,7 @@ func build(root: Node3D, land: RefCounted) -> void:
 		else:
 			groups[Vector2i.ZERO] = placements
 		for group: Array in groups.values():
-			_patch(root, key, mesh, group)
+			_patch(_body, key, mesh, group)
 
 
 func _patch(root: Node3D, key: String, mesh: Mesh, poses: Array) -> void:
@@ -134,7 +134,7 @@ func _rock(x: float, z: float, radius: float) -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = _colliders[kind]
 	shape.transform = Transform3D(frame.scaled(Vector3.ONE * scale), p)
-	_body.add_child(shape)
+	_body.add_rock(shape)
 
 
 ## Folded cedar flakes with dark bark on one edge and a lighter split.

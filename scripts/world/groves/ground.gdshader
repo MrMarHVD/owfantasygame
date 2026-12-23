@@ -54,6 +54,7 @@ void fragment() {
 	float scatter = (chips - 0.5) * 0.84 + (grit - 0.5) * 0.3;
 	float side = abs(UV.x) + scatter + (damp - 0.5) * 0.59;
 	float edge = smoothstep(0.83, 1.76, side);
+	float exposed = smoothstep(.005, .14, UV2.x * (.56 + grit + chips));
 	float groove = abs(UV.x - 0.11 * sin(p.y * 0.73)) - 0.46;
 	float wear = 1. - smoothstep(0.0, 0.35, abs(groove) + 0.06 * scatter);
 
@@ -90,12 +91,15 @@ void fragment() {
 	vec3 mould = mix(leaf, needle, mix_soil) * mix(vec3(1.11, 0.85, 0.62), vec3(0.97, 0.89, 0.82), rain);
 	vec3 earth = mix(mould, bed * vec3(0.95, 0.91, 0.86), compact);
 	vec3 moss = herbs * mix(vec3(0.65, 0.88, 0.45), vec3(0.32, 0.68, 0.34), damp);
+	mat *= 1.0 - exposed;
 	earth = mix(mix(earth, moss, mat), slab, stone);
+	earth = mix(earth, mix(mould, bed, .22) * vec3(.44, .33, .28), exposed);
 	float fringe = smoothstep(-0.9, 0.1, UV.y);
 	float wet = clamp(0.58 * rain + damp * 0.75 + 0.29 * wear + fringe * 0.42 - 0.47, 0., 1.);
 	// Exposed gravel breaks the very thin water film near the pool rim.
 	float head = UV.y + 0.51 * scatter - 0.81 * (bed.g - 0.15) - 0.25 * (grit - 0.5);
 	float film = smoothstep(-0.13, 0.04, head) * smoothstep(-0.29, -0.07, UV.y);
+	film *= 1.0 - exposed;
 	float occlusion = mix(1., arm.r, compact) * (1. - 0.57 * imprint.r);
 	earth *= (0.73 + 0.48 * broad + 0.14 * chips) * (1. - wet * 0.42) * (1. - 0.21 * wear);
 	earth *= (1. - 0.19 * imprint.g) * mix(0.5, 1., occlusion);

@@ -25,8 +25,11 @@ func _ready() -> void:
 	_layer("Debris", preload("res://scripts/world/groves/debris.gd"), land)
 	_layer("Ground", preload("res://scripts/world/groves/ground.gd"), land)
 	_layer("Flora", preload("res://scripts/world/groves/flora.gd"), land)
+	$Ground/Trail.flora = $Flora
 
 	_start(preload("res://scripts/world/groves/chart.gd"), land, "magic_forest" if magic else "elderwood", VIEWS, 510)
+	if player:
+		FighterSpawner.for_player(player).height_query = $Ground/Trail.height
 
 
 ## The puddles are shallow films on the path.

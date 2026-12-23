@@ -57,6 +57,9 @@ void fragment() {
 	float pack = 0.50 * drift + 0.32 * bars + 0.18 * cracks + 0.10 * (grit - 0.5);
 	float snow = smoothstep(0.599, 0.725, pack + 0.43 * shelter - 0.24 * grey);
 	snow *= smoothstep(0.23, 2.3, UV.x) * smoothstep(0.53, 0.94, n.y);
+	float exposed = smoothstep(.005, .16, UV2.x * (.4 + grit + cracks));
+	snow *= 1. - exposed;
+	earth = mix(earth, mineral * vec3(.27, .26, .24) * (.4 + .6 * arm.r), exposed);
 	vec3 frost = vec3(0.70, 0.82, 0.91) * (0.84 + 0.16 * cracks + 0.09 * grit);
 
 	vec2 big = slope(texture(trail_normal, a).rg);

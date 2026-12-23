@@ -2,6 +2,8 @@ extends Node3D
 ## Keep the seven original viewpoints resident. Beyond the valley, load
 ## walkable terrain ahead of the player, then the forests and distant skyline.
 
+signal terrain_loaded(key: Vector2i, surface: MeshInstance3D)
+
 const Region := preload("region.gd")
 const Valley := preload("valley.gd")
 const Ground := preload("ground.gd")
@@ -99,6 +101,7 @@ func _install(region: Region) -> void:
 	_surfaces[key] = region.root
 	if region.step == 1:
 		_land.neighbours[key] = region.land
+		terrain_loaded.emit(key, region.root)
 
 
 func _retire(key: Vector2i) -> void:

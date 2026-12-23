@@ -42,10 +42,18 @@ func build(parent: Node3D, land: RefCounted, site := SITE) -> void:
 	tree.name = "LookoutPine"
 	tree.position = Vector3(site.x, land.height(site.x, site.y), site.y)
 	land.register_tree(tree.position, 0.50)
-	_root_fan(land, tree.position)
+	# CutTrunk expects trunk rings first, with roots indexed separately.
 	_trunk()
+	var roots := Vector4i(_wood.vertices.size(), _wood.indices.size(), 0, 0)
+	_root_fan(land, tree.position)
+	roots.z = _wood.vertices.size()
+	roots.w = _wood.indices.size()
 	_crown()
 	tree.mesh = build_mesh({"bark": _wood.to_mesh_arrays(), "leaves": _sprays.to_mesh_arrays()}, _bark, _needles)
+	tree.mesh.set_meta(&"root_span", roots)
+	tree.set_meta(&"timber", {"woods_near": tree.mesh, "height": _height, "trunk_radius": .465,
+			"trunk_stride": near_trunk_segments + 1, "crown_radius": _crown_radii.x})
+	tree.add_to_group(&"blast_managed")
 	parent.add_child(tree)
 
 

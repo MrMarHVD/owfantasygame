@@ -10,13 +10,12 @@ enum Kind { BOULDER, GRAVEL, ICE }
 var _rng := RandomNumberGenerator.new()
 var _land: RefCounted
 var _placements := {}
-var _body: StaticBody3D
+var _body := preload("res://scripts/world/study_rubble.gd").new()
 
 
 func build(root: Node3D, land: RefCounted) -> void:
 	_land = land
 	_rng.seed = WorldGen.chunk_seed(Vector2i.ZERO, 48239)
-	_body = StaticBody3D.new()
 	_body.name = "Moraine"
 	_body.collision_layer = 2
 	root.add_child(_body)
@@ -148,7 +147,7 @@ func _emit() -> void:
 				var solid := CollisionShape3D.new()
 				solid.shape = hull
 				solid.position = t.origin
-				_body.add_child(solid)
+				_body.add_rock(solid)
 		var view := MultiMeshInstance3D.new()
 		view.name = ["Erratics", "Shale", "CalvedIce"][kind] + str(key % 10)
 		view.multimesh = batch
