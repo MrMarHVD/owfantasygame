@@ -88,7 +88,7 @@ class Stair extends CaveMouth:
 			var start := Vector3(0, -FALL * flight, -PITCH * flight - .5)
 			var pitch := Basis(Vector3.RIGHT, -atan(FALL / RUN))
 			var mid := start + Vector3(0, -FALL * .5, -RUN * .5)
-			_stones.box(mid - pitch.y * .32, Vector3(4.94, .35, 9.2), &"shadow", pitch)
+			CatacombVault.bedding(_stones, mid - pitch.y * .145, 4.94, 9.2, &"shadow", pitch)
 			_stones.collider(mid - pitch.y * .2, Vector3(4.94, .4, Vector2(FALL, RUN).length()), pitch)
 			for step in TREADS:
 				var d := (step + .5) * RUN / TREADS
@@ -98,7 +98,7 @@ class Stair extends CaveMouth:
 			var size := .5 if i == FLIGHTS or i == 0 else 1.0
 			var center := p + Vector3.BACK * (.25 if i == FLIGHTS else (-.25 if i == 0 else 0.0))
 			_stones.collider(center + Vector3.DOWN * .2, Vector3(4.94, .4, size))
-			_stones.box(center + Vector3.DOWN * .24, Vector3(4.94, .22, size), &"shadow")
+			CatacombVault.bedding(_stones, center + Vector3.DOWN * .13, 4.94, size, &"shadow")
 			_flags(center, size, .25)
 			if i > 0 and i < FLIGHTS:
 				if i != 2:
@@ -121,7 +121,8 @@ class Stair extends CaveMouth:
 		_roots()
 		_veins()
 		_finish(_scree)
-		_stones.instantiate(parent, "WornStair", CatacombVault.material(), 1)
+		var stair := _stones.instantiate(parent, "WornStair", CatacombVault.material(), 1)
+		preload("res://scripts/world/underground_blast.gd").install(stair)
 		_masonry.instantiate(parent, "WeatheredPortal", CatacombVault.material())
 		_iron.instantiate(parent, "GraveLamps", OreicFurnishings.material())
 

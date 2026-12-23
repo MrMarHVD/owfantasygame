@@ -268,11 +268,12 @@ func install(parent: Node3D) -> void:
 	material.set_shader_parameter("rock_normal", preload("res://assets/textures/vegetation/mossy_rock_nor_gl_2k.jpg"))
 	material.set_shader_parameter("rock_roughness", preload("res://assets/textures/vegetation/mossy_rock_rough_2k.jpg"))
 	rock.material_override = material
-	_add_collision(parent, "CaveFloor", 1, _collision.slice(0, _floor_indices))
-	_add_collision(parent, "CaveWalls", 2, _collision.slice(_floor_indices, _wall_indices))
+	var ground := _add_collision(parent, "CaveFloor", 1, _collision.slice(0, _floor_indices))
+	var walls := _add_collision(parent, "CaveWalls", 2, _collision.slice(_floor_indices, _wall_indices))
+	preload("res://scripts/world/underground_blast.gd").install(rock, [ground, walls], GROUND)
 
 
-func _add_collision(parent: Node3D, label: String, layer: int, faces: PackedVector3Array) -> void:
+func _add_collision(parent: Node3D, label: String, layer: int, faces: PackedVector3Array) -> StaticBody3D:
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(faces)
 	var collision := CollisionShape3D.new()
@@ -283,3 +284,4 @@ func _add_collision(parent: Node3D, label: String, layer: int, faces: PackedVect
 	body.collision_mask = 0
 	body.add_child(collision)
 	parent.add_child(body)
+	return body

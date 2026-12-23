@@ -73,7 +73,9 @@ func _construct(room: Node3D, doors: int, kind: StringName) -> void:
 	_wall.collider(Vector3(0, SPRING + _rise + 0.06, 0), Vector3(12, 0.12, 12))
 	var shell := _wall.instantiate(room, "Vault", material())
 	shell.set_instance_shader_parameter(&"passages", doors)
-	_floor.instantiate(room, "Flagstones", material(), 1)
+	var paving := _floor.instantiate(room, "Flagstones", material(), 1)
+	preload("res://scripts/world/underground_blast.gd").install(paving)
+	preload("res://scripts/world/underground_blast.gd").install(shell)
 
 
 ## A strip of weathered stone. Shared vertices soften the transition
@@ -228,8 +230,9 @@ func _backing(center: Vector3, size: Vector3) -> void:
 	_wall.collider(center, size)
 	_wall.occlude_wall(center, size)
 	# Extend below the lowest paving joint and over the spring of the vault.
-	var extend := 0.18 if center.y < size.y * 0.5 + 0.01 else 0.0
-	_wall.box(center, size + Vector3.UP * extend, &"shadow")
+	var extend := 0.8 if center.y < size.y * 0.5 + 0.01 else 0.0
+	var face := center + Vector3.BACK * size.z * 0.5 - Vector3.UP * extend * 0.5
+	bedding(_wall, face, size.x, size.y + extend, &"shadow", Basis(Vector3.RIGHT, PI / 2))
 
 
 func _gateway(flat: bool) -> void:
@@ -266,7 +269,7 @@ func _recesses() -> void:
 	_wall.box(Vector3(0, 2.32, -1.14), Vector3(12, 4.86, 0.28), &"shadow")
 	# The excavations stop short of the floor. Their lips and the verge
 	# of the adjoining capstone share an uninterrupted lower foundation.
-	_wall.box(Vector3(0, -0.052, -0.49), Vector3(12, 0.105, 1.01), &"slate")
+	_wall.box(Vector3(0, -0.4, -0.49), Vector3(12, 0.801, 1.01), &"slate")
 	_wall.box(Vector3(0, 4.77, -0.49), Vector3(12, 0.24, 1.01), &"slate")
 	var edges := [0.0, 1.29, 2.20, 3.31]
 	for side: float in SIDES:
@@ -339,10 +342,25 @@ func _recess(center: Vector3, half: Vector2, width: float, base: float, cap: flo
 	skin(_wall, rows, &"cobble_dark")
 
 
+static func bedding(batch: CityMesh, center: Vector3, width: float, length: float,
+		finish: StringName, axes := Basis.IDENTITY) -> void:
+	# Mortar needs intermediate vertices to follow a blast depression.
+	var nx := ceili(width / 0.5)
+	var nz := ceili(length / 0.5)
+	var dx := axes.x * width / nx
+	var dz := axes.z * length / nz
+	var origin := center - (axes.x * width + axes.z * length) * 0.5
+	for i in nx:
+		for j in nz:
+			var corner := origin + dx * i + dz * j
+			batch.quad(corner, corner + dz, corner + dz + dx, corner + dx, finish)
+
+
 func _pave(width: float, length: float) -> void:
 	var old := _floor.frame
-	_floor.collider(Vector3.DOWN * 0.17, Vector3(width, 0.34, length))
-	_floor.box(Vector3(0, -0.114, 0), Vector3(width, 0.12, length), &"soil")
+	# Give axial rays a small overlap at rotated chamber seams.
+	_floor.collider(Vector3.DOWN * 0.17, Vector3(width + 0.012, 0.34, length + 0.012))
+	bedding(_floor, Vector3.DOWN * 0.054, width, length, &"soil")
 	var plane := old.rotated_local(Vector3.RIGHT, -PI * 0.5)
 	var y := -length * 0.5
 	while y < length * 0.5:

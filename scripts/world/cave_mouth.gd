@@ -125,6 +125,8 @@ static func _attach(parent: Node3D, label: String, surface: SurfaceTool, materia
 	body.collision_mask = 0
 	view.add_child(body)
 	body.add_child(shape)
+	if label in ["Descent", "Throat"]:
+		preload("res://scripts/world/underground_blast.gd").install(view, [body])
 
 
 static func _bridge(s: SurfaceTool, a: PackedVector3Array, b: PackedVector3Array) -> void:
@@ -147,7 +149,10 @@ func _generate_ramp(floor_mesh: SurfaceTool) -> void:
 	floor_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	floor_mesh.set_color(Color(0.82, 0, 0))
 	var prev := PackedVector3Array()
-	for z in [-LENGTH, 0.0, 1.0, 2.0, 3.0]:
+	for step in range(-int(LENGTH * 2), 7):
+		var z := step * 0.5
+		if z > 0 and step % 2:
+			continue
 		var row := PackedVector3Array()
 		for i in range(-8, 9):
 			var x := i * 0.5
