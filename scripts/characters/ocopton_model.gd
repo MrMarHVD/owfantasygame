@@ -31,6 +31,44 @@ var _spark := OmniLight3D.new()
 var _clock := 0.0
 var _wind := Vector3.ZERO
 var _pitch := 0.0
+var _heading := 0.0
+var _lead := 0.0
+var _mid := YawFollower.new()
+var _tip := YawFollower.new()
+
+
+## Track a moving shoulder with a damped torsion spring. The offset is
+## relative to the body, while velocity is in the world frame. Sample
+## the driver at the middle of the interval so a turn at 30 Hz and
+## the same turn at 120 Hz produce similar drape and follow-through.
+class YawFollower:
+	var offset := 0.0
+	var speed := 0.0
+
+	func advance(step: float, dt: float, frequency: float, damping: float) -> void:
+		var decay := frequency * damping
+		var wave := sqrt(frequency * frequency - decay * decay)
+		var envelope := exp(-decay * dt)
+		var c := cos(wave * dt)
+		var s := sin(wave * dt) / wave
+		var x := offset - step * .5
+		offset = envelope * (x * c + (speed + decay * x) * s) - step * .5
+		speed = envelope * (speed * c - (decay * speed + frequency * frequency * x) * s)
+
+
+func _follow_turn(delta: float) -> void:
+	var heading := atan2(global_basis.z.x, global_basis.z.z)
+	var step := angle_difference(_heading, heading)
+	_heading = heading
+	# Spawn, teleport and editor scrubbing carry no angular impulse.
+	if delta <= 0.0 or delta > .25 or absf(step) > 1.45:
+		_mid.offset = 0.0
+		_mid.speed = 0.0
+		_tip.offset = 0.0
+		_tip.speed = 0.0
+		return
+	_mid.advance(step, delta, 20.0, .81)
+	_tip.advance(step, delta, 8.2, .69)
 
 
 func setup() -> void:
@@ -68,7 +106,7 @@ func setup() -> void:
 			part.extra_cull_margin = 1.22
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
-			part.extra_cull_margin = .61
+			part.extra_cull_margin = .90
 		for i in part.mesh.get_surface_count():
 			var source := part.mesh.surface_get_material(i) as StandardMaterial3D
 			if not _materials.has(source):
@@ -162,7 +200,7 @@ func _setup_hand_light() -> void:
 
 func pose(delta: float, left_spell: StringName, left_charge: float,
 		right_spell: StringName, right_charge: float, aim_pitch: float, fall: float,
-		strike: StringName = &"", gesture := Vector2.ZERO) -> void:
+		strike: StringName = &"", gesture := Vector2.ZERO, steering := 0.0) -> void:
 	_clock += delta
 	var alive := 1.0 - fall
 	var intensity := maxf(maxf(left_charge, right_charge), gesture.x + gesture.y) * alive
@@ -173,16 +211,26 @@ func pose(delta: float, left_spell: StringName, left_charge: float,
 	_wind = _wind.lerp(pressure.limit_length(6.0), 1.0 - exp(-4.7 * delta))
 	var local := global_basis.inverse() * _wind
 	var air := Vector4(local.x, local.y, local.z, _clock)
+	_follow_turn(delta)
+	# Look into the turn before the body finishes banking. Keep the gaze
+	# steady during casts and let the neck absorb some of the torso roll.
+	var rest := (1.0 - intensity) * alive
+	var scan := .136 * sin(_clock * .91 + .42 * sin(_clock * .55)) + .064 * sin(_clock * 1.67)
+	var look := (scan + clampf(steering * .091, -.48, .48)) * rest
+	_lead = lerpf(_lead, look, 1.0 - exp(-16.0 * delta))
+	var yaw := _lead * alive - rotation.y * (gesture.x + gesture.y) * .73
+	var inertia := Vector4(.76 * tanh(_mid.offset / .76), 1.24 * tanh(_tip.offset / 1.24),
+			clampf(_mid.speed / 6.2, -1.0, 1.0), yaw)
 	var pulse := Vector2(intensity, fall)
 	for part in _flow:
 		part.set_instance_shader_parameter(&"air", air)
 		part.set_instance_shader_parameter(&"pulse", pulse)
+		part.set_instance_shader_parameter(&"inertia", inertia)
 
 	_pitch = lerpf(_pitch, clampf(aim_pitch, -.5, .52), 1.0 - exp(-12.0 * delta))
-	var yaw := .115 * sin(_clock * .91) * (1.0 - intensity) * alive
-	yaw -= rotation.y * (gesture.x + gesture.y) * .73
 	var nod := (-_pitch * .65 - rotation.x * .74 + .041 * sin(_clock * 1.73)) * alive
-	var turn := Basis.from_euler(Vector3(nod + .21 * fall, yaw, .037 * cos(1.38 * _clock)))
+	var tilt := .038 * cos(1.38 * _clock) * rest - .56 * rotation.z * alive
+	var turn := Basis.from_euler(Vector3(nod + .21 * fall, yaw, tilt))
 	var gaze := Transform3D(turn, NECK - turn * NECK)
 	for part in _head:
 		part.transform = gaze
@@ -192,8 +240,8 @@ func pose(delta: float, left_spell: StringName, left_charge: float,
 	_glow.set_instance_shader_parameter(&"energy", (flicker + .31 * intensity) * alive)
 	_eye_light.light_energy = (.135 * flicker + .14 * intensity) * alive
 
-	_left.pose(delta, _clock, left_spell, left_charge, _pitch, local, fall, strike, gesture)
-	_right.pose(delta, _clock, right_spell, right_charge, _pitch, local, fall, strike, gesture)
+	_left.pose(delta, _clock, left_spell, left_charge, _pitch, local, fall, strike, gesture, inertia)
+	_right.pose(delta, _clock, right_spell, right_charge, _pitch, local, fall, strike, gesture, inertia)
 	_halo.visible = left_charge > 0.0 and alive > 0.0
 	if _halo.visible:
 		var tint := Color("b960ff") if left_spell == &"mass_wither" else Color("8a8eff")

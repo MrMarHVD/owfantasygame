@@ -95,7 +95,8 @@ func _bind(source: Mesh, sleeve: bool, left: bool) -> ArrayMesh:
 
 
 func pose(delta: float, clock: float, spell: StringName, charge: float,
-		pitch: float, wind: Vector3, fall: float, strike: StringName, gesture: Vector2) -> void:
+		pitch: float, wind: Vector3, fall: float, strike: StringName, gesture: Vector2,
+		inertia: Vector4) -> void:
 	if charge > 0.0:
 		_gesture = spell
 	_charge = move_toward(_charge, charge, delta * (6.4 if charge > _charge else 2.8))
@@ -139,13 +140,21 @@ func pose(delta: float, clock: float, spell: StringName, charge: float,
 	# Gather below the chest, lead with the elbow, then snap the wrist.
 	var idle := 1.0 - snap - gather
 	var left := _side > 0
-	lift = lift * snap + .60 * gather + idle * ((.16 if left else .68) + .093 * wave)
-	reach = reach * snap + 1.84 * gather + idle * ((.62 if left else 1.43) + .17 * drift)
-	spread = spread * snap + .42 * gather + idle * (.38 + .11 * drift)
-	turn = turn * snap + .54 * gather + idle * (.08 + .14 * wave)
-	bend = bend * snap + .31 * gather + idle * (.11 * drift - .09)
-	roll = roll * snap - .14 * gather + idle * (.16 * wave)
-	grip = grip * snap + .45 * gather + idle * (.13 + .16 * drift)
+	# The arm on the retreating shoulder swings forward relative to it.
+	# Let the elbow trail, then the hand, with a little outward flare.
+	var elbow_lag := -_side * inertia.x
+	var wrist_lag := -_side * inertia.y
+	var flare := inertia.z * inertia.z
+	var float_phase := clock * 1.12 + .37 * sin(clock * .87) + 1.12 * _side
+	var rise := sin(float_phase)
+	var trail := sin(float_phase - .58)
+	lift = lift * snap + .60 * gather + idle * ((.20 if left else .68) + .086 * wave + .11 * rise + .52 * elbow_lag)
+	reach = reach * snap + 1.84 * gather + idle * ((.73 if left else 1.43) + .13 * drift + .13 * trail + .38 * wrist_lag)
+	spread = spread * snap + .42 * gather + idle * (.39 + .11 * drift + .057 * rise + .25 * flare)
+	turn = turn * snap + .54 * gather + idle * (.08 + .14 * wave + .40 * wrist_lag - .10 * flare)
+	bend = bend * snap + .31 * gather + idle * (.11 * drift - .09 + .13 * (wrist_lag - elbow_lag) - .07 * trail)
+	roll = roll * snap - .14 * gather + idle * (.16 * wave + .15 * trail - .21 * wrist_lag)
+	grip = grip * snap + .45 * gather + idle * (.13 + .16 * drift + .06 * sin(float_phase - 1.16))
 	# Lead the lash with the free right arm, counterbalance with the
 	# left. A casting hand decouples as soon as its spell gathers.
 	gesture *= 1.0 - smoothstep(0.0, .28, _charge)
@@ -179,7 +188,8 @@ func pose(delta: float, clock: float, spell: StringName, charge: float,
 	rig.set_bone_pose_rotation(WRIST, (lower.transposed() * hand).get_rotation_quaternion())
 	var curl_axis := Vector3(0, 0, 1) if left else Vector3(-1, 0, 0)
 	rig.set_bone_pose_rotation(FINGERS, Quaternion(curl_axis, grip))
-	var cuff := Basis.from_euler(Vector3(.065 * drift - .035 * wind.z, 0, .049 * wave + .03 * wind.x))
+	var cuff := Basis.from_euler(Vector3(.065 * drift - .035 * wind.z - .15 * wrist_lag,
+			.21 * inertia.y, .049 * wave + .03 * wind.x + .11 * flare * _side))
 	var hang := lower.slerp(cuff, .79 if left else .93)
 	rig.set_bone_pose_rotation(CUFF, (lower.transposed() * hang).get_rotation_quaternion())
 	var wrist := rig.get_bone_global_pose(WRIST)

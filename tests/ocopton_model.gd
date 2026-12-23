@@ -63,6 +63,26 @@ func _run() -> void:
 	_check(model.to_local(model.palm(true)).distance_to(start) < .31 and not model._halo.visible,
 			"Left arm did not recover after breaking concentration")
 	_check(model.to_local(model.palm(false)).distance_to(right) < .1, "Left interrupt disturbed the right cast")
+	for hz: int in [30, 120]:
+		# Cross the heading wrap in both directions. The train lags the
+		# shoulders, and every layer uses the same physical turn.
+		var direction := 1.0 if hz == 30 else -1.0
+		var step := 1.0 / hz
+		var rate := direction * 4.0
+		for i in int(hz * .5):
+			actor.rotation.y += rate * step
+			model.pose(step, &"", 0., &"", 0., 0., 0., &"", Vector2.ZERO, rate)
+		var lag: Vector4 = core.get_instance_shader_parameter(&"inertia")
+		var hair := body.get_node(NodePath(Model.HAIR)) as MeshInstance3D
+		_check(lag == hair.get_instance_shader_parameter(&"inertia") and lag == cloud.get_instance_shader_parameter(&"inertia"),
+				"Hair, smoke and tendrils share the same turn")
+		_check(absf(lag.x * direction + .31) < .03 and absf(lag.y * direction + .63) < .05,
+				"Angular lag on a steady turn at %d Hz" % hz)
+		_check(lag.w * direction > .1, "Gaze leads the shoulders")
+		for i in hz:
+			model.pose(step, &"", 0., &"", 0., 0., 0.)
+		var settled: Vector4 = core.get_instance_shader_parameter(&"inertia")
+		_check(Vector3(settled.x, settled.y, settled.z).length() < .01, "Turn motion settles at rest")
 	model.pose(.2, &"", 0., &"", 0., 0., 1.)
 	_check(model._iris.emission_energy_multiplier == 0.0, "Eye emission outlived the boss")
 	actor.free()

@@ -147,6 +147,14 @@ func _run() -> void:
 	_key(KEY_ENTER)
 	boss = ui.forms.actor
 	_check(boss.cooldown(&"summon_skeleton") > 0, "Switching cannot reset cooldowns")
+	# A rapid camera reversal should turn the avatar progressively.
+	var initial := boss.rotation.y
+	player.rotate_camera(PI, 0)
+	await _frames(4)
+	var arc := absf(angle_difference(initial, boss.rotation.y))
+	_check(arc > .01 and arc < .5, "Half-turn accelerates without snapping to the camera")
+	await _frames(45)
+	_check(absf(angle_difference(initial, boss.rotation.y)) > PI - .05, "Half-turn settles facing forward")
 	await _offense(stage, boss)
 	boss.combatant.sheet.stats.set_base_value(&"hp", 0)
 	await _frames(110)

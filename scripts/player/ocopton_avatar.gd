@@ -231,7 +231,7 @@ func _drive(delta: float) -> void:
 	elif selected_slot < 0 and not _cast and not _wither and not _tentacles.active and not _ward.active \
 			and cast_release <= 0 and not direction.is_zero_approx():
 		face = direction
-	rotation.y = lerp_angle(rotation.y, atan2(face.x, face.z), 1.0 - exp(-14.0 * delta))
+	_face_direction(face, delta)
 	aim_pitch = clampf(player._camera_pitch, -.53, .53)
 	combatant.advance(delta, is_on_floor())
 	var horizontal := velocity.slide(Vector3.UP).move_toward(
@@ -243,6 +243,20 @@ func _drive(delta: float) -> void:
 	_synced = global_position
 	player.global_position = _synced
 	player.model.global_rotation.y = global_rotation.y
+
+
+## Steer the floating body independently of the optical aim ray. Preserve
+## the direction of an ongoing half-turn when the input straddles ±PI.
+func _face_direction(face: Vector3, delta: float) -> void:
+	if face.is_zero_approx():
+		return
+	var gap := angle_difference(rotation.y, atan2(face.x, face.z))
+	if absf(gap) > PI - .08 and absf(_yaw_rate) > .5:
+		gap = absf(gap) * signf(_yaw_rate)
+	var limit := 9.5 if selected_slot >= 0 or _cast else 7.2
+	var desired := clampf(gap * 10.0, -limit, limit)
+	_yaw_rate = lerpf(_yaw_rate, desired, 1.0 - exp(-22.0 * delta))
+	rotation.y += _yaw_rate * delta
 
 
 func _advance_hands(delta: float, forward: Vector3) -> void:

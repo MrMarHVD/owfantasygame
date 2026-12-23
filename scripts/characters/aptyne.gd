@@ -113,6 +113,10 @@ func recoil(direction: Vector3, damage: float) -> void:
 	_kick = (_kick + local.normalized() * clampf(damage / 180.0, 0.22, 1.0)).limit_length()
 
 
+func _visual_yaw_offset() -> float:
+	return 0.0
+
+
 func _process(delta: float) -> void:
 	_clock += delta
 	var fall := smoothstep(0.0, 1.0, death_progress)
@@ -126,8 +130,9 @@ func _process(delta: float) -> void:
 	# The difference between two delayed velocities leans the torso into
 	# acceleration and lets it rock past upright when the caster brakes.
 	var surge := local * (_glide - _carry).limit_length(1.8)
-	var yaw_step := angle_difference(_previous_yaw, rotation.y)
-	_previous_yaw = rotation.y
+	var heading := rotation.y + _visual_yaw_offset()
+	var yaw_step := angle_difference(_previous_yaw, heading)
+	_previous_yaw = heading
 	_turn = clampf(lerpf(_turn, yaw_step / maxf(delta, 0.001), response), -5.0, 5.0)
 	_bank = lerpf(_bank, _turn, 1.0 - exp(-9.0 * delta))
 	_pitch = lerpf(_pitch, aim_pitch, 1.0 - exp(-12.0 * delta))

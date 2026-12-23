@@ -25,6 +25,7 @@ var _left_spell: StringName
 var _left_charge := 0.0
 var _left_wait := 0.0
 var _engaged_time := 0.0
+var _focus := 0.0
 
 
 func _build_model() -> void:
@@ -56,20 +57,42 @@ func _ready() -> void:
 		combatant.intruder = player.get_node_or_null("Combatant")
 
 
-func _pose_parts(delta: float, _motion: Vector3, _local: Basis, fall: float) -> void:
+## Interpolate the last physics turn just like the hover's displacement.
+## Sample this same heading for the bank, otherwise it rocks backwards
+## between physics ticks on a high-refresh display.
+func _visual_yaw_offset() -> float:
+	if is_physics_interpolated_and_enabled() or death_progress > 0.0:
+		return 0.0
+	return -_yaw_rate * (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
+
+
+func _pose_parts(delta: float, motion: Vector3, _local: Basis, fall: float) -> void:
 	var right := WARD if _ward_right else cast_spell
 	var power := 1.0 if _ward_right else cast_charge
 	var gesture := _tentacles.gesture() * (1.0 - fall)
+	var pivot := model.basis * BALANCE_POINT
+	# Carry the centre of mass around the turn. A banking caster dips
+	# into the arc and rises as the shoulders unwind. The capsule stays put.
+	var focus := maxf(maxf(power, _left_charge), gesture.x + gesture.y)
+	_focus = lerpf(_focus, focus, 1.0 - exp(-12.0 * delta))
+	var freedom := (1.0 - _focus) * (1.0 - fall)
+	var bank := _bank * .20
+	var drift := sin(_clock * .86 + .47 * sin(_clock * .51))
+	var breath := sin(_clock * 1.64 + .23 * drift)
+	var rest := 1.0 - smoothstep(.2, 3.0, motion.length())
+	model.position += Vector3(.037 * drift + .069 * bank, .026 * breath - .092 * bank * bank,
+			.043 * cos(_clock * 1.09) * rest - .045 * bank * bank) * freedom
+	model.rotation += Vector3(.026 * breath + .044 * bank * bank, .045 * drift,
+			.026 * sin(_clock * .86 - .76)) * freedom
 	if not gesture.is_zero_approx():
-		# Wind up about the waist, limiting the turn when a palm is
-		# directing another spell. Restore the balance point after the turn.
-		var pivot := model.basis * BALANCE_POINT
+		# Limit the twist when a palm is directing another spell.
 		var twist := .46 if _tentacles.kind == &"cleave" else .17
-		var motion := Vector3(-.16, twist, -.11) * gesture.x + Vector3(.25, -twist, .13) * gesture.y
-		model.rotation += motion * (1.0 - .75 * maxf(power, _left_charge))
-		model.position += pivot - model.basis * BALANCE_POINT
+		var sweep := Vector3(-.16, twist, -.11) * gesture.x + Vector3(.25, -twist, .13) * gesture.y
+		model.rotation += sweep * (1.0 - .75 * maxf(power, _left_charge))
+	model.rotation.y += _visual_yaw_offset()
+	model.position += pivot - model.basis * BALANCE_POINT
 	_body.pose(delta, _left_spell, _left_charge, right, power,
-			_pitch + model.rotation.x, fall, _tentacles.kind, gesture)
+			_pitch + model.rotation.x, fall, _tentacles.kind, gesture, _yaw_rate)
 
 
 func _spell_origin() -> Vector3:

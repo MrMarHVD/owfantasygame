@@ -13,40 +13,68 @@ uniform bool strands;
 varying float shade;
 uniform bool tassels;
 
+// Rotation in the model's XZ plane, positive about Godot's Y axis.
+mat2 swivel(float angle) {
+	float c = cos(angle);
+	float s = sin(angle);
+	return mat2(vec2(c, -s), vec2(s, c));
+}
+
 void vertex() {
 	vec3 p = VERTEX;
 	float t = air.w;
 	float charge = pulse.x;
 	float life = 1.0 - pulse.y;
+	float lift = inertia.z * inertia.z;
+	mat2 turn;
 	shade = 0.;
 	if (strands) {
-		float loose = smoothstep(.07, .57, length(p - vec3(0., 1.975, .02)));
-		float wave = sin(t * 3.5 + p.x * 8.6 - p.y * 9. + p.z * 5.);
-		float ripple = sin(t * 5.6 - p.x * 13. - p.z * 14. + p.y * 11.);
-		VERTEX.xz += loose * life * (air.xz * .024 + vec2(wave, ripple) * (.038 + .04 * charge));
-		VERTEX.y += loose * life * (.028 * ripple + .039 * charge + .025 * wave);
+		// Pin the scalp to the skull. The locks resting on the collar
+		// follow the torso sooner than those fanning behind the shoulders.
+		vec2 neck = vec2(0., .053);
+		float reach = length(p - vec3(0., 1.95, neck.y));
+		float loose = smoothstep(.135, .88, reach) * life;
+		float exposed = 1. - .68 * smoothstep(.015, .2, p.z);
+		float lag = mix(inertia.x, inertia.y, .48 * loose);
+		turn = swivel(loose * ((.35 + .48 * exposed) * lag - .68 * inertia.w));
+		// The hair mesh inherits the head turn. Transform the air into
+		// that frame too, keeping a gust flowing in one world direction.
+		vec2 wind = swivel(-inertia.w) * air.xz;
+		float wave = sin(2.72 * t - 6.2 * reach + 3.9 * p.x + .65 * sin(.89 * t));
+		float ripple = sin(5.8 * t - 11.4 * reach - 9.5 * p.x + 4.2 * p.z);
+		vec2 drift = wind * .024 + vec2(wave, .42 * ripple) * (.056 + .028 * charge);
+		drift.x += .016 * ripple;
+		VERTEX.xz = neck + turn * (p.xz - neck) + loose * exposed * drift;
+		VERTEX.y += loose * exposed * (.024 * ripple + .032 * wave + .04 * charge + .063 * lift);
 	} else {
 		// Stitched edges and the train share a single distortion field,
 		// with the weight of the sash pinning the front of the robe.
 		float drop = smoothstep(0., 1.2, 1.14 - p.y);
-		float edge = smoothstep(.22, .76, length(p.xz)) * smoothstep(0., .65, 1.65 - p.y);
-		float free = max(drop, edge) * life;
-		float mantle = smoothstep(.12, .55, length(p.xz) - .45 * p.z);
+		float radius = length(p.xz);
+		vec2 seam = max(vec2(1.6 - p.y, radius - .22), vec2(0.));
+		float edge = smoothstep(0., 1.35, length(seam));
+		float free = mix(drop, edge, smoothstep(.19, .69, radius)) * life;
+		float mantle = smoothstep(.12, .55, radius - .45 * p.z);
 		shade = nightfall(p) * max(drop, mantle) * smoothstep(0., .41, 1.7 - p.y);
-		float gust = sin(t * 2.5 - drop * 3.9 + p.x * 4.6 + p.z * 4.4);
-		float ripple = sin(t * 4.27 + p.x * 9.3 - p.y * 7.1 - p.z * 2.2);
-		float twist = free * (.13 * gust + .052 * ripple);
-		mat2 turn = mat2(vec2(cos(twist), sin(twist)), vec2(-sin(twist), cos(twist)));
-		VERTEX.xz = turn * p.xz + free * (.049 * air.xz + .084 * charge * p.xz);
-		VERTEX.y += free * (.026 * ripple + .035 * gust + .008 * length(air.xz) + .068 * charge);
-		NORMAL.xz = turn * NORMAL.xz;
-		TANGENT.xz = turn * TANGENT.xz;
-		BINORMAL.xz = turn * BINORMAL.xz;
+		// A turn propagates from the waist down. The train swings
+		// further than the underskirt and rises on the trailing side.
+		float lag = mix(inertia.x, inertia.y, .4 + .48 * drop) * (.68 + .18 * mantle);
+		float travel = 1.61 - p.y + .46 * radius;
+		float gust = sin(1.92 * t - 3.44 * travel + 2.35 * p.x + .74 * sin(.71 * t + p.z));
+		float ripple = sin(4.27 * t - 6.9 * travel + 6.6 * p.x - 2.2 * p.z);
+		turn = swivel(free * (lag + .105 * gust + .032 * ripple));
+		vec2 train = turn * p.xz;
+		VERTEX.xz = train + free * (.046 * air.xz + (.084 * charge + .048 * lift) * train);
+		float bank = .062 * lift + .059 * inertia.z * p.x;
+		VERTEX.y += free * (bank + .024 * ripple + .041 * gust + .008 * length(air.xz) + .068 * charge);
 		if (tassels) {
 			float length_free = smoothstep(.0, .33, 1.11 - p.y);
-			VERTEX.xz += length_free * life * vec2(.031 * gust, .023 * (1. + ripple));
+			VERTEX.xz += length_free * life * vec2(.031 * gust + .094 * inertia.x, .019 * (1. + ripple));
 		}
 	}
+	NORMAL.xz = turn * NORMAL.xz;
+	TANGENT.xz = turn * TANGENT.xz;
+	BINORMAL.xz = turn * BINORMAL.xz;
 }
 
 void fragment() {

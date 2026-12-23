@@ -20,7 +20,8 @@ void vertex() {
 	float phase = dot(p, vec3(4.7, -2.5, 5.2)) + 3.17 * t;
 	glint = smoothstep(.54, 1., sin(twist + 1.38 * cos(phase)));
 	flow = vec2(.42 * p.x + .31 * p.y - .35 * p.z - .28 * t, .5 + .24 * sin(phase));
-	vec3 stem = warp_shadow(p, ink);
+	mat2 spin;
+	vec3 stem = warp_shadow(p, ink, spin);
 	if (billows) {
 		// Wisps shed by the living spine swell as they rise. Orient the
 		// soft outer layer towards the camera even at grazing angles.
@@ -28,6 +29,9 @@ void vertex() {
 		float age = fract(seed * 19. + t * (.51 + .39 * seed));
 		float angle = TAU * seed + 1.35 * age;
 		ink *= sin(PI * age);
+		// Just-shed ink stays on the filament. Older wisps slip into
+		// the space the turn just vacated before the wind carries them.
+		stem.xz = shadow_yaw(.74 * inertia.y * age * (1. - pulse.y)) * stem.xz;
 		stem.xz += age * (.18 * vec2(cos(angle), sin(angle)) + .044 * air.xz);
 		stem.y += age * (.34 + .1 * sin(phase));
 		float size = (.23 + .26 * seed) * (.77 + .84 * age);
@@ -35,6 +39,7 @@ void vertex() {
 		flow = vec2(.18 * UV.x + seed - .17 * t, .19 + .62 * UV.y + .11 * sin(angle));
 	} else {
 		VERTEX = stem;
+		NORMAL.xz = spin * NORMAL.xz;
 		if (!spine) {
 			float edge = abs(2. * UV.y - 1.);
 			VERTEX += .055 * edge * vec3(sin(twist), cos(phase), sin(phase - twist));
