@@ -24,16 +24,14 @@ import math
 import random
 
 import meshops as mo
+import waves
 from head_detail import Part
 
 ATLAS_COLUMNS = 8
 ## Atlas columns (see gen_hair_textures.py): 0-1 dense, 2-3 clumpy, 4 top clumps,
 ## 5 sparse strays, 6 dense short beard, 7 curly beard.
 DENSE = (0, 1)
-CLUMPY = (2, 3)
-TOP = (3, 4)
 SPARSE = (5,)
-BEARD_DENSE = (6,)
 BEARD_CURLY = (7,)
 
 
@@ -196,7 +194,7 @@ def build_cards(part, surface, layer, roots, comb, length_of, rng, segment_lengt
     cards = 0
     for root in roots:
         length = length_of(root) * layer.length_scale * (0.85 + 0.3 * rng.random())
-        if length < 0.004:
+        if length < 0.002:
             continue
         segments = max(3, int(round(length / segment_length)))
         step = length / segments
@@ -261,8 +259,7 @@ def build_cards(part, surface, layer, roots, comb, length_of, rng, segment_lengt
 
 # ---------------------------------------------------------------- scalp hair
 def scalp_hair(surface, fields, seed=7):
-    """Short-to-medium swept-back adventurer cut: ~8 cm on top, shorter on the sides
-    and back, combed back from the forehead and falling down at the sides."""
+    """Dense combed underlayer, guided waves, and a fine fringe at the hairline."""
     rng = random.Random(seed)
     hc = fields.hc
     part = Part("hair")
@@ -289,30 +286,24 @@ def scalp_hair(surface, fields, seed=7):
         side = mo.smoothstep(0.045, 0.075, abs(p[0])) * (1.0 - top)
         return 0.04 + 0.04 * top * (0.7 + 0.3 * front) - 0.012 * side - 0.016 * nape
 
-    layers = [
-        Layer(0, "base", 0.0075, 0.024, (0.0011, 0.0016), 0.6, DENSE, 0.9, accept_margin=0.007, jitter=0.12, twist=0.08, across=1),
-        Layer(1, "mid", 0.0095, 0.019, (0.003, 0.0055), 0.72, CLUMPY, 1.0, accept_margin=0.006, jitter=0.18, twist=0.3),
-        Layer(2, "top", 0.0125, 0.016, (0.006, 0.010), 0.95, TOP, 1.04, accept_margin=0.009, jitter=0.25, lift=0.003, twist=0.35),
-        Layer(3, "flyaway", 0.02, 0.007, (0.006, 0.010), 1.0, SPARSE, 1.08, accept_margin=0.012, jitter=0.45, lift=0.004,
-              twist=0.9, max_cards=150, across=1),
-    ]
-    counts = {}
-    for layer in layers:
-        roots = surface.sample(rng, lambda p, margin=layer.accept_margin: fields.hair(p) > margin, layer.spacing, 40000)
-        counts[layer.name] = build_cards(part, surface, layer, roots, comb, length_of, rng)
+    base = Layer(0, "base", .0075, .024, (.0011, .0016), .6, DENSE, .9,
+                 accept_margin=.007, jitter=.12, twist=.08, across=1)
+    roots = surface.sample(rng, lambda p: fields.hair(p) > base.accept_margin, base.spacing, 40000)
+    counts = {"base": build_cards(part, surface, base, roots, comb, length_of, rng)}
     fringe = Layer(4, "fringe", 0.004, 0.008, (0.0007, 0.0012), 1.0, SPARSE, 1.0, jitter=0.25, twist=0.2, across=1)
     roots = surface.sample(rng, lambda p: -0.0015 < fields.hair(p) < 0.012, fringe.spacing, 30000)
     counts["fringe"] = build_cards(part, surface, fringe, roots, comb, lambda p: 0.016, rng, segment_length=0.006)
+    waves.groom(part, seed)
     print("hair cards:", counts, "triangles:", part.triangle_count())
     return part
 
 
 # ---------------------------------------------------------------- beard
-BEARD_SHELLS = 6
+BEARD_SHELLS = 5
 
 
 def beard(surface, shell_surface, fields, seed=11):
-    """Trimmed full beard: ~1.2 cm on the cheeks, ~3 cm at the chin, moustache to the lip.
+    """Trimmed beard: 4 mm on the cheeks, 11 mm at the chin, moustache to the lip.
 
     Returns (shells, cards). The body of the beard is fur shells: copies of the (coarse)
     beard skin offset outward in BEARD_SHELLS steps and leaning along the comb direction;
@@ -336,7 +327,7 @@ def beard(surface, shell_surface, fields, seed=11):
     def length_of(p):
         x = abs(p[0])
         chin = math.exp(-(x / 0.03) ** 2) * mo.smoothstep(m[2] - 0.01, m[2] - 0.04, p[2])
-        length = 0.012 + 0.016 * chin
+        length = 0.0045 + 0.005 * chin + .002 * mo.smoothstep(.032, .015, x)
         if p[2] > m[2] - 0.004 and x < 0.03:  # moustache: stop at the lip line
             length = min(length, max(0.004, (p[2] - (m[2] + 0.0035)) * 1.4 + 0.003))
         return length
@@ -344,11 +335,11 @@ def beard(surface, shell_surface, fields, seed=11):
     shells = beard_shells(shell_surface, fields, comb, length_of)
     cards = Part("beard")
     layers = [
-        Layer(2, "beard_top", 0.009, 0.007, (0.0030, 0.0050), 1.0, BEARD_CURLY, 1.0, accept_margin=0.004, jitter=0.4,
-              lift=0.001, twist=0.6, across=1, texture_length=0.035),
+        Layer(2, "beard_top", 0.0034, 0.008, (0.0006, 0.0014), 1.0, BEARD_CURLY, 1.0, accept_margin=0.001, jitter=0.34,
+              lift=0.001, twist=0.6, across=1, texture_length=0.005),
         # Stray hairs along the beard edge soften the outline on the cheeks and neck.
-        Layer(3, "beard_edge", 0.006, 0.005, (0.0008, 0.0025), 0.9, SPARSE, 0.7, accept_margin=-0.006, jitter=0.5,
-              lift=0.0008, twist=0.8, across=1, texture_length=0.03),
+        Layer(3, "beard_edge", 0.006, 0.004, (0.0005, 0.0015), 0.9, SPARSE, 0.7, accept_margin=-0.003, jitter=0.5,
+              lift=0.0008, twist=0.8, across=1, texture_length=0.009),
     ]
     counts = {}
     for layer in layers:
@@ -374,8 +365,7 @@ def beard_shells(surface, fields, comb, length_of):
     for v in used:
         p = surface.positions[v]
         n = surface.normals[v]
-        field = fields.beard(p)
-        density = mo.smoothstep(-0.004, 0.018, field)
+        density = fields.density(p)
         length = length_of(p) * density ** 0.7
         d = tangent_project(comb(p, n), n) or (0.0, 0.0, -1.0)
         vertex_data[v] = (p, n, d, length, density)

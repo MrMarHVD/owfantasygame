@@ -1,0 +1,60 @@
+# "Shrike" — two-hand poleaxe. The root is the forward palm.
+# Sculta X,Z become Godot X,Y. Edge faces -X.
+units("mm")
+
+# The cutting arc sweeps forward at the toe. A narrow secondary bevel
+# widens to a convex grind, then a deep cheek running back to the eye.
+def edge(t) = -214+25*t*t-14*t
+def grind_profile(x,w,t,b) = [
+    (x,-0.15),(x+0.22*b,-0.27*t),(x+b,-0.60*t),(x+w*0.75,-t),
+    (x+w*0.97,-0.81*t),(x+w,-0.42*t),(x+w,0.42*t),(x+w*0.97,0.81*t),
+    (x+w*0.75,t),(x+b,0.60*t),(x+0.22*b,0.27*t),(x,0.15)]
+def cheek(x,w,t) = grind_profile(x,w,t,min(w*0.45,26))
+def bit(z,back,t) = (z,cheek(edge((z-762)/150),back-edge((z-762)/150),t))
+blade = loft([
+    bit(612,-174,0.35),bit(622,-158,1.3),bit(640,-140,2.1),
+    bit(660,-128,2.8),bit(678,-116,3.2),bit(695,-102,3.6),
+    bit(707,-85,3.85),bit(715,-65,4),bit(719,-46,4.1),
+    bit(720,-24,4.13),bit(721,-9,4.16),
+    bit(740,-9,4.7),bit(762,-9,5.2),bit(784,-9,5.4),
+    bit(806,-9,5.25),bit(828,-9,4.9),bit(850,-9,4.4),
+    bit(855,-46,4.28),bit(861,-74,4.13),bit(869,-100,3.94),
+    bit(880,-130,3.6),bit(894,-163,3.1),bit(905,-187,2.1),
+    bit(912,-202,0.35)
+],segs=12) | smooth(angle=11) | mat("Forge steel",color=(0.50,0.57,0.63),metallic=0.80,roughness=0.33)
+
+# Diamond section crow's beak with a high central rib.
+def spur(x,z,h,d) = (x,[(-z-h,-0.09*d),(-z-0.33*h,-0.8*d),(-z,-d),(-z+0.45*h,-0.76*d),(-z+h,-0.09*d),(-z+h,0.09*d),(-z+0.45*h,0.76*d),(-z,d),(-z-0.33*h,0.8*d),(-z-h,0.09*d)])
+_beak = loft([
+    spur(12,787,60,19),spur(38,790,45,17),spur(49,792,35,16),
+    spur(65,793,25,14),spur(87,791,18,11),spur(109,785,13,9),
+    spur(129,776,9,6),spur(152,760,4,3),spur(167,746,0.5,0.4)
+],segs=10) | rot(0,90,0)
+_socket = revolve([
+    (0,682),(27,682),(29,686),(29,694),(26,699),
+    (26,711),(36,729),(36,841),(30,854),
+    (30,872),(27,877),(0,877)
+],segs=12) | scale(1,0.80,1)
+_langet = extrude2d([(-15,700),(-10,655),(-8,523),(-12,509),(0,475),(12,509),(8,523),(10,655),(15,700)],-19,19) | bevel(all,1.5,segs=1) | rot(90,0,0)
+_pommel = revolve([(0,-400),(12,-400),(22,-391),(25,-381),(25,-372),(21,-367),(21,-321),(0,-321)],segs=12) | scale(1,0.87,1)
+iron = union([_socket,_beak,_pommel,_langet]) | flat() | mat("Blued iron",color=(0.30,0.35,0.40),metallic=0.77,roughness=0.36)
+
+# Tapered oval ash core and raised leather grip with 18 mm seams.
+haft = revolve([(0,-360),(14,-360),(14,95),(18,176),(19,359),(22,472),(22,834),(25,885),(21,890),(0,890)],segs=14) | scale(1,0.78,1) | smooth(angle=34) | mat("Ash",color=(0.48,0.28,0.13),roughness=0.60)
+def seam(i) = -328+18*floor(i/3)+2*(i%3)+12*max(0,i%3-1)
+def wrap(i) = (16+min(abs(seam(i)+110)*0.01,2.3)+1.3*min(i%3,1),seam(i))
+leather = revolve([wrap(i) for i in range(73)],segs=12) | scale(1,0.82,1) | smooth(angle=35) | mat("Cordovan",color=(0.25,0.085,0.045),roughness=0.67)
+
+# Faceted boss over the eye, retaining pins through both cheeks and
+# paired ferrules at the overstrike plate, grip and counterweight.
+def band(z,r,h) = revolve([(0,z-h),(r-2,z-h),(r,z-h+1.6),(r,z+h-1.6),(r-2,z+h),(0,z+h)],segs=12) | scale(1,0.85,1)
+def pin(z,r,d) = revolve([(0,-d-2),(r*0.56,-d-2),(r,-d),(r,d),(r*0.56,d+2),(0,d+2)],segs=8) | rot(90,0,0) | move(0,0,z)
+brass = union([
+    extrude2d([(-17,785),(0,752),(17,785),(0,818)],-32,32) | bevel(all,3,segs=1) | rot(90,0,0),
+    band(858,33,6),band(845,37,3),band(699,29,4),
+    pin(827,5,29),pin(742,6,29),
+    pin(649,4,19.3),pin(583,4,19.3),pin(509,5,19.3),
+    band(459,24,3),band(445,24,6),
+    band(115,21,3),band(104,21,5),
+    band(-325,23,6),band(-337,23,3),band(-377,26,4)
+]) | flat() | mat("Antique brass",color=(0.78,0.53,0.23),metallic=0.79,roughness=0.31)

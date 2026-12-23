@@ -47,9 +47,9 @@ class _NoRig:
 def tunic_proxy(body):
     """Body (without the A-pose arms) plus the tunic's outer layers, merged into one mesh."""
     centre = (0.0, -0.02)
-    jerkin_piece = tunic.jerkin(body)
-    pieces = [jerkin_piece, tunic.collar(body, jerkin_piece)]
-    pieces += tunic.skirt_tabs(body, _NoRig(), centre)
+    shell = tunic.bodice(body)
+    pieces = [shell, tunic.collar(body)]
+    pieces += tunic.skirt_tabs(_NoRig(), centre)
     belt_piece, _ = tunic.belt(pieces, centre)
     pieces.append(belt_piece)
     positions, faces = body.trunk_mesh()

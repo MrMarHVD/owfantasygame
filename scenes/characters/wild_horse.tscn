@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/herd_animal.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/horse_model.tscn" id="2"]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.39
+height = 1.5
+
+[sub_resource type="SphereShape3D" id="head"]
+radius = 0.25
+
+[node name="WildHorse" groups=["horses"] instance=ExtResource("1")]
+
+[node name="Chest" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.75, 0.42)
+shape = SubResource("body")
+
+[node name="Haunch" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.75, -0.42)
+shape = SubResource("body")
+
+[node name="Head" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.73, 1.1)
+shape = SubResource("head")
+
+[node name="Model" parent="." instance=ExtResource("2")]

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="SpellDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/spell_def.gd" id="1_spell"]
+[ext_resource type="Script" path="res://scripts/systems/effects/effect_def.gd" id="2_effect"]
+[ext_resource type="Script" path="res://scripts/systems/stats/stat_modifier.gd" id="3_modifier"]
+
+[sub_resource type="Resource" id="damage"]
+script = ExtResource("3_modifier")
+stat_id = &"hp"
+value = -360.0
+
+[sub_resource type="Resource" id="impact"]
+script = ExtResource("2_effect")
+duration_policy = 0
+base_changes = Array[ExtResource("3_modifier")]([SubResource("damage")])
+
+[resource]
+script = ExtResource("1_spell")
+id = &"explosion"
+display_name = "Explosion"
+description = "Blast through terrain and structures on impact. Deal up to 360 damage and push foes away within 3.4 m."
+chakra_id = &"solar"
+targeting = 3
+costs = Dictionary[StringName, float]({&"mana": 32.0})
+target_effects = Array[ExtResource("2_effect")]([SubResource("impact")])
+blocked_by_tags = Array[StringName]([&"state.silenced"])
+cast_time = 0.48
+cooldown = 1.6
+cast_range = 38.0

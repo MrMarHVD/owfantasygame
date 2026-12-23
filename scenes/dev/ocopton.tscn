@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/ocopton_preview.gd" id="1"]
+
+[sub_resource type="Environment" id="Dusk"]
+background_mode = 1
+background_color = Color(0.071, 0.071, 0.112, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.58, 0.63, 0.78, 1)
+ambient_light_energy = 0.46
+tonemap_mode = 4
+ssr_enabled = true
+ssr_max_steps = 68
+ssao_enabled = true
+ssao_radius = 1.05
+ssao_intensity = 1.42
+ssao_power = 1.4
+ssao_detail = 0.8
+ssao_light_affect = 0.12
+glow_enabled = true
+glow_intensity = 0.43
+glow_strength = 0.9
+glow_blend_mode = 1
+glow_hdr_threshold = 1.26
+fog_enabled = true
+fog_light_color = Color(0.40, 0.40, 0.55, 1)
+fog_light_energy = 0.66
+fog_density = 0.003
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.003
+volumetric_fog_albedo = Color(0.64, 0.64, 0.82, 1)
+volumetric_fog_length = 30.0
+volumetric_fog_temporal_reprojection_enabled = false
+
+[node name="OcoptonPreview" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Dusk")
+
+[node name="Gallery" type="Node3D" parent="."]
+scale = Vector3(2.1, 2.1, 2.1)
+
+[node name="Camera3D" type="Camera3D" parent="."]
+fov = 40.0
+far = 65.0
+current = true

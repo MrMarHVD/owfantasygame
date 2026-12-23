@@ -1,12 +1,14 @@
 class_name VegetationLibrary
 extends RefCounted
 ## Shared vegetation resources: materials, generated tree/bush meshes (near
-## and far LOD), flower clump meshes and rock meshes.
+## and far LOD), flower clumps, forest ground cover and rock meshes.
 ##
 ## Plant meshes are grown on a worker thread (`start_generation()`); poll
 ## `is_ready()` before using them. Everything is deterministic.
 
+const VARIANTS := TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
 const TEXTURE_DIR := "res://assets/textures/vegetation/"
+const RockStrata := preload("res://scripts/world/rock_strata.gd")
 const MODEL_DIR := "res://assets/models/vegetation/"
 
 const BARK_TEXTURES := {
@@ -15,9 +17,12 @@ const BARK_TEXTURES := {
 	"birch": "Bark007_1K-JPG",
 	"spruce": "Bark012_1K-JPG",
 }
+## Peak-to-valley relief in fractions of a bark tile. The birch depth is
+## for its cracked base. The shader attenuates it above the root flare.
+const BARK_DEPTH := {"oak": 0.016, "ash": 0.010, "birch": 0.009, "spruce": 0.013}
 const BARK_TINTS := {
 	"oak": Color(0.85, 0.82, 0.78),
-	"ash": Color(0.78, 0.8, 0.76),
+	"ash": Color(0.65, 0.78, 0.93),
 	"birch": Color(1.0, 1.0, 0.97),
 	"spruce": Color(0.62, 0.5, 0.42),
 }
@@ -38,14 +43,17 @@ var trees: Dictionary = {}
 var bushes: Dictionary = {}
 ## name -> Mesh
 var flowers: Dictionary = {}
+var forest_plants: Dictionary = {}
 ## name -> { "mesh": Mesh, "radius": float (bounding radius at scale 1) }
 var rocks: Dictionary = {}
 
 var bark_materials: Dictionary = {}
 var leaf_materials: Dictionary = {}
+var _shadow_materials: Dictionary = {}
 var flower_material: ShaderMaterial
 var rock_material: ShaderMaterial
 
+var near_trunk_segments := 0
 var _task_id := -1
 var _generated: Dictionary = {}
 var _ready := false
@@ -55,6 +63,7 @@ func _init() -> void:
 	_create_materials()
 	_load_rocks()
 	flowers = FloraGenerator.build_flower_clumps(flower_material)
+	forest_plants = ForestFlora.new().build_clumps()
 
 
 ## Kicks off plant mesh generation on a worker thread.
@@ -62,30 +71,27 @@ func start_generation() -> void:
 	_task_id = WorkerThreadPool.add_task(_generate_all_plants, false, "Vegetation plant generation")
 
 
-## True once plant meshes exist. Finalises them on the calling (main) thread.
-func is_ready() -> bool:
+## Finalise whole variants on the main thread. A negative budget drains
+## all remaining meshes for tools. Streaming can yield between variants.
+func is_ready(budget_usec := -1) -> bool:
 	if _ready:
 		return true
-	if _task_id == -1 or not WorkerThreadPool.is_task_completed(_task_id):
+	if _task_id >= 0:
+		if not WorkerThreadPool.is_task_completed(_task_id):
+			return false
+		wait_for_generation()
+	if _generated.is_empty():
 		return false
-	WorkerThreadPool.wait_for_task_completion(_task_id)
-	_task_id = -1
-	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
-		trees[variant["name"]] = _finalize_plant(variant)
-	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
-		bushes[variant["name"]] = _finalize_plant(variant)
-	_generated.clear()
-	_ready = true
-	return true
-
-
-## Tells the tree/bush shaders where the player camera is, for the per-plant
-## LOD cross-fade. Call every frame.
-func set_lod_camera_position(camera_position: Vector3) -> void:
-	for material: ShaderMaterial in bark_materials.values():
-		material.set_shader_parameter("lod_camera_position", camera_position)
-	for material: ShaderMaterial in leaf_materials.values():
-		material.set_shader_parameter("lod_camera_position", camera_position)
+	var start := Time.get_ticks_usec()
+	for i in range(VARIANTS.size() - _generated.size(), VARIANTS.size()):
+		var variant: Dictionary = VARIANTS[i]
+		var target := trees if i < TreeSpecies.TREE_VARIANTS.size() else bushes
+		target[variant.name] = _finalize_plant(variant)
+		_generated.erase(variant.name)
+		if budget_usec >= 0 and Time.get_ticks_usec() - start >= budget_usec:
+			break
+	_ready = _generated.is_empty()
+	return _ready
 
 
 ## Blocks until a running generation task has finished (used on exit).
@@ -97,24 +103,18 @@ func wait_for_generation() -> void:
 
 ## Blocking variant for tools and tests.
 func generate_now() -> void:
-	_generate_all_plants()
-	_task_id = -2
+	wait_for_generation()
+	if _generated.is_empty():
+		_generate_all_plants()
 	_ready = false
-	for variant: Dictionary in TreeSpecies.TREE_VARIANTS:
-		trees[variant["name"]] = _finalize_plant(variant)
-	for variant: Dictionary in TreeSpecies.BUSH_VARIANTS:
-		bushes[variant["name"]] = _finalize_plant(variant)
-	_generated.clear()
-	_ready = true
+	is_ready()
 
 
 func _generate_all_plants() -> void:
-	var all_variants: Array = TreeSpecies.TREE_VARIANTS + TreeSpecies.BUSH_VARIANTS
-	for variant: Dictionary in all_variants:
+	for variant: Dictionary in VARIANTS:
 		var generator := TreeGenerator.new()
-		var near := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.NEAR)
-		var far := generator.generate(variant["species"], variant["seed"], TreeGenerator.Lod.FAR)
-		_generated[variant["name"]] = {"near": near, "far": far}
+		generator.near_trunk_segments = near_trunk_segments
+		_generated[variant["name"]] = generator.generate_pair(variant["species"], variant["seed"], true)
 
 
 func _finalize_plant(variant: Dictionary) -> Dictionary:
@@ -123,25 +123,66 @@ func _finalize_plant(variant: Dictionary) -> Dictionary:
 	var bark_material: Material = bark_materials[species["bark"]]
 	var leaf_material: Material = leaf_materials[species["leaf"]]
 	var near_data: Dictionary = data["near"]
-	return {
+	var plant := {
 		"near": TreeGenerator.build_mesh(near_data, bark_material, leaf_material),
 		"far": TreeGenerator.build_mesh(data["far"], bark_material, leaf_material),
 		"height": near_data["height"],
+		"trunk_stride": near_data["trunk_stride"],
 		"trunk_radius": near_data["trunk_radius"],
 		"crown_radius": near_data["crown_radius"],
 	}
+	for lod: String in ["near", "far"]:
+		plant["woods_" + lod] = TreeGenerator.build_mesh(data[lod].woods, bark_material, leaf_material) \
+			if data[lod].has("woods") else plant[lod]
+	plant["shadow"] = shadow_mesh(data.far.get("woods", data.far), _shadow_materials[species.leaf])
+	return plant
+
+
+## Join the two far surfaces for a single shadow draw per cascade. The
+## original colour, normals and UVs retain wind and leaf cutouts. The
+## shadow shader needs neither bark UV repeat metadata nor tangents.
+static func shadow_mesh(data: Dictionary, material: Material) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	for field in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		arrays[field] = data.bark[field].duplicate()
+		arrays[field].append_array(data.leaves[field])
+	var offset: int = data.bark[Mesh.ARRAY_VERTEX].size()
+	var indices: PackedInt32Array = data.bark[Mesh.ARRAY_INDEX].duplicate()
+	for index in data.leaves[Mesh.ARRAY_INDEX]:
+		indices.append(offset + index)
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+## Trunks and terrain-fitted root shoulders share the same scan and depth.
+static func bark_material(species: String, shader: Shader) -> ShaderMaterial:
+	var prefix: String = TEXTURE_DIR + BARK_TEXTURES[species]
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
+	material.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
+	material.set_shader_parameter("bark_relief", load(prefix + "_Relief.png"))
+	material.set_shader_parameter("bark_depth", BARK_DEPTH[species])
+	material.set_shader_parameter("tint", BARK_TINTS[species])
+	return material
 
 
 func _create_materials() -> void:
 	var bark_shader: Shader = load("res://assets/shaders/bark.gdshader")
+	# Use the coarse fissures from oak for the weathering mask. Ash has
+	# much finer, flatter grain and benefits from additional broad contrast.
+	var weathering: Texture2D = load(TEXTURE_DIR + BARK_TEXTURES.oak + "_Color.jpg")
 	for bark_name: String in BARK_TEXTURES:
 		var prefix: String = TEXTURE_DIR + BARK_TEXTURES[bark_name]
-		var material := ShaderMaterial.new()
-		material.shader = bark_shader
-		material.set_shader_parameter("bark_albedo", load(prefix + "_Color.jpg"))
-		material.set_shader_parameter("bark_normal", load(prefix + "_NormalGL.jpg"))
+		var material := bark_material(bark_name, bark_shader)
 		material.set_shader_parameter("bark_roughness", load(prefix + "_Roughness.jpg"))
-		material.set_shader_parameter("tint", BARK_TINTS[bark_name])
+		material.set_shader_parameter("weathering", weathering)
+		if bark_name == "ash":
+			material.set_shader_parameter("weather_contrast", 0.8)
 		if bark_name == "birch":
 			material.set_shader_parameter("moss_amount", 0.15)
 			material.set_shader_parameter("birch_markings", 1.0)
@@ -157,6 +198,10 @@ func _create_materials() -> void:
 		if leaf_name in ["shrub", "hazel"]:
 			material.set_shader_parameter("diffuse_wrap", 0.72)
 		leaf_materials[leaf_name] = material
+		var shadow := ShaderMaterial.new()
+		shadow.shader = preload("res://assets/shaders/forest_shadow.gdshader")
+		shadow.set_shader_parameter("leaf_texture", material.get_shader_parameter("leaf_texture"))
+		_shadow_materials[leaf_name] = shadow
 
 	flower_material = ShaderMaterial.new()
 	flower_material.shader = load("res://assets/shaders/foliage_flower.gdshader")
@@ -182,9 +227,12 @@ func _load_rocks() -> void:
 			instance.free()
 			continue
 		var mesh: Mesh = mesh_instance.mesh.duplicate()
+		# Keep scatter and clearance measurements tied to the source sculpt.
+		var aabb := mesh.get_aabb()
+		if rock_name == "rock_stone_b":
+			mesh = RockStrata.build(mesh)
 		for surface in mesh.get_surface_count():
 			mesh.surface_set_material(surface, rock_material)
-		var aabb := mesh.get_aabb()
 		rocks[rock_name] = {"mesh": mesh, "radius": maxf(aabb.size.x, aabb.size.z) * 0.5, "height": aabb.end.y}
 		instance.free()
 

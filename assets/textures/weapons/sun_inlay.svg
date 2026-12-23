@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="4096" viewBox="0 0 256 4096">
+  <!-- Linear masks, 8 px/mm. Red is brass, green is cut steel. -->
+  <rect width="256" height="4096" fill="black"/>
+  <g stroke-linejoin="round" fill="none">
+    <path stroke="#00ff00" stroke-width="14" d="M128 66L173 165V343L128 516L83 343V165Z"/>
+    <path stroke="#ff0000" stroke-width="4" d="M128 66L173 165V343L128 516L83 343V165Z"/>
+    <g transform="translate(128 250)" stroke="#00ff00">
+      <circle r="68" fill="black" stroke-width="9"/>
+      <circle r="68" stroke="#ff0000" stroke-width="3"/>
+      <path stroke-width="8" fill="#ff0000" d="M0 -128L12 -37L48 -69L29 -26L88 -30L36 -4L88 25L27 22L49 70L11 38L0 146L-11 38L-49 70L-27 22L-88 25L-36 -4L-88 -30L-29 -26L-48 -69L-12 -37Z"/>
+      <circle stroke-width="8" fill="#ff0000" r="28"/>
+      <path fill="#00ff00" d="M0 -21L10 0L0 21L-10 0Z"/>
+    </g>
+    <!-- A pair of chased lines frames the narrowing central channel. -->
+    <path stroke="#00ff00" stroke-width="13" d="M128 464L169 622L149 2630L128 2820L107 2630L87 622Z"/>
+    <path stroke="#ff0000" stroke-width="4" d="M128 464L169 622L149 2630L128 2820L107 2630L87 622Z"/>
+    <path stroke="#00ff00" stroke-width="15" d="M128 538L147 657L128 759L109 657ZM128 780V2070M128 2170L138 2290L128 2420L118 2290Z"/>
+    <path stroke="#ff0000" stroke-width="5" d="M128 538L147 657L128 759L109 657ZM128 2170L138 2290L128 2420L118 2290Z"/>
+    <path stroke="#00ff00" stroke-width="5" fill="#ff0000" d="M128 2700L142 2870L128 3080L114 2870ZM128 3110L133 3240L128 3910L123 3240Z"/>
+  </g>
+</svg>

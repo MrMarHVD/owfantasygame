@@ -1,6 +1,6 @@
 # MakeHuman base mesh and targets: source and licence
 
-All files here are unmodified data from the MakeHuman 1.x repository,
+The base mesh and morph targets come from the MakeHuman 1.x repository,
 https://github.com/makehumancommunity/makehuman (branch `master`), downloaded as data
 (nothing executed). MakeHuman's licence (`makehuman/license.txt`, section C) releases
 "the base mesh and proxies, targets and modifiers" under **CC0 1.0 Universal**; each
@@ -29,6 +29,11 @@ as CC0 in september 2020").
 | `targets/head_head-fat-decr.target` | `makehuman/data/targets/head/head-fat-decr.target` |
 | `targets/head_head-scale-horiz-incr.target` | `makehuman/data/targets/head/head-scale-horiz-incr.target` |
 | `targets/head_head-square.target` | `makehuman/data/targets/head/head-square.target` |
+| `targets/macrodetails_caucasian-female-young.target` | `makehuman/data/targets/macrodetails/caucasian-female-young.target` |
+| `targets/macrodetails_height_female-young-averagemuscle-averageweight-maxheight.target` | `makehuman/data/targets/macrodetails/height/female-young-averagemuscle-averageweight-maxheight.target` |
+| `targets/macrodetails_proportions_female-young-averagemuscle-averageweight-idealproportions.target` | `makehuman/data/targets/macrodetails/proportions/female-young-averagemuscle-averageweight-idealproportions.target` |
+| `targets/macrodetails_proportions_female-young-maxmuscle-averageweight-idealproportions.target` | `makehuman/data/targets/macrodetails/proportions/female-young-maxmuscle-averageweight-idealproportions.target` |
+| `targets/macrodetails_universal-female-young-maxmuscle-averageweight.target` | `makehuman/data/targets/macrodetails/universal-female-young-maxmuscle-averageweight.target` |
 | `targets/macrodetails_caucasian-male-young.target` | `makehuman/data/targets/macrodetails/caucasian-male-young.target` |
 | `targets/macrodetails_height_male-young-averagemuscle-averageweight-maxheight.target` | `makehuman/data/targets/macrodetails/height/male-young-averagemuscle-averageweight-maxheight.target` |
 | `targets/macrodetails_height_male-young-maxmuscle-averageweight-maxheight.target` | `makehuman/data/targets/macrodetails/height/male-young-maxmuscle-averageweight-maxheight.target` |
@@ -60,7 +65,9 @@ as CC0 in september 2020").
 | `targets/mouth_mouth-angles-up.target` | `makehuman/data/targets/mouth/mouth-angles-up.target` |
 
 Target file names here are the repository path below `targets/` with `/` replaced by `_`.
-`tools/sculta/player/makehuman.py` reads them; `gen_player.py` lists the weights used.
+`tools/sculta/player/makehuman.py` reads the deltas. `gen_player.py` and `female_base.py`
+list the weights used. The five female targets have trailing spaces removed from
+two header comments. Their numeric data is unchanged.
 
 ## Proxies and textures from the MakeHuman 1.x system asset pack (CC0)
 

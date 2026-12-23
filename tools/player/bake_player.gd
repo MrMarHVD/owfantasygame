@@ -25,6 +25,7 @@ extends SceneTree
 
 const SOURCE_GLB := "res://assets/models/player/player_male.glb"
 const DETAIL_GLB := "res://assets/models/player/player_male_detail.glb"
+const FEMALE_SOURCE := "res://assets/models/player/.build/"
 const PAINT_PATH := "res://assets/models/player/player_skin_paint.txt"
 const BAKED_DIR := "res://assets/models/player/baked/"
 const MODEL_SCENE := "res://scenes/player/player_model.tscn"
@@ -41,6 +42,7 @@ const REGION_NODES := {
 	"eyes": "Head",
 	"hair": "Hair",
 	"legs": "Legs",
+	"torso": "Torso",
 	"chest_cloth": "ChestCloth",
 	"legs_cloth": "LegsCloth",
 	"feet_cloth": "FeetCloth",
@@ -82,24 +84,27 @@ const MATERIALS := {
 ## strings ending in .png are texture paths below TEXTURE_DIR.
 const DETAIL_MATERIALS := {
 	"skin": {"shader": "res://assets/shaders/character_skin.gdshader", "albedo_texture": "skin_albedo.png",
-		"face_texture": "face_albedo.png", "detail_normal": "skin_detail_normal.png", "tint": Color(0.88, 0.80, 0.75), "saturation": 0.75, "roughness": 0.5,
+		"face_texture": "face_albedo.png", "face_normal": "face_normal.png",
+		"face_detail": "face_detail.png", "freckles": 0.0, "wrinkles": 0.0,
+		"stubble_texture": "stubble.png", "stubble_strength": 1.0,
+		"detail_normal": "skin_detail_normal.png", "tint": Color(0.82, 0.75, 0.70), "saturation": 0.75, "roughness": 0.5,
 		"detail_strength": 1.2, "detail_scale": 45.0, "sss_strength": 0.3, "specular": 0.4},
-	"eye": {"shader": "res://assets/shaders/character_eye.gdshader", "iris_texture": "eye_brownlight.png", "brightness": 0.75,
-		"iris_contrast": 1.6},
-	"cornea": {"shader": "res://assets/shaders/character_cornea.gdshader", "strength": 0.3},
+	"eye": {"shader": "res://assets/shaders/character_eye.gdshader", "iris_texture": "eye_brownlight.png", "brightness": 0.93,
+		"iris_contrast": 1.32},
+	"cornea": {"shader": "res://assets/shaders/character_cornea.gdshader", "strength": 0.43},
 	"hair": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
 		 "strand_texture": "hair_strands.png", "root_fade": 0.3,
 		"hair_color": Color(0.16, 0.105, 0.065), "tip_color": Color(0.24, 0.17, 0.11)},
 	"beard": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
-		 "strand_texture": "hair_strands.png",
+		 "strand_texture": "hair_strands.png", "root_fade": 0.24, "opacity": 0.72, "mip_alpha_boost": 0.025,
 		"hair_color": Color(0.17, 0.11, 0.07), "tip_color": Color(0.31, 0.21, 0.13)},
 	"beard_shell": {"shader": "res://assets/shaders/character_beard.gdshader",
 		"hair_color": Color(0.15, 0.10, 0.06), "tip_color": Color(0.32, 0.22, 0.13)},
 	"brow": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
-		 "strand_texture": "eyebrow009.png", "root_fade": 0.0,
+		 "strand_texture": "eyebrow009.png", "root_fade": 0.0, "opacity": 0.82,
 		"hair_color": Color(0.21, 0.14, 0.09), "tip_color": Color(0.21, 0.14, 0.09), "color_texture": true},
 	"lash": {"shader": "res://assets/shaders/character_hair.gdshader", "next_pass": "res://assets/shaders/character_hair_fringe.gdshader",
-		 "strand_texture": "eyelashes02.png", "root_fade": 0.0,
+		 "strand_texture": "eyelashes02.png", "root_fade": 0.0, "opacity": 0.57,
 		"hair_color": Color(0.05, 0.035, 0.025), "tip_color": Color(0.05, 0.035, 0.025), "color_texture": true},
 }
 ## Card materials: rigid per card (root weights), never decimated, hand-made LODs.
@@ -115,6 +120,8 @@ var _skin_positions := PackedVector3Array()
 var _skin_influences := []
 var _skin_grid := {}
 const GRID_CELL := 0.03
+
+var _female := "--female" in OS.get_cmdline_user_args()
 
 
 func _initialize() -> void:
@@ -132,12 +139,14 @@ func _bake() -> int:
 		_bone_tails[bone_name] = PlayerRig.bone_tail(bone_name)
 
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BAKED_DIR))
-	var materials := _build_materials()
+	var sources := [SOURCE_GLB, DETAIL_GLB]
+	if _female:
+		sources = [FEMALE_SOURCE + "female.glb", FEMALE_SOURCE + "female_detail.glb"]
 
 	# Collect every part in model space: name -> [{material, vertices, normals, indices,
 	# and for detail parts uv, uv2, colors, tangents}].
 	var parts := {}
-	for glb_path in [SOURCE_GLB, DETAIL_GLB]:
+	for glb_path in sources:
 		var error := _load_parts(glb_path, parts)
 		if error != OK:
 			return error
@@ -166,6 +175,9 @@ func _bake() -> int:
 					influences.append(_part_influences(part_name, v))
 			_append(regions, REGION_NODES[prefix], surface["material"], surface, influences, surface.get("colors", []))
 
+	if _female:
+		return _save_female(regions)
+	var materials := _build_materials()
 	var skin := _build_skin()
 	ResourceSaver.save(skin, BAKED_DIR + "player_skin.tres")
 	skin = load(BAKED_DIR + "player_skin.tres")
@@ -216,6 +228,43 @@ func _load_parts(glb_path: String, parts: Dictionary) -> int:
 		parts[String(instance.name)] = surfaces
 	gltf_root.free()
 	return OK
+
+
+## Both versions use the same UV layout. Snap the duplicated border
+## vertices to the shipped meshes after GLB import to avoid sub-mm cracks.
+func _join_cuff(surface: Dictionary, limb: ArrayMesh) -> void:
+	var arrays := limb.surface_get_arrays(limb.surface_find_by_name("skin"))
+	var by_uv := {}
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		by_uv[arrays[Mesh.ARRAY_TEX_UV][i]] = i
+	for i in surface.uv.size():
+		var match_index: int = by_uv.get(surface.uv[i], -1)
+		if match_index < 0:
+			continue
+		surface.vertices[i] = arrays[Mesh.ARRAY_VERTEX][match_index]
+		surface.normals[i] = arrays[Mesh.ARRAY_NORMAL][match_index]
+		for j in 4:
+			surface.bones[i * 4 + j] = arrays[Mesh.ARRAY_BONES][match_index * 4 + j]
+			surface.weights[i * 4 + j] = arrays[Mesh.ARRAY_WEIGHTS][match_index * 4 + j]
+
+
+func _save_female(regions: Dictionary) -> int:
+	# Wrist and ankle borders are locked to the original rig. Share hands,
+	# feet, materials, animations, equipment and the bind skin across bodies.
+	_join_cuff(regions.Torso.skin, load(BAKED_DIR + "hands.res"))
+	_join_cuff(regions.Legs.skin, load(BAKED_DIR + "feet.res"))
+	var path := BAKED_DIR + "female/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
+	for region in ["Head", "Hair", "Torso", "Legs", "FeetCloth"]:
+		var materials := {}
+		for key in regions[region]:
+			materials[key] = load(BAKED_DIR + "mat_" + key + ".tres")
+		var mesh := _build_region_mesh(region, regions[region], materials)
+		var error := ResourceSaver.save(mesh, path + region.to_snake_case() + ".res")
+		if error != OK:
+			return error
+		print("Female ", region, ": ", _triangle_count(mesh), " triangles")
+	return preload("res://tools/player/fit_female_garments.gd").bake(path)
 
 
 func _save_model(regions: Dictionary, materials: Dictionary, skin: Skin) -> int:
@@ -299,6 +348,13 @@ func _add_skin(surface: Dictionary, regions: Dictionary) -> void:
 	var region_triangles := {}
 	for t in range(0, indices.size(), 3):
 		var centroid := (vertices[indices[t]] + vertices[indices[t + 1]] + vertices[indices[t + 2]]) / 3.0
+		# Cull only the interior of the permanent linen layers. Retain the
+		# complete transfer grid above for the fitted cloth weights.
+		if _female:
+			var waist := absf(centroid.x) < 0.21 and centroid.y > 0.945 and centroid.y < 1.0
+			var chest := absf(centroid.x) < 0.145 and centroid.y > 1.045 and centroid.y < 1.41
+			if waist or chest:
+				continue
 		var region := _skin_region(centroid)
 		if not region_triangles.has(region):
 			region_triangles[region] = PackedInt32Array()
@@ -359,7 +415,9 @@ func _skin_region(p: Vector3) -> String:
 	# Neck border follows the tunic's neckline (lower in front), a little below it.
 	var front_amount := _smoothstep(neck.z - 0.07, neck.z + 0.09, p.z)
 	var collar := lerpf(neck.y - 0.035, neck.y - 0.1, front_amount)
-	if p.y > neck.y + 0.03 or (p.y > collar and Vector2(p.x / 1.15, p.z - neck.z).length() < 0.095):
+	# Keep the underside of the jaw on the head even when clothing hides the torso.
+	var jaw := p.y > neck.y and absf(p.x) < 0.1
+	if p.y > neck.y + 0.03 or jaw or (p.y > collar and Vector2(p.x / 1.15, p.z - neck.z).length() < 0.095):
 		return "Head"
 	if p.y < 0.28:
 		return "Feet"
@@ -514,7 +572,8 @@ func _paint_colors(vertices: PackedVector3Array) -> Array:
 	var points := PackedVector3Array()
 	var paint := PackedColorArray()
 	var grid := {}
-	for line in FileAccess.get_file_as_string(PAINT_PATH).split("\n"):
+	var path := FEMALE_SOURCE + "female_paint.txt" if _female else PAINT_PATH
+	for line in FileAccess.get_file_as_string(path).split("\n"):
 		if line.is_empty() or line.begins_with("#"):
 			continue
 		var values := line.split_floats(" ")

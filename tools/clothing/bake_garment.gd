@@ -16,6 +16,8 @@ extends SceneTree
 ## Outputs (assets/models/clothing/<id>/): <id>.tres (GarmentDef), <id>_mesh.res,
 ## <id>_skin.tres and mat_<material>.tres.
 
+const Forearms := preload("res://tools/clothing/garment_forearms.gd")
+const FemaleFit := preload("res://tools/player/fit_female_garments.gd")
 const SOURCE_ROOT := "res://tools/sculta/clothing/"
 const OUTPUT_ROOT := "res://assets/models/clothing/"
 const BODY_DIR := "res://assets/models/player/baked/"
@@ -25,6 +27,7 @@ const NOISE_PATH := "res://assets/textures/player/detail_noise.tres"
 const TEXTURE_DIR := "res://assets/textures/clothing/"
 const SHADERS := {
 	"cloth": "res://assets/shaders/garment_cloth.gdshader",
+	"woven": "res://assets/shaders/garment_woven.gdshader",
 	"solid": "res://assets/shaders/garment_solid.gdshader",
 }
 const MAX_INFLUENCES := 4
@@ -156,6 +159,17 @@ func _bake() -> int:
 	var mesh := _build_mesh(surfaces, materials, bind_index)
 	ResourceSaver.save(mesh, output_dir + _garment_id + "_mesh.res")
 	garment.mesh = load(output_dir + _garment_id + "_mesh.res")
+	if _config.get("female_fit", false):
+		var fitted := FemaleFit.recut(mesh, false)
+		if _config.has("forearm_start"):
+			Forearms.append_to(fitted, load(BODY_DIR + "female/torso.res"), load(BODY_SKIN),
+					bind_index, _config.forearm_start)
+		fitted.generate_lods(25.0, 60.0, [])
+		var path := output_dir + _garment_id + "_female.res"
+		var saved := ResourceSaver.save(fitted.get_mesh(), path)
+		if saved != OK:
+			return saved
+		garment.female_mesh = load(path)
 	var error := ResourceSaver.save(garment, output_dir + _garment_id + ".tres")
 	print("saved %s%s.tres" % [output_dir, _garment_id])
 	return error
@@ -501,6 +515,9 @@ func _build_mesh(surfaces: Dictionary, materials: Dictionary, bind_index: Dictio
 		var triangles: int = surfaces[material_name]["indices"].size() / 3
 		total_triangles += triangles
 		print("  %s: %d vertices, %d triangles" % [material_name, vertices.size(), triangles])
+	if _config.has("forearm_start"):
+		total_triangles += Forearms.append_to(importer_mesh, load(BODY_DIR + "torso.res"),
+				load(BODY_SKIN), bind_index, _config.forearm_start)
 	importer_mesh.generate_lods(25.0, 60.0, [])
 	print("%s: %d triangles (LOD0), %d LODs on the first surface" % [_garment_id, total_triangles, importer_mesh.get_surface_lod_count(0)])
 	return importer_mesh.get_mesh()
@@ -518,6 +535,8 @@ func _build_materials(output_dir: String) -> Dictionary:
 		material.resource_name = material_name
 		material.shader = load(SHADERS[definition.get("shader", "cloth")])
 		material.set_shader_parameter("detail_noise", noise)
+		if definition.has("weave"):
+			material.set_shader_parameter("weave", load(TEXTURE_DIR + String(definition["weave"])))
 		if definition.has("textures"):
 			var prefix: String = TEXTURE_DIR + String(definition["textures"])
 			var albedo: Texture2D = load(prefix + "_albedo.jpg")

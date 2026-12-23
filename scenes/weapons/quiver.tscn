@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/weapons/quiver.glb" id="1"]
+
+[node name="Quiver" instance=ExtResource("1")]

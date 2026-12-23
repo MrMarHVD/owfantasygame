@@ -1,0 +1,1 @@
+`shrike.svg` is an original bird and wheel engraving drawn for the battleaxe (CC0). Red marks the brass inlay and green marks the carved recess. The SVG viewBox uses millimetres matching the flat of the blade.

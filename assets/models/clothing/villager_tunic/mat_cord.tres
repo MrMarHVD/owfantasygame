@@ -1,0 +1,49 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/garment_cloth.gdshader" id="1_ypmqa"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/linen_albedo.jpg" id="2_5xtpi"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="3_7crbb"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/linen_normal.png" id="4_eyen1"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/linen_roughness.jpg" id="5_b7n05"]
+
+[resource]
+resource_name = "cord"
+render_priority = 0
+shader = ExtResource("1_ypmqa")
+shader_parameter/albedo = Color(0.51, 0.36, 0.19, 1)
+shader_parameter/use_lining = null
+shader_parameter/lining_albedo = null
+shader_parameter/albedo_texture = ExtResource("2_5xtpi")
+shader_parameter/normal_texture = ExtResource("4_eyen1")
+shader_parameter/roughness_texture = ExtResource("5_b7n05")
+shader_parameter/detail_noise = ExtResource("3_7crbb")
+shader_parameter/texture_scale = 8.0
+shader_parameter/texture_mean_luminance = 0.3964923316713685
+shader_parameter/texture_contrast = null
+shader_parameter/normal_strength = 1.1
+shader_parameter/roughness = 0.8
+shader_parameter/roughness_texture_amount = null
+shader_parameter/specular = null
+shader_parameter/sheen = null
+shader_parameter/metallic = null
+shader_parameter/sss_strength = null
+shader_parameter/dye_variation = null
+shader_parameter/dye_scale = null
+shader_parameter/piece_variation = null
+shader_parameter/ao_strength = null
+shader_parameter/wear_albedo = null
+shader_parameter/wear_strength = null
+shader_parameter/grime_albedo = null
+shader_parameter/grime_strength = null
+shader_parameter/binding_width = 0.0
+shader_parameter/binding_albedo = null
+shader_parameter/binding_roughness = null
+shader_parameter/thread_albedo = null
+shader_parameter/stitch_length = null
+shader_parameter/stitch_gap = null
+shader_parameter/stitch_width = null
+shader_parameter/stitch_inset = null
+shader_parameter/seam_stitch_offset = null
+shader_parameter/seam_groove_depth = null
+shader_parameter/edge_stitches = 0.0
+shader_parameter/seam_stitches = 0.0

@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/weapons/battleaxe.glb" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/blade_stains.gd" id="2"]
+
+[ext_resource type="Shader" path="res://assets/shaders/battleaxe.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/weapons/battleaxe/shrike.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="5"]
+[ext_resource type="Shader" path="res://assets/shaders/battleaxe_haft.gdshader" id="6"]
+
+[sub_resource type="ShaderMaterial" id="forged"]
+shader = ExtResource("3")
+shader_parameter/crest = ExtResource("4")
+shader_parameter/grain = ExtResource("5")
+
+[sub_resource type="ShaderMaterial" id="ash"]
+shader = ExtResource("6")
+shader_parameter/grain = ExtResource("5")
+
+[node name="Battleaxe" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Steel" parent="." instance=ExtResource("1")]
+
+[node name="blade" parent="Steel" index="0"]
+material_override = SubResource("forged")
+
+[node name="haft" parent="Steel" index="2"]
+material_override = SubResource("ash")
+
+[node name="RightGrip" type="Marker3D" parent="."]
+
+[node name="LeftGrip" type="Marker3D" parent="."]
+position = Vector3(0, -0.22, 0)
+
+[node name="BladeBase" type="Marker3D" parent="."]
+position = Vector3(-0.175, 0.612, 0)
+
+[node name="BladeTip" type="Marker3D" parent="."]
+position = Vector3(-0.203, 0.912, 0)
+
+[editable path="Steel"]

@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/rust_armor.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/detail_noise = ExtResource("2")
+shader_parameter/cloth_dye = Vector3(0.227, 0.151, 0.079)
+shader_parameter/lining_dye = Vector3(0.068, 0.031, 0.018)

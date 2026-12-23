@@ -1,0 +1,65 @@
+"""Rebuild the rigged red dragon and all seven in-place clips. Run in Blender background mode."""
+
+from pathlib import Path
+import sys
+import bpy
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE))
+import rig
+import kit
+import hides
+import body
+import wings
+import limbs
+import head
+
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def enamel(name, rgb, roughness, emission=0.):
+    m = bpy.data.materials.new("Dragon | " + name)
+    m.use_nodes = True
+    p = m.node_tree.nodes["Principled BSDF"]
+    p.inputs["Base Color"].default_value = (*rgb, 1)
+    p.inputs["Roughness"].default_value = roughness
+    if emission:
+        p.inputs["Emission Color"].default_value = (*rgb, 1)
+        p.inputs["Emission Strength"].default_value = emission
+    return m
+
+
+kit.MATS.update(hides.generate())
+kit.MATS.update(
+    tooth=enamel("Enamel", (.79, .58, .318), .34),
+    black=enamel("Pupil", (.005, .0012, .001), .29),
+    iris=enamel("Iris", (1., .41, .014), .20, 5.2),
+    mouth=enamel("Palate", (.083, .004, .006), .33),
+    tongue=enamel("Tongue", (.31, .013, .02), .28),
+    fire=enamel("Embers", (1., .14, .007), .33, 9.0),
+)
+for part in [body, wings, limbs]:
+    part.build()
+skull = head.build()
+skull.data.transform(head.MOUNT)
+rig.animate()
+model = ROOT / "assets/models/characters/red_dragon.glb"
+if "draft" not in args:
+    bpy.ops.export_scene.gltf(
+        filepath=str(model),
+        export_format="GLB",
+        export_yup=True,
+        export_tangents=True,
+        export_animation_mode='ACTIONS',
+        export_animations=True,
+        export_force_sampling=True,
+    )
+if "render" in args:
+    # Verify the exported material graph and mesh normals in the actual asset.
+    if "draft" not in args:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=str(model))
+    import studio
+    studio.render(ROOT, "draft" in args)

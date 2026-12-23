@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MoveDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/move_def.gd" id="1_move"]
+
+[resource]
+script = ExtResource("1_move")
+clip = &"thrust"
+damage_type = &"slashing"
+damage = 325.0
+stamina_cost = 225.0
+block_cost = 415.0
+hit_stop = 0.055
+wind_up = 0.34
+active = 0.16
+recovery = 0.26
+lunge = 0.53

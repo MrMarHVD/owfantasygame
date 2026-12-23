@@ -3,6 +3,8 @@
 Third-person open-world fantasy game. GDScript only (no C#). Forward+ renderer, Jolt physics.
 Goal for visuals: good-looking and realistic (Valheim-like), not hyperrealistic.
 
+**Essential visual requirement.** Match the realism and detail of the best Highroad terrain throughout every scene, environment and asset. Apply the [visual standard](notes/consistency.md) from the start.
+
 Start with `docs/overview.md` (handoff overview of decisions, implemented systems, status and next steps).
 
 ## Tooling
@@ -10,7 +12,7 @@ Start with `docs/overview.md` (handoff overview of decisions, implemented system
 - Godot: `godot` (4.8, `/Applications/Godot.app`). Run all commands from the project root.
 - Re-import after adding assets: `perl -e 'alarm 120; exec @ARGV' godot --headless --path . --import`
 - Script/parse check: same import command, then grep the output for `ERROR`/`SCRIPT ERROR`.
-- Agents run Godot with `--headless` only. Offscreen windows still take focus on this Mac, even with `no_focus` and `borderless`. Review existing captures under `screenshots/<domain>/` and report any visual checks that need a new render.
+- Use `--headless` for imports and routine tests. Agents have standing permission to run hidden, offscreen Godot windows for visual checks, screenshots and rendered performance measurements without asking again. Keep them in the background, close them after capture and leave user sessions running. On this Mac, offscreen windows can briefly take focus. Store captures under `screenshots/<domain>/`.
 - Sculta (3D modeling, our model source): `/Users/havardvd/git/clones/sculta/sculta/target/release/sculta`.
   Read `/Users/havardvd/git/clones/sculta/sculta/SKILL.md` first. Sculta is Z-up; GLB export converts to Y-up.
   Keep every `.sculta` source in `tools/sculta/` and export to `assets/models/`. Regenerate models from source, never hand-edit GLBs.

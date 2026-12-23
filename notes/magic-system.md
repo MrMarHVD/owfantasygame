@@ -1,6 +1,76 @@
 # Magic system — designer decisions
 
-Status: design phase. Backend framework for the fixed design is implemented (2026-12-17) without content; see [docs/magic-and-classes.md](../docs/magic-and-classes.md).
+## Spellbook and Tier I · 2026-12-18
+
+**Crown is reserved for special cases.** Its progression data remains available, outside the six ordinary tabs. Each tab has three tiers. Only Tier I has playable definitions. The classless demo grants the eight learned spells below. The two older Solar spells still come from reusable pack items. Grants bypass the need for a class or an open chakra, while a class that is present still imposes its tier cap, including favours. Level requirements apply. Casting also checks mana, cooldown and silence.
+
+Press **B** or click **Spellbook** in the pack. Choose a tab and spell, then click one of the ten belt slots or press **1–9** or **0**. Arrows left and right change tabs, up and down change spells. A violet frame with gold side gems marks a spell binding. Moving a spell onto an item replaces its shortcut and keeps the item. An item cannot replace a spell until you right-click its slot in the book or press Delete on the selected spell. In the pack, press Delete over the belt slot. Clearing a shortcut leaves hand assignments intact.
+
+During play, the number key toggles the default hand. In the inventory, left click or **J** assigns the left hand, right click or **K** assigns the right. The matching mouse button casts. Opening a menu cancels pending clicks and pauses the game. Single casts cost mana on release. For Lightning Bolt, hold the mouse button to keep casting. Each pulse costs mana and the cooldown starts when the channel ends.
+
+| Chakra | Learned spell | Default hand | Mana | Cast / cooldown | Effect |
+|---|---|---|---:|---|---|
+| Root | Brace | Left | 12 | 0.14 / 2 s | Ward the next physical blow for 0.9 s. Deflect completely in the first 0.25 s. Otherwise prevent stagger and absorb 70% of damage. |
+| Sacral | Mend | Left | 22 | 1.35 / 3 s | Restore 300 base HP. Taking damage breaks the channel. Full health prevents payment. |
+| Solar | Explosion | Left | 32 | 0.48 / 1.6 s | Travel at 25 m/s for up to 38 m. Deal up to 360 damage on contact. Damage and knockback fall off across a 3.4 m radius. |
+| Solar | Lightning Bolt | Right | 6 per pulse | 0.35 / 1.25 s | Strike the first target within 24 m for 50 base shock damage every 0.25 s. Each hit refreshes two seconds of reduced mana and stamina recovery. Cover blocks the bolt. |
+| Solar | Spark Lance | Right | 24 | 0.4 / 1 s | Pierce targets in a 28 m line for 300 base damage each. Stops at solid cover. |
+| Heart | Rally | Left | 26 | 0.5 / 10 s | Restore 180 stamina to the caster and visible allies within 8 m. Add 50% stamina regeneration and resist light stagger for 6 s. Allies use the `player_allies` group. |
+| Throat | Hush | Right | 18 | 0.28 / 4 s | Interrupt an aimed foe within 16 m and silence spells for 4 s. |
+| Brow | Second Sight | Left | 18 | 0.48 / 10 s | Reveal nearby creatures within 24 m for 8 s. Tracks show the previous 5 s of movement observed while held or active. Solid cover blocks detection. |
+
+### Ideas only for later tiers
+
+| Chakra | Tier II | Tier III |
+|---|---|---|
+| Root | Stone Refuge raises waist-high cover. | Bastion stores blows in a dome and releases a shockwave. |
+| Sacral | Second Wind trades mana for stamina and clears exhaustion. | Rebirth plants a seed that restores the caster there after a lethal hit. |
+| Solar | Thunderhead marks a target for delayed chain lightning. | Falling Sun steers a descending fire orb until detonation. |
+| Heart | Spirit Hound summons a flanking companion. | Shared Pulse shares healing across linked allies. |
+| Throat | Compel draws a foe out of formation. | Stillness holds a crowd until damage breaks the command. |
+| Brow | Afterimage leaves a decoy repeating the previous attack. | False Horizon makes the caster appear several metres away. |
+
+## Starter attack spells · 2026-12-18
+
+The first two playable spells supersede the framework-only status of 2026-12-17. They are reusable starter items pending progression design. Both use the solar chakra at tier 1. Equipping either grants temporary access without changing the character's class or opening a chakra. Silence, resource and level restrictions still apply.
+
+Press **5** for Fireball in the left hand and **6** for Ice Storm in the right. In **I**, left click or **J** toggles the selected spell in the left hand and right click or **K** toggles the right. Close the pack and use the matching mouse button to cast. Aim at the reticle or use middle click to lock on during encounters. **E** or **1** returns to the sword. Both hands can carry the same spell and share its cooldown. Only one cast runs at a time.
+
+| Spell | Mana | Cast / cooldown | Reach | Base effect |
+|---|---:|---|---|---|
+| Fireball | 20 | 0.36 / 0.7 s | 38 m at 20 m/s, 2.2 m blast radius | 200 impact damage and 35 every 0.5 s for 4 s |
+| Ice Storm | 35 | 0.55 / 2.5 s | Centre within 12 m of the caster's feet, 3.6 m radius | Five 65-damage pulses over 3 s. Movement falls to 50% and stamina regeneration to 35% for 2.5 s after a hit. |
+
+The initial storm reach of 26 m from the hand was too long. Measure the final centre in three dimensions, including on slopes and drops. This limit applies to free aim and lock-on. The outer edge can still catch someone beyond the target range. Terrain and solid obstacles can stop casts and shield targets. The initial hit excludes the caster. Repeated applications refresh the status duration. Burning can finish an encounter.
+
+The player starts with 100 mana and recovers 8 per second. Charges and cooldowns begin on release.
+
+## Impacts and terrain
+
+Open **B → Solar**, select **Explosion** and assign a number. Close the book, press that number to equip it and use the left mouse button to cast. On Crown Isle, press **F3** and aim at the sand or inner wall. Creatures behind cover are protected on the strike that breaks the wall. A later shot through the opening can reach them.
+
+A ground hit cuts a bowl about 1.12 m deep at the centre. A high impact reaches less ground. Overlapping cuts keep the lowest surface at each point. Distant terrain in Journey and Wilds uses the original coarse mesh. Terrain edits last for the session. Streamed Journey and Wilds terrain retains cuts across chunk reloads. Rebuilding a cave or crypt restores its bedrock, and Alpine rock cuts reset when their region unloads.
+
+Fireball leaves seven seconds of ground fire and preserves the struck surface. Red dragon breath leaves five. A creature in contact takes 35 damage every half second after a short grace period. Leaving the flames stops contact damage. The four-second burn from a direct hit runs independently and takes precedence over contact damage. Faction rules and cover apply. An unowned fire affects everyone.
+
+Equip Ice Storm with **6** and aim at the burning ground to put out the fire. Each pulse can extinguish fires within reach. Ice shards lodge in the struck surface, remain for five seconds after the storm and melt over 2.5 seconds. They do not block movement. Removing their support also clears them.
+
+In Highroad or Town, aim at a wall away from the doorway. Check the breach from both sides and try walking through it. Damage to the same support only counts once. A house starts falling after losing 48% of its sampled ground-storey wall supports. Loose debris fades within six seconds. The low rubble remains and the map keeps the original street plan.
+
+### Triggering an impact from another system
+
+Call [WorldImpact](../scripts/world/world_impact.gd) during a physics tick with a scene node and world coordinates. Resolve direct damage first so walls still provide cover. A trigger that runs in a physics overlap signal should defer the call until the physics server finishes its queries.
+
+```gdscript
+WorldImpact.explode(self, point)                        # Physical blast
+WorldImpact.explode(self, point, 4.0, true, attacker)   # Add fire
+WorldImpact.ignite(self, ground_point, 2.5, 7.0)       # Fire only
+WorldImpact.extinguish(self, ground_point, 3.6)
+```
+
+For a surface impact, also pass the hit normal and collider to `explode`. A ground provider in the `blast_terrain` group implements `excavate(point, radius)` and can supply `blast_material(point)`. Water providers in `blast_water` supply `blast_water_level(point)` in world metres. Static props with a mesh and static body use shared mesh and collision cutting. Set `blast_material` metadata on the mesh to choose a debris profile. The cut samples the struck surface for the fragment colour.
+
+For batched geometry, register the owner in `blast_structure` with `blast(point, radius, normal) -> bool` or in `blast_forest` with `blast(point, radius) -> bool`. Return true if the blast removed material. Set `last_blast_material` and optionally `last_blast_tint` for the pressure flash and dust. Mark specialised geometry with the `blast_managed` group to exclude it from generic prop cutting. All positions and radii are in world metres.
 
 ## Decided (2026-12-16)
 

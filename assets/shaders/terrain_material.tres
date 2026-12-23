@@ -1,4 +1,4 @@
-[gd_resource type="ShaderMaterial" load_steps=13 format=3]
+[gd_resource type="ShaderMaterial" load_steps=14 format=3]
 
 [ext_resource type="Shader" path="res://assets/shaders/terrain.gdshader" id="1"]
 [ext_resource type="Texture2D" path="res://assets/textures/terrain/leafy_grass_diff_2k.jpg" id="2"]
@@ -10,6 +10,7 @@
 [ext_resource type="Texture2D" path="res://assets/textures/terrain/mossy_rock_diff_2k.jpg" id="8"]
 [ext_resource type="Texture2D" path="res://assets/textures/terrain/mossy_rock_nor_gl_2k.jpg" id="9"]
 [ext_resource type="Texture2D" path="res://assets/textures/terrain/mossy_rock_rough_2k.jpg" id="10"]
+[ext_resource type="Texture2D" path="res://assets/textures/water/wind.png" id="11"]
 
 [sub_resource type="FastNoiseLite" id="macro_noise_source"]
 noise_type = 3
@@ -24,6 +25,7 @@ generate_mipmaps = true
 noise = SubResource("macro_noise_source")
 
 [resource]
+resource_local_to_scene = true
 render_priority = 0
 shader = ExtResource("1")
 shader_parameter/grass_albedo = ExtResource("2")
@@ -36,3 +38,4 @@ shader_parameter/rock_albedo = ExtResource("8")
 shader_parameter/rock_normal = ExtResource("9")
 shader_parameter/rock_roughness = ExtResource("10")
 shader_parameter/macro_noise = SubResource("macro_noise")
+shader_parameter/caustics = ExtResource("11")

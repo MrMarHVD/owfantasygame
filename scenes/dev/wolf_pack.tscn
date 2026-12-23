@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/herd_preview.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/world/world.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/characters/wild_wolf.tscn" id="4"]
+
+[node name="WolfPack" type="Node3D"]
+
+[node name="World" parent="." instance=ExtResource("2")]
+
+[node name="Player" parent="." instance=ExtResource("3")]
+
+[node name="Herd" type="Node" parent="."]
+script = ExtResource("1")
+hostile_pack = true
+
+[node name="Wolf1" parent="Herd" instance=ExtResource("4")]
+position = Vector3(-1.5, 0, -1)
+
+[node name="Wolf2" parent="Herd" instance=ExtResource("4")]
+position = Vector3(2, 0, 1.5)

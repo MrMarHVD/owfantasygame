@@ -1,6 +1,16 @@
 # Magic, class, stat and levelling framework
 
-Backend groundwork for the decisions in [notes/magic-system.md](../notes/magic-system.md) and [notes/classes.md](../notes/classes.md). No real classes, spells, tiers or elements exist yet; those are added later as data.
+Backend groundwork for the decisions in [notes/magic-system.md](../notes/magic-system.md) and [notes/classes.md](../notes/classes.md). The [spellbook notes](../notes/magic-system.md) cover all nine playable spells, their controls, costs and tuning.
+
+## Playable spells
+
+`spellbook_pages.gd` groups spell definitions into three rows per ordinary chakra, ordered by the database. Crown is reserved. The demo grants seven learned spells through `ItemCatalog.LEARNED`. Their bindings share the ten-slot belt with Fireball, Ice Storm and items. Learned spells do not use backpack capacity. The current grants bypass a missing class and a closed chakra. Any assigned class cap and the required level still apply.
+
+Single casts supply `hand()` and `launch()` through `SpellDelivery.LEARNED`. The player and Aptynes use `LightningBolt.begin()` after windup and supply the current hand and aim positions every physics tick. Each additional pulse checks access and charges mana again. See `tests/lightning_bolt.gd` for interruption, cost and shock lifetime coverage. The pose, art and sound systems provide matching presentation. See `tests/spellbook.gd`, `tests/tier_one.gd` and `tests/tier_poses.gd` for integration coverage.
+
+The inventory selects a hand. `SpellHands` handles preparation, interruption, release and recovery. `SpellRules.pay` checks access and pays on release. `SpellDelivery` resolves projectile sweeps, ground projection, sight lines and individual targets. `SpellRules.hit` applies the effects defined in `data/spells/` and `data/effects/` through the target sheet. The caster pays once even if multiple bodies are in range. Damage over time and movement modifiers use the same combat and stat paths as direct damage and movement.
+
+Run `godot --headless --path . --fixed-fps 60 -s res://tests/spell_gameplay.gd` for encounter checks. See also `inventory_spells.gd`, `spell_hands.gd`, `spell_delivery.gd`, `spell_wildlife.gd`, `spell_pose.gd` and `fireball_fx.gd`.
 
 ## Architecture
 
@@ -45,7 +55,7 @@ Subclass `ChakraXpPolicy` for other rules.
 ### Tiers, spells and classes
 
 - `SpellTierDef`: `tier_index`, `required_level`.
-- `SpellDef`: `chakra_id`, `tier_index`, `element_ids`, `costs` (stat → amount), `target_effects`, `caster_effects`, `blocked_by_tags`, plus placeholder cast fields (targeting, cast time, cooldown, range) that nothing uses yet.
+- `SpellDef`: `chakra_id`, `tier_index`, `element_ids`, `costs` (stat → amount), `target_effects`, `caster_effects`, `blocked_by_tags`, plus targeting, cast time, cooldown and range.
 - `CharacterClassDef`: `max_tier_index` (or an explicit `allowed_tier_indices` list), `base_modifiers` (non-magic traits such as more HP or a higher stealth threshold), `passive_effects`, `chakra_favours`, `starting_chakras`, `npc_only`.
 - `ChakraFavour` bundles all candidate favour forms: stat `modifiers` (e.g. +25 % on `solar_spell_power`), `effects`, `open_cost_multiplier`, `tier_cap_bonus` (extra tiers within that chakra). Leave unused fields at default.
 
@@ -79,7 +89,7 @@ Add a `CharacterSheet` child node to the character's root and set `initial_class
 - **Class favour forms:** add fields to `ChakraFavour` (or subclass it) and read them where needed.
 - **Sealed/blocked chakras:** `ChakraDef.blocked_by_tags` plus an effect that grants the tag.
 - **Mana model:** spells pay arbitrary stat costs, so per-chakra reserves only need new pool stats.
-- **Level-based stat growth, cast times, cooldowns, targeting:** not implemented.
+- **Level-based stat growth** remains undecided.
 
 ## Tests
 

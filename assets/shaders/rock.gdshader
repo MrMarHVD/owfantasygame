@@ -19,7 +19,7 @@ varying float ground_height;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	ground_height = MODEL_MATRIX[3].y;
 }
 
@@ -29,34 +29,58 @@ vec4 triplanar(sampler2D tex, vec3 position, vec3 weights) {
 		+ texture(tex, position.xy) * weights.z;
 }
 
-// Whiteout-blended triplanar normal mapping, returned in world space.
-vec3 triplanar_normal(vec3 position, vec3 weights, vec3 n) {
-	vec3 tangent_x = texture(rock_normal, position.zy).rgb * 2.0 - 1.0;
-	vec3 tangent_y = texture(rock_normal, position.xz).rgb * 2.0 - 1.0;
-	vec3 tangent_z = texture(rock_normal, position.xy).rgb * 2.0 - 1.0;
-	tangent_x = vec3(tangent_x.xy + n.zy, abs(tangent_x.z) * n.x);
-	tangent_y = vec3(tangent_y.xy + n.xz, abs(tangent_y.z) * n.y);
-	tangent_z = vec3(tangent_z.xy + n.xy, abs(tangent_z.z) * n.z);
-	return normalize(tangent_x.zyx * weights.x + tangent_y.xzy * weights.y + tangent_z.xyz * weights.z);
+// The compressed OpenGL maps only store RG. Account for V increasing
+// down the image before rotating the three projections into world space.
+vec3 unpack_normal(vec4 texel) {
+	vec2 xy = (texel.rg - 0.5) * vec2(2.0, -2.0);
+	return vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
 }
 
 void fragment() {
-	vec3 weights = pow(abs(world_normal), vec3(blend_sharpness));
+	vec3 n = normalize(world_normal);
+	vec3 weights = pow(abs(n), vec3(blend_sharpness));
 	weights /= (weights.x + weights.y + weights.z);
-	vec3 position = world_position * texture_scale;
+	vec3 p = world_position * texture_scale;
+	vec3 stone = triplanar(rock_albedo, p, weights).rgb;
+	vec3 dx = dFdx(p);
+	vec3 dy = dFdy(p);
+	float detail = 1.0 - smoothstep(30.0, 84.0, length(world_position - CAMERA_POSITION_WORLD));
+	vec3 normal_world = n;
+	float roughness = 0.81;
+	if (detail > 0.0) {
+		float grain = textureGrad(rock_roughness, p.zy, dx.zy, dy.zy).r * weights.x
+			+ textureGrad(rock_roughness, p.xz, dx.xz, dy.xz).r * weights.y
+			+ textureGrad(rock_roughness, p.xy, dx.xy, dy.xy).r * weights.z;
+		roughness = mix(roughness, grain, detail);
+		vec3 nx = unpack_normal(textureGrad(rock_normal, p.zy, dx.zy, dy.zy));
+		vec3 ny = unpack_normal(textureGrad(rock_normal, p.xz, dx.xz, dy.xz));
+		vec3 nz = unpack_normal(textureGrad(rock_normal, p.xy, dx.xy, dy.xy));
+		nx = vec3(nx.xy + n.zy, nx.z * n.x);
+		ny = vec3(ny.xy + n.xz, ny.z * n.y);
+		nz = vec3(nz.xy + n.xy, nz.z * n.z);
+		vec3 relief = nx.zyx * weights.x + ny.xzy * weights.y + nz.xyz * weights.z;
+		normal_world = normalize(mix(n, relief, detail));
+	}
 
-	vec3 albedo = triplanar(rock_albedo, position, weights).rgb * tint;
-	float roughness = triplanar(rock_roughness, position, weights).r;
-	vec3 normal_world = triplanar_normal(position, weights, world_normal);
-
-	// Moss cap: upward faces, broken up by a low-frequency texture lookup.
-	float breakup = triplanar(rock_albedo, position * 0.17, weights).g;
-	float moss = smoothstep(0.45, 0.85, normal_world.y + (breakup - 0.5) * 0.6) * moss_amount;
-	albedo = mix(albedo, moss_color * (0.75 + breakup * 0.5), moss);
-	roughness = mix(roughness, 0.95, moss);
-	// Damp, darker band just above the soil line.
+	// A single oblique projection gives each outcrop its own weathering.
+	// The scan is in linear space: its green channel has a median of 0.14.
+	vec2 site = p.xz + p.y * vec2(0.48, -0.72);
+	float weathering = smoothstep(0.045, 0.27, texture(rock_albedo, site * 0.27).g);
+	float joints = 1.0 - smoothstep(0.026, 0.145, stone.g);
 	float above_ground = world_position.y - ground_height;
-	albedo *= mix(0.7, 1.0, smoothstep(-0.1, 0.35, above_ground));
+	float damp = 1.0 - smoothstep(-0.08, 0.38, above_ground + weathering * 0.18 - joints * 0.12);
+	vec3 albedo = stone * tint * mix(vec3(0.86, 0.91, 0.98), vec3(1.09, 1.02, 0.94), weathering);
+	albedo *= 1.0 - damp * (0.24 + joints * 0.21);
+	roughness -= damp * (0.10 + joints * 0.13);
+
+	// Pale lichen follows yellow-green islands in the scan. Deeper moss
+	// takes hold on ledges and along the sheltered, damp foot of the rock.
+	float lichen = smoothstep(0.045, 0.14, stone.g - stone.b);
+	float shelter = mix(n.y, normal_world.y, 0.28) + damp * 0.28 + (weathering - 0.5) * 0.68;
+	float moss = smoothstep(0.48, 0.94, shelter + 0.33 * lichen) * moss_amount;
+	albedo += vec3(0.033, 0.046, 0.015) * lichen;
+	albedo = mix(albedo, moss_color * (0.57 + weathering * 0.61 + lichen * 0.42), moss);
+	roughness = mix(roughness, 0.95, moss);
 
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(roughness, 0.4, 1.0);

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="480" viewBox="0 0 280 240">
+  <g fill="none" stroke="#fff" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round">
+    <path id="longsword" transform="translate(0 0)" d="M10 24L29 5L37 3L35 11L16 30M6 19L21 34M13 27L5 35M30 10L14 26M3 33L7 37"/>
+    <path id="shortsword" transform="translate(40 0)" d="M5 9L17 5L29 9Q30 28 17 35Q4 28 5 9ZM17 11V29M10 15H24M31 10L36 4V24M32 25H38M35 26V34"/>
+    <path id="battleaxe" transform="translate(80 0)" d="M5 35L34 5M30 7Q21 13 15 4L5 6Q8 18 22 23Q19 17 25 13M30 10L36 16L37 22L26 13M10 9Q12 14 17 15"/>
+    <path id="bow" transform="translate(120 0)" d="M7 3Q39 14 7 37L13 20ZM4 20H36L30 15M36 20L30 25"/>
+    <path id="axe" transform="translate(160 0)" d="M4 36L32 7L35 10L8 37ZM28 10L19 4Q10 5 7 10L18 21M32 12L36 16L31 21L27 17"/>
+    <path id="apple" transform="translate(200 0)" d="M20 13C7 5 -1 19 9 32Q13 38 20 35Q29 39 33 29C40 15 32 7 20 13ZM20 13Q19 7 15 3M21 10Q22 3 32 4Q28 10 21 10M10 22Q10 17 14 16"/>
+    <path id="tonic" transform="translate(240 0)" d="M15 4H25V9H15ZM17 9V14A11 11 0 1 0 23 14V9M10 23Q16 20 20 23T30 23M18 30H22M20 28V32"/>
+    <path id="oatcake" transform="translate(0 40)" d="M4 22C4 9 35 1 36 18S5 38 4 22ZM4 22Q14 32 35 19M12 20L17 16M22 16L26 13"/>
+    <path id="bandage" transform="translate(40 40)" d="M5 18L21 6Q29 2 35 13Q39 20 32 25L19 34Q10 40 5 30Q1 20 7 17Q14 13 19 21Q24 31 17 35M10 22C6 25 13 34 15 28L13 24M18 11L26 21L35 17"/>
+    <path id="hide" transform="translate(80 40)" d="M6 6L13 3Q20 12 27 3L34 6Q26 20 36 31L29 36Q20 28 11 36L4 31Q14 20 6 6Z"/>
+    <path id="wood" transform="translate(120 40)" d="M5 22L25 6Q33 4 36 13L35 19L16 35C6 41 -1 26 5 22ZM5 22Q18 17 16 35M12 30L10 26M17 20L30 10M20 25L31 17"/>
+    <path id="flower" transform="translate(160 40)" d="M20 36L21 17C10 22 7 8 16 10C14 0 27 1 25 10C35 8 34 21 21 17M20 31Q16 22 6 22Q9 32 20 31ZM20 34Q23 23 34 23Q31 32 20 34Z"/>
+    <path id="fireball" transform="translate(200 40)" d="M19 36Q-1 32 11 13Q12 20 16 18Q23 11 18 3Q27 7 27 20L32 15Q40 31 23 36C30 30 22 23 21 20Q12 31 19 36Z"/>
+    <path id="ice_storm" transform="translate(240 40)" d="M20 2V38M4 11L36 29M4 29L36 11M15 6L20 11L25 6M15 34L20 29L25 34M5 17L12 15L10 8M30 32L28 25L35 23M5 23L12 25L10 32M30 8L28 15L35 17"/>
+    <path id="spawn_knight" transform="translate(0 80)" d="M6 29V16C6 1 34 1 34 16V29L23 36V22L34 17M17 36L6 29M17 36V22L6 17M20 3V12"/>
+    <path id="spawn_skeleton" transform="translate(40 80)" d="M7 22Q-1 5 20 4Q41 5 33 22L34 28L29 29L27 35H13L11 29L6 28ZM11 17L17 19Q12 26 11 17ZM29 17L23 19Q28 26 29 17ZM19 25L20 23L21 25M17 32V35M23 32V35"/>
+    <path id="spawn_mage" transform="translate(80 80)" d="M4 34L9 20L19 6L32 3L25 10L30 19L36 35L26 30M12 24L18 16H23L28 24L20 36ZM16 23L18 24M24 23L22 24"/>
+    <path id="spawn_knight_archer" transform="translate(120 80)" d="M7 3Q39 14 7 37L13 20ZM4 20H36L30 15M36 20L30 25"/>
+    <path id="spawn_skeleton_archer" transform="translate(160 80)" d="M7 3Q39 14 7 37L13 20ZM4 20H36L30 15M36 20L30 25"/>
+    <path id="spawn_soldier" transform="translate(200 80)" d="M5 18Q6 5 20 6Q34 5 35 18L33 31L24 36L27 22L22 21L20 31L18 21L13 22L16 36L7 31ZM5 18Q20 12 35 18M20 3V15"/>
+    <path id="spawn_aptyne" transform="translate(240 80)" d="M5 33Q6 10 20 4Q34 10 35 33L27 29M11 21Q21 19 24 11L29 21L24 31L20 34L15 31ZM4 5V13M1 9H7M31 5H37M34 2V8"/>
+    <path id="spawn_dragon" transform="translate(0 120)" d="M3 24L11 16L12 11L20 13L33 4L26 15L37 13L30 20L36 25Q25 22 24 35L13 34L18 26L11 24L5 28ZM12 19L15 18"/>
+    <path id="helm" transform="translate(40 120)" d="M5 25V17C5 3 34 0 35 18V34L26 37V22L18 19V30H15L14 20L6 22M5 16L15 14L35 17M15 14Q13 7 24 3M7 22V31"/>
+    <path id="cuirass" transform="translate(80 120)" d="M12 4Q20 13 28 4L36 8Q29 15 31 22L29 32L20 37L11 32L9 22Q11 15 4 8ZM9 18L20 22L31 18M20 23V34M11 29L20 33L29 29"/>
+    <path id="greaves" transform="translate(120 120)" d="M9 4L18 7L15 33L9 36L5 30L4 9ZM23 7L31 4L36 9L35 30L31 36L25 33ZM4 13L10 16L17 13M24 13L30 16L36 13M10 16V29M30 16V29"/>
+    <path id="boots" transform="translate(160 120)" d="M14 5H33L31 17L34 33H26L24 31L19 34H5Q2 29 6 27L15 21ZM14 10H33M14 22L21 29M5 31L16 30M16 15L24 15M16 19H22"/>
+    <path id="spark_lance" transform="translate(200 120)" d="M3 37L23 12L38 2L28 18ZM4 8Q15 13 13 23Q17 26 30 32M26 3L23 8M36 18L31 19M9 28L3 33"/>
+    <path id="brace" transform="translate(240 120)" d="M20 3Q26 9 35 8L33 21Q31 30 20 37Q9 30 7 21L5 8Q14 9 20 3ZM12 19L20 11L28 19M14 25L20 19L26 25M20 20V30"/>
+    <path id="mend" transform="translate(0 160)" d="M15 4H25V15H36V25H25V36H15V25H4V15H15ZM11 19Q19 16 21 24Q13 25 11 19ZM21 24Q22 17 30 19Q26 25 21 24ZM21 24V30"/>
+    <path id="rally" transform="translate(40 160)" d="M9 36V3M9 6C18 0 24 14 34 6L30 14L34 22C24 30 18 16 9 22M18 10L20 14L24 16L20 17L18 20L16 16L13 14L16 13ZM4 36H15"/>
+    <path id="hush" transform="translate(80 160)" d="M7 15H13L21 7V18M21 24V33L13 25H7V20M28 9Q32 11 33 16M26 24Q29 20 26 16M34 22Q33 28 28 31M4 36L36 4"/>
+    <path id="second_sight" transform="translate(120 160)" d="M2 21Q20 0 38 21Q20 42 2 21ZM13 21A7 7 0 1 0 27 21A7 7 0 1 0 13 21ZM20 18V24M20 3V7M8 5L11 9M32 5L29 9M20 35V38"/>
+    <path id="oreic_keys" transform="translate(160 160)" d="M12 14A8 8 0 1 1 20 22A8 8 0 0 1 12 14ZM17 17L5 29L9 33L12 30L15 33L18 30L15 27L21 21M24 18L29 36L35 34L34 30L31 31L30 27L33 26L31 19L28 18"/>
+    <path id="lock" transform="translate(200 160)" d="M10 18H30Q34 18 34 22V34Q34 38 30 38H10Q6 38 6 34V22Q6 18 10 18ZM12 18V12A8 8 0 0 1 28 12V18M20 26V30"/>
+    <path id="spawn_villager" transform="translate(0 200)" d="M9 18Q4 13 9 8L7 7Q12 3 18 5L18 3Q33 3 31 17L26 11Q19 16 13 13L9 18V22Q10 29 20 32Q30 29 31 22V17M10 21L15 25Q20 21 25 25L30 21M14 18H16M24 18H26M13 29Q5 31 3 36M27 29Q35 31 37 36"/>
+    <path id="villager_tunic" transform="translate(40 200)" d="M15 4L20 11L25 4L33 7L37 18L31 21L28 14L27 21L32 35Q20 38 8 35L13 21L12 14L9 21L3 18L7 7ZM13 19H27M13 23H27M22 23L21 30M5 15L10 17M30 17L35 15"/>
+    <path id="spawn_ocopton" transform="translate(160 200)" d="M12 27C12 20 8 5 20 4C32 5 28 20 28 27M12 19L20 10L28 19M13 21L20 30L27 21M16 19L17 20M24 19L23 20M7 12C1 9 1 19 7 23C13 28 6 37 3 31M33 12C39 9 39 19 33 23C27 28 34 37 37 31M12 32L20 37L28 32"/>
+    <path id="explosion" transform="translate(240 200)" d="M4 10L15 15 14 3 21 13 33 6 26 18 37 21 25 24 29 36 19 28 10 36 13 25 3 24 12 19ZM24 7L26 3M32 29L36 31M4 31L8 28M5 17H3"/>
+    <path id="lightning_bolt" transform="translate(120 200)" d="M26 3L9 22H19L14 37L31 17H21ZM5 11L10 13M10 5L13 9M29 27L35 29M26 31L29 35"/>
+  </g>
+  <defs>
+    <radialGradient id="fade">
+      <stop stop-color="#fff"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle id="glow" fill="url(#fade)" cx="260" cy="180" r="20"/>
+  <g transform="translate(200 200)" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M20 37V17L16 12V6L20 9L24 6V12L20 17M16 31Q7 22 12 11L6 12L8 7L13 5V2M24 31Q33 22 28 11L34 12L32 7L27 5V2"/>
+    <path d="M17 36Q5 33 6 23L2 24L4 18L8 17M23 36Q35 33 34 23L38 24L36 18L32 17"/>
+  </g>
+</svg>

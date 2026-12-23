@@ -26,8 +26,8 @@ class Landmarks:
         side = [p for p in skin_positions if abs(p[2] - (self.eye_z - 0.02)) < 0.03 and abs(p[1] - joints["head"][1]) < 0.06]
         self.ear_x = max(abs(p[0]) for p in side)
         self.ear = (self.ear_x - 0.01, joints["head"][1] + 0.005, self.eye_z - 0.022)
-        self.mouth = (0.0, min(p[1] for p in skin_positions if abs(p[0]) < 0.005 and abs(p[2] - (self.eye_z - 0.085)) < 0.004),
-                      self.eye_z - 0.085)
+        self.mouth = (0.0, min(p[1] for p in skin_positions if abs(p[0]) < 0.005 and abs(p[2] - (self.eye_z - 0.070)) < 0.004),
+                      self.eye_z - 0.070)
         self.neck = joints["neck"]
 
 
@@ -337,7 +337,7 @@ def plane_section(positions, faces, axis, value, keep):
     return points
 
 
-def boot_lofts(skin_positions, skin_faces, lm, side):
+def boot_lofts(skin_positions, skin_faces, lm, side, tuck_ease=0.0):
     """Cross-sections (Sculta loft input) for a leather boot fitted to the foot and calf.
 
     Returns (foot_sections, shaft_sections, sole_outline): the foot loft runs heel to
@@ -380,20 +380,27 @@ def boot_lofts(skin_positions, skin_faces, lm, side):
         else:
             foot_sections.append((y + 0.008 * direction, cap))
 
-    leg = [p for p in skin_positions if p[0] * sign > 0.03 and p[2] < 0.45]
     shaft_sections = []
     top = 0.37
-    z = 0.095
-    while z <= top + 1e-6:
+    levels = [.095 + .015 * i for i in range(19)]
+    # Turned leather cuff with a rolled lower edge and a round binding.
+    cuff = {.329: .0005, .331: .0035, .334: .004, .361: .004, .367: .0035, .369: .001}
+    if tuck_ease:
+        levels = sorted(levels + list(cuff))
+    for z in levels:
         slice_points = [(p[0], p[1]) for p in plane_section(skin_positions, skin_faces, 2, z, lambda p: p[0] * sign > 0.03)]
         hull = convex_hull_2d(slice_points)
         cx = sum(q[0] for q in hull) / len(hull)
         cy = sum(q[1] for q in hull) / len(hull)
         flare = 0.012 * mo.smoothstep(top - 0.07, top, z)
+        if tuck_ease:
+            # Accommodate the tucked cloth from the first folds above the
+            # ankle, handing off part of that clearance to the flared rim.
+            flare = max(flare, tuck_ease * mo.smoothstep(.235, .296, z) * (1 - .3 * mo.smoothstep(.315, top, z)))
+            flare += cuff.get(z, .003 if .334 < z < .361 else 0)
         slouch = mo.smoothstep(0.14, 0.24, z) * (1 - mo.smoothstep(0.3, 0.36, z))
         wrinkle = lambda a, z=z, slouch=slouch: slouch * 0.0025 * math.sin(3 * a + 40 * z) * (0.5 + mo.fbm((math.cos(a) * 3, math.sin(a) * 3, z * 20), 2, 61))
         shaft_sections.append((z, ring_from_hull(hull, (cx, cy), count, 0.008 + flare, wrinkle)))
-        z += 0.015
     sole_points = [(p[0], p[1]) for p in foot if p[2] < 0.03]
     sole_hull = convex_hull_2d(sole_points)
     scx = sum(q[0] for q in sole_hull) / len(sole_hull)
@@ -428,15 +435,30 @@ class FaceFields:
         return min(p[2] - line, ear_gap if abs(p[0]) > 0.045 else 1.0, p[2] - (self.lm.neck[2] + 0.015))
 
     def beard(self, p):
-        e, m, ear = self.eye, self.mouth, self.ear
+        m, ear = self.mouth, self.ear
         x = abs(p[0])
-        upper_line = e[2] - 0.012 - 0.04 * mo.smoothstep(0.068, 0.045, x) - 0.008 * mo.smoothstep(0.038, 0.02, x)
-        rel_y = p[1] - self.hc[1]
-        jaw_back = mo.smoothstep(-0.075, -0.01, rel_y)  # 1 near the jaw angle, 0 at the chin
-        lower_line = self.lm.neck[2] - 0.004 + (e[2] - 0.08 - self.lm.neck[2]) * jaw_back
-        mouth = math.hypot(p[0] / 0.025, (p[2] - (m[2] - 0.003)) / 0.0078) - 1.0
-        behind = (ear[1] - 0.006) - p[1]
-        return min(upper_line - p[2], p[2] - lower_line, mouth, behind)
+        # Keep the moustache below the nostrils. The cheek line dips beside
+        # the mouth, climbing gradually to the sideburn above the jaw hinge.
+        cheek = m[2] + .009 + .033 * mo.smoothstep(.031, .077, x)
+        top = m[2] + .018 - .001 * math.exp(-(x / .004) ** 2)
+        upper = top + (cheek - top) * mo.smoothstep(.020, .036, x)
+        back = mo.smoothstep(-.135, -.064, p[1])
+        lower = self.lm.neck[2] + .007 + .047 * back
+        opening = .010 * (math.hypot(x / .026, (p[2] - m[2] + .002) / .0095) - 1.0)
+        # Bare patches to either side of the small central tuft under the lip.
+        patches = .009 * (math.hypot((x - .014) / .009, (p[2] - m[2] + .013) / .008) - 1)
+        return min(upper - p[2], p[2] - lower, opening, patches, ear[1] - .030 - p[1], .076 - x)
+
+    def density(self, p):
+        field = self.beard(p)
+        if field < -.005:
+            return 0.0
+        patch = mo.fbm(mo.mul(p, 110), 3, 73)
+        chin = mo.smoothstep(.045, .019, abs(p[0])) * mo.smoothstep(1.612, 1.595, p[2])
+        moustache = mo.smoothstep(1.620, 1.629, p[2]) * mo.smoothstep(.030, .016, abs(p[0]))
+        core = max(chin, moustache)
+        fade = mo.smoothstep(-.004, .012 - .009 * core, field + .005 * (patch - .5))
+        return fade * min(1.0, .44 + .47 * patch + .30 * core)
 
     def brow(self, p):
         e = self.eye

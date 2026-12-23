@@ -19,6 +19,10 @@ const LIBRARY_PATH := "res://assets/models/player/player_animations.res"
 const LOCOMOTION_POINTS := {"walk": 1.4, "run": 3.8, "sprint": 6.5}
 const SNEAK_WALK_SPEED := 1.4
 
+var first_person := false
+var _longsword: LongswordPose
+var _spells: SpellPose
+var _swim: SwimPose
 var _strides := {}
 var _sneak_stride := 1.4
 var _move_amount := 0.0
@@ -127,6 +131,35 @@ func update_state(delta: float, ground_speed: float, is_sneaking: bool, is_airbo
 	set("parameters/sneak/blend_amount", _sneak_amount)
 	set("parameters/air/blend_amount", _air_amount)
 	set("parameters/turn/blend_position", _turn_amount)
+	if _swim:
+		# The tree restarts its gait clock when enabled. Blend over each
+		# sampled gait pose to avoid a jump when the lead foot changes.
+		_swim.find_footing(delta)
+		if not mixer_applied.is_connected(_blend_land):
+			mixer_applied.connect(_blend_land)
+		active = true
+
+
+func _blend_land() -> void:
+	if _swim.apply_exit():
+		finish_swim()
+
+
+func finish_swim() -> void:
+	if mixer_applied.is_connected(_blend_land):
+		mixer_applied.disconnect(_blend_land)
+	_swim = null
+
+
+## Swim without advancing the walk, jump and landing clips underneath.
+func update_swim(delta: float, velocity: Vector3, eyes: bool) -> void:
+	if active:
+		active = false
+		if mixer_applied.is_connected(_blend_land):
+			mixer_applied.disconnect(_blend_land)
+	if not _swim:
+		_swim = SwimPose.new(get_parent().get_node("Skeleton3D"))
+	_swim.update(delta, velocity, eyes)
 
 
 func play_jump() -> void:
@@ -145,3 +178,75 @@ func _stride_at(speed: float) -> float:
 	if speed <= run_speed:
 		return lerpf(_strides["walk"], _strides["run"], inverse_lerp(walk_speed, run_speed, speed))
 	return lerpf(_strides["run"], _strides["sprint"], inverse_lerp(run_speed, sprint_speed, speed))
+
+
+## Armed actors use the combat clock for all poses, including weapon contact.
+func equip_longsword(axe := false) -> void:
+	equip_weapon(&"longsword", axe)
+
+
+func equip_weapon(kind: StringName, felling := false) -> void:
+	finish_swim()
+	active = false
+	if _longsword == null:
+		_longsword = LongswordPose.new(get_parent().get_node("Skeleton3D"), kind)
+	else:
+		_longsword.select_weapon(kind)
+	if kind == &"longsword":
+		_longsword.select_axe(felling)
+
+
+func sheathe_longsword() -> void:
+	_longsword.set_drawn(false)
+	active = true
+
+
+func stop_chop(time: float) -> void:
+	_longsword.chop_stop = time
+
+
+func stain_blade() -> void:
+	if _longsword:
+		_longsword.stain_blade()
+
+
+func update_combat(action: StringName, elapsed: float, local_velocity: Vector3, grounded: bool,
+		delta: float, follow_up: StringName = &"", opponent: Node3D = null) -> void:
+	_longsword.first_person = first_person
+	_longsword.update(action, elapsed, local_velocity, grounded, delta, follow_up, opponent)
+
+
+func blade_segment() -> PackedVector3Array:
+	return _longsword.blade_segment()
+
+
+func haft_segment() -> PackedVector3Array:
+	return _longsword.haft_segment() if _longsword else PackedVector3Array()
+
+
+func _spell_pose() -> SpellPose:
+	if not _spells:
+		_spells = SpellPose.new(get_parent().get_node("Skeleton3D"))
+	return _spells
+
+
+## The same socket drives the hand effect and the projectile's release point.
+func spell_socket(left: bool) -> Node3D:
+	return _spell_pose().socket(left)
+
+
+## Charge occupies phase 0..1, follow-through 1..2, idle is -1.
+func update_spells(delta: float, local_velocity: Vector3, grounded: bool,
+		left_id: StringName, right_id: StringName, cast_left: bool, phase: float,
+		action: StringName = &"ready", elapsed: float = 0.0, other_phase := -1.0) -> void:
+	if _swim:
+		finish_swim()
+	active = false
+	_spell_pose().update(delta, local_velocity, grounded, left_id, right_id,
+			cast_left, phase, action, elapsed, first_person, other_phase)
+
+
+func sheathe_spells() -> void:
+	if _spells:
+		_spells.reset()
+	active = true

@@ -10,9 +10,9 @@ func _sheet(class_id: StringName) -> CharacterSheet:
 func test_warrior_has_more_hp_than_wizard() -> void:
 	var warrior := _sheet(&"fixture_warrior")
 	var wizard := _sheet(&"fixture_wizard")
-	assert_near(warrior.get_stat(&"max_hp"), 150.0, "warrior max hp")
-	assert_near(wizard.get_stat(&"max_hp"), 80.0, "wizard max hp")
-	assert_near(warrior.get_stat(&"hp"), 150.0, "warrior spawns full")
+	assert_near(warrior.get_stat(&"max_hp"), 1050.0, "warrior max hp")
+	assert_near(wizard.get_stat(&"max_hp"), 980.0, "wizard max hp")
+	assert_near(warrior.get_stat(&"hp"), 1050.0, "warrior spawns full")
 	assert_true(warrior.get_stat(&"max_hp") > wizard.get_stat(&"max_hp"), "warrior > wizard")
 	assert_near(wizard.get_stat(&"max_mana"), 150.0, "wizard mana")
 
@@ -29,7 +29,7 @@ func test_class_change_undoes_old_class() -> void:
 	var classes_seen: Array = []
 	sheet.class_changed.connect(func(new_class: CharacterClassDef) -> void: classes_seen.append(new_class.id))
 	sheet.set_character_class(database.get_character_class(&"fixture_rogue"))
-	assert_near(sheet.get_stat(&"max_hp"), 100.0, "warrior hp bonus removed")
+	assert_near(sheet.get_stat(&"max_hp"), 1000.0, "warrior hp bonus removed")
 	assert_near(sheet.get_stat(&"solar_spell_power"), 1.0, "warrior favour removed")
 	assert_near(sheet.get_stat(&"stealth_detection_threshold"), 1.5, "rogue bonus applied")
 	assert_eq(classes_seen, [&"fixture_rogue"], "signal")

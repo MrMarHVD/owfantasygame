@@ -13,7 +13,8 @@ static func create_database() -> GameDatabase:
 	database.load_directory(GameDatabase.DEFAULT_DATA_ROOT)
 	database.register(create_level_curve())
 	for tier_index in range(1, 5):
-		database.register(create_tier(tier_index, [1, 10, 20, 30][tier_index - 1]))
+		if not database.get_spell_tier_by_index(tier_index):
+			database.register(create_tier(tier_index, [1, 10, 20, 30][tier_index - 1]))
 	for definition in [haste(), poison(), silence(), heal(), fire_damage()]:
 		database.register(definition)
 	database.register(wizard())

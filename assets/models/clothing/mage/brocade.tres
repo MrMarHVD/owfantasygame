@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/mage.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/player/detail_noise.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/clothing/mage_chart.svg" id="3"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/detail_noise = ExtResource("2")
+shader_parameter/star_chart = ExtResource("3")

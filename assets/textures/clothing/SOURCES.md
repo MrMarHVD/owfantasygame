@@ -16,4 +16,11 @@ material), see `docs/clothing-pipeline.md`.
 publicly released on 2025-09-05 (public API download, same CC0 licence as every Poly Haven asset).
 
 Stitching, edge binding, wear, dye variation and seams are procedural
-(`assets/shaders/garment.gdshaderinc`); no other image data is used.
+(`assets/shaders/garment.gdshaderinc`).
+
+`mage_chart.svg` is an original vector stitch mask drawn for the skeletal mage's stole.
+One SVG unit corresponds to one millimetre on the garment.
+
+`tunic_weave.png` is original CC0 work. Generate it with `tools/blender/clothing/tunic_weave.py` in headless Blender. It covers 768 by 192 mm of blue wool and gold embroidery.
+
+`villager_weave.png` is original CC0 work. Generate it with `tools/blender/clothing/villager_weave.py` in headless Blender. It covers 768 by 192 mm of olive-brown diamond twill with hand-sewn flax stitches.

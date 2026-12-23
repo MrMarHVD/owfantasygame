@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SpellDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/magic/spell_def.gd" id="1_spell"]
+
+[resource]
+script = ExtResource("1_spell")
+id = &"second_sight"
+display_name = "Second Sight"
+description = "Reveal nearby creatures and fresh tracks within 24 m for 8 seconds. Solid cover shields creatures from sight."
+chakra_id = &"brow"
+costs = Dictionary[StringName, float]({&"mana": 18.0})
+blocked_by_tags = Array[StringName]([&"state.silenced"])
+cast_time = 0.48
+cooldown = 10.0
+cast_range = 24.0

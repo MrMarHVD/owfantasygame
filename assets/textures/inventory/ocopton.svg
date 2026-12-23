@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 480 48">
+  <!-- One cell per ability in OcoptonLoadout order. White silk picked out in light. -->
+  <g fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+    <g id="fireball">
+      <path d="M22 44C7 44 2 28 12 16Q12 23 17 22C26 15 15 10 22 3Q21 7 28 12Q35 17 34 23L39 17Q48 38 28 44C37 35 29 31 25 24Q25 30 20 33Q14 38 22 44Z" fill="white" fill-opacity=".19"/>
+      <path d="M8 11L10 5M30 8L34 12M13 33Q12 30 15 27"/>
+    </g>
+    <g id="ice-storm" transform="translate(48)">
+      <path d="M24 3V45M6 14L42 34M6 34L42 14M18 7L24 13L30 7M18 41L24 35L30 41M6 21L14 18L12 10M42 27L34 30L36 38M6 27L14 30L12 38M42 21L34 18L36 10"/>
+      <path d="M24 16L31 20V28L24 32L17 28V20Z" fill="white" fill-opacity=".26"/>
+    </g>
+    <g id="chain-lightning" transform="translate(96)">
+      <path d="M28 3L13 26H22L16 45L36 19H26L34 3Z" fill="white" fill-opacity=".48"/>
+      <path d="M18 18L10 16L11 10L6 8M29 28L37 30L36 37L41 39"/>
+      <circle cx="6" cy="7" r="3"/><circle cx="41" cy="40" r="3"/>
+    </g>
+    <g id="cleave" transform="translate(144)">
+      <path d="M3 38C10 19 27 8 45 8C29 14 22 26 20 41L16 28Q9 31 3 38Z" fill="white" fill-opacity=".22"/>
+      <path d="M26 38Q28 24 42 16M33 36L40 26M7 19Q14 12 25 8"/>
+    </g>
+    <g id="bind" transform="translate(192)">
+      <circle cx="24" cy="8" r="4"/>
+      <path d="M17 23L20 16H28L32 24M18 35L16 43M30 33L33 43M11 17C-5 31 42 34 42 21Q42 17 36 17M7 29C-1 40 45 34 42 25M13 38Q34 42 39 32"/>
+      <path d="M11 17Q14 16 13 11M40 18Q45 15 43 11"/>
+    </g>
+    <g id="impale" transform="translate(240)">
+      <path d="M9 42L27 14L24 12L44 4L35 25L33 21Z" fill="white" fill-opacity=".22"/>
+      <path d="M31 17L40 8M7 33L18 17M19 41L32 31M9 13V21M5 17H13M38 33V41M34 37H42"/>
+    </g>
+    <g id="mass-wither" transform="translate(288)">
+      <circle cx="24" cy="24" r="18"/>
+      <path d="M24 3V10M24 38V45M3 24H10M38 24H45M24 11L28 20L37 24L28 28L24 37L20 28L11 24L20 20Z" fill="white" fill-opacity=".23"/>
+      <path d="M12 12L16 16M32 32L36 36M36 12L32 16M12 36L16 32"/>
+    </g>
+    <g id="siphon" transform="translate(336)">
+      <path d="M24 4C22 14 10 20 10 30A14 14 0 0 0 38 30C38 20 26 14 24 4Z" fill="white" fill-opacity=".15"/>
+      <path d="M24 37V21M18 27L24 21L30 27M5 25Q5 10 15 14M43 25Q43 10 33 14"/>
+    </g>
+    <g id="summon-skeleton" transform="translate(384)">
+      <path d="M11 22C5 5 43 5 37 22L38 28L32 30L30 36H18L16 30L10 28Z" fill="white" fill-opacity=".15"/>
+      <path d="M16 20L21 22Q15 28 16 20ZM32 20L27 22Q33 28 32 20ZM21 33V36M27 33V36"/>
+      <path d="M12 35C-12 45 60 45 36 35M5 21V12M43 21V12M24 5V2"/>
+    </g>
+    <g id="ward" transform="translate(432)">
+      <path d="M24 4Q30 10 41 10Q41 32 24 44Q7 32 7 10Q18 10 24 4Z" fill="white" fill-opacity=".19"/>
+      <path d="M24 12L27 20L34 23L27 26L24 35L21 26L14 23L21 20Z"/>
+    </g>
+  </g>
+</svg>

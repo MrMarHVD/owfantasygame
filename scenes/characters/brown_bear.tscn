@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/herd_animal.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/bear_model.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/characters/brown_bear.gd" id="3"]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.43
+height = 1.87
+
+[sub_resource type="SphereShape3D" id="head"]
+radius = 0.24
+
+[node name="BrownBear" groups=["bears"] instance=ExtResource("1")]
+script = ExtResource("3")
+strike_height = 0.86
+walk_speed = 1.1
+run_speed = 5.8
+
+[node name="Body" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.86, 0)
+rotation = Vector3(1.5707963, 0, 0)
+shape = SubResource("body")
+
+[node name="Head" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.08, 0.95)
+shape = SubResource("head")
+
+[node name="Model" parent="." instance=ExtResource("2")]

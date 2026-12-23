@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/herd_animal.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/sheep_model.tscn" id="2"]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.29
+height = 1.16
+
+[sub_resource type="SphereShape3D" id="head"]
+radius = 0.16
+
+[node name="WildSheep" groups=["sheep"] instance=ExtResource("1")]
+strike_height = 0.55
+run_speed = 4.9
+walk_speed = 0.85
+
+[node name="Body" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.55, 0)
+rotation = Vector3(1.5707963, 0, 0)
+shape = SubResource("body")
+
+[node name="Head" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.87, 0.63)
+shape = SubResource("head")
+
+[node name="Model" parent="." instance=ExtResource("2")]
