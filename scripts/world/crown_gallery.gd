@@ -52,6 +52,7 @@ class Module extends CityMesh:
 		var node := MultiMeshInstance3D.new()
 		node.name = label
 		node.multimesh = batch
+		node.set_meta(&"blast_frames", frames)
 		parent.add_child(node)
 
 

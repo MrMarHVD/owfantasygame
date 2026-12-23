@@ -126,7 +126,7 @@ func blast_material(point: Vector3) -> StringName:
 
 ## Keep the 2 m survey away from impacts. Sample just the disturbed ground
 ## at 50 cm, sharing depths across patches and overlapping strikes.
-func excavate(point: Vector3, radius: float) -> bool:
+func excavate(point: Vector3, radius: float, break_paving := false) -> bool:
 	var local := to_local(point)
 	var center := Vector2(local.x, local.z)
 	var home: Patch = _patches.get(Vector2i((center / SIZE).floor()))
@@ -144,10 +144,10 @@ func excavate(point: Vector3, radius: float) -> bool:
 			var depth := Blast.depth(p - center, radius)
 			if depth <= 0.0:
 				continue
-			# Stop at the stadium footings, including the fixed tunnel floor.
-			# Taper both approaches so the retaining walls stay supported.
-			var offset := Plan.offset(p.x, p.y)
-			depth = minf(depth, 0.62 * maxf(-offset - 0.5, offset - 129.0))
+			# Only breach the foundation together with the masonry above it.
+			if not break_paving:
+				var offset := Plan.offset(p.x, p.y)
+				depth = minf(depth, 0.62 * maxf(-offset - 0.5, offset - 129.0))
 			affected = affected or depth > 0.0
 			if depth > _depths.get(key, 0.0):
 				_depths[key] = depth

@@ -34,6 +34,7 @@ class Sector:
 		var banners := MultiMeshInstance3D.new()
 		banners.name = "Lions"
 		banners.multimesh = cloth
+		banners.set_meta(&"blast_frames", flags)
 		banners.extra_cull_margin = .4
 		group.add_child(banners)
 

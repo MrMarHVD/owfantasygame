@@ -26,6 +26,7 @@ static func build(parent: Node3D) -> void:
 	rocks._scatter()
 	var outcrops := Node3D.new()
 	outcrops.name = "Outcrops"
+	outcrops.set_meta(&"bedrock", rocks._stone._stone)
 	rocks._finish(outcrops)
 	preload("res://scripts/world/crown_strand.gd").new().dress(outcrops, occupied)
 	parent.add_child(outcrops)
@@ -210,7 +211,9 @@ func _finish(parent: Node3D) -> void:
 	wet.shader = preload("res://scripts/world/alpine/river_stone.gdshader")
 	wet.set_shader_parameter("granite", _stone._stone.get_shader_parameter("stone"))
 	wet.set_shader_parameter("relief", _stone._stone.get_shader_parameter("relief"))
-	for body in _bodies.values():
+	for tile in _bodies:
+		var body := _bodies[tile]
+		body.set_meta(&"rock_tile", Rect2(Vector2(tile) * 128, Vector2.ONE * 128).grow(15))
 		parent.add_child(body)
 	for key: Vector4i in _batches:
 		var items: Array = _batches[key]
@@ -229,6 +232,7 @@ func _finish(parent: Node3D) -> void:
 		var view := MultiMeshInstance3D.new()
 		view.name = "%s_%d_%d_%d" % [Rock.keys()[key.y], key.x, key.z, key.w]
 		view.multimesh = batch
+		view.set_meta(&"blast_frames", items)
 		if washed:
 			view.material_override = wet
 		if key.y >= Rock.CHIP:
@@ -236,4 +240,6 @@ func _finish(parent: Node3D) -> void:
 			view.visibility_range_end = 88
 		else:
 			view.visibility_range_end = 820 if key.y <= Rock.LEDGE else 286
+		var pitch := 64 if key.y >= Rock.CHIP else 128
+		view.set_meta(&"rock_tile", Rect2(Vector2(key.x, key.z) * pitch, Vector2.ONE * pitch).grow(15))
 		parent.add_child(view)

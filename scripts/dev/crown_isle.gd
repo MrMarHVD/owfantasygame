@@ -64,6 +64,7 @@ func _ready() -> void:
 		add_child(part)
 		BUILDERS[label].build(part)
 	_ground = $Land/Survey
+	preload("res://scripts/world/crown_destruction.gd").install(self)
 	_ground.excavated.connect(Strand.settle.bind($Headlands/Outcrops, _ground))
 	var ocean := WaterSurface.new()
 	ocean.ocean_only_level = SEA_LEVEL

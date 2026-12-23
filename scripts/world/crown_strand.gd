@@ -2,6 +2,8 @@ extends "res://scripts/highroad/highroad_deadfall.gd"
 ## Broken wrack lines, salt-worn boughs and the first grass on the dunes.
 ## Reuse the Highroad splintered timber and wind-driven meadow seed heads.
 
+const Cut := preload("res://scripts/world/blast_cut.gd")
+const Debris := preload("res://scripts/world/blast_debris.gd")
 const Ground := preload("res://scripts/world/crown_ground.gd")
 const Plan := preload("res://scripts/world/crown_plan.gd")
 const TILE := 48
@@ -141,7 +143,6 @@ func _emit(parent: Node3D, tile: Vector2i, timber: Material, tuft: Mesh) -> void
 		wood.name = "Wrack_%d_%d" % [tile.x, tile.y]
 		wood.mesh = mesh
 		wood.visibility_range_end = 175
-		wood.set_meta(&"rest", _wood.vertices)
 		parent.add_child(wood)
 	if _dunes.is_empty():
 		return
@@ -162,8 +163,8 @@ func _emit(parent: Node3D, tile: Vector2i, timber: Material, tuft: Mesh) -> void
 	parent.add_child(patch)
 
 
-## Strand batches span tile edges. Settle each visible piece against the
-## changed surface using its original pose, even after overlapping blasts.
+## Strand batches span tile edges. Clip the wrack in 3D and uproot
+## dune grass within the crater, preserving the remaining stems.
 static func settle(point: Vector3, reach: float, host: Node3D, ground: Ground) -> void:
 	if point.z < TILE * 4 - reach - 8.0:
 		return
@@ -176,22 +177,21 @@ static func settle(point: Vector3, reach: float, host: Node3D, ground: Ground) -
 			var patch := host.get_node_or_null("DuneGrass_%d_%d" % [x, z]) as MultiMeshInstance3D
 			if patch:
 				var stems: Array = patch.get_meta(&"rest")
+				var uprooted := 0
 				for i in stems.size():
 					var pose: Transform3D = stems[i]
 					var p := pose.origin
-					if Vector2(p.x, p.z).distance_to(center) <= reach + 0.5:
-						pose.origin.y += ground.height(p.x, p.z) - Plan.get_height(p.x, p.z)
-						patch.multimesh.set_instance_transform(i, pose)
+					if not p.is_finite() or Vector2(p.x, p.z).distance_to(center) > reach + .5:
+						continue
+					if ground.height(p.x, p.z) < Plan.get_height(p.x, p.z) - .015:
+						pose.basis = Basis.from_scale(Vector3.ONE * .00001)
+						stems[i] = Transform3D(Basis.IDENTITY, Vector3.INF)
+						uprooted += 1
+					patch.multimesh.set_instance_transform(i, pose)
+				if uprooted:
+					Debris.erupt(host, point, Vector3.UP, reach, &"foliage", Color("a39651"), mini(9, uprooted))
 			var wood := host.get_node_or_null("Wrack_%d_%d" % [x, z]) as MeshInstance3D
-			if not wood or not wood.get_aabb().grow(reach).has_point(point):
-				continue
-			var points: PackedVector3Array = wood.get_meta(&"rest").duplicate()
-			for i in points.size():
-				var p := points[i]
-				points[i].y += ground.height(p.x, p.z) - Plan.get_height(p.x, p.z)
-			var arrays := wood.mesh.surface_get_arrays(0)
-			arrays[Mesh.ARRAY_VERTEX] = points
-			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			mesh.surface_set_material(0, wood.mesh.surface_get_material(0))
-			wood.mesh = mesh
+			if wood and Cut.cut(wood, point, reach):
+				Debris.erupt(host, point, Vector3.UP, reach, &"wood", Color("91806b"), 6)
+				if not wood.mesh:
+					wood.queue_free()

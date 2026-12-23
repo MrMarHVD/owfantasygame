@@ -19,6 +19,7 @@ const POSES := [
 var _stands := ShaderMaterial.new()
 var _sectors: Array[PackedFloat32Array] = []
 var _centres := PackedVector3Array()
+var _cards: Array[MultiMesh] = []
 var _near: Array[MultiMesh] = []
 var _last_eye := Vector3.INF
 
@@ -58,6 +59,38 @@ func _fill() -> void:
 		var batch := _batch(card, _stands)
 		batch.instance_count = seats.size() / 16
 		batch.buffer = seats
+		_cards.append(batch)
+
+
+## Remove only spectators in the blast, from the source used for both LODs.
+func clear_seats(point: Vector3, radius: float) -> void:
+	var changed := {}
+	for sector in _sectors.size():
+		if point.distance_to(_centres[sector]) > radius + 34.0:
+			continue
+		var seats := _sectors[sector]
+		var kept := PackedFloat32Array()
+		var start := 0
+		for i in range(0, seats.size(), 16):
+			var y := seats[i + 7]
+			var nearest := Vector3(seats[i + 3], clampf(point.y, y, y + 1.5), seats[i + 11])
+			if point.distance_to(nearest) <= radius + .23:
+				kept.append_array(seats.slice(start, i))
+				start = i + 16
+		if start > 0:
+			kept.append_array(seats.slice(start))
+			_sectors[sector] = kept
+			changed[sector / 3] = true
+	for bay: int in changed:
+		var seats := PackedFloat32Array()
+		for tier in 3:
+			seats.append_array(_sectors[bay * 3 + tier])
+		_cards[bay].instance_count = seats.size() / 16
+		if not seats.is_empty():
+			_cards[bay].buffer = seats
+	if not changed.is_empty():
+		_last_eye = Vector3.INF
+		_process(0)
 
 
 func _batch(mesh: Mesh, material: Material) -> MultiMesh:

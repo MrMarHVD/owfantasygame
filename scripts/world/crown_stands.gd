@@ -83,12 +83,6 @@ func _mount(parent: Node3D, index: int, stone: Material, baluster: Mesh) -> void
 	_wood.add_to(mesh, Materials.timber())
 	_metal.add_to(mesh, Materials.gold())
 	_cloth.add_to(mesh, Materials.shade())
-	var rails := MultiMesh.new()
-	rails.transform_format = MultiMesh.TRANSFORM_3D
-	rails.mesh = baluster
-	rails.instance_count = _balusters.size()
-	for i in _balusters.size():
-		rails.set_instance_transform(i, _balusters[i])
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(_collision)
@@ -101,8 +95,15 @@ func _mount(parent: Node3D, index: int, stone: Material, baluster: Mesh) -> void
 		var shell := MeshInstance3D.new()
 		shell.mesh = mesh
 		section.add_child(shell)
+		var rails := MultiMesh.new()
+		rails.transform_format = MultiMesh.TRANSFORM_3D
+		rails.mesh = baluster
+		rails.instance_count = _balusters.size()
+		for i in _balusters.size():
+			rails.set_instance_transform(i, _balusters[i])
 		var railing := MultiMeshInstance3D.new()
 		railing.multimesh = rails
+		railing.set_meta(&"blast_frames", _balusters.duplicate())
 		section.add_child(railing)
 		var solid := CollisionShape3D.new()
 		solid.shape = shape

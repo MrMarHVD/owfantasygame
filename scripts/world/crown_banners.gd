@@ -128,7 +128,7 @@ static func build(parent: Node3D) -> void:
 	banners.instance_count = 72
 	var spars := CityMesh.new()
 	var brass := CityMesh.new()
-	var index := 0
+	var frames: Array[Transform3D] = []
 	for bay in 48:
 		var angle := TAU * (bay + 0.5) / 48.0
 		for exterior in [false, true]:
@@ -146,11 +146,12 @@ static func build(parent: Node3D) -> void:
 			_mount(spars, brass)
 			if exterior:
 				frame.basis.y *= 22.0 / 16.0
-			banners.set_instance_transform(index, frame)
-			index += 1
+			banners.set_instance_transform(frames.size(), frame)
+			frames.append(frame)
 	var standards := MultiMeshInstance3D.new()
 	standards.name = "LionStandards"
 	standards.multimesh = banners
+	standards.set_meta(&"blast_frames", frames)
 	standards.extra_cull_margin = 1.0
 	parent.add_child(standards)
 	spars.colors.fill(Color.WHITE)

@@ -6,6 +6,7 @@ const Ground := preload("res://scripts/world/crown_ground.gd")
 const Plan := preload("res://scripts/world/crown_plan.gd")
 const Rocks := preload("res://scripts/world/crown_rocks.gd")
 const Sward := preload("res://scripts/world/crown_sward.gd")
+const BlastTimber := preload("res://scripts/world/blast_timber.gd")
 const TreeBatch := preload("res://scripts/world/forest_view_batch.gd")
 const NEAR := Vector4(-2, -1, 16, 21)
 const FAR := Vector4(NEAR.z, NEAR.w, DistantTrees.FOREST_FADE.x, DistantTrees.FOREST_FADE.y)
@@ -27,6 +28,7 @@ var _last := Vector2.INF
 
 
 func setup(player: Node3D, ground: Ground) -> void:
+	add_to_group(&"blast_forest")
 	_player = player
 	_ground = ground
 	_ground.excavated.connect(_settle)
@@ -109,6 +111,54 @@ func _plant_island() -> void:
 			add_child(_horizon[sector])
 
 
+func blast(point: Vector3, radius: float) -> bool:
+	var local := to_local(point)
+	var margin := Vector3(radius + 5, 0, radius + 5)
+	var first := WorldGen.chunk_coord_for(local - margin)
+	var last := WorldGen.chunk_coord_for(local + margin)
+	var struck := false
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coord := Vector2i(x, z)
+			if not _groves.has(coord):
+				continue
+			var origin := _center(coord)
+			var tile := _horizon[DistantTrees.tile_for(origin)]
+			var roots: PackedVector3Array = tile.get_meta(&"roots")
+			for kind: int in _groves[coord].keys():
+				var trees: Array = _groves[coord][kind]
+				var tree: Dictionary = _library.trees[TreeSpecies.TREE_VARIANTS[kind].name]
+				for i in range(trees.size() - 1, -1, -1):
+					var pose: Transform3D = trees[i]
+					var p := pose.origin + origin
+					if (p - local).slide(Vector3.UP).length_squared() > (radius + 5) ** 2:
+						continue
+					pose.origin = p + Vector3.UP * (_ground.height(p.x, p.z) - Plan.get_height(p.x, p.z))
+					if not BlastTimber.strike(self, global_transform * pose, tree, point, radius):
+						continue
+					trees.remove_at(i)
+					struck = true
+					for index in roots.size():
+						if (roots[index] + tile.position).distance_squared_to(p) < .001:
+							tile.multimesh.set_instance_transform(index,
+									Transform3D(Basis.from_scale(Vector3.ONE * .00001), roots[index]))
+							break
+					_retire(coord)
+				if trees.is_empty():
+					_groves[coord].erase(kind)
+	return struck
+
+
+func _retire(coord: Vector2i) -> void:
+	if _active.has(coord):
+		_active[coord].collision_layer = 0
+		_active[coord].hide()
+		_active[coord].queue_free()
+		_active.erase(coord)
+		_last = Vector2.INF
+		_view.eye = Vector3.INF
+
+
 ## Retain the original poses for repeated strikes. Rebuild only the groves
 ## whose trunks actually moved, including their colliders and shadow meshes.
 func _settle(point: Vector3, reach: float) -> void:
@@ -141,10 +191,7 @@ func _settle(point: Vector3, reach: float) -> void:
 							var lower := roots[index] + Vector3.UP * shift
 							tile.multimesh.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * size), lower))
 							break
-					if _active.has(coord):
-						_active[coord].queue_free()
-						_active.erase(coord)
-						_last = Vector2.INF
+					_retire(coord)
 
 
 ## Keep the landing open and protect the downhill view across the bowl.

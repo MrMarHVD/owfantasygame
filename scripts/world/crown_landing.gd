@@ -19,7 +19,7 @@ static func build(parent: Node3D) -> void:
 	flags.transform_format = MultiMesh.TRANSFORM_3D
 	flags.mesh = Banners.cloth()
 	flags.instance_count = STANDARDS.size() * 2
-	var index := 0
+	var frames: Array[Transform3D] = []
 	var finish := HighroadTown.create_finish()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldGen.chunk_seed(WorldGen.chunk_coord_for(landing.position), 7251)
@@ -36,8 +36,9 @@ static func build(parent: Node3D) -> void:
 			if z >= start and z < start + 32:
 				for side: float in SIDES:
 					var rod := _standard(m, Vector3(side * 6.7, 2, z))
-					flags.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * .303), rod))
-					index += 1
+					var frame := Transform3D(Basis.from_scale(Vector3.ONE * .303), rod)
+					flags.set_instance_transform(frames.size(), frame)
+					frames.append(frame)
 		for berth: Vector2 in BERTHS:
 			if berth.y >= start and berth.y < start + 32:
 				_cutter(m, berth)
@@ -50,6 +51,7 @@ static func build(parent: Node3D) -> void:
 	var standards := MultiMeshInstance3D.new()
 	standards.name = "LandingStandards"
 	standards.multimesh = flags
+	standards.set_meta(&"blast_frames", frames)
 	standards.extra_cull_margin = .4
 	landing.add_child(standards)
 
