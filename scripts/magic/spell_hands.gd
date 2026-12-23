@@ -267,7 +267,7 @@ func threatens(body: CharacterBody3D) -> bool:
 	for hand: Hand in _hands.values():
 		if not (hand.bolt or hand.winding_up()):
 			continue
-		if hand.id not in [&"fireball", &"ice_storm", &"hush", &"spark_lance", LightningBolt.ID]:
+		if hand.id not in [&"fireball", &"explosion", &"ice_storm", &"hush", &"spark_lance", LightningBolt.ID]:
 			continue
 		var origin := _animator.spell_socket(hand.left).global_position
 		var reach := hand.cast.cast_range
@@ -276,6 +276,8 @@ func threatens(body: CharacterBody3D) -> bool:
 			radius = SpellDelivery.STORM_RADIUS
 		elif hand.id == &"fireball":
 			radius = SpellDelivery.FIRE_RADIUS
+		elif hand.id == &"explosion":
+			radius = SpellDelivery.EXPLOSION_RADIUS
 		if origin.distance_to(chest) > reach + radius:
 			continue
 		var aim := _aim_point(origin, reach)

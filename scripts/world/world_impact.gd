@@ -4,6 +4,7 @@ extends RefCounted
 ## from a physics tick with a node in the affected world. The attack owns its
 ## direct damage and resolves cover before any obstructing material is removed.
 
+const Props := preload("res://scripts/world/blast_props.gd")
 const Buildings := preload("res://scripts/city/city_destruction.gd")
 const Debris := preload("res://scripts/world/blast_debris.gd")
 const Flash := preload("res://scripts/world/blast_fx.gd")
@@ -11,42 +12,86 @@ const SURFACES := 1 | 2
 const TERRAIN := &"blast_terrain"
 
 
-## A low airburst reaches the ground with a smaller footprint. For a direct
-## surface strike, pass the normal and collider to preserve wall and slope hits.
+## Fireball supplies heat and light without transferring destructive pressure.
+static func fire(host: Node3D, point: Vector3, source: Node3D, normal: Vector3) -> void:
+	var scene := _scene(host)
+	SpellAudio.impact(scene, &"fireball", point)
+	if submerged(scene, point):
+		return
+	var burst := FireballFX.burst(normal, 2.2)
+	burst.top_level = true
+	burst.position = point
+	scene.add_child(burst)
+	var hit := _floor(scene, point + normal * .08, 2.2)
+	if hit:
+		ignite(scene, hit.position, 2.64, 7.0, source)
+
+
+## Dispatch one sphere to every intersecting system. The contact determines
+## the flash and dust, never which other surfaces are eligible for damage.
 static func explode(host: Node3D, point: Vector3, radius := 4.0, fiery := false,
 		source: Node3D = null, normal := Vector3.ZERO, collider: CollisionObject3D = null) -> void:
 	if radius <= 0.0 or not host.is_inside_tree():
 		return
 	var scene := _scene(host)
-	var contact := point
-	var footprint := radius
+	var space := scene.get_world_3d()
+	var tree := scene.get_tree()
+	var axis := Vector3.UP if normal.is_zero_approx() else normal.normalized()
+	var ground := _floor(scene, point, radius, 1)
+	var wet := submerged(scene, point)
 	var material := &"air"
-	_kick_debris(scene, point, radius)
-	var collapsed := Buildings.blast(scene, point, radius)
-	if collapsed:
+	var tint := Color.TRANSPARENT
+	var struck := collider != null and not collider is CharacterBody3D
+	if struck:
 		material = &"stone"
-	else:
-		if not collider or collider is CharacterBody3D:
-			var hit := _floor(scene, point, radius * .55)
-			if hit:
-				contact = hit.position
-				footprint *= 1.0 - point.distance_to(contact) / radius
-				normal = hit.normal
-				collider = hit.collider
-			else:
-				collider = null
-		if collider:
-			material = _excavate(scene, contact, footprint) if collider.collision_layer & 1 else &"stone"
-	if material != &"air":
-		Debris.erupt(scene, contact, Vector3.UP if normal.is_zero_approx() else normal, footprint, material)
-	Flash.burst(scene, point, normal, radius, material, fiery and not submerged(scene, point))
-	if collapsed or material in [&"earth", &"sand"]:
-		BurningGround.settle(scene, contact, footprint, submerged)
-	if fiery and material != &"air":
-		# Re-probe the new collision, including ground exposed by a collapse.
-		var floor_hit := _floor(scene, contact + normal * .08, radius)
-		if floor_hit:
-			ignite(scene, floor_hit.position, footprint * .66, 7.0, source)
+		if collider.get_parent() is MeshInstance3D:
+			tint = Debris.sample_color(collider.get_parent(), point)
+	_kick_debris(scene, point, radius)
+	var props := Props.new()
+	props.strike(scene, point, radius)
+	if props.material != &"":
+		material = props.material
+		tint = props.tint
+
+	# A tree needs its original root position to choose the break height.
+	for forest: Node3D in tree.get_nodes_in_group(&"blast_forest"):
+		if forest.get_world_3d() == space and forest.blast(point, radius):
+			material = forest.last_blast_material if "last_blast_material" in forest else &"wood"
+	var building := {}
+	if Buildings.blast(scene, point, radius, building):
+		material = building.get("material", &"stone")
+		tint = building.get("tint", Color.TRANSPARENT)
+		Debris.erupt(scene, point, axis, radius, material, tint, 7)
+	for structure: Node3D in tree.get_nodes_in_group(&"blast_structure"):
+		if structure.get_world_3d() == space and structure.blast(point, radius, normal):
+			material = structure.last_blast_material if "last_blast_material" in structure else &"stone"
+			if "last_blast_tint" in structure:
+				tint = structure.last_blast_tint
+
+	# A high strike must not excavate a full-radius shadow beneath it. A
+	# grazing sphere has a narrow section and very little penetration.
+	if ground:
+		var gap := point.distance_to(ground.position)
+		var footprint := minf(sqrt(maxf(0.0, radius * radius - gap * gap)), (radius - gap) / .33)
+		var surface := _excavate(scene, ground.position, footprint)
+		if surface != &"":
+			Debris.erupt(scene, ground.position, ground.normal, footprint, surface)
+			if gap < .08 or material == &"air":
+				material = surface
+				tint = Color.TRANSPARENT
+				axis = ground.normal
+	if wet:
+		material = &"water"
+		tint = Color.TRANSPARENT
+		axis = Vector3.UP
+		Debris.erupt(scene, point, axis, radius, material)
+	Flash.burst(scene, point, axis, radius, material, fiery and not wet, tint)
+	SpellAudio.impact(scene, &"explosion", point)
+	BurningGround.settle(scene, point, radius, submerged)
+	if fiery and not wet:
+		var hit := _floor(scene, point + normal * .08, radius)
+		if hit:
+			ignite(scene, hit.position, radius * .66, 7.0, source)
 
 
 static func ignite(host: Node3D, point: Vector3, radius := 2.5, duration := 7.0,
@@ -66,15 +111,18 @@ static func submerged(host: Node3D, point: Vector3) -> bool:
 
 
 static func _excavate(host: Node3D, point: Vector3, radius: float) -> StringName:
+	var material := &""
+	if radius <= .01:
+		return material
 	for land: Node3D in host.get_tree().get_nodes_in_group(TERRAIN):
 		if land.get_world_3d() == host.get_world_3d() and land.excavate(point, radius):
-			return land.blast_material(point) if land.has_method("blast_material") else &"earth"
-	return &"stone"
+			material = land.blast_material(point) if land.has_method("blast_material") else &"earth"
+	return material
 
 
-static func _floor(host: Node3D, point: Vector3, reach: float) -> Dictionary:
+static func _floor(host: Node3D, point: Vector3, reach: float, mask := SURFACES) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * .12,
-			point - Vector3.UP * reach, SURFACES)
+			point - Vector3.UP * reach, mask)
 	return host.get_world_3d().direct_space_state.intersect_ray(ray)
 
 

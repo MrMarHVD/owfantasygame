@@ -35,12 +35,12 @@ static func warded(caster: CharacterSheet, target: Combatant, spell: SpellDef = 
 	return ward != null and ward.intercept(caster)
 
 
-static func hit(caster: CharacterSheet, target: Combatant, spell: SpellDef) -> bool:
+static func hit(caster: CharacterSheet, target: Combatant, spell: SpellDef, strength := 1.0) -> bool:
 	if not caster or not spell or not target or not target.sheet:
 		return false
 	if target.sheet == caster or target.action == &"death":
 		return false
-	var magnitude := SpellCaster.get_spell_magnitude(caster, spell)
+	var magnitude := SpellCaster.get_spell_magnitude(caster, spell) * strength
 	if magnitude <= 0.0 or warded(caster, target, spell):
 		return false
 	var hp_before := target.sheet.get_stat(&"hp")

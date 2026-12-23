@@ -3,6 +3,7 @@ extends RefCounted
 ## Wind-up follows the caster. Impact rings out at the point of contact.
 
 const CAST := {
+	&"explosion": preload("res://assets/audio/magic/spark_lance_cast.wav"),
 	&"brace": preload("res://assets/audio/magic/brace_cast.wav"),
 	&"mend": preload("res://assets/audio/magic/mend_cast.wav"),
 	&"spark_lance": preload("res://assets/audio/magic/spark_lance_cast.wav"),
@@ -14,6 +15,7 @@ const CAST := {
 	&"ice_storm": preload("res://assets/audio/magic/ice_storm_cast.wav"),
 }
 const IMPACT := {
+	&"explosion": preload("res://assets/audio/magic/explosion_impact.wav"),
 	&"brace": preload("res://assets/audio/magic/brace_impact.wav"),
 	&"mend": preload("res://assets/audio/magic/mend_impact.wav"),
 	&"spark_lance": preload("res://assets/audio/magic/spark_lance_impact.wav"),
@@ -50,7 +52,11 @@ static func cancel(player: Node3D, voice := &"SpellCast") -> void:
 static func impact(parent: Node, id: StringName, point: Vector3) -> void:
 	if IMPACT.has(id):
 		var hit := _source(parent, IMPACT[id], point, 4.5, 62.0, true)
-		if id == &"lightning_bolt":
+		if id == &"explosion":
+			hit.pitch_scale = _rng.randf_range(.93, 1.07)
+			hit.unit_size = 8.0
+			hit.max_distance = 94.0
+		elif id == &"lightning_bolt":
 			hit.pitch_scale = _rng.randf_range(0.91, 1.14)
 			hit.volume_db = _rng.randf_range(-3.0, 0.0)
 
