@@ -2,7 +2,7 @@
 
 ## Spellbook and Tier I · 2026-12-18
 
-**Crown is reserved for special cases.** Its progression data remains available, outside the six ordinary tabs. Each tab has three tiers. Only Tier I has playable definitions. The classless demo grants the seven learned spells below. The two older Solar spells still come from reusable pack items. Grants bypass the need for a class or an open chakra, while a class that is present still imposes its tier cap, including favours. Level requirements apply. Casting also checks mana, cooldown and silence.
+**Crown is reserved for special cases.** Its progression data remains available, outside the six ordinary tabs. Each tab has three tiers. Only Tier I has playable definitions. The classless demo grants the eight learned spells below. The two older Solar spells still come from reusable pack items. Grants bypass the need for a class or an open chakra, while a class that is present still imposes its tier cap, including favours. Level requirements apply. Casting also checks mana, cooldown and silence.
 
 Press **B** or click **Spellbook** in the pack. Choose a tab and spell, then click one of the ten belt slots or press **1–9** or **0**. Arrows left and right change tabs, up and down change spells. A violet frame with gold side gems marks a spell binding. Moving a spell onto an item replaces its shortcut and keeps the item. An item cannot replace a spell until you right-click its slot in the book or press Delete on the selected spell. In the pack, press Delete over the belt slot. Clearing a shortcut leaves hand assignments intact.
 
@@ -12,6 +12,7 @@ During play, the number key toggles the default hand. In the inventory, left cli
 |---|---|---|---:|---|---|
 | Root | Brace | Left | 12 | 0.14 / 2 s | Ward the next physical blow for 0.9 s. Deflect completely in the first 0.25 s. Otherwise prevent stagger and absorb 70% of damage. |
 | Sacral | Mend | Left | 22 | 1.35 / 3 s | Restore 300 base HP. Taking damage breaks the channel. Full health prevents payment. |
+| Solar | Explosion | Left | 32 | 0.48 / 1.6 s | Travel at 25 m/s for up to 38 m. Deal up to 360 damage on contact. Damage and knockback fall off across a 3.4 m radius. |
 | Solar | Lightning Bolt | Right | 6 per pulse | 0.35 / 1.25 s | Strike the first target within 24 m for 50 base shock damage every 0.25 s. Each hit refreshes two seconds of reduced mana and stamina recovery. Cover blocks the bolt. |
 | Solar | Spark Lance | Right | 24 | 0.4 / 1 s | Pierce targets in a 28 m line for 300 base damage each. Stops at solid cover. |
 | Heart | Rally | Left | 26 | 0.5 / 10 s | Restore 180 stamina to the caster and visible allies within 8 m. Add 50% stamina regeneration and resist light stagger for 6 s. Allies use the `player_allies` group. |
@@ -46,13 +47,15 @@ The player starts with 100 mana and recovers 8 per second. Charges and cooldowns
 
 ## Impacts and terrain
 
-On Crown Isle, use **F3**, equip Fireball with **5**, and fire at the sand about 8 m ahead. A direct ground hit cuts a bowl up to 4 m in radius and 1.32 m deep. The 2.2 m damage radius above still determines which characters take the direct hit. Lower airbursts leave smaller craters. Overlapping explosions take the deepest cut at each point. Terrain edits last until scene reload, including across chunk reloads in Journey and Wilds. Distant terrain in those two maps uses the original coarse mesh. Highroad and Crown Isle protect town paving and stadium foundations.
+Open **B → Solar**, select **Explosion** and assign a number. Close the book, press that number to equip it and use the left mouse button to cast. On Crown Isle, press **F3** and aim at the sand or inner wall. Creatures behind cover are protected on the strike that breaks the wall. A later shot through the opening can reach them.
 
-Fireball leaves seven seconds of ground fire. Red dragon breath leaves five. A creature in contact takes 35 damage every half second after a short grace period. Leaving the flames stops contact damage. The four-second burn from a direct hit runs independently and takes precedence over contact damage. Faction rules and cover apply. An unowned fire affects everyone.
+A ground hit cuts a bowl about 1.12 m deep at the centre. A high impact reaches less ground. Overlapping cuts keep the lowest surface at each point. Distant terrain in Journey and Wilds uses the original coarse mesh. Terrain edits last for the session. Streamed Journey and Wilds terrain retains cuts across chunk reloads. Rebuilding a cave or crypt restores its bedrock, and Alpine rock cuts reset when their region unloads.
 
-Equip Ice Storm with **6** and aim into the crater to put out the fire. Each pulse can extinguish fires within reach. Ice shards lodge in the struck surface, remain for five seconds after the storm and melt over 2.5 seconds. They do not block movement. Removing their support also clears them.
+Fireball leaves seven seconds of ground fire and preserves the struck surface. Red dragon breath leaves five. A creature in contact takes 35 damage every half second after a short grace period. Leaving the flames stops contact damage. The four-second burn from a direct hit runs independently and takes precedence over contact damage. Faction rules and cover apply. An unowned fire affects everyone.
 
-In Highroad or Town, aim at a house. One blast can destroy the nearest house within half the blast radius. The old collision, interior, lights and doors disappear. Loose pieces collide with the world and fade within six seconds. Low rubble remains walkable. The map retains the original street plan.
+Equip Ice Storm with **6** and aim at the burning ground to put out the fire. Each pulse can extinguish fires within reach. Ice shards lodge in the struck surface, remain for five seconds after the storm and melt over 2.5 seconds. They do not block movement. Removing their support also clears them.
+
+In Highroad or Town, aim at a wall away from the doorway. Check the breach from both sides and try walking through it. Damage to the same support only counts once. A house starts falling after losing 48% of its sampled ground-storey wall supports. Loose debris fades within six seconds. The low rubble remains and the map keeps the original street plan.
 
 ### Triggering an impact from another system
 
@@ -65,7 +68,9 @@ WorldImpact.ignite(self, ground_point, 2.5, 7.0)       # Fire only
 WorldImpact.extinguish(self, ground_point, 3.6)
 ```
 
-For a surface impact, also pass the hit normal and collider to `explode`. A ground provider in the `blast_terrain` group implements `excavate(point, radius)` and can supply `blast_material(point)`. Water providers in `blast_water` supply `blast_water_level(point)` in world metres. Static props and unregistered surfaces can receive contact effects but keep their geometry.
+For a surface impact, also pass the hit normal and collider to `explode`. A ground provider in the `blast_terrain` group implements `excavate(point, radius)` and can supply `blast_material(point)`. Water providers in `blast_water` supply `blast_water_level(point)` in world metres. Static props with a mesh and static body use shared mesh and collision cutting. Set `blast_material` metadata on the mesh to choose a debris profile. The cut samples the struck surface for the fragment colour.
+
+For batched geometry, register the owner in `blast_structure` with `blast(point, radius, normal) -> bool` or in `blast_forest` with `blast(point, radius) -> bool`. Return true if the blast removed material. Set `last_blast_material` and optionally `last_blast_tint` for the pressure flash and dust. Mark specialised geometry with the `blast_managed` group to exclude it from generic prop cutting. All positions and radii are in world metres.
 
 ## Decided (2026-12-16)
 

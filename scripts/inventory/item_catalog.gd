@@ -34,7 +34,7 @@ const ITEMS := {
 		"description": "Each pair opens the two cells of its own den. Press G beside the lock."},
 	"flower": {"name": "Wildflower", "category": "Material", "description": "A small bunch of meadow blooms. Press G beside a patch to gather more.", "max": 20},
 	"fireball": {"name": "Fireball", "category": "Spell", "default_left": true,
-		"description": "Hurl an explosive orb that sets nearby enemies ablaze for 4 seconds."},
+		"description": "Set enemies ablaze for 4 seconds and leave ground fire for 7 seconds."},
 	"ice_storm": {"name": "Ice Storm", "category": "Spell", "default_left": false,
 		"description": "Cast up to 12 m away. Each hit slows movement and stamina recovery."},
 	"brace": {"name": "Brace", "category": "Spell", "default_left": true,
@@ -43,6 +43,8 @@ const ITEMS := {
 		"description": "Channel healing light to restore health. Taking damage breaks the channel."},
 	"spark_lance": {"name": "Spark Lance", "category": "Spell", "default_left": false,
 		"description": "Pierce enemies in a line with a bolt of lightning up to 28 m long."},
+	"explosion": {"name": "Explosion", "category": "Spell", "default_left": true,
+		"description": "Blast through rock and timber. The shock wave knocks enemies back."},
 	"lightning_bolt": {"name": "Lightning Bolt", "category": "Spell", "default_left": false,
 		"description": "Hold to channel lightning up to 24 m. Shock lingers for 2 seconds after contact."},
 	"rally": {"name": "Rally", "category": "Spell", "default_left": true,
@@ -111,7 +113,7 @@ const ITEMS := {
 }
 
 ## Known through the spellbook. These never occupy physical pack slots.
-const LEARNED: Array[String] = ["brace", "mend", "spark_lance", "rally", "hush", "second_sight", "lightning_bolt"]
+const LEARNED: Array[String] = ["brace", "mend", "spark_lance", "rally", "hush", "second_sight", "lightning_bolt", "explosion"]
 
 const STARTER := {
 	"longsword": 1, "axe": 1, "apple": 4, "tonic": 2, "hide": 3,

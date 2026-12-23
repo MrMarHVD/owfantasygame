@@ -83,7 +83,7 @@ func _check_catalogue(book: Control, bag: PlayerInventory) -> void:
 	_check(book._page == 1, "Previous chakra")
 	_key(KEY_RIGHT)
 	_check(book._page == 2, "Next chakra")
-	# Chain Lightning can precede Fireball in the alphabetical catalogue.
+	# The starter spells follow Chain Lightning and Explosion in Solar.
 	_select(book, "fireball", KEY_DOWN)
 	var fire: Dictionary = book._selection()
 	_check(fire.id == "fireball" and fire.mana == 20 and is_equal_approx(fire.cast_time, 0.36)
@@ -133,6 +133,13 @@ func _check_bindings(book: Control, bag: PlayerInventory, mouse: bool) -> void:
 	_key(KEY_8)
 	_check(bag.item(BAR + 7) == "lightning_bolt" and not book._slots[BAR + 7].default_left,
 			"Bind Lightning Bolt to the right hand from Solar")
+	_select(book, "explosion", KEY_UP)
+	_key(KEY_7)
+	_check(bag.item(BAR + 6) == "explosion" and book._slots[BAR + 6].default_left,
+			"Bind Explosion to the left hand from Solar")
+	_check(book.ICONS.has("explosion") and book.GLYPHS.has("explosion")
+			and ResourceLoader.exists("res://assets/textures/cinematic/explosion.png"),
+			"Explosion has a pack icon, belt glyph and inspection portrait")
 
 
 func _check_lock(panel: Control, bag: PlayerInventory) -> void:
@@ -217,6 +224,9 @@ func _run() -> void:
 		_check(Input.mouse_mode == original_mouse and layer.get_node("Display").visible, "Return cursor and HUD")
 		_key(KEY_9)
 		_check(player.spells.spell(false) == &"ice_storm", "Book binding equips the correct hand")
+		_key(KEY_7)
+		_check(player.spells.spell(true) == &"explosion" and player.spells.spell(false) == &"ice_storm",
+				"Equipping Explosion preserves the other hand")
 		_key(KEY_B)
 		_click(_center(book, book._tab_rect(0)))
 		if duel:
